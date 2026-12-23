@@ -12,8 +12,9 @@ import { joinRefs, cx, ownEvents, renderPart, useBrowserLayoutEffect } from './p
 import { useInsets } from './safe-area.ts';
 import { GRAB, Sheet, SheetSteerContext, TOP_BAR, type Detent, type SheetProps, type SheetSteer } from './sheet.ts';
 
-/** Esc is the field's, and the page's: a chat is where a person was working, and is not put away by it. */
-const STEER: SheetSteer = { still: true };
+/** Esc is the field's, and the page's: a chat is where a person was working, and is not put away by it. And it is the
+ *  landmark it is at a desk. */
+const STEER: SheetSteer = { still: true, says: { role: 'complementary' } };
 /** Open at its half, no less of the talk than this is seen over the field (px): the last words of it. */
 const TALK = 160;
 

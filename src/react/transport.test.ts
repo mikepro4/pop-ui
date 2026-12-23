@@ -187,6 +187,15 @@ test('the FoldStrip scrubbed: onTimeInput each frame, onTime once; Esc returns; 
   assert.deepEqual(told, [`step ${10 / 24}`]);
 });
 
+test('the FoldStrip’s parts stand 2 px apart, and 4 px where one group ends and the next begins', () => {
+  const span = (id: string, from: number, to: number, group?: string) => ({ id, name: id, from, to, ...(group ? { group } : {}) });
+  const t = mountTree(h(FoldStrip, { length: 10, time: 0, spans: [span('a', 0, 2, 'one'), span('b', 2, 5, 'one'), span('c', 5, 10, 'two')] }));
+  const drawn = () => [...dom.document.querySelectorAll<HTMLElement>('.pu-foldstrip__span')].map((el) => [el.style.left, el.style.width]);
+  assert.deepEqual(drawn(), [['calc(0% + 1px)', 'calc(20% - 2px)'], ['calc(20% + 1px)', 'calc(30% - 3px)'], ['calc(50% + 2px)', 'calc(50% - 3px)']]);
+  t.render(h(FoldStrip, { length: 10, time: 0, spans: [span('a', 0, 2), span('b', 2, 10)] }));
+  assert.deepEqual(drawn(), [['calc(0% + 1px)', 'calc(20% - 2px)'], ['calc(20% + 1px)', 'calc(80% - 2px)']], 'with no groups, as before');
+});
+
 test('the FoldStrip under a finger: a second finger held makes the moves ten times finer, and lifting it does not jump', async () => {
   const inputs: number[] = [];
   const t = mountTree(h(FoldStrip, { length: 10, time: 0, fps: 1000, onTimeInput: (at) => void inputs.push(at), onTime() {} }));

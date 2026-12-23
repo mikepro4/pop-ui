@@ -89,7 +89,7 @@
     border-radius: var(--pu-radius-asset);
     corner-shape: var(--pu-corner-shape);
     background: var(--pu-ground-panel);
-    box-shadow: 0 0 0 1px var(--pu-line-strong);
+    box-shadow: 0 0 0 1px var(--pu-line);
     /* What stands in it may ask how large it is: the window's size is not the page's. */
     container: pu-chat / size;
     transition:
@@ -363,6 +363,13 @@
     box-shadow: var(--pu-focus-ring), var(--pu-shadow-float);
   }
 
+  /* The work that goes on: a small ring, one size in every density. */
+  .pu-chat__line > .pu-spinner {
+    flex: none;
+    width: 10px;
+    height: 10px;
+  }
+
   @keyframes pu-chat-line {
     from {
       opacity: 0;
@@ -446,6 +453,7 @@
   }
 
   .pu-chat__edge:focus-visible {
+    --pu-chat-edge-line: 1.5px;
     box-shadow: none;
   }
 

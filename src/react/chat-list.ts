@@ -56,16 +56,19 @@ export type { ChatGroup, ChatSummary } from './chat-list-model.ts';
 export type ChatListProps = {
   /** The chats, those of a group in the order they are drawn in. */
   chats: readonly ChatSummary[];
-  /** The groups in their order. One with no chat in it is not drawn; a chat of none of them stands last, under no label. */
+  /** The groups in their order. One with no chat in it is not drawn; a chat of none of them stands last, under no label.
+   *  Chats that were deleted and can be had back are a group of your own ("Deleted"), with a line in `menu` that does it. */
   groups: readonly ChatGroup[];
   /** The chat that is open now. */
   current?: string | null;
   onOpen(id: string): void;
   /** Left out, there is no New chat. */
   onNew?(): void;
-  /** Told of the name as it was typed, without the room round it; not of an empty one, nor of the one it has. */
+  /** Told of the name as it was typed, without the room round it; not of an empty one, nor of the one it has. A double click
+   *  on a name writes it, or its pencil, F2 and its menu; under a chat's title, where the first press opens the chat and
+   *  closes the list, only those three do. */
   onRename?(id: string, title: string): void;
-  /** Ask before you take it away, if you like: the list waits for nothing. */
+  /** Ask before you take it away, if you like: the chat stands in the list until it is in `chats` no longer. */
   onDelete?(id: string): void;
   onPin?(id: string, pinned: boolean): void;
   query?: string;

@@ -10,6 +10,7 @@ import { inPage, standIn, type ChatStand } from './chat.test-helper.ts';
 import { Chat, type ChatProps } from './chat.ts';
 import { runFrame, useTestClock } from './clock.test-helper.ts';
 import { handIn, pointerOn, pressOn, tidy } from './composer.test-helper.ts';
+import { ChatList } from './chat-list.ts';
 import { Composer, type ComposerProps } from './composer.ts';
 import { IconButton } from './index.ts';
 import { PlusIcon } from '../icons/icons.ts';
@@ -867,6 +868,21 @@ test('its list closes as it folds, stays shut while it is folded, and is the app
   assert.equal(q('.pu-chat__list'), null);
 });
 
+test('a chat opened from its list, or a new one, closes that; what is typed next goes into the field, and under a finger no keyboard comes up', () => {
+  for (const density of ['compact', 'touch'])
+    for (const what of ['.pu-chatlist__row', '.pu-chatlist__new']) {
+      const chosen: string[] = [];
+      const list = h(ChatList, { chats: [{ id: 'second', title: 'The second', group: 'today' }], groups: [], onOpen: (id: string) => void chosen.push(id), onNew: () => void chosen.push('new') });
+      const page = draw({ density, list });
+      act(() => q('.pu-chat__title').click());
+      act(() => q(what).click());
+      assert.deepEqual([chosen.length, q('.pu-chat__title').getAttribute('aria-expanded')], [1, 'false'], `${density}, ${what}`);
+      assert.equal(focused() === field(), density === 'compact', `${density}, ${what}: the keyboard`);
+      page.unmount();
+      stand.undo();
+    }
+});
+
 test('a title too long for the head is read whole, in the head’s own words', () => {
   draw({ title: 'A name so long that it has no room to stand on one line of the window’s head' });
   assert.equal(q('.pu-chat__name').getAttribute('dir'), 'auto');
@@ -880,6 +896,7 @@ test('under a finger it is a sheet: folded at its lowest, open at half and at fu
   draw({ housing: 'folded', density: 'touch', last: LINE });
   const sheet = (): HTMLElement => q('.pu-sheet');
   assert.deepEqual([sheet().dataset['detent'], q('.pu-chat').dataset['form'], sheet().getAttribute('aria-label')], ['peek', 'sheet', 'Chat']);
+  assert.equal(sheet().getAttribute('role'), 'complementary');
   assert.ok(sheet().contains(q('.pu-chat')));
   pressOn(q('.pu-chat__line'));
   assert.deepEqual([only('housing'), sheet().dataset['detent']], [['floating'], 'half']);

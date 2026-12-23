@@ -74,6 +74,16 @@ export type PointerDragOptions = {
   touchAction?: string;
 };
 
+/** What a part of the package's own may hear besides. */
+export type DragEngineOptions = PointerDragOptions & {
+  /**
+   * A press that came to neither a drag nor a click, with no other in hand: not taken at all (⌃ on a Mac, the edge of the
+   * screen), given up before the slop by what would have cancelled a drag, refused by `accept` or `onStart`, or left to
+   * the browser. What was begun with the press is taken back here.
+   */
+  onLapse?(): void;
+};
+
 /** Whether two values of touch-action say the same, whatever the order of their words. */
 export function sameTouchAction(a: string, b: string): boolean {
   const words = (v: string): string => v.trim().split(/\s+/).sort().join(' ');
@@ -90,6 +100,8 @@ export type PointerDrag = {
   /** lostpointercapture */
   lost(event: PointerEvent): void;
   cancel(): void;
+  /** This element has gone from the page: a drag that had hold of it ends as a cancel. One on another element goes on. */
+  gone(element: HTMLElement): void;
   /** Drops a live drag silently (no callback) and removes every listener: for unmounting. */
   dispose(): void;
 };
@@ -153,7 +165,7 @@ function warnTouchAction(element: HTMLElement, view: Window, options: PointerDra
  * drag begins, with what was pressed: what is typed anywhere else is kept (typing.ts); a value with a field of its own
  * settles that itself.
  */
-export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
+export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
   let live: Live | null = null;
   // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
   // wherever it lifts.
@@ -225,10 +237,15 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     if (live === s) live = null;
   };
 
-  const sendCancel = (s: Live): void => {
-    const started = s.started;
+  const lapse = (s: Live): void => {
     finish(s);
-    if (started) read().onCancel?.(s.gesture);
+    read().onLapse?.();
+  };
+
+  const sendCancel = (s: Live): void => {
+    if (!s.started) return lapse(s);
+    finish(s);
+    read().onCancel?.(s.gesture);
   };
 
   const flush = (s: Live): void => {
@@ -249,14 +266,14 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   /** The drag begins: false when it was refused. */
   const start = (s: Live, at: DragAt): boolean => {
     if (read().accept?.(at) === false) {
-      finish(s);
+      lapse(s);
       return false;
     }
     first(s.on);
     // What was kept may have taken the element away.
     if (live !== s) return false;
     if (read().onStart?.(at) === false) {
-      finish(s);
+      lapse(s);
       return false;
     }
     s.started = true;
@@ -291,7 +308,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       const hold = options.afterHold && s.pointerType === 'touch' ? holdAt(s.pointerId, event.clientX, event.clientY) : null;
       if (hold === 'none') {
         // Not lifted yet: travel past the slop is a scroll or a swipe, the browser's; under it, wait for the lift.
-        if (Math.hypot(ownX, ownY) > slop) finish(s);
+        if (Math.hypot(ownX, ownY) > slop) lapse(s);
         return;
       }
       if (hold === 'lifted') return;
@@ -299,7 +316,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
         if (Math.hypot(ownX, ownY) < slop) return;
         const axis = options.axis ?? 'both';
         if ((axis === 'x' && Math.abs(ownY) > Math.abs(ownX)) || (axis === 'y' && Math.abs(ownX) > Math.abs(ownY))) {
-          finish(s);
+          lapse(s);
           return;
         }
       }
@@ -343,16 +360,23 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   };
 
   const press = (event: PointerEvent, element: HTMLElement): void => {
+    if (live) return;
     const options = read();
-    if (event.pointerId === ignored?.pointerId) return;
-    if (live || options.disabled || event.button !== 0) return;
     const view = element.ownerDocument.defaultView;
-    if (!view) return;
-    // ⌃ at the press is a right click on a Mac: the menu's, not a drag's.
-    if (event.ctrlKey && isMac(view)) return;
     const pointerType = typeOf(event);
     const edge = options.edge ?? 16;
-    if (pointerType === 'touch' && (event.clientX < edge || event.clientX > view.innerWidth - edge)) return;
+    if (
+      !view ||
+      options.disabled ||
+      event.button !== 0 ||
+      event.pointerId === ignored?.pointerId ||
+      // ⌃ at the press is a right click on a Mac: the menu's, not a drag's.
+      (event.ctrlKey && isMac(view)) ||
+      (pointerType === 'touch' && (event.clientX < edge || event.clientX > view.innerWidth - edge))
+    ) {
+      options.onLapse?.();
+      return;
+    }
     const box = element.getBoundingClientRect();
     const scaleX = element.offsetWidth > 0 && box.width > 0 ? box.width / element.offsetWidth : 1;
     const scaleY = element.offsetHeight > 0 && box.height > 0 ? box.height / element.offsetHeight : 1;
@@ -439,6 +463,9 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     cancel: () => {
       if (live) sendCancel(live);
     },
+    gone: (element) => {
+      if (live?.element === element) sendCancel(live);
+    },
     dispose: () => {
       if (live) finish(live);
       ignored?.forget();
@@ -463,31 +490,42 @@ export function usePointerDrag<E extends HTMLElement = HTMLElement>(
   options: PointerDragOptions,
 ): { ref: (element: E | null) => void; cancel(): void } {
   const latest = useLatest(options);
-  const [drag] = useState(() => createPointerDrag(() => latest.current));
+  const [{ drag, hears }] = useState(() => {
+    const drag = createPointerDrag(() => latest.current);
+    // The same functions for as long as the drag is there: an element that takes the ref again without having let go of it
+    // (a ref joined with another by hand, at every draw) hears each event once all the same.
+    const hears = Object.entries({
+      pointerdown: (event: PointerEvent) => drag.press(event, event.currentTarget as HTMLElement),
+      pointermove: drag.move,
+      pointerup: (event: PointerEvent) => drag.release(event),
+      pointercancel: drag.abort,
+      lostpointercapture: drag.lost,
+    }) as [string, EventListener][];
+    return { drag, hears };
+  });
+  // Whether what asked for the drag is on the page: taken away with its element, it is told nothing.
+  const there = useRef(false);
+  useLayoutEffect(() => {
+    there.current = true;
+    return () => void (there.current = false);
+  }, []);
   useEffect(() => () => drag.dispose(), [drag]);
   const ref = useCallback(
     (element: E | null) => {
       if (!element) return;
-      const down = (event: PointerEvent): void => drag.press(event, element);
-      const move = (event: PointerEvent): void => drag.move(event);
-      const up = (event: PointerEvent): void => drag.release(event);
-      const abort = (event: PointerEvent): void => drag.abort(event);
-      const lost = (event: PointerEvent): void => drag.lost(event);
-      element.addEventListener('pointerdown', down);
-      element.addEventListener('pointermove', move);
-      element.addEventListener('pointerup', up);
-      element.addEventListener('pointercancel', abort);
-      element.addEventListener('lostpointercapture', lost);
+      for (const [type, hear] of hears) element.addEventListener(type, hear);
       return () => {
-        element.removeEventListener('pointerdown', down);
-        element.removeEventListener('pointermove', move);
-        element.removeEventListener('pointerup', up);
-        element.removeEventListener('pointercancel', abort);
-        element.removeEventListener('lostpointercapture', lost);
-        drag.dispose();
+        for (const [type, hear] of hears) element.removeEventListener(type, hear);
+        // Still on the page, it was taken again in the same draw (a ref that is new each time), or is hidden for a moment
+        // behind a Suspense fallback: the hand has hold of it, the window hears that hand, and the drag goes on.
+        queueMicrotask(() => {
+          if (element.isConnected) return;
+          if (there.current) drag.gone(element);
+          else drag.dispose();
+        });
       };
     },
-    [drag],
+    [drag, hears],
   );
   return { ref, cancel: drag.cancel };
 }

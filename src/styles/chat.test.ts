@@ -66,7 +66,7 @@ test('folded, its head and its talk are out of sight and out of reach, and still
 });
 
 test('docked, an even line and no shadow; over the work, a shadow of its own, and on a light page never a dark one', () => {
-  assert.equal(decl('.pu-chat__frame', 'box-shadow'), '0 0 0 1px var(--pu-line-strong)');
+  assert.equal(decl('.pu-chat__frame', 'box-shadow'), '0 0 0 1px var(--pu-line)');
   assert.equal(decl('.pu-chat:is([data-housing="floating"], [data-housing="folded"]) > .pu-chat__frame', 'box-shadow'), 'var(--pu-chat-shadow)');
   const strengths = (theme: 'dark' | 'light'): number[] => [...context(sheets, theme, 'compact').get('--pu-chat-shadow')!.matchAll(/\/ ([\d.]+)\)/g)].map((m) => Number(m[1]));
   assert.deepEqual(strengths('dark'), [0.1, 0.3, 0.55]);

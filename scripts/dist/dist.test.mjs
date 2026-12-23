@@ -322,8 +322,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     Lights: 78500,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
-    // matcher's own names: 7044 measured.
-    Button: 7600,
+    // matcher's own names: 7044 measured. A ref let go of as it asks to be: 7573.
+    Button: 8200,
   };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -385,15 +385,16 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
     // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
-    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. A line may say what it does on a second
-    // line of its own, at the desk and in the sheet: 22437 measured, 22239 before. (So does every part here that has a menu:
-    // 200 to 430 bytes each.)
+      // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. What it carries has
+      // grown since, and what drags it can tell of a press that came to nothing: 22259 measured. A line may say what it does
+      // on a second line of its own, at the desk and in the sheet: 22600 measured. (So does every part here that has a menu: 200 to 430
+      // bytes each.)
     Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that. What it carries has grown since, to 27254; and
     // what a scroll is to whatever stands beside something (float.ts), here and in all that has a menu or a tooltip:
-    // 27776.
-    Popover: 28600,
+    // 27776. With the keyboard kept in a modal one as something beside it is pressed: 28107, 27810 before.
+    Popover: 28900,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
     // 22964 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 24745; the keys make
     // it 25408.
@@ -436,9 +437,10 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
-    // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before. With the second line of a menu's line:
-    // 40446. Its ceiling is held close over that, not a tenth.
-    'react/index.js': { EaseLibrary: 40900 },
+      // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before; with what a modal popover does at a press
+      // beside it: 40520, 40211 before. A drag tells of a press that came to nothing: 40666. With the second line of a menu's
+      // line: 40871. Its ceiling is held close over that, not a tenth.
+      'react/index.js': { EaseLibrary: 41300 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -528,9 +530,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018.
     Inspector: 46400,
-    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured. They have grown since, to 31829; with
-    // the second line of a menu's line: 32131.
-    InspectorRail: 32700,
+      // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
+      // modal popover does at a press beside it. With the second line of a menu's line: 32626.
+      InspectorRail: 33300,
     // 579, 215 and 2366 measured (a key hint carries the page's words, for the names a consumer replaces).
     Skeleton: 640,
     Spinner: 240,
@@ -587,8 +589,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     LibraryBrowser: 55900,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
-    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631.
-    useOverlay: 4000,
+    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631; 3874 since. With the
+    // keyboard kept in it as something beside it is pressed: 4324.
+    useOverlay: 4750,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -627,8 +630,9 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. What it carries has
     // grown since, to 8972; the names of an option's keys (Button) make it 9541.
     Segmented: 10300,
-    // Those, its list with the search, and the Sheet it is under a finger: 20228 measured.
-    Select: 22300,
+    // Those, its list with the search, and the Sheet it is under a finger: 20228 measured. What it carries has grown since;
+    // 22312 with a ref let go of as it asks to be.
+    Select: 24500,
     // The tooltip and the hold: 7488 and 7456 measured, and 8207 and 8171 since. The keys are not a tenth of a kB in them:
     // 8293 and 8257.
     Switch: 9100,
@@ -741,9 +745,10 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     // with what a scroll is to them: 28246.
     Swatch: 29100,
     // The Popover and its sheet, the numbers (Value), the Dial, the text field with its menu: 56529 measured, 10.8 kB of it
-    // over a ValueRow and a TextField, which hold the rest. With the row: 60935.
-    ColourPicker: 62200,
-    ColourValue: 67000,
+    // over a ValueRow and a TextField, which hold the rest. With the row: 60935. What they
+    // carry has grown since, a menu’s second line last: 62333.
+    ColourPicker: 63500,
+    ColourValue: 68000,
     // The arithmetic and the reading of a text: 2106 measured.
     parseColour: 2320,
   };
@@ -833,12 +838,13 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28859,
-  // 29945, 30348, 32140, 1323 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (28021 by
-  // themselves); beside those Dialog adds 4.0 kB, Confirm with useConfirm 1.1 more, and the Toaster 5.6.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 30590, 32382, 32811, 33910, 1323 and
+  // 601 with the keys' names, each under a ceiling set a tenth over the first measure. The first four carry Sheet, Button,
+  // the tooltip and the menu they join (29236 by themselves); beside those Dialog adds 4.5 kB, Confirm with useConfirm 1.9
+  // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 660 };
+  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -912,8 +918,9 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   assert.ok(!/<input|role="(dialog|alertdialog|menu)"/.test(html), 'nothing stands open over it');
   assert.deepEqual(draft.letGo({ value: '#445566', link: 'a' }, { from: colours, value: [] }), { value: '#3cb4c8' });
   assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
-  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file); the ceiling a tenth over: 72251. It opens
-  // ColourPicker and Confirm; beside those, ListItem, EmptyState and the provider (71452 by themselves) it adds 6.9 kB.
+  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file): 74484 with the keys' names, under a ceiling
+  // set a tenth over the first measure. It opens ColourPicker and Confirm; beside those, ListItem, EmptyState and the
+  // provider (73643 by themselves) it adds 7.0 kB.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
@@ -1015,6 +1022,44 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   }
 });
 
+test('where one is, from dist: the side, its shell, the two bars and the scroll bars render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['SideNav', 'SideNavShell', 'useSideNavShell', 'TabBar', 'ToolRail', 'Scrollbars', 'useSidewaysWheel']) assert.equal(typeof draft[name], 'function', name);
+  assert.ok(draft.SideNav.Shell === draft.SideNavShell, 'the dotted name is an alias of a named export');
+  const { PlusIcon } = await import(pathToFileURL(path.join(dist, 'icons/index.js')).href);
+  const places = [{ id: 'recent', label: 'Recent', icon: PlusIcon, href: '/recent' }, { id: 'drafts', label: 'Drafts', icon: PlusIcon, href: '/drafts', count: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Scrollbars, { nonce: 'n' }),
+      h(draft.SideNavShell, {
+        side: h(draft.SideNav, { label: 'Studio', current: 'drafts', groups: [{ id: 'places', label: 'Places', items: places }] }),
+        phone: h(draft.TabBar, { items: places, value: 'drafts', onSelect() {} }),
+      }, 'main'),
+      h(draft.ToolRail, { label: 'Text tools', tools: [{ id: 'font', label: 'Font', icon: PlusIcon }], onPick() {} }),
+    ),
+  );
+  assert.match(html, /<script nonce="n">\(function\(\)/, 'the mark is made before anything under it is drawn');
+  assert.match(html, /<nav class="pu-sidenav__nav" aria-label="Studio">/);
+  assert.match(html, /<a class="pu-sidenav__item" href="\/drafts" aria-label="Drafts, 12" aria-current="page" data-place="drafts" tabindex="0">/);
+  assert.match(html, /<nav class="pu-tabbar" aria-label="Places">/);
+  assert.match(html, /<div role="toolbar" class="pu-toolrail" aria-label="Text tools" data-depth="0">/);
+  assert.doesNotMatch(html, /data-range|data-folded/, 'nobody knows the width there: the stylesheet does');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 36289, 2487,
+  // 12072, 12862, 1815 and 1525. The side carries the icon button and the menus with their sheet (26.1 kB by themselves),
+  // the count and the field of a name; the two bars the tooltip and the long press (7.5).
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { SideNav: 39900, SideNavShell: 2740, TabBar: 13300, ToolRail: 14150, Scrollbars: 2000, useSidewaysWheel: 1680 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('a chat says nothing of its own but its messages: no example of what to ask is built into any part, and a page without a chat carries none of its words', async () => {
   const { build, transform } = await import('esbuild');
   /** Every text written in a built file, comments taken out. @param {string} f */
@@ -1026,8 +1071,8 @@ test('a chat says nothing of its own but its messages: no example of what to ask
   const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F)$/.test(text);
   const words = await written('react/chat-messages.js');
   assert.ok(words.filter(forReading).length > 60, 'they are found where they are');
-  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|composer|work-clock)/.test(f) || read(f).includes("'./chat-messages.js'")));
-  const own = ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn', 'composer', 'composer-text', 'composer-slash', 'suggestions', 'answerer-chip', 'steps-card'];
+  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|composer|work-clock|chat)/.test(f) || read(f).includes("'./chat-messages.js'")));
+  const own = ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn', 'composer', 'composer-text', 'composer-slash', 'suggestions', 'answerer-chip', 'steps-card', 'chat', 'chat-parts', 'chat-edges', 'chat-button', 'chat-list'];
   for (const part of own) assert.ok(parts.includes(`react/${part}.js`), part);
   for (const f of parts) assert.deepEqual((await written(f)).filter(forReading), [], `dist/${f}`);
   // And of its messages none is a question or a list to choose from, and none calls the one who answers an agent.
@@ -1078,9 +1123,87 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   assert.match(html, /aria-label="Ada: Not connected"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*aria-label="Ada: Not connected"/);
   assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
 
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 42329, 30392, 30894 and 12283, the
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
   // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
   const ceilings = { Composer: 44400, Suggestions: 31900, AnswererChip: 32400, StepsCard: 12900 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('what stands on a timeline’s moments, from dist: markers, the span that loops and the beats render on a server, the beats’ arithmetic is alone, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Markers', 'Beats', 'beatsIn', 'nearestBeat', 'offBeat']) assert.equal(typeof draft[name], 'function', name);
+  const html = renderToString(
+    h(draft.Timeline, { length: 4, fps: 24, time: 0, onTime() {}, rows: [] },
+      h(draft.Timeline.Ruler),
+      h(draft.Beats, { tempo: { bpm: 120 }, cuts: [{ t: 2.5, label: 'Street in' }] }),
+      h(draft.Markers, { markers: [{ id: 'm', t: 1, name: 'Lands', hue: 4 }], onMarkersCommit() {}, workArea: { from: 0.5, to: 3 }, onWorkAreaCommit() {} }),
+    ),
+  );
+  assert.match(html, /aria-label="Lands, marker at 1\.00 seconds"/);
+  assert.match(html, /role="slider"[^>]*aria-label="Loop from"[^>]*aria-valuenow="0\.5"/);
+  assert.equal((html.match(/class="pu-workarea__shade"/g) ?? []).length, 2);
+  assert.match(html, /class="pu-beats__grid"/);
+  assert.match(html, /aria-label="Street in, on the beat"/);
+  assert.deepEqual(draft.beatsIn(0, 0.5, { bpm: 120 }), [{ t: 0, n: 1, bar: true }, { t: 0.5, n: 2, bar: false }]);
+  for (const f of ['time/beats.js', 'react/snap.js', 'react/markers-model.js']) assert.ok(!/\bdocument\b|\bwindow\b|from ['"]react/.test(read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/${f} needs a page`);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
+  // carries parts the Timeline has too: beside a Timeline (88945) Beats add 1.6 kB and Markers 21.7, of which the fields
+  // of their popover (ValueRow, TextField, Swatch) are 9.2.
+  const ceilings = { Markers: 77300, Beats: 33600, 'Timeline, Markers, Beats': 117900, 'beatsIn, nearestBeat, offBeat': 500 };
+  for (const [names, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+  }
+});
+
+test('the whole film, from dist: its scenes in a timeline and a map render on a server, a moment finds its place in Node, and each part is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['ScenesView', 'Minimap', 'placeScenes', 'filmX', 'filmT', 'sceneHits']) assert.equal(typeof draft[name], 'function', name);
+  const scenes = [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 0.2 }, { id: 'c', name: 'Home', seconds: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Timeline, { length: 4, fps: 24, time: 1, onTime() {}, rows: [] },
+        h(draft.ScenesView, { scenes, open: 'a', onOpen() {}, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] }, h(draft.Minimap)),
+        h(draft.Timeline.Transport, { playing: false, onPlay() {} }),
+      ),
+      h(draft.Minimap, { spans: [{ id: 'x', from: 0, to: 2 }], length: 8, view: { from: 2, to: 4 }, onView() {} }),
+    ),
+  );
+  assert.match(html, /role="listbox"[^>]*aria-label="Scenes"/);
+  assert.match(html, /role="option"[^>]*aria-label="Scene 2, Out at sea, 0.2 seconds"/);
+  assert.match(html, /aria-label="Away, 2 scenes, 4.2 seconds"/);
+  assert.ok(!html.includes('role="treegrid"'), 'in place of the rows');
+  assert.match(html, /role="slider"[^>]*aria-label="The whole length: press or drag to move the view"/);
+  const places = draft.placeScenes(scenes, 400);
+  assert.equal(places.widened, 1);
+  assert.ok(Math.abs(draft.filmT(scenes, places, draft.filmX(scenes, places, 4.1)) - 4.1) < 1e-9);
+  assert.deepEqual([...draft.sceneHits(scenes, 'home')], [3]);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const ceilings = {
+    // The strip, its ruler, its acts, its hands and its words, 20 kB of it; the rest is the menu with its sheet of lines,
+    // the popover, a value and a text field for what a menu asks, the tooltip, the folded strip. 80330 measured; beside a
+    // Timeline, which holds most of those, 27000.
+    ScenesView: 88000,
+    // 11869 measured: the hand, the pinch and the trackpad's engines; beside a Timeline 4662.
+    Minimap: 12850,
+    // Where scenes stand, and nothing of React: 439 measured.
+    placeScenes: 485,
+  };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

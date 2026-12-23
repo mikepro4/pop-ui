@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
 import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { CLOSE_MS, DIM_MS } from '../react/sheet.ts';
 
 const sheets = loadSheets();
 const forced = '@media (forced-colors: active)';
@@ -77,12 +78,22 @@ test('why a try failed is drawn over a dialog’s buttons, which stand still: th
   assert.equal(decl('.pu-dialog__error[aria-hidden="true"]', 'visibility'), 'hidden');
 });
 
+test('what scrolls in a dialog, or has nowhere to go in it, stops at its edge, in both its forms', () => {
+  for (const [file, surface] of [['dialog', '.pu-dialog'], ['sheet', '.pu-sheet']] as const) {
+    assert.deepEqual([reader(file).decl(surface, 'overflow'), reader(file).decl(surface, 'overscroll-behavior')], ['hidden', 'contain']);
+  }
+});
+
 test('one dialog gives way to another: the scrim that comes begins where the page is, and the one that goes is seen no more, or stays to its end', () => {
   for (const [file, closed, name] of [['dialog', '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim', '--pu-dialog-dim'], ['sheet', '.pu-sheet-layer[data-closing] > .pu-sheet__scrim', '--pu-sheet-dim']] as const) {
     const { blocks, decl } = reader(file);
     const first = blocks.filter((b) => b.path.some((p) => p === '@starting-style' || p === '@keyframes pu-sheet-fade') && b.decls.some((d) => d.value === `var(${name})` && d.prop === 'opacity'));
     assert.equal(first.length, 1, file);
     assert.deepEqual([decl(closed, 'opacity'), decl(`${closed}[data-stays]`, 'opacity'), decl(`${closed}[data-given]`, 'visibility')], ['0', '1', 'hidden'], file);
+    // Under both it waits before it goes, and is gone as they are.
+    const waits = reader('dialog').decl(file === 'dialog' ? closed : `${closed}:has(+ .pu-dialog-sheet)`, 'transition');
+    assert.equal(waits, `opacity calc(var(--pu-duration-sheet-close) / 2) var(--pu-ease-colour) ${DIM_MS}ms`, file);
+    assert.equal(DIM_MS, CLOSE_MS / 2);
     // Whatever becomes of its inert mark, what goes takes no press from the page.
     assert.equal(decl(file === 'dialog' ? '.pu-dialog-layer[data-state="closed"]' : closed, 'pointer-events'), 'none', file);
   }

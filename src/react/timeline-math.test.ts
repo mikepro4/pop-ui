@@ -1,4 +1,4 @@
-// The timeline's arithmetic: the ruler's steps at the piece's own rate, frames, timecode, snapping, runs of keys too
+// The timeline's arithmetic: the ruler's steps at the piece's own rate, frames, timecode, runs of keys too
 // close to tell apart, the faint line of a value against the model, the rows in view, stretching and the easing keys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import { valueAt } from '../time/track.ts';
 import type { Track } from '../time/types.ts';
 import {
   arriveSlowly,
+  beatLines,
   canFollow,
   leaveSlowly,
   onFrame,
@@ -16,9 +17,9 @@ import {
   rulerSteps,
   runsOf,
   shapeOf,
-  holdTo,
   nominal,
   onFrame as frameOf,
+  phaseOf,
   stretchAnchor,
   stretchFactor,
   timecode,
@@ -72,23 +73,6 @@ test('frames and places: on the nearest frame; x and back agree', () => {
   assert.equal(pps, (1000 - 24) / 4);
   assert.equal(xOf(0, pps), 12);
   assert.equal(xOf(4, pps), 988);
-});
-
-test('holding to marks: the nearest within 6 px, a tie settled by the kinds’ order, and what was held to said', () => {
-  const pps = 100;
-  const marks = [
-    { kind: 'key' as const, t: 1 },
-    { kind: 'playhead' as const, t: 2 },
-    { kind: 'edge' as const, t: 1.99 },
-  ];
-  assert.deepEqual(holdTo(1.05, marks, pps), { t: 1, mark: marks[0] });
-  assert.deepEqual(holdTo(1.07, marks, pps), { t: 1.07, mark: null }, '7 px: free');
-  assert.equal(holdTo(1.97, marks, pps).mark?.kind, 'edge', 'the nearer wins whatever its kind');
-  // Two marks as near: the playhead before a key, a key before a bar's edge.
-  const tie = [{ kind: 'edge' as const, t: 3 }, { kind: 'key' as const, t: 3 }, { kind: 'playhead' as const, t: 3 }];
-  assert.equal(holdTo(3.02, tie, pps).mark?.kind, 'playhead');
-  assert.equal(holdTo(3.02, tie.slice(0, 2), pps).mark?.kind, 'key');
-  assert.equal(holdTo(3.02, [{ kind: 'key', t: NaN }], pps).mark, null);
 });
 
 test('the stretch’s anchor: the earliest chosen key; held on the earliest, the chosen key farthest from it', () => {
@@ -205,4 +189,39 @@ test('ease in and ease out bend one side of a curve and keep the other', () => {
   const outBent = bezierOf(leaveSlowly('linear'))!;
   assert.deepEqual([outBent[2], outBent[3]], [1, 1]);
   assert.ok(outBent[1] === 0 && outBent[0] > 0);
+});
+
+test('the beats are drawn while there is room for them; past that the bars alone thin as music counts, never nearer than 24 px', () => {
+  // A beat 6 px wide shows, a hair narrower does not.
+  assert.deepEqual(beatLines(6, 4), { beats: true, bars: 1 });
+  assert.deepEqual(beatLines(5.99, 4), { beats: false, bars: 2 });
+  assert.deepEqual(beatLines(5.99, 7), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(3, 4), { beats: false, bars: 2 });
+  assert.deepEqual(beatLines(2.9, 4), { beats: false, bars: 4 });
+  assert.deepEqual(beatLines(0.1, 4), { beats: false, bars: 64 });
+  for (const perBar of [1, 2, 3, 4, 5, 7, 12]) {
+    for (let px = 0.01; px < 60; px *= 1.07) {
+      const { beats, bars } = beatLines(px, perBar);
+      const apart = px * perBar * bars;
+      const what = `${px} px a beat, ${perBar} to a bar: every ${bars} bars, ${apart} px apart`;
+      assert.equal(beats, px >= 6);
+      if (beats) assert.equal(bars, 1, `${what}: no bar is left out where the beats between are drawn`);
+      else {
+        assert.ok(Math.log2(bars) % 1 === 0, `${what}: a power of two`);
+        assert.ok(apart >= 24, what);
+        assert.ok(bars === 1 || apart < 48, `${what}: more than it needs`);
+      }
+    }
+  }
+  // No scale yet (nothing measured, no tempo): it ends, and draws no beat.
+  assert.deepEqual(beatLines(0, 4), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(NaN, 4), { beats: false, bars: 1 });
+});
+
+test('the phase of what comes back: its first moment from nought on, wherever it was first', () => {
+  for (const [first, period, want] of [[0.12, 2, 0.12], [-0.5, 2, 1.5], [7, 2, 1], [-4, 2, 0], [0, 2, 0], [-10.25, 0.5, 0.25]] as const) {
+    assert.ok(Math.abs(phaseOf(first, period) - want) < 1e-9, `${first} every ${period}`);
+    assert.ok(!Object.is(phaseOf(first, period), -0));
+  }
+  assert.equal(phaseOf(0.12, 1.875), 0.12, 'as it was given, with no dust');
 });

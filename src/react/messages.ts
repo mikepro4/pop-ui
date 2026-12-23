@@ -14,11 +14,14 @@ import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
+import type { MomentsMessages } from './moments-messages.ts';
 import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
+import type { ScenesMessages } from './scenes-messages.ts';
+import type { PlacesMessages } from './places-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -90,6 +93,8 @@ export type Messages = {
   choices?: Partial<ChoiceMessages>;
   /** The words of Chips and ListItem; theirs are in lists-messages.ts. */
   lists?: Partial<ListsMessages>;
+  /** The words of what stands on a timeline's moments (Markers, Beats); theirs are in moments-messages.ts. */
+  moments?: Partial<MomentsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
@@ -103,6 +108,10 @@ export type Messages = {
   overlays?: Partial<OverlaysMessages>;
   /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
   chat?: Partial<ChatMessages>;
+  /** The words of the Scenes view and the Minimap; theirs are in scenes-messages.ts. */
+  scenes?: Partial<ScenesMessages>;
+  /** The words of SideNav, TabBar and ToolRail; theirs are in places-messages.ts. */
+  places?: Partial<PlacesMessages>;
 };
 
 export const MESSAGES: Messages = {

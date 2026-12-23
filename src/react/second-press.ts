@@ -10,6 +10,8 @@ import { byPointer } from './lift-guard.ts';
 export const SECOND_MS = 500;
 /** How far from the first press the second may land and still be its second (px). */
 const NEAR = 12;
+/** A press this soon after a thing came, or moved, was on its way to what stood there before (ms). */
+export const IN_FLIGHT_MS = 350;
 const STOPPED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const;
 
 const armed = new WeakMap<Window, () => void>();
@@ -19,8 +21,9 @@ const quiet = (event: Event): void => {
   event.stopImmediatePropagation();
 };
 
-/** After a click that a pointer made: stops the quick presses that follow it in the same place. */
-export function guardSecondPress(first: MouseEvent): void {
+/** After a click that a pointer made: stops the quick presses that follow it in the same place. `ms`: how soon after the last
+ *  one is still one of them, less where a hand goes on in one place by right. */
+export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   const { clientX: x, clientY: y } = first;
   // A click made by a script names no place, and nothing comes quickly after it by hand.
@@ -34,7 +37,7 @@ export function guardSecondPress(first: MouseEvent): void {
   };
   const rest = (): void => {
     clearTimeout(timer);
-    timer = setTimeout(off, SECOND_MS);
+    timer = setTimeout(off, ms);
   };
   const heard = (event: Event): void => {
     // The very click that armed it is still on its way (its dblclick, if any, comes with the second).
@@ -100,12 +103,14 @@ export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: Ke
   else guardHeldKey(event.nativeEvent);
 }
 
-/** After a press of a key that acted: stops its repeats until it is released. */
-export function guardHeldKey(first: KeyboardEvent): void {
+/** After a press of a key that acted: stops its repeats until it is released. `typed`: what it types is stopped too. It acted
+ *  at its keydown, and its letter, or its press of a button, would land on what has the focus by now. */
+export function guardHeldKey(first: KeyboardEvent, typed = false): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   if (!view) return;
   const off = (): void => {
     view.removeEventListener('keydown', down, true);
+    view.removeEventListener('keypress', type, true);
     view.removeEventListener('keyup', up, true);
     view.removeEventListener('blur', off);
   };
@@ -114,10 +119,14 @@ export function guardHeldKey(first: KeyboardEvent): void {
     if (event.key === first.key && event.repeat) quiet(event);
     else if (event.key === first.key) off();
   };
+  const type = (event: KeyboardEvent): void => {
+    if (event.key === first.key) quiet(event);
+  };
   const up = (event: KeyboardEvent): void => {
     if (event.key === first.key) off();
   };
   view.addEventListener('keydown', down, true);
+  if (typed) view.addEventListener('keypress', type, true);
   view.addEventListener('keyup', up, true);
   view.addEventListener('blur', off);
 }

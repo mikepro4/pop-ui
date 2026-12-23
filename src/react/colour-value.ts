@@ -21,6 +21,7 @@ import { parseColour, toHex } from '../colour/colour.ts';
 import { announce } from './announce.ts';
 import { keepPressKeys } from './button.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
+import { onClipboardKey } from './clipboard-keys.ts';
 import { useColourMessages } from './colour-messages.ts';
 import { codeOf, sameSeen, sayColour } from './colour-panel.ts';
 import { PickerView, type ColourOffers } from './colour-picker.ts';
@@ -71,27 +72,6 @@ export type ColourHandle = {
 };
 
 const sameColour = (a: LinkedColour, b: LinkedColour): boolean => a.value === b.value && a.link === b.link;
-
-/**
- * The next copy or paste the browser makes of a key just pressed, wherever it says it happened (with no text chosen it
- * is told to the body, not to the field): the clipboard without asking for leave to read it. Let go of at the key's end.
- */
-export function onClipboard(doc: Document, kind: 'copy' | 'paste', take: (event: ClipboardEvent) => void): void {
-  const heard = (event: Event): void => {
-    off();
-    event.preventDefault();
-    event.stopPropagation();
-    take(event as ClipboardEvent);
-  };
-  const off = (): void => {
-    doc.removeEventListener(kind, heard, true);
-    doc.removeEventListener('keyup', off, true);
-    doc.removeEventListener('keydown', off, true);
-  };
-  doc.addEventListener(kind, heard, true);
-  doc.addEventListener('keyup', off, true);
-  doc.addEventListener('keydown', off, true);
-}
 
 type FieldProps = {
   props: ColourValueProps;
@@ -288,8 +268,8 @@ export function ColourValueBase(
     } else if (is('⌘ C') || is('⌘ V')) {
       // The key is the colour's: an application's own Copy or Paste does not also run.
       event.stopPropagation();
-      if (is('⌘ V')) onClipboard(doc, 'paste', (e) => take(e.clipboardData?.getData('text/plain') ?? '', 'key'));
-      else if (!props.mixed) onClipboard(doc, 'copy', (e) => e.clipboardData?.setData('text/plain', code()));
+      if (is('⌘ V')) onClipboardKey(doc, 'paste', (clipboard) => take(clipboard.getData('text/plain'), 'key'));
+      else if (!props.mixed) onClipboardKey(doc, 'copy', (clipboard) => clipboard.setData('text/plain', code()));
     }
   };
 

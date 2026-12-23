@@ -26,9 +26,9 @@ import { MoreIcon, PlusIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { neverTheBrowsers, useChoice, type Choice } from './choice.ts';
+import { onClipboardKey } from './clipboard-keys.ts';
 import { codeOf } from './colour-panel.ts';
 import { PickerView } from './colour-picker.ts';
-import { onClipboard } from './colour-value.ts';
 import { Confirm } from './confirm.ts';
 import { wholeCount, writeCount } from './count-words.ts';
 import { useTouchScope } from './density.ts';
@@ -474,7 +474,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       // Left to the browser, which makes a copy of it; an application's own Copy does not also run.
       if (here === null) return;
       event.stopPropagation();
-      onClipboard(page(), 'copy', (made) => made.clipboardData?.setData('text/plain', written(find(here)?.value ?? '')));
+      onClipboardKey(page(), 'copy', (clipboard) => clipboard.setData('text/plain', written(find(here)?.value ?? '')));
       return;
     }
     if (event.metaKey || event.ctrlKey) return;

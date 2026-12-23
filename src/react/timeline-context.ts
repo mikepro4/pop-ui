@@ -2,13 +2,16 @@
 // What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the context
 // the Timeline gives the parts drawn inside it (its scale, its words, the chosen keys and a bus that carries the
 // moment outside React).
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
+import type { MenuEntry } from './menu.ts';
 import type { Messages } from './messages.ts';
+import type { Dragged, Landing, SnapTarget } from './snap.ts';
 import type { TimelineWords } from './timeline-messages.ts';
 import type { TransportControl } from './transport.ts';
 import type { Commit } from './types.ts';
+import type { DragAt } from './use-pointer-drag.ts';
 import type { KeyMove } from '../time/types.ts';
 
 /** A row's kind hue: one of the foundations' slots (styles/kinds.ts), as its attribute value or as a number. */
@@ -42,7 +45,9 @@ export type TimelineTarget =
   | { on: 'bar'; row: string }
   | { on: 'lane'; row: string; t: number }
   | { on: 'name'; row: string }
-  | { on: 'ruler'; t: number };
+  | { on: 'ruler'; t: number }
+  /** A marker's flag (Markers), and its moment. */
+  | { on: 'marker'; marker: string; t: number };
 
 /** Hears the moment as it moves (a scrub, a key step, the clock), outside React. */
 export type TimeBus = {
@@ -53,6 +58,101 @@ export type TimeBus = {
   listenScale(draw: (pps: number) => void): () => void;
 };
 
+/**
+ * Where the Timeline draws a part given to it as a child: a part says so on its component (`timelinePlace`), so the
+ * Timeline imports none of them, and a component of yours that draws one says the same. With none it is drawn after
+ * everything else.
+ * `moments`: on the ruler's row beneath the playhead's flag, through the lanes under the rows, and over them (markers,
+ * the span that loops, beats); one instance in each place (PlaceContext says which), and one that draws nothing while
+ * there is no ruler to stand on, so its acts and its keys go on.
+ * `view`: in place of the rows (the scenes of a film).
+ * `over`: over the ruler, beside the names and as wide as the lanes, while there are lanes (a map of the whole of them).
+ */
+export type TimelinePlace = 'moments' | 'view' | 'over';
+
+/** A tempo as the ruler draws it: beats a minute, where beat 1 falls in the timeline's own seconds, beats to a bar. */
+export type TimelineBeats = { bpm: number; first: number; perBar: number };
+
+/** What a component on the moments says of itself, read before anything is drawn (on a server too). */
+export type MomentsPart = {
+  timelinePlace?: TimelinePlace;
+  /** The beats it brings the ruler, from its own props and the Timeline's tempo; null for none. */
+  timelineBeats?(props: never, bpm: number | undefined): TimelineBeats | null;
+};
+
+/**
+ * What a part on the moments brings to the Timeline for as long as it is there (`add`). The Timeline asks when it needs
+ * to know, outside React, and each answers with what is so at that moment.
+ */
+export type TimelineAddition = {
+  /** A press on the ruler or the lanes, with any button, heard before the Timeline looks at it: true when it was the
+   *  part's, and the Timeline then leaves it alone. */
+  press?(event: PointerEvent): boolean;
+  /** Moments a drag may hold to near `t`, besides the Timeline's own; the scrubbed playhead holds to these alone. Which
+   *  of them all holds is the one rule's to say (snap.ts). */
+  targets?(t: number): readonly SnapTarget[];
+  /** What there is to say of a moment after its time ("on the beat"), in the tag of a drag and once it has landed. */
+  says?(t: number): string | null;
+  /** What it has in hand is given up: a second finger has landed, or a hold has opened a menu. */
+  giveUp?(): void;
+  /** What of its own an element is, for the menu of a right click, ⇧ F10 or a hold; asked before the Timeline looks. */
+  target?(el: Element): TimelineTarget | null;
+  /** Its lines in the menu of what was landed on: above the Timeline's own, with a line between them. Asked for only
+   *  while the lanes are drawn. */
+  lines?(target: TimelineTarget): readonly MenuEntry[];
+  /** The name of the menu of something of its own (its sheet's title, under a finger). */
+  title?(target: TimelineTarget): string | null;
+  /** A key pressed in the Timeline, heard before the Timeline's own table (as `is` reads it); true when it was the part's.
+   *  With no lane drawn it is not asked: such a key is the page's. */
+  onKey?(event: ReactKeyboardEvent<HTMLElement>, is: (keys: string) => boolean): boolean;
+};
+
+/** A drag of a part's own (a marker, an end of the loop), kept to the Timeline's rules and drawn as its own drags are. */
+export type TimelinePull = {
+  /** Seconds the pointer has travelled since the press, at the zoom of now. */
+  by(at: DragAt): number;
+  /** Where a moment brought to `t` lands: by the one rule (snap.ts), beside every key, bar and part there is. */
+  land(t: number, at: DragAt): Landing;
+  /** Draws it at `t`: the guide while something holds it, and the time in a tag over it (under a finger, in the loupe). */
+  show(t: number, landing: Landing, at: DragAt): void;
+  /** Let go or given up: the guide and the tag go. */
+  end(): void;
+};
+
+/**
+ * A view drawn in place of the Timeline's rows (the scenes of a film, the curves of a track). While one stands the
+ * Timeline draws neither its ruler nor its lanes; the zoom in its head, and the zoom's keys, are the view's; and the
+ * keys that act on rows have nothing to act on. Its rows, their choice, its zoom and its moment wait for their return.
+ */
+export type TimelineView = {
+  /** How near it is drawn (1: the whole of it in its room), and the nearest it goes. */
+  zoom: number;
+  most: number;
+  /** Nearer or farther by a factor (− and +), and the whole of it (⇧ 1). */
+  zoomBy(factor: number): void;
+  fit(): void;
+  /** What the folded head draws for it, where the Timeline is given no strip of its own. */
+  strip?: ReactNode;
+};
+
+/**
+ * The lanes as they stand in view, for a part that maps the whole of them: read and moved outside React, in the pixels
+ * of the lanes themselves (their two margins of 12 px among them).
+ */
+export type TimelineLanes = {
+  /** Where the view starts on the lanes, how much of them it shows, and how wide they are drawn. */
+  start(): number;
+  room(): number;
+  width(): number;
+  /** Moves the view to start there, as near as it goes. */
+  go(start: number): void;
+  /** Nearer or farther by a factor, a place of the lanes held where it is in the view; `rest`, once it is over. */
+  zoomBy(factor: number, about: number): void;
+  rest(): void;
+  /** Hears them each time they scroll, are drawn at another zoom or have another room. */
+  listen(heard: () => void): () => void;
+};
+
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
   messages: Messages;
@@ -61,9 +161,14 @@ export type TimelineShared = {
   length: number;
   fps: number;
   tempo: number | undefined;
+  /** The beats a part on the moments brings, drawn on the ruler in place of the tempo's own. */
+  beats: TimelineBeats | null;
   model: TimeModel;
   /** Pixels a second at rest (React's), for what is worked out once per render. */
   pps: number;
+  /** How near the lanes are drawn, at rest (1: the whole length in their room). */
+  zoom: number;
+  lanes: TimelineLanes;
   look: 'bars' | 'blocks' | 'dope';
   chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
@@ -81,8 +186,11 @@ export type TimelineShared = {
   toggleKeyHere(row: string): void;
   /** A twist pressed. `all`: ⌥ Click, every row at once. */
   twist(row: string, all: boolean): void;
-  /** The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. */
-  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
+  /**
+   * The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. A view that has just opened
+   * another scene says how long that one is (`within`): the length given is still the one before it.
+   */
+  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key', within?: number): void;
   /** A scrub's live moment: the playhead, the flag and the clock, outside React. */
   show(t: number): void;
   /** Keys before and after the playhead on any row (or a row), for the transport and the diamond's menu. */
@@ -113,8 +221,34 @@ export type TimelineShared = {
   transport: { current: TransportControl | null };
   /** The rows as given (a part that reads them draws again when they change). */
   rows: readonly TimelineRow[];
+  /** Folded to its head: a view draws nothing but its strip. */
+  folded: boolean;
+  /**
+   * A view stands in place of the rows. It says so itself, in a layout effect, and again when its zoom or its strip
+   * changes; the function given back ends it (nothing, if another has taken its place meanwhile).
+   */
+  stand(view: TimelineView): () => void;
+  /** Opens the menu of what was held there as a right click on it does: a view's own ruler has the ruler's. */
+  menuAt(on: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): void;
+  /** What a view leaves for its return (its zoom, how far along it was), by its own name, for the Timeline's life. */
+  kept: Map<string, unknown>;
   /** Where the Timeline is in its document, for parts that write the moment themselves. */
   root(): HTMLElement | null;
+  /** A part on the moments joins the Timeline, in a layout effect; the function given back takes it out again. */
+  add(addition: TimelineAddition): () => void;
+  /** A part's own drag has begun: what is dragged, the ids that move with it, and the element its points are measured in. */
+  pull(what: Dragged, moving: ReadonlySet<string>, within: HTMLElement): TimelinePull;
+  /** Hands a press to the scrub: a finger that travels from something of the part's that it does not move. */
+  scrub(press: PointerEvent): void;
+  /** Says a commit of the part's own aloud as the Timeline says its own: its label, the moment it came to, and what
+   *  there is to say of that moment ("Move marker, 2.50 seconds, on the beat"). */
+  say(label: string, t: number): void;
+  /** What the parts on the moments have to say of a moment ("at Lands", "on the beat"), for what tells a moment itself. */
+  says(t: number): readonly string[];
+  /** A part on the moments tells, after each drawing of its own, that what it says of one may be another thing now. */
+  resaid(): void;
+  /** Hears of it; the function given back stops that. */
+  listenResaid(hear: () => void): () => void;
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);
@@ -124,8 +258,9 @@ export function useTimeline(): TimelineShared | null {
   return useContext(TimelineContext);
 }
 
-/** Where a Playhead or a Ruler is being drawn inside the Timeline: on the ruler's row, or through the lanes. */
-export const PlaceContext = createContext<'ruler' | 'lanes' | null>(null);
+/** Where a part is being drawn inside the Timeline: on the ruler's row, through the lanes under the rows, or over them
+ *  (`lanes`); null: nowhere in particular. */
+export const PlaceContext = createContext<'ruler' | 'under' | 'lanes' | null>(null);
 
 /** Whether the density scope an element sits in is touch (the scopes' own switch, --pu-touch-only). */
 export function isTouchScope(el: Element | null): boolean {

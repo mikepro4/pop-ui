@@ -169,6 +169,13 @@
     box-shadow: none;
   }
 
+  /* The groups one under the other, each as tall as its chats; a name being written lies over them. */
+  .pu-chatlist__rows,
+  .pu-chatlist__group {
+    position: relative;
+    min-width: 0;
+  }
+
   .pu-chatlist__label {
     overflow: hidden;
     padding: var(--pu-space-2) var(--pu-chatlist-side) var(--pu-space-1);

@@ -1,14 +1,13 @@
 // The timeline's arithmetic, apart from React and the page: where a moment stands in the lanes and back, frames,
-// the ruler's steps at the piece's own rate, snapping, keys too close to tell apart, the faint line of a value, the
-// rows in view, and the easing keys that edit a key's arriving and leaving sides. Pure functions, safe on a server.
+// the ruler's steps at the piece's own rate, keys too close to tell apart, the faint line of a value, the rows in view,
+// and the easing keys that edit a key's arriving and leaving sides. What a dragged moment holds to is in snap.ts. Pure
+// functions, safe on a server.
 
 import { bezierOf, kindOf, spell } from '../time/ease.ts';
 import type { Bezier, Ease, EaseKind, Key, TimeModel, Track } from '../time/types.ts';
 
 /** Room kept in the lanes before 0 and after the length, in the timeline's own pixels. */
 export const INSET = 12;
-/** A drag holds to a moment within this many pixels of it. */
-export const SNAP_PX = 6;
 /** Keys nearer than this many pixels are drawn as one run. */
 export const RUN_PX = 10;
 export const ZOOM_MIN = 1;
@@ -107,30 +106,27 @@ export function rulerLabel(frame: number, fps: number, format: 'seconds' | 'time
   return within * 2 === rate ? `${n(second + 0.5, 1)}${words.s}` : `${within}${words.f}`;
 }
 
-/** What a dragged moment can hold to, in the order a tie between two at the same distance is settled. */
-export type MarkKind = 'playhead' | 'key' | 'edge' | 'end' | 'beat';
-const MARK_ORDER: readonly MarkKind[] = ['playhead', 'key', 'edge', 'end', 'beat'];
-
-/** A moment something may hold to: the playhead, a key, a bar's end, the start or the end of the length, a beat. */
-export type Mark = { kind: MarkKind; t: number };
-
-/** Where a drag lands: the moment, and the mark it holds to (null when it is free), so the guide can say which. */
-export type Landing = { t: number; mark: Mark | null };
+/** Beats are drawn while one is at least this wide, in pixels: nearer, their lines are a wash. */
+const BEAT_LEAST = 6;
+/** With the beats gone, the bars' lines stand at least this far apart: as four beats to a bar did just before. */
+const BARS_LEAST = 24;
 
 /**
- * The mark a moment holds to: of the marks no farther than `reach` pixels from it (at `pps` pixels a second), the
- * nearest; of two as near, the one whose kind comes first in MARK_ORDER. Free when none is in reach.
+ * What is drawn of a tempo whose beat is `beatPx` wide: every beat and every bar while there is room for the beats, and
+ * past that the bars alone, each, or every second, fourth, eighth …, the first that leaves room between two lines. So
+ * the grid thins as music counts, and at no scale does it fill the lanes.
  */
-export function holdTo(t: number, marks: Iterable<Mark>, pps: number, reach = SNAP_PX): Landing {
-  const near: { mark: Mark; px: number }[] = [];
-  for (const mark of marks) {
-    const px = Number.isFinite(mark.t) ? Math.abs(mark.t - t) * pps : Infinity;
-    if (px <= reach) near.push({ mark, px });
-  }
-  if (!near.length) return { t, mark: null };
-  near.sort((a, b) => a.px - b.px || MARK_ORDER.indexOf(a.mark.kind) - MARK_ORDER.indexOf(b.mark.kind));
-  const { mark } = near[0]!;
-  return { t: mark.t, mark };
+export function beatLines(beatPx: number, perBar: number): { beats: boolean; bars: number } {
+  const beats = beatPx >= BEAT_LEAST;
+  let bars = 1;
+  if (!beats && beatPx > 0) while (beatPx * perBar * bars < BARS_LEAST) bars *= 2;
+  return { beats, bars };
+}
+
+/** The first moment at or after 0 of something that comes back every `period` seconds and was at `first`. */
+export function phaseOf(first: number, period: number): number {
+  const over = first % period;
+  return over < 0 ? over + period : over + 0;
 }
 
 /** A key's shape, from the kind of the easing it arrives with: the value jumps (square), runs straight (circle) or eases (diamond). */

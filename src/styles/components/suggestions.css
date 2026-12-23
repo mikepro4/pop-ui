@@ -33,6 +33,7 @@
   .pu-suggestions[data-over] {
     --pu-suggestions-before: 0px;
     --pu-suggestions-after: var(--pu-suggestions-fade);
+    scroll-padding-inline-start: var(--pu-suggestions-fade);
     mask-image: linear-gradient(to right, transparent, #000 var(--pu-suggestions-before), #000 calc(100% - var(--pu-suggestions-after)), transparent);
   }
 
