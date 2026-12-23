@@ -22,7 +22,7 @@ const DOCKS = {
 type Id = keyof typeof DOCKS;
 const IDS = Object.keys(DOCKS) as Id[];
 const KEYS = { layers: '1', inspector: '2', timeline: '3' };
-/** Every panel as wide as nobody would find it by itself, all folded or all open. */
+/** Every panel at a size given to it, none of them its `rest`, all folded or all open. */
 const all = (folded: boolean): PanelLayout => ({ layers: { size: 260, folded }, inspector: { size: 300, folded }, timeline: { size: 200, folded } });
 
 useTestClock();
@@ -49,11 +49,15 @@ function Bar(): ReactNode {
   const { folded, fold } = useEditorShell();
   const [, draw] = useState(0);
   drawBar = () => draw((n) => n + 1);
-  return IDS.map((id) => h('button', { key: id, type: 'button', id: `bar-${id}`, 'aria-pressed': !folded(id), onClick: () => fold(id, !folded(id)) }, id));
+  return [
+    ...IDS.map((id) => h('button', { key: id, type: 'button', id: `bar-${id}`, 'aria-pressed': !folded(id), onClick: () => fold(id, !folded(id)) }, id)),
+    h('button', { key: 'every', type: 'button', id: 'bar-every', onClick: () => IDS.forEach((id) => fold(id, true)) }, 'Only the picture'),
+  ];
 }
 
-/** Who keeps the layout: the shell itself, or an application that gives it at once, when it is told to, or never. */
-type Keeps = 'its own' | 'given at once' | 'given late' | 'never given';
+/** Who keeps the layout: the shell itself, or an application that gives it at once (each panel no wider than 300, if it
+ *  says so), when it is told to, or never. */
+type Keeps = 'its own' | 'given at once' | 'given up to 300' | 'given late' | 'never given';
 
 function editor(keeps: Keeps, start: PanelLayout, props: Record<string, unknown> = {}) {
   const told: PanelLayout[] = [];
@@ -66,6 +70,7 @@ function editor(keeps: Keeps, start: PanelLayout, props: Record<string, unknown>
     const onLayout = (next: PanelLayout): void => {
       told.push(next);
       if (keeps === 'given at once') setLayout(next);
+      if (keeps === 'given up to 300') setLayout(Object.fromEntries(Object.entries(next).map(([id, { size, folded }]) => [id, { size: Math.min(size, 300), folded }])));
     };
     return h(EditorShell, { bar: h(Bar), start: panel('layers'), end: panel('inspector'), bottom: panel('timeline'), ...(keeps === 'its own' ? { defaultLayout: start } : { layout }), onLayout, ...props, children: null });
   }
@@ -89,7 +94,7 @@ const slot = (id: Id) => dom.document.getElementById(id)!.closest<HTMLElement>('
 const isFolded = (id: Id) => slot(id).hasAttribute('data-folded');
 /** What the bar says of a panel. */
 const barSays = (id: Id) => (dom.document.getElementById(`bar-${id}`)!.getAttribute('aria-pressed') === 'true' ? 'open' : 'folded');
-/** Mounts nothing more of this one: another follows in the same test. */
+/** Takes this one away: another follows in the same test. */
 function gone(): void {
   env.IS_REACT_ACT_ENVIRONMENT = true;
   cleanup();
@@ -110,7 +115,7 @@ async function rest(): Promise<void> {
 }
 const type = (key: string, more: Record<string, unknown> = {}, on: Element = dom.document.body) => real(on, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...more }));
 const byKey = (id: Id, more: Record<string, unknown> = {}) => type('¡', { code: `Digit${KEYS[id]}`, altKey: true, metaKey: true, ...more });
-const byButton = (id: Id) => real(dom.document.getElementById(`bar-${id}`)!, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+const byButton = (id: Id | 'every') => real(dom.document.getElementById(`bar-${id}`)!, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 
 const WAYS = {
   'its key twice': [byKey, byKey],
@@ -150,13 +155,15 @@ test('a third press after the first was answered, and before the second, turns t
   assert.equal(isFolded('layers'), true);
 });
 
-test('two panels asked to fold in one frame are both folded, however late the application', async () => {
-  const app = editor('given late', all(false));
-  await byKey('layers');
-  await byKey('inspector');
-  await byKey('timeline');
-  await app.answer();
-  assert.deepEqual(IDS.map(isFolded), [true, true, true]);
+test('every panel asked to fold in one frame is folded, by their keys or by one button for them all, however late the application', async () => {
+  for (const keeps of ['its own', 'given at once', 'given late'] as const)
+    for (const press of [() => byButton('every'), async () => void (await byKey('layers'), await byKey('inspector'), await byKey('timeline'))]) {
+      const app = editor(keeps, all(false));
+      await press();
+      await app.answer();
+      assert.deepEqual(IDS.map(isFolded), [true, true, true], keeps);
+      gone();
+    }
 });
 
 test('an application that refuses is asked anew once 400 ms have gone by with nothing new', async () => {
@@ -195,6 +202,14 @@ test('↵ on an edge turns the panel over each time too; held, a key is one pres
   await byKey('layers');
   for (let i = 0; i < 3; i += 1) await byKey('layers', { repeat: true });
   assert.deepEqual(app.folds('layers'), [true, false, true]);
+});
+
+test('an arrow on an edge goes on from the size that is drawn: at a limit of the application’s own, one press back is one back', async () => {
+  const app = editor('given up to 300', all(false));
+  const edge = slot('inspector').querySelector('.pu-dock__edge')!;
+  for (let i = 0; i < 3; i += 1) await type('ArrowLeft', {}, edge);
+  await type('ArrowRight', {}, edge);
+  assert.deepEqual([app.told[0]!.inspector!.size, app.told.at(-1)!.inspector!.size], [308, 292]);
 });
 
 test('⌘ . twice, or ⌘ . and Esc, brings the panels back, also where the application is late with the first; held, it is one press', async () => {
@@ -250,6 +265,18 @@ test('the room folds both groups at once: what is told second holds the first, h
   assert.equal(app.told.length, 2);
   await app.answer();
   assert.deepEqual(IDS.map(isFolded), [true, true, true]);
+});
+
+test('a panel the room has asked to fold, and that still stands open, is folded by its key: a person turns over what is seen', async () => {
+  const resize = fakeResize();
+  undo.push(resize.undo);
+  const app = editor('given late', all(false));
+  wide(880);
+  env.IS_REACT_ACT_ENVIRONMENT = true;
+  resize.fire();
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  await byKey('layers');
+  assert.equal(app.folds('layers').at(-1), true);
 });
 
 test('a fold that was refused is not asked for again with the next panel’s', async () => {
