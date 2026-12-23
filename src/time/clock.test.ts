@@ -236,3 +236,21 @@ test('without loop a range is only kept: the length plays to its end; with it, s
   }
   clock.pause();
 });
+
+test('a range set at every move of a hand while it plays, and loop turned off and on, lose nothing of the time between two frames', async () => {
+  const clock = createClock({ length: 10, fps: Infinity, loop: true, range: { from: 0, to: 9 } });
+  clock.play();
+  for (let i = 0; i < 60; i += 1) {
+    await wait(9);
+    clock.setRange({ from: 0, to: 9 - i / 60 });
+    await wait(7);
+  }
+  for (let i = 0; i < 60; i += 1) {
+    await wait(9);
+    clock.setLoop(i % 2 === 1);
+    await wait(7);
+  }
+  await wait(16);
+  clock.pause();
+  assert.ok(Math.abs(clock.now() - 120 * 0.016 - 0.016) < 0.017, `${clock.now()} of ${120 * 0.016}`);
+});

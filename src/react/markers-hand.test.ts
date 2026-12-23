@@ -353,6 +353,14 @@ test('⌫ is of the chosen marker or of the chosen keys, whichever has the keybo
   assert.ok(!p.m.find('[data-pu-key="k"]'));
   await strike('Backspace');
   assert.equal(p.told.markers.length, 1, 'and the marker, once no key is');
+  p.m.unmount();
+  const q = open({ markers: [mark('a', 2)], area: { from: 2.5, to: 3 } });
+  await tap(q.tab('a'), xAt(2) + 6);
+  for (const grip of ['from', 'to'] as const) {
+    act(() => q.loop(grip).focus());
+    assert.ok(await taken('Backspace'), 'and is not left to the page');
+  }
+  assert.deepEqual([q.told.markers.length, q.told.areas.length, chosen(q)], [0, 0, ['a']], 'nor the marker that is chosen');
 });
 
 test('drawn to be looked at only, it leaves the keys to others: the letters to the page, the arrows to the playhead', async () => {
