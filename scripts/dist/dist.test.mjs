@@ -385,9 +385,10 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
     // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
-    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. A line says what it does on a second
-    // line of its own, at the desk and in the sheet: 21335 measured.
-    Menu: 22800,
+    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. A line may say what it does on a second
+    // line of its own, at the desk and in the sheet: 22437 measured, 22239 before. (So does every part here that has a menu:
+    // 200 to 430 bytes each.)
+    Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that. What it carries has grown since, to 27254; and
     // what a scroll is to whatever stands beside something (float.ts), here and in all that has a menu or a tooltip:
@@ -435,9 +436,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
-    // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before. Its ceiling is held close over that, not
-    // a tenth.
-    'react/index.js': { EaseLibrary: 40500 },
+    // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before. With the second line of a menu's line:
+    // 40446. Its ceiling is held close over that, not a tenth.
+    'react/index.js': { EaseLibrary: 40900 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -480,8 +481,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // 28108, 27789 before; and 40789 with the one matcher of keys. Its ceiling is held close over that, not a tenth. The row
     // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
     // (text-keys.ts): 29160. All three with what a scroll is to a menu and a tooltip: 29829, 41488 and 32267; 29330, 40960
-    // and 31803 before.
-    'draft/index.js': { LayerRow: 31700, Layers: 41800, LayersRail: 33300 },
+    // and 31803 before. With the second line of a menu's line: 30081, 41760 and 32624.
+    'draft/index.js': { LayerRow: 31700, Layers: 42200, LayersRail: 33300 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -527,8 +528,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018.
     Inspector: 46400,
-    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured.
-    InspectorRail: 32000,
+    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured. They have grown since, to 31829; with
+    // the second line of a menu's line: 32131.
+    InspectorRail: 32700,
     // 579, 215 and 2366 measured (a key hint carries the page's words, for the names a consumer replaces).
     Skeleton: 640,
     Spinner: 240,
@@ -775,8 +777,9 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28853,
   // 55465 and 41773. PictureField carries the button, the tooltip and the menu with its sheet of lines; Focus the Frame,
   // the handles and Pair (48473 by themselves); FontPicker the popover, the chips and Select. Beside those parts they
-  // add 4.1, 7.0 and 5.4 kB.
-  const ceilings = { PictureField: 31700, Focus: 61000, FontPicker: 45900 };
+  // add 4.1, 7.0 and 5.4 kB. PictureField again, with a picture dragged out of another page, which a chat's field takes by
+  // the same hook (carried-files.ts), and the second line of a menu's line: 31820, 30921 before.
+  const ceilings = { PictureField: 32700, Focus: 61000, FontPicker: 45900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1075,9 +1078,9 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   assert.match(html, /aria-label="Ada: Not connected"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*aria-label="Ada: Not connected"/);
   assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
 
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 40762, 28966, 29697 and 11331, the
-  // menu with its sheet, the tooltip and the popover in the first three; each ceiling less than a tenth over.
-  const ceilings = { Composer: 42700, Suggestions: 31100, AnswererChip: 31900, StepsCard: 12300 };
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 42329, 30392, 30894 and 12283, the
+  // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
+  const ceilings = { Composer: 44400, Suggestions: 31900, AnswererChip: 32400, StepsCard: 12900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
