@@ -140,6 +140,11 @@
     transition: inset-inline-start var(--pu-duration-fast) var(--pu-ease-out);
   }
 
+  /* Its two arrows point away from the line whichever way the page reads. */
+  .pu-beforeafter:dir(rtl) .pu-beforeafter__grip {
+    flex-direction: row-reverse;
+  }
+
   .pu-beforeafter[data-follow="over"] > :is(.pu-beforeafter__side, .pu-beforeafter__line) {
     transition-duration: var(--pu-duration-press);
   }

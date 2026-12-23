@@ -198,14 +198,16 @@ test('what only opens something is not opened, and says why there, under a finge
   }
 });
 
-test('in a list and in a row of small starts, where the picture is small, it is said over the whole tile', () => {
-  show(got(), { view: 'list' });
-  press(well('boxes-1'));
-  assert.equal(tile('boxes-1').querySelector(':scope > .pu-librarybrowser__note')?.textContent, WHY);
-  cleanup();
-  show(got(), { groups: [{ id: 'soft', label: 'Soft', view: 'compact' }] });
-  press(well('boxes-1'));
-  assert.equal(tile('boxes-1').querySelector(':scope > .pu-librarybrowser__note')?.textContent, WHY);
+test('in a list and in a row of small starts, where the picture is small, it is said over the whole tile, its words and buttons too', () => {
+  for (const more of [{ view: 'list' }, { groups: [{ id: 'soft', label: 'Soft', view: 'compact' }] }] as const) {
+    show(got(), more);
+    press(well('boxes-1'));
+    const over = tile('boxes-1').querySelector(':scope > .pu-librarybrowser__note')!;
+    assert.equal(over.textContent, WHY);
+    // After them, so it is drawn over them.
+    assert.ok(over.previousElementSibling!.classList.contains('pu-librarybrowser__meta'));
+    cleanup();
+  }
 });
 
 test('another button of the details that is off says why at its press and at its key, for four seconds, in the place of Add’s own', () => {

@@ -122,6 +122,30 @@ test('its sign says what a press does: Listen, and Stop while it is heard; a scr
   typeKey(tile('h1'), 'Escape');
 });
 
+test('beside its Add in a narrow tile, a popover’s and under a finger, its facts begin the second line, so its name has the whole of the first; at a desk and in a row they end the first', () => {
+  const of = (part: string): string | undefined => tile('h1').querySelector(`.pu-librarybrowser__${part}`)?.textContent;
+  const told = (): string => tile('h1').getAttribute('aria-describedby')!.split(' ').map((id) => dom.document.getElementById(id)?.textContent).join(', ');
+  const narrow: { more?: More; touch?: boolean; about?: string }[] = [{ more: { form: 'popover' } }, { touch: true }, { touch: true, more: { form: 'popover' } }, { touch: true, more: { view: 'dense' }, about: '0:04 ' }];
+  for (const { about = '0:04 A low hum', ...where } of narrow) {
+    mount(h(Editor, { g: got(), ...where }));
+    assert.deepEqual([of('line'), of('about')], ['Hum 1', about], JSON.stringify(where));
+    if (about.length > 5) assert.equal(told(), `Listen, ${about}`);
+    cleanup();
+  }
+  for (const where of [{}, { more: { view: 'dense' } }, { more: { view: 'list' } }, { touch: true, more: { view: 'list' } }] as const) {
+    mount(h(Editor, { g: got(), ...where }));
+    assert.equal(of('end')!.slice(0, 4), '0:04', JSON.stringify(where));
+    assert.ok(!(of('about') ?? '').includes('0:04'));
+    cleanup();
+  }
+  // One that is not heard keeps them at the end of its name, whatever it is under; one that says nothing in short has no line for it.
+  mount(h(Editor, { g: got(), touch: true, more: { items: [{ ...HUMS[0]!, kind: 'boxes' }], kind: 'boxes' } }));
+  assert.deepEqual([of('end'), of('about')], ['0:04', 'A low hum']);
+  cleanup();
+  mount(h(Editor, { g: got(), touch: true, more: { items: [{ id: 'h1', kind: 'hums', name: 'Hum 1' }] } }));
+  assert.equal(of('about'), undefined);
+});
+
 test('its Add is its own, drawn in every view, in the popover and under a finger, and adds it without a sound; a thing that is seen has none', () => {
   const views: { more?: More; touch?: boolean }[] = [{}, { more: { view: 'dense' } }, { more: { view: 'list' } }, { more: { form: 'popover' } }, { touch: true }, { touch: true, more: { view: 'list' } }, { touch: true, more: { form: 'popover' } }];
   for (const { more, touch = false } of views) {

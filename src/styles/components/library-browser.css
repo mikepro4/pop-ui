@@ -27,7 +27,8 @@
  *   own       the name of one's own thing is typed in its place: a field over the whole line, as tall as the line
  *   heard     a thing that is heard before it is added has a round Listen of 32 px in the middle of its picture (24 in a
  *             list and a popover), the accent and Stop while it is heard; and an Add of its own at the end of its words,
- *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger
+ *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger. In a
+ *             popover's cards and under a finger its facts begin the second line, so its name has the whole of the first
  *   details   in place of the grid: Back, where the thing is from and its bookmark; the thing large (16:9, radius 10),
  *             its name, all that is said of it and its facts, then the consumer's own part. What can be done with it, Add
  *             last in the accent, stands at the end of the browser's foot, where the keys were
@@ -435,11 +436,15 @@
     flex: none;
     gap: 8px;
     align-items: center;
-    padding: 0 var(--pu-librarybrowser-pad) 8px;
+    /* Room beside the line, never in it: how many stand on it is asked of its width. */
+    margin: 0 var(--pu-librarybrowser-pad) 8px;
   }
 
+  /* As wide as it is: one that would have to be squeezed to stand here goes behind the button instead. */
   .pu-librarybrowser__control {
+    flex: none;
     min-width: 0;
+    max-width: 100%;
   }
 
   .pu-librarybrowser__controls > .pu-librarybrowser__control > :is(.pu-field:not(.pu-segmented), .pu-value) {
@@ -642,11 +647,19 @@
     padding: 4px 8px;
     border-radius: inherit;
     background: var(--pu-over-ground);
+    /* The words of the picture under it, or of its row, are not read through these. */
+    backdrop-filter: blur(6px);
     color: var(--pu-over-ink);
     font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
     text-align: center;
     text-wrap: balance;
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  /* Over a picture it is cut by the picture's own corners: no edge of the picture shines round it. */
+  .pu-librarybrowser__well > .pu-librarybrowser__note {
+    inset: -1px;
+    border-radius: 0;
   }
 
   /* What a press on a thing that is heard does: Listen, and Stop on the one that is heard. */
@@ -702,8 +715,10 @@
   }
 
   /* A thing still coming has no buttons: at a desk its line is as tall as its neighbours', which have, so their second
-     lines stand level. (A popover's and a compact tile have none at all.) */
-  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__row:not([data-shape="small"], [data-shape="compact"]) .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__line {
+     lines stand level. (A popover's and a compact tile have none at all.) So is that of one that is heard, whose Add stands
+     beside it. */
+  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__row:not([data-shape="small"], [data-shape="compact"]) .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__line,
+  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__line {
     min-height: max(24px, var(--pu-iconbutton));
   }
 
@@ -756,6 +771,12 @@
     -webkit-user-select: text;
   }
 
+  /* In a row, and beside an Add of its own, the field ends where the line does. */
+  :is(.pu-librarybrowser__row[data-shape="list"], .pu-librarybrowser__tile[data-plays]) .pu-librarybrowser__naming {
+    width: calc(100% + 4px);
+    margin-inline-end: 0;
+  }
+
   /* The facts and the hover actions share one cell: the actions stand over the facts' place, so the line keeps its
      width either way. */
   .pu-librarybrowser__end {
@@ -789,8 +810,9 @@
     visibility: visible;
   }
 
-  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts,
-  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
+  /* Where there are none (a popover, a finger), the facts stay. */
+  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child),
+  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child) {
     visibility: hidden;
   }
 
@@ -809,6 +831,16 @@
     grid-row: 1 / span 2;
     grid-column: 2;
     align-self: start;
+  }
+
+  /* With no second line it stands in the middle of the first. */
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__meta:not(:has(> .pu-librarybrowser__about)) > .pu-librarybrowser__take {
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .pu-librarybrowser__about > .pu-librarybrowser__facts {
+    margin-inline-end: 3px;
   }
 
   .pu-librarybrowser__about {
@@ -932,6 +964,11 @@
     gap: 8px;
     align-items: center;
     color: var(--pu-ink-3);
+  }
+
+  /* Back points to where its line begins. */
+  .pu-librarybrowser__detailshead:dir(rtl) > .pu-iconbutton:first-child svg {
+    rotate: 0.5turn;
   }
 
   .pu-librarybrowser__crumb {
@@ -1089,6 +1126,11 @@
     flex-basis: 0;
   }
 
+  /* While a question of yours is asked in the foot, what stands at its end does nothing: its keys are the question's. */
+  .pu-librarybrowser__foot > [inert] {
+    visibility: hidden;
+  }
+
   .pu-librarybrowser__keys {
     display: flex;
     flex: none;
@@ -1232,6 +1274,13 @@
     .pu-librarybrowser__tick {
       background: Highlight;
       color: HighlightText;
+    }
+
+    /* A contrast theme keeps the clearness of a ground: this one has none. */
+    .pu-librarybrowser__note {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      backdrop-filter: none;
     }
 
     .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__name {

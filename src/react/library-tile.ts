@@ -103,11 +103,14 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
     };
     return t.touch || shape === 'dense' || small ? createElement(IconButton, { ...its, icon: PlusIcon, label: add }) : createElement(Button, { ...its, tone: 'quiet', children: add });
   };
-  // Over its picture, or over all of it where that is small.
+  // Over its picture, or over all of it where that is small (after its words, so it is over their buttons too).
   const inWell = shape !== 'list' && shape !== 'compact';
   const said = t.noted ? createElement('span', { className: 'pu-librarybrowser__note', 'aria-hidden': true }, t.noted) : null;
   // Its second line: what it is, or why it is not here yet when that was said in words.
   const about = showsAbout(shape) ? ((typeof item.coming === 'string' ? item.coming : item.about) ?? null) : null;
+  // Its facts end the first line; beside an Add of its own in a narrow tile they begin the second, and its name has the first.
+  const facts = item.facts && shape !== 'compact' ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null;
+  const below = facts !== null && plays && (small || (t.touch && shape !== 'list'));
   return createElement(
     'div',
     {
@@ -175,7 +178,6 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       t.added ? createElement('span', { className: 'pu-librarybrowser__tick', 'data-pu-round': '', 'aria-hidden': true }, createElement(CheckIcon)) : null,
       inWell ? said : null,
     ),
-    inWell ? null : said,
     createElement(
       'div',
       { className: 'pu-librarybrowser__meta' },
@@ -198,7 +200,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
         createElement(
           'span',
           { className: 'pu-librarybrowser__end' },
-          item.facts && shape !== 'compact' ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
+          below ? null : facts,
           t.touch || small || coming !== null
             ? null
             : createElement(
@@ -214,13 +216,14 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
               ),
         ),
       ),
-      about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
+      about === null && !below ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, below ? facts : null, below ? ' ' : null, about),
       coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
       why === null ? null : createElement('span', { id: `${id}-why`, hidden: true }, why),
       plays ? addButton(true) : null,
       createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
       plays ? createElement('span', { id: `${id}-hear`, hidden: true }, hear) : null,
     ),
+    inWell ? null : said,
     owned.menu,
   );
 }

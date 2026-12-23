@@ -427,6 +427,9 @@ test('asked about first, in the foot or in a dialog, from the grid or the detail
           press(line('Delete'));
         } else typeKey(from === 'the grid' ? tile('f2') : details()!, 'Backspace', REMOVE);
         same(active(), q('#yes'), `${name}: the question has the keyboard`);
+        // What stands beside a question in the foot does nothing meanwhile, and by this it is not drawn.
+        const end = q(`.pu-librarybrowser__${from === 'its details' ? 'detailsfoot' : 'keys'}`)!;
+        if (asks === 'foot') assert.ok(end.parentElement!.classList.contains('pu-librarybrowser__foot') && end.hasAttribute('inert'), name);
       };
       // A dialog gives it back once it has left the page.
       const answer = (how: () => void): Promise<void> => act(async () => how());

@@ -78,8 +78,8 @@ export type LibraryPictureState = PictureState & { large: boolean; playing: bool
  *  (each of more asks for itself, with `useLive`); `touch`, it is under a finger. */
 export type LibraryMoreState = { live: boolean; touch: boolean };
 
-/** How the browser is to be closed: by Esc, or a phone's Back; by its button, or as its sheet is put away under a finger; by a
- *  press on the page beside it. */
+/** How the browser is to be closed: by Esc, or a phone's Back; by its button, or as its sheet is put away under a finger; the
+ *  window form also by a press on the page beside it. */
 type Closed = 'escape' | 'button' | 'outside';
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
@@ -225,9 +225,12 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    * const [asked, setAsked] = useState<Film | null>(null);
    * const question = useRef<HTMLDivElement | null>(null);
    * useOverlay(asked !== null, question, { onClose: () => setAsked(null) }); // Esc, or a press elsewhere, keeps it
+   * // Its `key` tells it from the foot it stands in the place of: its button is drawn anew, and takes the keyboard.
    * <LibraryBrowser {...rest}
    *   onDelete={(film) => { setAsked(film); return false; }}
-   *   foot={asked && <div ref={question}>Delete “{asked.name}”? <Button autoFocus onClick={() => { remove(asked); setAsked(null); }}>Delete</Button></div>} />
+   *   foot={asked
+   *     ? <div key="asked" ref={question}>Delete “{asked.name}”? <Button autoFocus onClick={() => { remove(asked); setAsked(null); }}>Delete</Button></div>
+   *     : <WhereItGoes key="goes" />} />
    */
   onDelete?(item: T): void;
   menu?(item: T): readonly MenuEntry[] | false;
