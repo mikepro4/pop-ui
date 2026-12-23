@@ -3,32 +3,35 @@
 // scrolled there, the thing in hand is brought in clear of that fade by scrolling the row alone and never the page, and
 // a wheel turned up or down moves it along when its part says so.
 import { useEffect, useMemo, useRef, type DependencyList, type RefObject } from 'react';
-import { isRtl } from './float.ts';
+import { isRtl, watchSize } from './float.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
-/** Marks a scrolling row at its end (the fade then goes), in either direction. Empty room that the row keeps after its last
- *  thing, given as its scroll-padding there, is its end already. */
+/** Marks a scrolling row at its end (the fade then goes), in either direction, and one that has left its start
+ *  (`data-begun`: a row may fade there too). Empty room that the row keeps after its last thing, given as its scroll-padding
+ *  there, is its end already. */
 export function markEnd(box: HTMLElement): void {
   const travel = box.scrollWidth - box.clientWidth;
   const at = Math.abs(box.scrollLeft);
   const room = parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).scrollPaddingInlineEnd ?? '') || 0;
   const end = travel <= 1 || at >= travel - 1 - room;
+  const begun = travel > 1 && at > 1;
   if (end !== box.hasAttribute('data-end')) box.toggleAttribute('data-end', end);
+  if (begun !== box.hasAttribute('data-begun')) box.toggleAttribute('data-begun', begun);
 }
 
 /** Whether a row holds more than its room. */
 export const overflows = (box: HTMLElement): boolean => box.scrollWidth > box.clientWidth + 1;
 
-/** `item` shown whole inside the row, clear of the fade (`fade` names its token) and of the row's own room at its start, or
- *  from its start where the row is too narrow for that; measured as drawn, so it holds in a right-to-left row and whatever
- *  margin the row stands at. */
+/** `item` shown whole inside the row, clear of the fade (`fade` names its token) and of the row's own room at its start (a
+ *  row that fades there too says so by its scroll-padding), or from its start where the row is too narrow for that; measured
+ *  as drawn, so it holds in a right-to-left row and whatever margin the row stands at. */
 export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   if (!overflows(box)) return;
   const view = box.getBoundingClientRect();
   const it = item.getBoundingClientRect();
   const style = box.ownerDocument.defaultView?.getComputedStyle(box);
   const room = parseFloat(style?.getPropertyValue(fade) ?? '') || 0;
-  const start = parseFloat(style?.paddingInlineStart ?? '') || 0;
+  const start = Math.max(parseFloat(style?.paddingInlineStart ?? '') || 0, parseFloat(style?.scrollPaddingInlineStart ?? '') || 0);
   const rtl = isRtl(box);
   // The fade stands at the end the row scrolls toward: room is kept for it there.
   const left = view.left + (rtl ? room : start);
@@ -37,6 +40,22 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   else if (it.left < left) box.scrollLeft -= left - it.left;
   else if (it.right > right) box.scrollLeft += it.right - right;
   markEnd(box);
+}
+
+/** Marks a row that holds more than its room (`data-over`: a fade then stands at its end), while `on`: as it is drawn, as
+ *  its things change (`deps`) and as it changes size. */
+export function useOverflow(row: RefObject<HTMLElement | null>, on: boolean, deps: DependencyList): void {
+  useBrowserLayoutEffect(() => {
+    const box = row.current;
+    if (!box || !on) return;
+    const over = (): void => void box.toggleAttribute('data-over', overflows(box));
+    over();
+    const stop = watchSize([box], over);
+    return () => {
+      stop();
+      box.removeAttribute('data-over');
+    };
+  }, [on, ...deps]);
 }
 
 /** On Windows and Linux a wheel turned up or down moves a row that scrolls sideways, until its end; on a Mac a

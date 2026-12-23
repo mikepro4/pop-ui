@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
+import { AnswererChip } from './answerer-chip.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
@@ -18,6 +19,7 @@ import { Chips } from './chips.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
@@ -51,8 +53,10 @@ import { Section } from './section.ts';
 import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
+import { StepsCard } from './steps-card.ts';
 import { SelectionBox } from './selection-box.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { Swatch } from './swatch.ts';
 import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
@@ -125,6 +129,7 @@ const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture
 const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', undoable: true, changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }] };
 const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: acts, onGoTo: acts, onReply: acts, onBackTo: acts, onStop: acts, onJobStop: acts, onKeep: acts });
 const ANSWERED = (): ReactNode => talk(ANSWER);
+const NEXT = (): ReactNode => h(Suggestions, { items: [{ id: 'a', text: 'Own' }], onPick: acts, onDraft: acts, onDismiss: acts });
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: acts } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead));
 const STOPS = (): ReactNode => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onInput: acts, onCommit: acts });
 const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h: 50 } }]), selected: ['a'], onSelect: acts, onInput: acts, onCommit: acts };
@@ -209,6 +214,8 @@ const STAGES: Stage[] = [
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
   { part: 'SelectionBox', file: 'selection-box.ts', on: '.pu-selection', opens: 'row', tree: PICTURE },
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: STOPS },
+  { part: 'Suggestions', file: 'suggestions.ts', on: '.pu-suggestions__chip', tree: NEXT },
+  { part: 'Suggestions, beside them', file: 'suggestions.ts', on: '.pu-suggestions', keys: null, opens: 'row', tree: NEXT },
   { part: 'Stops, beside its bar', file: 'stops.ts', on: '.pu-stops__head', keys: null, tree: STOPS },
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: acts, menu: LINES }) },
   { part: 'TabBar', file: 'foot-row.ts', on: '.pu-tabbar__item', keys: null, opens: 'name', right: 'row', tree: () => h(TabBar, { items: [PLACE], value: 'a', onSelect: acts }) },
@@ -242,6 +249,21 @@ const STAGES: Stage[] = [
 const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'BezierPad that is off', tree: () => h(BezierPad, { ease: 'out', onCommit: acts, disabled: 'Not now' }) },
   { part: 'Chips, one with a reason', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X', disabled: 'Not now' }], onCommit: acts }) },
+  {
+    part: 'Composer, with something of everything',
+    tree: () =>
+      h(Composer, {
+        onSend: acts,
+        attachments: [{ id: 'a', label: 'bay.png' }],
+        onRemoveAttachment: acts,
+        waiting: [{ id: 'w', text: 'Then the title' }],
+        onWaiting: acts,
+        held: 'Not connected yet.',
+        heldAction: { label: 'Connect', onPress: acts },
+        addMenu: LINES,
+        end: h(AnswererChip, { name: 'Ada', state: 'not-connected', sheet: 'Of Ada' } as never),
+      }),
+  },
   { part: 'EaseRow, a menu with no lines', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onInput: acts, onCommit: acts, menu: [] }) },
   { part: 'Focus', tree: () => h(Focus, { label: 'Own', picture: () => null, ratio: 1.5, value: { x: 0.4, y: 0.6 }, onInput: acts, onCommit: acts } as never) },
   { part: 'Frame, a menu with no lines', tree: () => h(Frame, { title: 'Own', menu: [] }, h(Handle, { ...HANDLE, menu: [] })) },
@@ -267,6 +289,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
       }),
   },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: acts, disabled: 'Not now' }) },
+  { part: 'StepsCard', tree: () => h(StepsCard, { title: 'Own', steps: [{ id: 'a', title: 'Open it', state: 'next', action: 'Open' }], onAction: acts }) },
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
   { part: 'StaggerPad over several', tree: () => h(StaggerPad, { ...STAGGER, mixed: true }) },
   { part: 'StaggerPad, ticks', tree: () => h(StaggerPad, { ...STAGGER, count: 60 }) },
@@ -302,6 +325,8 @@ const menus = (): (string | null)[] => [...dom.document.querySelectorAll('[role=
 const empty = (): number => [...dom.document.querySelectorAll('[role="menu"]')].filter((menu) => !menu.querySelector('[role^="menuitem"]')).length;
 /** Dialogs, but for the sheet that a menu is drawn in under a finger. */
 const dialogs = (): number => [...dom.document.querySelectorAll('[role="dialog"]')].filter((dialog) => !dialog.querySelector('[role="menu"]')).length;
+/** What is drawn as held, dragged or scrubbed; `data-held` is a part's own word for something else too. */
+const inHand = (): number => dom.document.querySelectorAll('#part [data-held], #part [data-dragging], #part [data-scrubbing], #part [data-scrub]').length;
 let pointers = 300;
 
 /** Time passes, on both clocks: a name that was shown has gone, and the next press is no double tap of the last. */
@@ -429,6 +454,7 @@ for (const { stands, part, tree } of WALKS)
         asked = ticks = done = 0;
         let lifted = false;
         const before = dialogs();
+        const rests = inHand();
         await hold(held, phone, () => {
           lifted = dom.document.querySelector('#part [data-lifted], #part [data-dragging]') !== null;
           // The ⋯ of a scene that is lifted opens its menu as the finger lifts, where that has not gone on.
@@ -442,7 +468,7 @@ for (const { stands, part, tree } of WALKS)
         assert.equal(ticks, seen || lifted ? 1 : 0, `${place}: ${ticks} ticks, and ${seen || lifted ? 'one thing' : 'nothing'} is seen, a phone’s word ${phone}`);
         answers.push(JSON.stringify([menus(), names(), asked, lifted]));
         await close();
-        assert.equal(dom.document.querySelectorAll('#part [data-held]:not(.pu-sidenav), #part [data-dragging], #part [data-scrubbing], #part [data-scrub]').length, 0, `${place}: still drawn as held, a phone’s word ${phone}`);
+        assert.equal(inHand(), rests, `${place}: still drawn as held, a phone’s word ${phone}`);
       }
       assert.deepEqual([...new Set(answers)], answers.slice(0, 1), `${place}: with a phone’s own word for it the answer is the same`);
       asked = 0;
