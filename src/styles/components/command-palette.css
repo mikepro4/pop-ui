@@ -325,7 +325,7 @@
      name gives way. */
   .pu-command__where {
     flex: 0 1000000 max-content;
-    width: 40%;
+    width: 25%;
     margin-inline-start: 6px;
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
@@ -532,13 +532,24 @@
       border: 1px solid CanvasText;
     }
 
-    /* The lines that part the field and the last line from what is found: a shadow is not drawn there. */
-    .pu-command__find {
-      background: linear-gradient(CanvasText, CanvasText) bottom / 100% 1px no-repeat;
+    /* The lines that part the field and the last line from what is found: neither a shadow nor a gradient is drawn there. */
+    .pu-command__find,
+    .pu-command__trail {
+      position: relative;
+
+      &::after {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: 1px;
+        background: CanvasText;
+        content: "";
+      }
     }
 
-    .pu-command__trail {
-      background: linear-gradient(CanvasText, CanvasText) top / 100% 1px no-repeat;
+    .pu-command__trail::after {
+      top: 0;
+      bottom: auto;
     }
 
     .pu-command__within {

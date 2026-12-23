@@ -74,9 +74,9 @@ test('the names stand on one line: one with no icon of its own under the others;
   assert.deepEqual([decl(ticked, 'flex-grow'), decl('.pu-command__tick', 'margin-inline-end')], ['0', 'auto']);
 });
 
-test('where there is too little room, where it lives gives way first, down to two fifths of the row; then the name; its keys never', () => {
+test('where there is too little room, where it lives gives way first, down to a quarter of the row; then the name; its keys never', () => {
   // The least width that a flexed box has by itself is the smaller of its width and its words'.
-  assert.deepEqual([decl('.pu-command__where', 'flex'), decl('.pu-command__where', 'width'), decl('.pu-command__where', 'min-width'), decl('.pu-command__where', 'overflow')], ['0 1000000 max-content', '40%', undefined, undefined]);
+  assert.deepEqual([decl('.pu-command__where', 'flex'), decl('.pu-command__where', 'width'), decl('.pu-command__where', 'min-width'), decl('.pu-command__where', 'overflow')], ['0 1000000 max-content', '25%', undefined, undefined]);
   assert.deepEqual([decl('.pu-command__where > bdi', 'display'), decl('.pu-command__where > bdi', 'overflow'), decl('.pu-command__where > bdi', 'text-overflow')], ['block', 'hidden', 'ellipsis']);
   assert.deepEqual([decl('.pu-command__label', 'flex'), decl('.pu-command__text', 'flex'), decl('.pu-command__keys', 'flex')], ['1 1 auto', '1 1 auto', 'none']);
   const name = '.pu-command-sheet .pu-command__rows .pu-command__label';
@@ -138,6 +138,11 @@ test('in a contrast theme the row in hand, the section it is narrowed to and the
   assert.equal(decl('.pu-command__within', 'outline', forced), '1px solid CanvasText');
   assert.equal(decl('.pu-command__letters', 'text-decoration', forced), 'underline');
   assert.equal(decl('.pu-command__row[aria-disabled]', 'color', forced), 'GrayText');
-  // A shadow is not drawn there: the lines at the field and at the last row are.
-  for (const [part, side] of [['.pu-command__find', 'bottom'], ['.pu-command__trail', 'top']]) assert.equal(decl(part!, 'background', forced), `linear-gradient(CanvasText, CanvasText) ${side} / 100% 1px no-repeat`);
+  // Neither a shadow nor a gradient is drawn there: the lines at the field and at the last row are boxes of the system's ink.
+  for (const [part, edge, other] of [['.pu-command__find', 'bottom', undefined], ['.pu-command__trail', 'top', 'auto']] as const) {
+    assert.equal(decl(part, 'position', forced), 'relative', part);
+    const line = (prop: string): string | undefined => decl(`${part}::after`, prop, forced);
+    assert.deepEqual([line('background'), line('height'), line('inset-inline'), line(edge)], ['CanvasText', '1px', '0', '0'], part);
+    if (other) assert.equal(line('bottom'), other, part);
+  }
 });

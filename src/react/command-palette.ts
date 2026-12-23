@@ -272,6 +272,8 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const asked = `${within ?? ''}\n${said}`;
   const taken = useRef({ asked: '', key: '', byKeys: false });
+  /** Where the arrows left the list. */
+  const stood = useRef(0);
   const kept = taken.current.asked === asked ? stops.findIndex(({ key }) => key === taken.current.key) : -1;
   const best = stops.findIndex(({ key, line }) => line && !line.disabled && key !== TRAIL);
   const at = kept >= 0 ? kept : best >= 0 || coming ? best : trail ? stops.length - 1 : stops.length ? 0 : -1;
@@ -311,11 +313,21 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
     take(stops[to]!, true);
     const row = drawnAt(to);
     const box = rows.current!;
-    if (!row || !box.contains(row)) return;
-    // The first of a section comes with its title.
-    const title = row.previousElementSibling;
-    if (title && !title.hasAttribute('data-at')) revealIn(box, title as HTMLElement);
-    revealIn(box, row, INSET);
+    if (row && box.contains(row)) {
+      // The first of a section comes with its title.
+      const title = row.previousElementSibling;
+      if (title && !title.hasAttribute('data-at')) revealIn(box, title as HTMLElement);
+      revealIn(box, row, INSET);
+    }
+    stood.current = box.scrollTop;
+  };
+  /** Scrolled by hand, the row goes from beside what the arrows brought to it (its tooltip): that is let go of. */
+  const onScroll = ({ currentTarget: box }: ReactUIEvent<HTMLElement>): void => {
+    // Written to it, and not drawn anew.
+    box.toggleAttribute('data-scrolled', box.scrollTop > 0);
+    if (!taken.current.byKeys || box.scrollTop === stood.current) return;
+    taken.current = { ...taken.current, byKeys: false };
+    redraw();
   };
 
   const copy = (): void => void page().defaultView?.navigator.clipboard?.writeText(stops[at]?.line?.label ?? '').catch(() => undefined);
@@ -499,12 +511,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
       },
       h(
         'div',
-        {
-          ref: rows,
-          className: 'pu-command__rows',
-          // Written to it, and not drawn anew.
-          onScroll: ({ currentTarget: box }: ReactUIEvent<HTMLElement>) => void box.toggleAttribute('data-scrolled', box.scrollTop > 0),
-        },
+        { ref: rows, className: 'pu-command__rows', onScroll },
         sections.map((one) => {
           const titled = `${idOf(one.id)}-title`;
           return h(

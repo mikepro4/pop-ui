@@ -304,6 +304,25 @@ test('one that is off comes last and says why, at rest under the pointer and at 
   assert.ok(q('[role="tooltip"]') === null, 'gone with the hand');
 });
 
+test('what the arrows brought beside a row stays as the list comes to that row, and goes as it is scrolled by hand: nothing hangs in the air', async () => {
+  opened({}, 'opener');
+  await typeInto(field(), 'e');
+  const box = q('.pu-command__rows');
+  box.getBoundingClientRect = () => ({ top: 0, bottom: 60, height: 60 }) as DOMRect;
+  Object.defineProperty(box, 'offsetHeight', { value: 60 });
+  const row = rowOf('Delete it');
+  row.getBoundingClientRect = () => ({ top: 90 - box.scrollTop, bottom: 124 - box.scrollTop, height: 34 }) as DOMRect;
+  const scrolls = (): void => fire(box, new dom.Event('scroll'));
+  type(field(), UP);
+  assert.equal(box.scrollTop, 70);
+  scrolls();
+  assert.ok(q('[role="tooltip"]') !== null);
+  box.scrollTop = 20;
+  scrolls();
+  assert.ok(q('[role="tooltip"]') === null);
+  assert.equal(inHand(), 'Delete it', 'the row is in hand still');
+});
+
 test('a row that a narrow window cuts is read whole in its tooltip, at once by the arrows; where it lives and why it is off with it', async () => {
   const proto = dom.HTMLElement.prototype;
   const had = Object.getOwnPropertyDescriptor(proto, 'scrollWidth');
@@ -635,6 +654,9 @@ test('the list follows the row in hand, with the room round the rows, and the fi
   assert.deepEqual([inHand(), box.scrollTop], [first, 0]);
   type(field(), UP);
   assert.equal(box.scrollTop, y + 6 - HEIGHT, 'round to the last');
+  type(field(), UP);
+  type(field(), UP);
+  assert.deepEqual([inHand(), box.scrollTop], ['Page 3', y - 28 - 3 * 34 - 6], 'the room is over it as it is under it');
   const scrolled = (): boolean => (fire(box, new dom.Event('scroll')), box.hasAttribute('data-scrolled'));
   assert.ok(scrolled());
   await typeInto(field(), 'l');
@@ -642,12 +664,17 @@ test('the list follows the row in hand, with the room round the rows, and the fi
   assert.ok(!scrolled());
 });
 
-test('a key pressed on a section’s chip, where a reader’s cursor may be, is the chip’s: no row is run', () => {
+test('a key pressed on a section’s chip or on the tile at the field’s end, where a reader’s cursor may be, is that button’s', async () => {
   opened({ sources: SOURCES });
-  const chip = all('[role="radio"]')[2]!;
-  act(() => chip.focus());
-  type(chip, ENTER);
-  assert.ok(palette() !== null && log.length === 0);
+  await typeInto(field(), 'l');
+  for (const button of [all('[role="radio"]')[2]!, q('.pu-command__esc')]) {
+    act(() => button.focus());
+    assert.ok(!type(button, ENTER).defaultPrevented, 'the browser presses it');
+    assert.ok(palette() !== null && log.length === 0, 'and no row is run');
+    act(() => button.focus());
+    type(button, TAB);
+    assert.ok(q('.pu-command__within') === null, 'nor is another section walked to');
+  }
 });
 
 test('the pointer takes the row it moves to, not one that comes under it; new words put the best row in hand again', async () => {
