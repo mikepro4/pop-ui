@@ -37,7 +37,7 @@ import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { joinRefs, ownEvents, useBrowserLayoutEffect, type Align } from './parts.ts';
+import { endHere, joinRefs, ownEvents, useBrowserLayoutEffect, type Align } from './parts.ts';
 import { usePicturesMessages } from './pictures-messages.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
@@ -215,7 +215,7 @@ function FontList(props: ListProps): JSX.Element {
       if (!event.repeat && row && row.heading === undefined) keep(row.font.family);
     }
     // What is typed here is the search's, and no shortcut of the application's.
-    if (key.length === 1 || key === 'Enter') event.stopPropagation();
+    if (key.length === 1 || key === 'Enter') endHere(event);
   };
 
   // --------------------------------------------------------------------------------------------------- the pointer

@@ -25,7 +25,7 @@ import { nextGesture } from './gesture.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { keySteps } from './key-steps.ts';
 import { useMessages } from './messages-provider.ts';
-import { drawIcon, joinRefs, warnOnce, type IconLike } from './parts.ts';
+import { drawIcon, endHere, joinRefs, warnOnce, type IconLike } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -158,7 +158,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       return;
     }
     // ↵ and Space press the segment and go no further: an application's Play on Space does not also run.
-    if (key === ' ' || key === 'Enter') event.stopPropagation();
+    if (key === ' ' || key === 'Enter') endHere(event);
     if (off || event.metaKey || event.ctrlKey || event.altKey) return;
     const at = options.findIndex((o) => segments.get(o.value) === event.target);
     if (at < 0) return;
@@ -241,7 +241,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         steps.heed(event);
         steps.release(event.key);
-        if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+        if (event.key === ' ' || event.key === 'Enter') endHere(event);
       },
       onBlur: (event: { relatedTarget: EventTarget | null; currentTarget: Element }) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) steps.leave();

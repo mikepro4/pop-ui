@@ -21,7 +21,7 @@ import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './cho
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, endHere, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
 
@@ -103,10 +103,10 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
         if (event.key !== ' ') return;
         byKey.current = true;
         // The key is the control's: an application's Play on Space does not also run.
-        event.stopPropagation();
+        endHere(event);
       },
       onKeyUp: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-        if (event.key === ' ') event.stopPropagation();
+        if (event.key === ' ') endHere(event);
       },
       onBlur: () => {
         byKey.current = false;

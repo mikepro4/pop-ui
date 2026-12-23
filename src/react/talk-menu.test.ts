@@ -171,6 +171,8 @@ test('on a link in a turn the browser shows its own menu, by the mouse, the key 
   const page: string[] = [];
   const link = (text: string): ReactNode => h('p', null, text, ' ', h('a', { href: 'https://example.org/a' }, h('b', null, 'the page')), h('a', { id: 'no-address' }, ' without'));
   const t = talk({ renderText: link }, (all) => h('div', { onContextMenu: () => page.push('menu'), onKeyDown: () => page.push('key') }, all));
+  // (What listens on the root, once it is drawn, is the page where the root is the document itself.)
+  t.host.addEventListener('contextmenu', () => page.push('menu, at the root'));
   const words = t.at('.pu-talk__text a b');
   assert.equal(rightPress(words).defaultPrevented, false);
   assert.ok(!menu());

@@ -15,7 +15,7 @@ import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import { keyboardOf } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
-import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, drawIcon, endHere, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
@@ -184,7 +184,7 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
       const chord = press.metaKey || press.ctrlKey;
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text keeps (⌘ S) is
       // the application's, and goes on.
-      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) event.stopPropagation();
+      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) endHere(event);
       if (composing) return;
       if (key === 'Enter') {
         event.preventDefault();

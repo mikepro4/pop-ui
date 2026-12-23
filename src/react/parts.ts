@@ -94,6 +94,16 @@ export function ownEvents<H extends Record<string, ((event: never) => void) | un
   return out as H;
 }
 
+/**
+ * Ends an event at the part it is for, where the browser does the rest: ↵ on a button, a letter typed, a copy, its own menu over a
+ * link. (What a part does itself it prevents, which tells the page as much.) React hears events at its root. Where that is the
+ * document, the page listens there beside it, and a stop of React's alone keeps nothing from it.
+ */
+export function endHere(event: { stopPropagation(): void; nativeEvent: Event }): void {
+  event.stopPropagation();
+  event.nativeEvent.stopImmediatePropagation();
+}
+
 /** The layout effect in a browser and nothing on a server (where it would warn). */
 export const useBrowserLayoutEffect: typeof useLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
