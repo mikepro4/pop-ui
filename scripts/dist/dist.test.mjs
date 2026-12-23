@@ -388,8 +388,9 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before.
     Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
-    // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
-    Popover: 27300,
+    // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over. What it carries
+    // has grown since, to 27265; the one answer of a hold that a phone says for itself too (hold.ts) makes it 27348.
+    Popover: 30000,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
     // 22964 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 24745; the keys make
     // it 25408.
@@ -401,8 +402,9 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
     // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
-    // of themselves: 25583, 25282 before.
-    Panel: 26300,
+    // of themselves: 25583, 25282 before. What it carries has grown since, to 26280; the one answer of a hold makes it
+    // 26390.
+    Panel: 29000,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -473,10 +475,10 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
     // it; with a sheet fitted to its lines, and layers that tell the toasts of themselves: 38885, 38584 before, and a row
-    // 28108, 27789 before; and 40789 with the one matcher of keys. Its ceiling is held close over that, not a tenth. The row
-    // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
-    // (text-keys.ts): 29160.
-    'draft/index.js': { LayerRow: 31700, Layers: 41100, LayersRail: 32200 },
+    // 28108, 27789 before; and 40789 with the one matcher of keys. What it carries has grown since, to 41039; the one answer
+    // of a hold makes it 41124. Its ceiling is held close over that, not a tenth. The row again, with the names of its
+    // tooltips' keys and with what the field of its name leaves to the application (text-keys.ts): 29160.
+    'draft/index.js': { LayerRow: 31700, Layers: 41600, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -519,8 +521,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured.
-    Inspector: 44600,
+    // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. What
+    // they carry has grown since, to 44531; the one answer of a hold makes it 44637.
+    Inspector: 49000,
     // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured.
     InspectorRail: 32000,
     // 579, 215 and 2366 measured (a key hint carries the page's words, for the names a consumer replaces).
