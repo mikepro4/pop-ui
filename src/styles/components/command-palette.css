@@ -462,6 +462,7 @@
     & .pu-sheet__inner {
       display: flex;
       flex-direction: column;
+      container: pu-command / size;
     }
 
     & .pu-command__all {
@@ -516,6 +517,33 @@
       overflow-wrap: anywhere;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
+    }
+  }
+
+  /* A phone on its side with its keyboard up leaves a strip: its field stays, and all the rest scrolls under it. */
+  @container pu-command (max-height: 260px) {
+    .pu-command-sheet {
+      & .pu-command__all {
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+      }
+
+      & .pu-command__find {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--pu-ground-sheet);
+      }
+
+      & .pu-command__list {
+        flex: 1 0 auto;
+        overflow: visible;
+      }
+
+      & .pu-command__trail {
+        position: static;
+      }
     }
   }
 
