@@ -34,6 +34,14 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   markEnd(box);
 }
 
+/** On Windows and Linux a wheel turned up or down moves a row that scrolls sideways, until its end; on a Mac a
+ *  trackpad goes sideways itself. ⇧ turns it on every system. */
+export function wheelTurns(event: WheelEvent, box: HTMLElement): 'within' | false {
+  if (event.ctrlKey || event.metaKey) return false;
+  const os = box.ownerDocument.documentElement.getAttribute('data-os');
+  return event.shiftKey || os === 'windows' || os === 'linux' ? 'within' : false;
+}
+
 export type Reveal = {
   /** The row's pointerdown, in the capture phase. */
   press(): void;
