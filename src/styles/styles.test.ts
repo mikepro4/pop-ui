@@ -202,6 +202,19 @@ test('corners: a superellipse, and every radius at 0.8 where corner-shape is not
   for (const [n, v] of derived) if (n.startsWith('--pu-radius-')) assert.match(v, /\* var\(--pu-radius-scale\)\)$/, n);
 });
 
+test('what a part draws in its ::before and ::after, a line on its edge or a ring round it, has the part’s own corner; the ends of a pill are half circles', () => {
+  const parts = '[class^="pu-"], [class*=" pu-"]';
+  for (const half of ['::before', '::after']) {
+    const rule = all.filter((b) => selectors(b.prelude).includes(`:where(${parts})${half}`)).flatMap((b) => b.decls);
+    assert.deepEqual(rule.filter((d) => d.prop === 'corner-shape').map((d) => d.value), ['inherit'], half);
+  }
+  // A box twice as long as its radius from side to side, in px: thinner than 3 px no eye tells the two apart.
+  const px = (b: Block, ...names: string[]): number => Number(/^([\d.]+)px$/.exec(b.decls.find((d) => names.includes(d.prop))?.value ?? '')?.[1]);
+  const pills = all.filter((b) => [px(b, 'height', 'block-size'), px(b, 'width', 'inline-size')].some((side) => side > 3 && side === 2 * px(b, 'border-radius')));
+  assert.ok(pills.length >= 3, `${pills.length}`);
+  for (const b of pills) assert.ok(b.decls.some((d) => d.prop === 'corner-shape' && d.value === 'round'), `${b.file}: ${b.prelude}`);
+});
+
 test('less motion: every duration of the chrome is 0 but the spinner’s, and a press does not give', () => {
   const reduced = props(blockOf(sheets, ':root', ['@media (prefers-reduced-motion: reduce)']));
   const raw = props(blockOf(sheets, PRELUDE.raw));

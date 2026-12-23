@@ -22,6 +22,12 @@
     corner-shape: var(--pu-corner-shape);
   }
 
+  /* A line on its edge, a ring round it: what it draws so has its own corner, or a sliver stands out between the two. */
+  :where([class^="pu-"], [class*=" pu-"])::before,
+  :where([class^="pu-"], [class*=" pu-"])::after {
+    corner-shape: inherit;
+  }
+
   /* Round things are true circles: a 50% radius alone would be drawn as a squircle under a superellipse. */
   :where(.pu-round, [data-pu-round]) {
     border-radius: var(--pu-radius-round);

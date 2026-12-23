@@ -26,6 +26,8 @@
     color: var(--pu-ink-2);
     font-family: var(--pu-font-sans);
     font-size: var(--pu-type);
+    user-select: none;
+    -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
 

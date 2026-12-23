@@ -25,13 +25,16 @@ test('the bar, the lane, a stop, how far off is off and the place’s field are 
   assert.equal(decl('.pu-stops', '--pu-stops-place'), undefined, 'and nowhere else');
 });
 
+test('a finger held anywhere on it opens its menu and selects no word of it', () => {
+  assert.deepEqual(['user-select', '-webkit-user-select', '-webkit-touch-callout'].map((prop) => decl('.pu-stops', prop)), ['none', 'none', 'none']);
+});
+
 test('a finger holds a stop and scrolls by everything else, and by a swipe up from a stop where a browser can be told so; the bar reads left to right in any page', () => {
   const said = blocks.filter((b) => whole(b) === '.pu-stops__stop').flatMap((b) => b.decls.filter((d) => d.prop === 'touch-action').map((d) => d.value));
   assert.deepEqual(said, ['none', 'pan-down'], 'one that knows no single way holds it all');
   assert.equal(decl('.pu-stops[data-touch] .pu-stops__stop', '--pu-stops-hit'), '44px');
   for (const part of ['.pu-stops__bar', '.pu-stops__lane']) assert.equal(decl(part, 'touch-action'), 'pan-y', part);
   for (const part of ['.pu-stops__stop', '.pu-stops__tick', '.pu-stops__tag', '.pu-stops__bin']) assert.match(decl(part, 'left') ?? '', /--pu-stops-at/, part);
-  assert.equal(decl('.pu-stops__stage', 'user-select'), 'none');
 });
 
 test('the chosen one’s colour has a line of its own where its code would be cut: the row wraps, and asks for the swatch’s room and the widest code’s', () => {
