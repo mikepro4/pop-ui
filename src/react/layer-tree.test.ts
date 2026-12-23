@@ -1678,3 +1678,28 @@ test('under a finger a tap chooses; a second tap on the chosen row does nothing;
   assert.ok(field, 'a double tap on the name renames');
   same(dom.document.activeElement, field);
 });
+
+test('a layer’s own icon stands in the place of its kind’s: on its row, on the head that stays over a group’s rows, and new when it changes; the find’s chips are the kinds’', async () => {
+  layout(28, 280);
+  const star = h('svg', { 'data-star': '' });
+  const nodes = (icon?: LayerNode['icon']): LayerNode[] => [leaf('a', 'Alpha'), { id: 'G', kind: 'group', name: 'Sky', ...(icon ? { icon } : {}), children: Array.from({ length: 60 }, (_, i) => leaf(`s${i}`, `Star ${i}`, 'text', i === 0 ? { icon: star } : {})) }];
+  const m = mount(h(Host, { got: heard(), nodes: nodes(star), more: { defaultOpen: ['G'] } }));
+  const sign = (el: Element | null | undefined) => el?.querySelector('.pu-layerrow__kind')?.querySelector('[data-star]') !== null;
+  assert.deepEqual([sign(rowEl('a')), sign(rowEl('G')), sign(rowEl('s0')), sign(rowEl('s1'))], [false, true, true, false]);
+  const sc = m.find('.pu-layers__scroller')!;
+  const down = async (): Promise<Element | null> => {
+    act(() => {
+      sc.scrollTop = 30 * 28;
+      sc.dispatchEvent(new dom.Event('scroll'));
+    });
+    await frame();
+    return m.find('.pu-layers__sticky');
+  };
+  assert.equal(sign(await down()), true);
+  cleanup();
+  mount(h(Host, { got: heard(), nodes: nodes(), more: { defaultOpen: ['G'] } }));
+  assert.equal(sign(rowEl('G')), false);
+  press(rowEl('a')!, 'f', { metaKey: true }, 'KeyF');
+  const chips = [...dom.document.querySelectorAll('.pu-layers__chip')];
+  assert.ok(chips.length === 2 && chips.every((c) => c.querySelector('[data-star]') === null));
+});

@@ -153,8 +153,7 @@ const APART = 8;
  * button that opens the others, each beside its name. One is drawn in one place at a time, and how wide it was when it was
  * last on the line says when it can come back.
  */
-export const Controls = memo(function Controls(props: { own: LibraryControls; onFocus: Keyed['onFocus'] }): JSX.Element {
-  const { own: { label, items }, onFocus } = props;
+export const Controls = memo(function Controls({ own: { label, items } }: { own: LibraryControls }): JSX.Element {
   const line = useRef<HTMLDivElement | null>(null);
   const [most, setMost] = useState(items.length);
   /** Each by its id, the button by none; one that has never been there counts for nothing, so it is drawn and measured. */
@@ -186,9 +185,8 @@ export const Controls = memo(function Controls(props: { own: LibraryControls; on
       role: 'group',
       'aria-label': label,
       className: 'pu-librarybrowser__controls',
-      onFocus: (event: { target: EventTarget }) => {
+      onFocus: () => {
         inside.current = true;
-        onFocus(event);
       },
       onBlur: () => {
         inside.current = false;

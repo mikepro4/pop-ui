@@ -300,7 +300,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       },
       hasChildren ? h(ChevronRightIcon, { size: 'sm', className: 'pu-layerrow__chevron' }) : null,
     ),
-    h('span', { key: 'kind', className: 'pu-layerrow__kind', 'aria-hidden': true }, drawIcon(kind.icon)),
+    h('span', { key: 'kind', className: 'pu-layerrow__kind', 'aria-hidden': true }, drawIcon(node.icon ?? kind.icon)),
     name,
     marks,
     acts,

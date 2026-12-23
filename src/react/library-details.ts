@@ -48,7 +48,7 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
   const text = item.text ?? item.about;
   return createElement(
     'div',
-    { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details' },
+    { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details', 'data-playing': d.playing || undefined },
     createElement(
       'div',
       { className: 'pu-librarybrowser__detailshead', onKeyDownCapture: pressOnce },

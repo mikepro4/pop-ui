@@ -113,6 +113,9 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *     : null} />
    */
   searchIn?: 'all' | 'kind';
+  /** How what a search of every kind finds is ordered: the kinds that come first, by their ids, then the others as on the
+   *  rail. (Three motions, before a thousand icons of the same word.) */
+  searchOrder?: readonly string[];
   /** What is chosen in the open kind's filters (its `filters`, a row each under the groups), each by its id: a filter not
    *  named stands at its first option. Left out, the browser keeps it, for each kind and while it is closed too. */
   filterBy?: Readonly<Record<string, string>>;
@@ -166,7 +169,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *  and off with its reason. (The same lines may stand in its `menu`.) */
   actions?(item: T): readonly MenuItem[];
   /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
-   *  shown or said as added. */
+   *  shown or said as added. Answer `{ say: 'Glow put on 3 layers' }` to give the words yourself, or an empty `say` where you
+   *  say it elsewhere; a thing that only `opens` has no others. */
   onAdd(item: T, keepOpen: boolean): void;
   /**
    * Why a thing cannot be added now, in words ("Choose a layer first"); nothing when it can. Asked of the tiles that are
@@ -712,7 +716,13 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   };
 
   const filter = props.filter ?? byWords;
-  const sections = useMemo(() => sectionsOf(items, query, kinds, groups, filter, searchIn === 'kind'), [items, query, kinds, groups, filter, searchIn]);
+  const searchOrder = props.searchOrder?.join('\n');
+  const foundIn = useMemo(() => {
+    const first = searchOrder?.split('\n') ?? [];
+    const place = (k: LibraryKind): number => first.indexOf(k.id) + 1 || first.length + 1;
+    return [...kinds].sort((a, c) => place(a) - place(c));
+  }, [kinds, searchOrder]);
+  const sections = useMemo(() => sectionsOf(items, query, foundIn, groups, filter, searchIn === 'kind'), [items, query, foundIn, groups, filter, searchIn]);
   const { room, rule } = laid;
   const base: Shape = form === 'popover' ? 'small' : view;
   /** The columns of a shape in this room: under a finger two a row, a list one, and the compact as many as fit. */
@@ -980,11 +990,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
     const where = doc();
     guardRest(by);
-    const answer: unknown = latest.current.props.onAdd(item, keepOpen);
-    if (answer === false || item.opens) return;
-    heard.quiet();
-    setAdded(item.id);
-    announce(words.added(item.name), where);
+    const answer = latest.current.props.onAdd(item, keepOpen) as unknown as false | { say?: string } | undefined;
+    if (answer === false) return;
+    if (!item.opens) {
+      heard.quiet();
+      setAdded(item.id);
+    }
+    const say = answer?.say ?? (item.opens ? '' : words.added(item.name));
+    if (say) announce(say, where);
   };
   useEffect(() => {
     if (!added) return;
@@ -1148,8 +1161,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     };
   }, []);
 
-  // The search is said once typing rests, and nothing there once what was chosen is.
-  const toSay = query.trim() ? words.found(count) : nothingSaid;
+  // The search is said once typing rests, and nothing there once what was chosen is; not while things are still to come.
+  const toSay = loading ? '' : query.trim() ? words.found(count) : nothingSaid;
   useEffect(() => {
     if (!toSay) return;
     const timer = setTimeout(() => announce(toSay, scroller?.ownerDocument), SAY_MS);
@@ -1268,6 +1281,16 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the parts
 
+  /** ↑ ↓, Home and End on the rail, which is one stop: the next kind opens at once and has the keyboard, as where they are
+   *  chips. (1 to 9 reach the first nine from anywhere.) */
+  const onRail = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const at = kinds.findIndex((k) => k.id === kind);
+    const to = { ArrowUp: Math.max(0, at - 1), ArrowDown: Math.min(kinds.length - 1, at + 1), Home: 0, End: kinds.length - 1 }[event.key];
+    if (to === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    if (to !== at) chooseKind(kinds[to]!.id);
+    event.currentTarget.querySelectorAll('button')[to]!.focus();
+  };
   // The kinds as chips are words with their counts; their icons are the rail's.
   const kindChips = useMemo(() => kinds.map(({ id: k, label, count: n, hue }) => ({ id: k, label, ...(n === undefined ? {} : { count: n }), ...(hue ? { hue } : {}) })), [kinds]);
   // One kind whose groups are chips needs no row of kinds over them.
@@ -1279,7 +1302,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       : kinds.length > 1
         ? createElement(
             'nav',
-            { className: 'pu-librarybrowser__rail', 'aria-label': words.kinds },
+            { className: 'pu-librarybrowser__rail', 'aria-label': words.kinds, onKeyDown: onRail },
             kinds.map((k, index) =>
               createElement(Tooltip, {
                 key: k.id,
@@ -1295,6 +1318,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                     className: 'pu-librarybrowser__kind',
                     'aria-current': k.id === kind ? 'true' : undefined,
                     'aria-label': k.label,
+                    tabIndex: k === (kindNow ?? kinds[0]) ? 0 : -1,
                     'data-pu-kind-hue': k.hue ? String(k.hue) : undefined,
                     onClick: () => chooseKind(k.id),
                   },
@@ -1344,7 +1368,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
   const bar = strip || tools || (views && !touch) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, touch ? null : views) : null;
   const cuts = filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;
-  const controls = props.controls?.items.length && !everywhere ? createElement(Controls, { key: kind, own: props.controls, onFocus }) : null;
+  const controls = props.controls?.items.length && !everywhere ? createElement(Controls, { key: kind, own: props.controls }) : null;
   const titleRow = low
     ? createElement(
         'div',

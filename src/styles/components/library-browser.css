@@ -39,7 +39,8 @@
  *
  *   hover     a tile one step lighter (the ink at 7%), the bookmark and Add in place of the facts
  *   pressed   gives by the scope's press scale in 90 ms
- *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box
+ *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box. What the browser gives the
+ *             keyboard to itself and is no control (the details, the grid, the window) has none
  *   on now    an even 1.5 px accent ring inside the tile's edge
  *   coming    the picture a well that breathes, the name in ink 3; not pressed
  *   added     the picture darkens and a 24 px tick stands in its middle for a second
@@ -95,6 +96,21 @@
     container-type: inline-size;
     pointer-events: auto;
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  /* Given the keyboard by the browser itself, and no controls: no ring, in a contrast theme either. (The window's own
+     shadow stays.) */
+  .pu-librarybrowser__sheet,
+  .pu-librarybrowser__scroll:focus-visible,
+  .pu-librarybrowser__grid:focus-visible,
+  .pu-librarybrowser__details:focus-visible {
+    outline: none;
+  }
+
+  .pu-librarybrowser__scroll:focus-visible,
+  .pu-librarybrowser__grid:focus-visible,
+  .pu-librarybrowser__details:focus-visible {
+    box-shadow: none;
   }
 
   .pu-librarybrowser__body {
@@ -453,7 +469,6 @@
 
   .pu-librarybrowser__grid {
     position: relative;
-    outline: none;
   }
 
   /* Its columns, written by the script from the grid's own room. */
@@ -634,6 +649,17 @@
 
   .pu-librarybrowser__row:is([data-shape="list"], [data-shape="small"]) .pu-librarybrowser__hear {
     --pu-librarybrowser-hear: 24px;
+  }
+
+  /* Large, in its details, a press anywhere on its picture is this one's; on a picture of the consumer's own, only this. */
+  .pu-librarybrowser__large > .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 44px;
+  }
+
+  .pu-librarybrowser__large > .pu-librarybrowser__picture + .pu-librarybrowser__hear::before {
+    position: absolute;
+    inset: -100vmax;
+    content: "";
   }
 
   [data-playing] > * > .pu-librarybrowser__hear {
@@ -900,6 +926,7 @@
   }
 
   .pu-librarybrowser__large {
+    position: relative;
     display: grid;
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -1181,6 +1208,12 @@
     .pu-librarybrowser__tile[data-current] {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+    }
+
+    /* The rail's one stop is the open kind. */
+    .pu-librarybrowser__kind[aria-current="true"]:focus-visible {
+      outline-width: 4px;
+      outline-offset: -4px;
     }
 
     .pu-librarybrowser__tick {

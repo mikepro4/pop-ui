@@ -199,9 +199,11 @@ test('in its details a press on the picture’s button plays it and leaves the k
     press(button());
     assert.deepEqual(g.asked, ['h1']);
     assert.equal(button().getAttribute('aria-label'), 'Stop');
+    assert.ok(details()!.hasAttribute('data-playing'), 'its sign is in the accent, as on its tile');
     same(dom.document.activeElement, details());
     press(button());
     assert.deepEqual(g.asked, ['h1', null]);
+    assert.ok(!details()!.hasAttribute('data-playing'));
     typeKey(details()!, 'Enter');
     assert.deepEqual(g.added, [['h1', false]]);
     cleanup();
