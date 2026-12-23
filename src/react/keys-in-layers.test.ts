@@ -119,6 +119,15 @@ for (const [name, density, draw] of LAYERS) {
     assert.deepEqual(heard(), ['under K', 'k'], 'and with it gone the page hears again');
   });
 
+  test(`${name}: what a panel in it took is asked of no part that draws the layer`, () => {
+    const parent = (event: { key: string; defaultPrevented: boolean }): void => {
+      if (!event.defaultPrevented) ran.push(`parent ${event.key}`);
+    };
+    mount(h('div', { 'data-density': density, onKeyDown: parent }, draw(h(Panel, { id: 'inside', bind: [says('K', 'inside K')] }))));
+    type(at('#inside-ground'), K);
+    assert.deepEqual(heard(), ['inside K']);
+  });
+
   test(`${name}: Esc, ⇥ and ↵ are its own, whatever is bound to them in it; a key nothing is bound to stays in it`, () => {
     mount(h('div', { 'data-density': density }, h(Page, null, draw(h(Panel, { id: 'inside' })))));
     const ground = at('#inside-ground');

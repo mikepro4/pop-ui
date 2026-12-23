@@ -336,10 +336,15 @@ export function isCovered(node: Element): boolean {
  * Asked by each modal layer in a keydown of React's at its own edge: all that is drawn in it, and in what was opened from it, has
  * answered by then. One layer in another, the inner one's edge is the edge.
  */
-export function endKey({ nativeEvent: event }: { nativeEvent: KeyboardEvent }): void {
-  if (event.cancelBubble || event.key === 'Escape' || BESIDE.test(event.key)) return;
-  for (const hear of [...(stacks.get((event.target as Node).ownerDocument!)?.ears ?? [])]) hear(event);
-  event.stopPropagation();
+export function endKey(event: { nativeEvent: KeyboardEvent; stopPropagation(): void }): void {
+  const press = event.nativeEvent;
+  if (press.cancelBubble || press.key === 'Escape' || BESIDE.test(press.key)) return;
+  const answered = press.defaultPrevented;
+  for (const hear of [...(stacks.get((press.target as Node).ownerDocument!)?.ears ?? [])]) hear(press);
+  // Taken now, it is heard by nobody else: a part that draws the layer would be asked next, by React's event, which was made
+  // before and does not say so.
+  if (!answered && press.defaultPrevented) event.stopPropagation();
+  press.stopPropagation();
 }
 
 /** Calls `hear` with every key pressed in `doc`, as a listener there does, and with those that a layer keeps from the page: whether
