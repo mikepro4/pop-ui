@@ -33,6 +33,7 @@ import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
@@ -83,6 +84,8 @@ type Stage = {
    *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu.
    *  `none`: nothing, nor the row's menu: it stands over the page, not in the row. */
   opens?: 'own' | 'row' | 'asks' | 'name' | 'none';
+  /** The name of the menu it opens, where the part has more than one. */
+  whose?: string;
   /** What a right click opens, where that is not what a hold does. `none`: neither a menu of ours nor the browser's. */
   right?: 'row' | 'none';
   /** Drawn so at a desk alone: under a finger the part has another form. */
@@ -117,6 +120,9 @@ const BARS = (): ReactNode => h(StaggerPad, STAGGER);
 const COLOURS = { label: 'Own', value: [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'Own' }], onCommit: noop };
 const TABLE = defineKeys({ places: ['Everywhere'], everywhere: 'Everywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', group: 'Edit', where: 'Everywhere' }] });
 const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, table: TABLE, showOnTouch: true });
+const MARKS = { markers: [{ id: 'm', t: 0.8, name: 'Lands' }, { id: 'l', t: 1.5, name: 'Falls', long: 0.5 }], workArea: { from: 0.5, to: 2 } };
+const MOMENTS = (): ReactNode =>
+  h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -174,6 +180,13 @@ const STAGES: Stage[] = [
   { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: TIMELINE },
   { part: 'Timeline, a row’s diamond', file: 'timeline.ts', on: '.pu-timeline .pu-keyframe', tree: TIMELINE },
   { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
+  // A marker has a menu of its own. The loop's ends and its foot open the ruler's, as the ruler does.
+  { part: 'Timeline, its ruler', file: 'timeline.ts', on: '.pu-timeline__ruler', keys: null, whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, a marker', file: 'timeline.ts', on: '[data-pu-marker="m"] [data-pu-moment="flag"]', whose: 'Lands · 0.80 s', tree: MOMENTS },
+  { part: 'Timeline, the end of a long marker', file: 'timeline.ts', on: '[data-pu-marker="l"] [data-pu-moment="end"]', whose: 'Falls · 1.50 s', tree: MOMENTS },
+  { part: 'Timeline, where the loop begins', file: 'timeline.ts', on: '[data-pu-moment="from"]', whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, where the loop ends', file: 'timeline.ts', on: '[data-pu-moment="to"]', whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, the loop’s foot', file: 'timeline.ts', on: '[data-pu-moment="area"]', whose: 'Timeline menu', tree: MOMENTS },
   { part: 'Toast, a line that is cut', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'name', right: 'none', cut: true, tree: TOAST },
   { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
@@ -209,6 +222,8 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
         { kind: 'steps', id: 'w', startedAt: 1, steps: [{ id: '1', label: 'Read it', state: 'now' }] },
       ),
   },
+  { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop, menu: () => [] } as never, h(Timeline.Ruler)) },
+  { part: 'Timeline, its markers only read', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Ruler), h(Markers, MARKS)) },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
 ];
 
@@ -247,6 +262,7 @@ function one(stage: Stage, how: string): void {
   if (opens === 'asks' || opens === 'name' || opens === 'none') return assert.deepEqual([open, asked, names()], [[], opens === 'asks' ? 1 : 0, opens === 'name' ? 1 : 0], `${stage.part}: ${how}`);
   assert.equal(open.length, 1, `${stage.part}: ${how} opens one menu, not ${JSON.stringify(open)}`);
   assert.equal(open[0] === 'Row menu', opens === 'row', `${stage.part}: ${how} opens ${open[0]}`);
+  if (stage.whose) assert.equal(open[0], stage.whose, `${stage.part}: ${how} opens the menu of another thing`);
 }
 
 for (const density of ['compact', 'touch'] as const)

@@ -1,7 +1,7 @@
 // Swatch: a picture with a name, a button, or one of a radio group with one tab stop; its colour over a checker where it
 // is not opaque; rings that change nothing of its box; its menu by a right click, a hold and the keyboard.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, hover, mount, press, rightClick, typeKey, wait } from './render.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -54,6 +54,21 @@ test('linked and chosen are said and drawn; several colours are one split shape 
   assert.equal(chosen!.getAttribute('aria-checked'), 'true');
   assert.deepEqual([two!.getAttribute('aria-label'), more!.getAttribute('aria-label')], ['Mixed', 'Mixed']);
   assert.equal(shape(2).style.getPropertyValue('--pu-swatch-other'), '#ff6f4e');
+});
+
+test('its tooltip names it and gives its code; a token of the stylesheet, and no colour at all, have none to give', async () => {
+  const more = async (value: string): Promise<string | undefined> => {
+    const m = mount(one({ value, onPress() {} }));
+    hover(swatches()[0]!);
+    await wait(520);
+    assert.equal(dom.document.querySelector('.pu-tooltip__name')?.textContent, 'Lagoon', value);
+    const line = dom.document.querySelector('.pu-tooltip__more')?.textContent ?? undefined;
+    m.unmount();
+    return line;
+  };
+  assert.equal(await more('rgb(60 180 200)'), '#3CB4C8');
+  assert.equal(await more('color(srgb 0.2 0.4 0.6)'), 'color(srgb 0.2 0.4 0.6)', 'as it was given');
+  for (const value of ['var(--pu-kind-1)', 'color-mix(in srgb, var(--mine) 20%, white)', 'transparent', ' Transparent ']) assert.equal(await more(value), undefined, value);
 });
 
 test('off it is not pressed; with a reason it is still focused and heard', () => {

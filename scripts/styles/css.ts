@@ -49,6 +49,8 @@ export const SHEETS = [
   'components/curve-editor.css',
   'components/transport.css',
   'components/timeline.css',
+  'components/beats.css',
+  'components/markers.css',
   'components/frame.css',
   'components/handle.css',
   'components/lights.css',

@@ -520,9 +520,12 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
   }, [drags, endKey]);
 
   // Unmounting ends everything silently: no listener is left on the window, and nothing is committed or
-  // cancelled for a hook that is gone.
-  useEffect(
-    () => () => {
+  // cancelled for a hook that is gone. A field may have the keyboard before this begins: in a page that a server drew,
+  // and in React's StrictMode, which ends each part once as it comes and begins it again. What is typed there is heard.
+  useEffect(() => {
+    const field = input.current;
+    if (field && field.ownerDocument.activeElement === field) beginTyping();
+    return () => {
       drags.scrub.dispose();
       drags.track.dispose();
       drags.turn?.dispose();
@@ -530,9 +533,8 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       keyRun.current?.detach();
       keyRun.current = null;
       typing.current = null;
-    },
-    [drags],
-  );
+    };
+  }, [drags]);
 
   // ------------------------------------------------------------------ typing in the field
 
@@ -598,13 +600,18 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     if (element) registerField(element, () => draftRef.current !== null || (typing.current !== null && typing.current.current !== typing.current.entry));
   }, []);
 
+  /** The field has the keyboard: what is typed there from now on is a session, begun from the value as it is. */
+  const beginTyping = useCallback((): void => {
+    const value = tools.held();
+    typing.current = { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false };
+  }, [tools]);
+
   const onFocus = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
-      const value = tools.held();
-      typing.current = { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false };
+      beginTyping();
       event.currentTarget.select();
     },
-    [tools],
+    [beginTyping],
   );
 
   const onBlur = useCallback(() => keepTyped(false), [keepTyped]);
