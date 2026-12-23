@@ -222,10 +222,11 @@ export function Palette(props: PaletteProps): JSX.Element {
     show(one);
     setOver({ on: 'name', id: one });
   };
-  const renamed = (one: string, name: string | null): void => {
+  const renamed = (one: string, name: string | null, held = false): void => {
     const { over: now } = latest.current;
-    // Another may have been opened from under this one.
-    if (now?.on === 'name' && now.id === one) {
+    // Kept by a press elsewhere, the keyboard still in its field, it stays until that is left: the next ⌫ is a letter's.
+    // And another may have been opened from under this one.
+    if (!held && now?.on === 'name' && now.id === one) {
       // Ended by a key, with the keyboard still in the field: the list has it before the field goes.
       if (root.current?.contains(page().activeElement) && page().activeElement?.localName === 'input') toList();
       setOver(null);
@@ -667,7 +668,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     },
     // With no room for a list there is none for a sentence.
     !nothing ? listed : compact ? h('span', { className: 'pu-palette__none' }, words.noColoursYet) : h(EmptyState, { title: words.noColoursYet, ...(editable ? { text: words.addTheFirst } : {}) }),
-    naming ? h(Naming, { key: naming.id, name: naming.name, label: words.renameColour, row: () => rowOf(naming.id), onEnd: (name) => renamed(naming.id, name) }) : null,
+    naming ? h(Naming, { key: naming.id, name: naming.name, label: words.renameColour, row: () => rowOf(naming.id), onEnd: (name, held) => renamed(naming.id, name, held) }) : null,
     props.editable
       ? h(
           'div',
@@ -825,7 +826,7 @@ function Row(props: RowProps): JSX.Element {
 
 /** The field a colour is renamed in, over its name: beside the list, whose options may hold no field, and which a class of
  *  the application's may have set in from the palette's own edge. */
-function Naming(props: { name: string; label: string; row(): HTMLElement | null; onEnd(name: string | null): void }): JSX.Element {
+function Naming(props: { name: string; label: string; row(): HTMLElement | null; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
   const field = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
     const row = props.row();

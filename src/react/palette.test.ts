@@ -24,6 +24,7 @@ import { letGo, PaletteProvider, resolveColour, usePalette, type LinkedColour, t
 import { PALETTE_MESSAGES as WORDS } from './palette-messages.ts';
 import { Swatch } from './swatch.ts';
 import type { Commit } from './types.ts';
+import { CLICK_WAIT } from './typing.ts';
 import { useHistory, type History } from './use-history.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -401,6 +402,48 @@ test('Esc puts the name back; the same name, and none, are not acts; leaving the
   await one('Rename colour', COLOURS.map((colour) => (colour.id === 'a' ? { ...colour, name: 'Azure' } : colour)));
 });
 
+test('a name kept by a press that takes no keyboard keeps its field: the next ⌫ is a letter’s, what is typed on is another name, and leaving it then says nothing more', async () => {
+  const ground = () => dom.document.body;
+  /** What each commit made of the first one's name; every one of them is a rename. */
+  const kept = () => {
+    assert.ok(app.commits.every((commit) => commit.label === WORDS.renameColour));
+    return app.commits.map(({ from, value }) => `${from[0]!.name} ${value[0]!.name}`);
+  };
+  for (const pointerType of ['mouse', 'touch']) {
+    const m = show();
+    const beside = async () => {
+      await send(ground(), 'pointerdown', { pointerType });
+      await send(ground(), 'pointerup', { pointerType });
+      await pass(CLICK_WAIT);
+    };
+    toList();
+    hit('Enter');
+    await typeInto(field(), 'Azure');
+    await beside();
+    assert.deepEqual(kept(), ['Sky Azure'], pointerType);
+    assert.equal(names(), 'Azure Wheat Navy Brick');
+    same(active(), field(), 'the field goes on with the keyboard');
+    hit('Backspace');
+    hit('Delete');
+    await rest();
+    assert.equal(rows().length, 4, 'its keys are the letters’, not the colour’s');
+    await typeInto(field(), 'Azur');
+    await beside();
+    act(() => active().blur());
+    assert.ok(!there('.pu-palette__naming'), 'left, it goes');
+    assert.deepEqual(kept(), ['Sky Azure', 'Azure Azur']);
+    // Esc after it was kept puts back no more than was typed since.
+    toList();
+    hit('Enter');
+    await typeInto(field(), 'Teal');
+    await beside();
+    hit('Escape');
+    same(active(), list());
+    assert.deepEqual([names(), app.commits.length, app.history().steps.length], ['Teal Wheat Navy Brick', 3, 3]);
+    m.unmount();
+  }
+});
+
 test('a name still being typed, its field left by no blur, is kept as something else is done, and what that opened stays', async () => {
   let own: readonly MenuEntry[] = [];
   show({ usedBy: () => 2, menu: (colour, given) => (colour.id === 'b' ? (own = given) : given) });
@@ -409,10 +452,10 @@ test('a name still being typed, its field left by no blur, is kept as something 
   await typeInto(field(), 'Azure');
   same(active(), field());
   // A press that takes no keyboard: a finger's, or one on a button in a browser whose buttons take none.
-  click(plus());
+  await pressed(plus());
   await rest();
   const added = WORDS.newColourName(5);
-  assert.deepEqual(app.commits.map((commit) => commit.label), ['Add colour', 'Rename colour']);
+  assert.deepEqual(app.commits.map((commit) => commit.label), ['Rename colour', 'Add colour']);
   assert.deepEqual(rows().map(nameOf), ['Azure', 'Wheat', 'Navy', 'Brick', added]);
   assert.equal(picker().getAttribute('aria-label'), added);
   await act(async () => void app.history().undo());
