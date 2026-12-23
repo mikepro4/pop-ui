@@ -57,8 +57,11 @@ export type CanvasViewProps = {
   selection?: Box | null;
   /** Space tapped without a drag: the application's (Play). Space held with a drag pans. */
   onSpace?(): void;
-  /** Where the keys of the view answer: with the focus inside it, which a press on it brings there (default), in the
-   *  whole window, or nowhere. */
+  /** Where the keys of the view answer: with the focus inside it, which a press on it brings there (default); in the whole
+   *  window, where they are what nothing else on the page has taken; or nowhere. In the window a key bound with `useKeys` is
+   *  that binding's: play on Space with `onSpace`, or the picture has no hand. Of two pictures that both ask for the window
+   *  the first has all of them, even with the keyboard in the second. Those pressed in a field are the field's and the
+   *  browser's, in one drawn on the picture too. */
   keys?: 'within' | 'window' | false;
   /** The picture is on its way: a still well stands in the frame's box. The view works. */
   loading?: boolean;
@@ -255,11 +258,20 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
   const answers = useLatest(answer);
   useEffect(() => {
     const el = area.current;
-    if (keys !== 'window' || !el) return;
-    const doc = el.ownerDocument;
-    return hearKeys(doc, (event) => {
+    const page = el?.ownerDocument.defaultView;
+    if (keys !== 'window' || !el || !page) return;
+    const doc = page.document;
+    const hear = (event: KeyboardEvent): void => {
       if (heardIn(doc, event, event.target as Element | null)(el)) answers.current(event);
-    });
+    };
+    // Heard last of all, in the window itself: what is bound with useKeys has it first, whenever it came to the page. What a
+    // layer keeps from the page never gets there, and is heard as the layer tells it.
+    const deaf = hearKeys(doc, (event) => (event.currentTarget === doc && !event.cancelBubble) || hear(event));
+    page.addEventListener('keydown', hear);
+    return () => {
+      deaf();
+      page.removeEventListener('keydown', hear);
+    };
   }, [keys, answers]);
 
   // --------------------------------------------------------------------------------------- the ground's menu

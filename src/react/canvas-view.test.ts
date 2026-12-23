@@ -16,8 +16,10 @@ import { CanvasView, CanvasViewProvider, useCanvasView, type CanvasViewNow, type
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { HoldCommits } from './commit-hold.ts';
 import { FIT, type View } from './frame-view.ts';
+import { endKey } from './layers.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
+import { useKeys } from './use-keys.ts';
 
 useTestClock();
 let laid: ReturnType<typeof layArea>;
@@ -475,6 +477,52 @@ test('the window\'s keys: a layer that has the keyboard to itself leaves none to
   const told = stage({ keys: 'window', wrap: (node) => layer(true, [h('i', { key: 'i', className: 'in' }, 'Words'), h('div', { key: 'v' }, node)]) });
   await press(dom.document.querySelector('.in')!, '0', { metaKey: true });
   assert.equal(told.views.length, 1, 'in the layer itself');
+  cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  // Where React's root is the document, so is the edge at which a layer keeps a key from the page: it goes no further.
+  const edge = (event: Event): void => endKey({ nativeEvent: event as KeyboardEvent, stopPropagation: () => {} });
+  dom.document.addEventListener('keydown', edge as never);
+  try {
+    const inDocument = stage({ keys: 'window' });
+    await press(dom.document.body, '0', { metaKey: true });
+    assert.equal(inDocument.views.length, 1, 'once');
+  } finally {
+    dom.document.removeEventListener('keydown', edge as never);
+  }
+});
+
+test('the window\'s keys: one bound with useKeys is the binding\'s, whenever it was bound; the first of two pictures has them all; a field on one has its own', async () => {
+  const played: string[] = [];
+  const Bound = ({ keys }: { keys: string }): ReactNode => (useKeys([{ keys, run: () => void played.push(keys) }]), null);
+  /** Whether what came of a press is the picture's: the browser is held off by either. */
+  const typed = (at: Element, name: string, more: KeyboardEventInit = {}): boolean => {
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, ...more } as never);
+    act(() => void at.dispatchEvent(event as never));
+    act(() => key(at, 'keyup', name));
+    return event.defaultPrevented;
+  };
+  for (const late of [false, true]) {
+    let draw = (): void => {};
+    const Page = ({ node }: { node: ReactNode }): ReactNode => {
+      const [isDrawn, set] = useState(!late);
+      draw = () => act(() => set(true));
+      return [h('div', { key: 'v' }, node), isDrawn ? h(Bound, { key: 'b', keys: 'Space' }) : null];
+    };
+    const told = stage({ keys: 'window', onSpace: () => void played.push('onSpace'), wrap: (node) => h(Page, { node }) });
+    draw();
+    for (const at of [dom.document.body, areaOf()]) assert.deepEqual([typed(at, ' '), played.splice(0)], [true, ['Space']], `late: ${late}`);
+    assert.ok(typed(dom.document.body, '0', { metaKey: true }) && told.views.length === 1, 'and what is not bound is the picture\'s');
+    cleanup();
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+  }
+  const heard: string[] = [];
+  const one = (name: string, beside?: ReactNode): ReactNode => h(CanvasView, { key: name, label: name, frame: FRAME, keys: 'window', onView: () => void heard.push(name), onSpace: () => void heard.push(`${name} plays`), children: beside });
+  mount(h('div', null, one('first'), one('second', h('input', { type: 'text', className: 'typed' }))));
+  const second = dom.document.querySelector('[aria-label="second"]')!;
+  assert.ok(typed(second, '0', { metaKey: true }) && typed(second, ' '));
+  assert.deepEqual(heard, ['first', 'first plays']);
+  const field = dom.document.querySelector('.typed')!;
+  assert.deepEqual([typed(field, '0', { metaKey: true }), typed(field, '=', { metaKey: true }), typed(field, ' '), heard.length], [false, false, false, 2], 'the browser\'s own there');
 });
 
 test('an input method keeps its keys, and a drag is not zoomed away', async () => {
