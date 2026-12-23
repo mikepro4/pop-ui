@@ -238,7 +238,11 @@ function boxOf(el: HTMLElement): Box | null {
     const x = xAt(seconds(flag.style.left));
     return { left: flag.hasAttribute('data-before') ? x - off - width : x + off, top: 2, width, height: flag.hasAttribute('data-nub') && !flag.hasAttribute('data-chosen') ? 10 : 14 };
   }
-  if (flag && el.classList.contains('pu-markers__end')) return { left: xAt(seconds(flag.style.left)) + style0(flag) * PPS, top: 16, width: 5, height: 12 };
+  if (flag && el.classList.contains('pu-markers__end')) {
+    // Under a finger it is taller, and goes on under a name that lies over it.
+    const [width, height] = el.closest('[data-density="touch"]') ? [6, 20] : [5, 12];
+    return { left: xAt(seconds(flag.style.left)) + style0(flag) * PPS, top: 28 - height, width, height };
+  }
   if (!span) return null;
   const [from, to] = [xAt(seconds(span.style.left)), xAt(seconds(span.style.left)) + seconds(span.style.width) * PPS];
   if (el.classList.contains('pu-workarea__foot')) return { left: from, top: 20, width: to - from, height: 8 };

@@ -154,6 +154,8 @@ const REACH: Record<Piece, number> = { flag: 44, end: 28, from: 28, to: 28, area
 const UNDER = 16;
 /** How near its first the second press of a double press lands, in pixels: a mouse's, a finger's. */
 const TWICE = { mouse: 4, touch: 24 };
+/** How far a finger wavers that means one place, in pixels. */
+const WAVERS = 8;
 /** What the span is called among the ids that a drag holds to. */
 const SPAN = 'work-area';
 /** The room between the playhead's flag and a name that stands clear of it, in pixels. */
@@ -474,6 +476,8 @@ function Owner(props: MarkersProps): JSX.Element | null {
   const pressed = useRef<Press | null>(null);
   const pulling = useRef<{ taken: Taken; pull: TimelinePull; gesture: string } | null>(null);
   const tapped = useRef<{ id: string; x: number; y: number; time: number } | null>(null);
+  /** The piece that the last tap was of, and brought the playhead to; and where the finger was, by that piece's moment. */
+  const brought = useRef<{ spot: Spot; at: readonly [number, number] | null } | null>(null);
   const lift = useRef<LiftGuard | null>(null);
 
   /** The drag is over: its guide, its tag and its marks go. */
@@ -491,15 +495,23 @@ function Owner(props: MarkersProps): JSX.Element | null {
   const ended = (gesture: string): void => {
     if (pulling.current?.gesture === gesture) drag.cancel();
   };
+  /** Where a press is: how far from a moment along the ruler, and from the ruler's top, in pixels. */
+  const placeBy = (event: PointerEvent, t: number): readonly [number, number] => {
+    const { left, top } = home.current!.getBoundingClientRect();
+    return [event.clientX - left - INSET - t * scale.current.live, event.clientY - top];
+  };
   /**
-   * A press let go where it was made, and a press by the keys: it is chosen and the playhead goes to it (or to `t`, where
-   * the pointer is, on the span). A press of what `opens` opens the popover instead.
+   * A press let go where it was made, or a press by the keys: it is chosen and the playhead goes to it, on the span to
+   * where the pointer is. A press of what `opens` opens the popover instead.
    */
-  const tap = (spot: Spot, opens: boolean, byHand = false, t?: number): void => {
+  const tap = (spot: Spot, opens: boolean, by?: PointerEvent): void => {
+    const t = take(spot)?.from ?? bus.now();
     choose(spot.id);
-    focusOn(spot, byHand);
+    focusOn(spot, by !== undefined);
+    brought.current = { spot, at: by ? placeBy(by, t) : null };
     if (opens && editable && spot.id !== null) openAt(spot.id);
-    else tl.goTo(t ?? take(spot)?.from ?? bus.now(), t === undefined ? 'jump' : 'scrub');
+    else if (by && spot.piece === 'area') tl.goTo(clamp(placeBy(by, 0)[0] / scale.current.live, 0, length), 'scrub');
+    else tl.goTo(t, 'jump');
   };
   const options: DragEngineOptions = {
     // The box the drag is measured in takes no press of its own, and leaves the lanes under it to the browser's scroll:
@@ -550,7 +562,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       if (spot.id !== null) lay(scale.current.live, spot.id);
       veil();
     },
-    onEnd(at, moved) {
+    onEnd(_at, moved) {
       const press = pressed.current;
       if (moved) {
         const taken = drop();
@@ -567,7 +579,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       const flag = spot.piece === 'flag' ? spot.id : null;
       const opens = flag !== null && editable && (touch ? press.was : twice);
       tapped.current = flag !== null && !opens ? { id: flag, x: event.clientX, y: event.clientY, time: event.timeStamp } : null;
-      tap(spot, opens, true, spot.piece === 'area' ? clamp((at.x - INSET) / scale.current.live, 0, length) : undefined);
+      tap(spot, opens, event);
       const win = view();
       if (!touch || !win) return;
       // The mouse events made of the tap are still to come, and would take the focus: from the flag (the playhead's may
@@ -587,38 +599,48 @@ function Owner(props: MarkersProps): JSX.Element | null {
   /** Whether a finger's drag moves it: a grip of the span, and of anything else only what is chosen, as in the lanes. */
   const moves = ({ piece, id }: Spot): boolean => (id === null && piece !== 'area') || chosen?.id === id;
   /**
-   * What a finger means: of the pieces within its reach, the nearest. The playhead's own flag counts with them, and
-   * where it is the nearest the press is the ruler's. (The targets of near flags overlap, and a press would go to the
-   * one drawn last.) A drag takes the nearest of those it can move, so a grip under a name is not out of reach. Under
-   * the ruler a finger reaches them over an empty lane only. (Where it is says whether it is under it: a browser may give
-   * the press to a flag near it.)
+   * What a finger means: of the pieces within its reach, the one that is seen under it, else the nearest along time. The
+   * playhead's own flag counts with them, and where it is that one the press is the ruler's. (The targets of near flags
+   * overlap, and a press would go to the one drawn last.) A drag takes the nearest of those it can move, so a grip under a
+   * name is not out of reach. Under the ruler a finger reaches them over an empty lane only. (Where it is says whether it
+   * is under it: a browser may give the press to a flag near it.)
    *
-   * A tap brings the playhead under the finger, and what it has chosen is still what the finger is on: over a chosen
-   * marker the playhead's flag is that marker's, and the foot of a chosen span is not under it.
+   * A tap brings the playhead under the finger, and a name steps aside for it. What the tap was of is still what the finger
+   * is on: while the playhead stands there its flag is that piece's, and so is the place of the tap, whatever has come to
+   * it. The foot of a chosen span is not under the playhead's flag.
    */
   const reached = (event: PointerEvent): { spot: Spot; takes: Spot | null; lane: boolean } | null => {
     const el = home.current;
     const target = event.target as Element;
     if (!el || under(event) > UNDER) return null;
     if (!target.closest('.pu-timeline__ruler-lane') && (!target.closest('[data-pu-lane]') || target.closest('[data-pu-key], [data-pu-bar], button'))) return null;
-    const near: { spot: Spot | null; away: number; off: number }[] = [];
-    const weigh = (piece: Element, spot: Spot | null): void => {
+    // `on`: whether the finger is on it, and how high it is drawn: the playhead's flag over the names, and they over the
+    // grips, which stand at the ruler's foot.
+    const near: { spot: Spot | null; on: number; away: number; off: number }[] = [];
+    const weigh = (piece: Element, spot: Spot | null, drawn: number): void => {
       const box = piece.getBoundingClientRect();
       const off = Math.abs(event.clientX - (box.left + box.width / 2));
-      if (box.width && off <= Math.max(box.width, spot ? REACH[spot.piece] : 0) / 2) near.push({ spot, away: Math.max(0, off - box.width / 2), off });
+      const away = Math.max(0, off - box.width / 2);
+      if (box.width && off <= Math.max(box.width, spot ? REACH[spot.piece] : 0) / 2) near.push({ spot, on: away === 0 && event.clientY < box.bottom ? drawn : 0, away, off });
     };
     let foot: Spot | null = null;
     for (const piece of el.querySelectorAll('[data-pu-moment]')) {
       const spot = spotOf(piece)!;
-      if (spot.piece !== 'area') weigh(piece, spot);
+      if (spot.piece !== 'area') weigh(piece, spot, spot.piece === 'flag' ? 2 : 1);
       // The span whole goes by its foot, as it does under a mouse: the rest of the band is the ruler's.
       else if (piece.contains(target)) foot = spot;
     }
     const playhead = root()?.querySelector('.pu-timeline__flag');
-    const beneath = markerOf(shown, chosen?.id ?? '');
-    if (playhead && !(foot && moves(foot))) weigh(playhead, beneath && Math.abs(bus.now() - beneath.t) * fps < 0.5 ? { piece: 'flag', id: beneath.id } : null);
-    near.sort((a, b) => a.away - b.away || a.off - b.off);
-    if (foot) near.push({ spot: foot, away: 0, off: 0 });
+    const last = brought.current;
+    const t = last ? take(last.spot)?.from : undefined;
+    const beneath = last && t !== undefined && Math.abs(bus.now() - t) * fps < 0.5 ? last.spot : null;
+    if (playhead && !(foot && moves(foot))) weigh(playhead, beneath, 3);
+    near.sort((a, b) => b.on - a.on || a.away - b.away || a.off - b.off);
+    if (foot) near.push({ spot: foot, on: 1, away: 0, off: 0 });
+    if (beneath && last!.at) {
+      const [x, y] = placeBy(event, t!);
+      if (Math.hypot(x - last!.at[0], y - last!.at[1]) <= WAVERS) near.unshift({ spot: beneath, on: 3, away: 0, off: 0 });
+    }
     const spot = near[0]?.spot;
     return spot ? { spot, takes: near.find((n) => n.spot && can(n.spot) && moves(n.spot))?.spot ?? null, lane: under(event) > 0 } : null;
   };

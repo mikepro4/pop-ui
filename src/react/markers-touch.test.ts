@@ -7,7 +7,7 @@ import { cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
-import { down, focused, laid, mark, move, open, PPS, said, tap, up, xAt, type Given, type Page } from './markers.test-helper.ts';
+import { down, focused, FPS, laid, mark, move, open, PPS, said, strike, tap, up, xAt, type Given, type Page } from './markers.test-helper.ts';
 
 let relay: (() => void) | null = null;
 afterEach(() => {
@@ -160,7 +160,33 @@ test('of flags whose targets overlap a tap is of the nearest, and of the playhea
   await tap(p.m.find('.pu-timeline__flag')!, xAt(3) - 4, touch);
   assert.equal(last(p.told.times)[1], 'scrub');
   assert.deepEqual(chosen(p), []);
+  // Where it lies on a name the finger is on it, and not on the name under it, however near the middle of that is.
+  p.set({ time: 3, markers: [mark('c', 3, { name: 'Lands' })] });
+  await wait(520);
+  await tap(p.m.find('.pu-timeline__flag')!, xAt(3) + 14, touch);
+  assert.equal(last(p.told.times)[1], 'scrub');
+  assert.deepEqual(chosen(p), []);
   assert.equal(p.told.markers.length, 0);
+});
+
+test('where a name lies over another’s grip, a tap is of the one the finger is on: the name above, the grip at the ruler’s foot', async () => {
+  const p = await phone({ markers: [mark('a', 1, { long: 1.05 }), mark('b', 2, { name: 'The end card' })], time: 3.9 });
+  const grip = xAt(2.05) + 2.5;
+  await tap(p.tab('b'), grip, { ...touch, y: 9 });
+  assert.deepEqual(chosen(p), ['b']);
+  p.set({ time: 3.9 });
+  await wait(520);
+  await tap(p.end('a'), grip, { ...touch, y: 22 });
+  assert.deepEqual(chosen(p), ['a']);
+  // On neither, under the ruler or over the grip beside the name, it is the nearer one, as ever.
+  p.set({ time: 3.9 });
+  await wait(520);
+  await tap(lane(p), xAt(2) + 30, UNDER);
+  assert.deepEqual(chosen(p), ['b']);
+  p.set({ time: 3.9, markers: [mark('a', 1, { long: 0.95 }), mark('b', 2)] });
+  await wait(520);
+  await tap(ruler(p), xAt(1.95) + 2.5, { ...touch, y: 9 });
+  assert.deepEqual(chosen(p), ['a']);
 });
 
 test('a grip of the loop is taken as it is, within 28 px of it; one under a name is still in reach: a tap is of the name, a drag of the grip', async () => {
@@ -219,12 +245,12 @@ test('the whole loop goes with a finger by its foot, once a tap there or on a gr
   assert.deepEqual(chosen(p), ['a']);
 });
 
-test('where the playhead rests on the marker that is chosen its flag is that marker’s: the finger that chose it moves it, or opens it, from the same place', async () => {
+test('where a tap has brought the playhead to a marker its flag is that marker’s, all of it: the finger that chose it moves it, or opens it', async () => {
   const p = await phone({ markers: [mark('a', 1), mark('b', 2.5)], time: 0, props: { snap: false } });
   const pill = p.m.find('.pu-timeline__flag')!;
   await tap(p.tab('b'), xAt(2.5) + 6, touch);
   await wait(520);
-  await drag(pill, xAt(2.5) + 6, xAt(3) + 6);
+  await drag(pill, xAt(2.5) - 10, xAt(3) - 10);
   assert.deepEqual(p.told.markers.map((c) => c.value[1]!.t), [3]);
   assert.equal(p.told.times.length, 1, 'the playhead stays');
   // The marker has left it: it is the playhead's own again.
@@ -344,6 +370,77 @@ test('a finger that came to nothing, taken back or landed at the edge of the scr
   Object.defineProperty(dom, 'innerWidth', width);
   assert.ok(!kept(lane(p), xAt(2.5) - 14, 40), 'nor there, where the system’s swipe begins');
   await up(xAt(2.5) + 6, UNDER);
+});
+
+test('what a tap was of goes with the finger from the same place, though the playhead has come over it; where the playhead stands otherwise its flag is its own', async () => {
+  const p = await phone({ markers: [mark('a', 1, { long: 0.5 })], area: { from: 2, to: 3 }, props: { snap: false } });
+  const own = (): HTMLElement => p.m.find('.pu-timeline__flag')!;
+  const low = { ...touch, y: 12 };
+  // The end of a long marker.
+  await tap(p.end('a'), xAt(1.5) + 3, low);
+  assert.deepEqual([chosen(p), p.now().time], [['a'], 1.5]);
+  await wait(520);
+  await drag(own(), xAt(1.5) + 3, xAt(2) + 3, low);
+  assert.deepEqual([last(p.told.markers).value[0]!.t, last(p.told.markers).value[0]!.long], [1, 1]);
+  // A grip of the loop.
+  await tap(p.loop('to'), xAt(3) + 3, low);
+  assert.deepEqual([chosen(p), p.now().time], [['loop'], 3]);
+  await wait(520);
+  await drag(own(), xAt(3) + 3, xAt(3.25) + 3, low);
+  assert.deepEqual(last(p.told.areas).value, { from: 2, to: 3.25 });
+  // The playhead over the loop's other end, where no tap has brought it.
+  p.set({ time: 2 });
+  await wait(520);
+  await drag(own(), xAt(2) - 3, xAt(2.25), low);
+  assert.equal(p.told.areas.length, 1);
+  assert.equal(last(p.told.times)[1], 'scrub');
+});
+
+test('a name steps aside as the playhead comes to it: a finger in the place of its tap is on it still, whatever stands there now', async (t) => {
+  // Near the end of the lanes a name stands before its line, in half of the gap; the end of a long marker lies under it.
+  const [from, end, t2] = [86 / FPS, 91 / FPS, 95 / FPS];
+  const p = await phone({ markers: [mark('a', from, { long: end - from }), mark('b', t2, { name: 'The end card' })] });
+  const under = (el: Element, x: number): boolean => {
+    const box = el.getBoundingClientRect();
+    return x >= box.left && x < box.right;
+  };
+  const x = xAt(end) + 2;
+  const high = { ...touch, y: 9 };
+  assert.ok(under(p.tab('b'), x) && under(p.end('a'), x));
+  await tap(p.tab('b'), x, high);
+  assert.deepEqual([chosen(p), p.now().time], [['b'], t2]);
+  assert.ok(!under(p.tab('b'), x) && !under(p.m.find('.pu-timeline__flag')!, x) && under(p.end('a'), x), 'only the end of the other is there now');
+  // A finger's wavering away, slowly: a tap on what is chosen.
+  await wait(520);
+  await tap(p.end('a'), x + 1, { ...touch, y: 16 });
+  assert.deepEqual([sheet(p), chosen(p)], [true, ['b']]);
+  await strike('Escape');
+  await wait(520);
+  assert.equal(sheet(p), false);
+  // Lower down, at the ruler's foot, it is another place.
+  await tap(p.end('a'), x, { ...touch, y: 26 });
+  assert.deepEqual([chosen(p), p.now().time], [['a'], end]);
+  // And the playhead has gone on since: the finger is on what it is on.
+  p.set({ time: 0.5 });
+  await tap(p.tab('b'), x, high);
+  assert.deepEqual(chosen(p), ['b']);
+  p.set({ time: 0.5 });
+  await wait(520);
+  await tap(p.end('a'), x, { ...touch, y: 16 });
+  assert.deepEqual(chosen(p), ['a']);
+
+  // The lanes are scrolled: at that height of the window stands another.
+  const q = await phone({ markers: [mark('a', 1), mark('c', 1.5)] });
+  await tap(q.tab('a'), xAt(1) + 8, high);
+  const proto = dom.HTMLElement.prototype;
+  const was = proto.getBoundingClientRect;
+  t.mock.method(proto, 'getBoundingClientRect', function (this: HTMLElement) {
+    const box = was.call(this as never);
+    return { ...box, left: box.left - PPS / 2, right: box.right - PPS / 2, top: box.top, bottom: box.bottom, width: box.width, height: box.height } as DOMRect;
+  });
+  await wait(520);
+  await tap(q.tab('c'), xAt(1) + 8, high);
+  assert.deepEqual([chosen(q), sheet(q)], [['c'], false]);
 });
 
 test('a second finger gives a drag up: one cancel, and nothing kept of it', async () => {
