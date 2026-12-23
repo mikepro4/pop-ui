@@ -26,7 +26,7 @@ function printOf(turn: Turn): number {
 }
 
 /** A turn that was here at the last drawing, itself; of one that had left by then, its number, or that it was going on. */
-type Known = Turn | number | 'going on';
+type Known = Turn | number | 'unfinished';
 const isTurn = (known: Known | undefined): known is Turn => typeof known === 'object';
 
 /** Whether words came in it: it goes on, or did until now, and it says another thing than it did. */
@@ -58,7 +58,7 @@ export function newsOf(): (turns: readonly Turn[], keys: readonly string[]) => N
         come = true;
         said ||= isNew && turn.kind === 'said';
       }
-      const went = isTurn(was) ? goesOn(was) : was === 'going on';
+      const went = isTurn(was) ? goesOn(was) : was === 'unfinished';
       // What the person said they know. A new one is news only after turns that were here: before them it is read back, and
       // with none it is another talk's.
       if (turn.kind !== 'said' && !goesOn(turn) && (went || (isNew && stayed))) ended.push(i);
@@ -66,7 +66,7 @@ export function newsOf(): (turns: readonly Turn[], keys: readonly string[]) => N
     const other = turns.length > 0 && !stayed;
     if (stayed < count) {
       const here = new Set(keys);
-      for (const [key, was] of known) if (isTurn(was) && !here.has(key)) known.set(key, goesOn(was) ? 'going on' : printOf(was));
+      for (const [key, was] of known) if (isTurn(was) && !here.has(key)) known.set(key, goesOn(was) ? 'unfinished' : printOf(was));
     }
     turns.forEach((turn, i) => known.set(keys[i]!, turn));
     count = turns.length;

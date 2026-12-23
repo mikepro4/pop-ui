@@ -416,8 +416,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
       Value: 32900,
     },
-    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured.
-    'react/index.js': { EaseLibrary: 38500 },
+    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured. 38507 with one more word among
+    // those of the parts that show pictures, which it carries whole.
+    'react/index.js': { EaseLibrary: 38700 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -784,17 +785,17 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   // The seconds are the page's own: a server that wrote them would write others than the page that takes them over.
   assert.match(html, /<span class="pu-steps__time" aria-hidden="true"><\/span>/);
   assert.ok(!renderToString(h(draft.ChoiceTurn, { text: 'Two of them.', options, full: true, onKeep() {} })).includes('role="dialog"'), 'a window stands over a page, which a server has not');
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a little over.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its button and its tooltip, the spinner, the family's words: 9897 measured, 1.6 kB of it Steps alone.
+    // Its button and its tooltip, the spinner, the family's words: 10049 measured, 1.5 kB of it Steps alone.
     Steps: 10900,
-    // Its button; the tooltip of a title that is cut, and its menu: 28762 measured, 2.6 kB of it JobRows alone.
+    // Its button; the tooltip of a title that is cut, and its menu: 29284 measured, 2.7 kB of it JobRows alone.
     JobRows: 31600,
-    // RestOptions (27617), and over it the window, the strip under a finger and the words: 32873 measured.
+    // RestOptions (28485), and over it the window, the strip under a finger and the words: 34328 measured.
     ChoiceTurn: 36200,
-    // The three above are kinds of its turns, and it carries them: 43320 measured, 7.2 kB of it the talk alone.
+    // The three above are kinds of its turns, and it carries them: 46163 measured, 8.3 kB of it the talk alone.
     Talk: 47600,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
