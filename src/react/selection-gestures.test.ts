@@ -342,6 +342,27 @@ test('several turn as one, from upright; the box goes round with the hand and st
   assert.deepEqual([p.commits[0]!.value.boxes!.title!.turn, p.commits[0]!.value.boxes!.photo!.turn], [30, 30]);
 });
 
+test('a group whose box is only what is round its things turns as one too; one with a turn of its own is drawn as it is given', async () => {
+  const things: BoxThing[] = [{ id: 'one', box: box(200, 200), parent: 'pair' }, { id: 'other', box: box(500, 200), parent: 'pair' }];
+  const [middle, zone] = [at(450, 250), at(721, 321)];
+  for (const consumer of ['E', 'C'] as const) {
+    const p = mountPicture(consumer, { selected: ['pair'], turn: true }, { things });
+    const { x, y, w, h: height } = boxSeen()!;
+    for (const degrees of [15, 30]) {
+      await (degrees === 15 ? pull(p, [zone, round(middle, zone, degrees)], { release: false }) : move(onPage(round(middle, zone, degrees))));
+      assert.deepEqual([boxSeen(), readout()], [{ x, y, w, h: height, turn: degrees }, `${degrees}°`], consumer);
+    }
+    await up(onPage(round(middle, zone, 30)));
+    assert.deepEqual([boxSeen()!.turn, p.commits.map((c) => c.value.turn)], [undefined, [30]], consumer);
+    cleanup();
+  }
+  // Its own turn, and an application that keeps it to 40°.
+  const p = mountPicture('T', { selected: ['page'], turn: true }, { things: NEST });
+  p.probe.shape = (boxes) => Object.fromEntries(Object.entries(boxes).map(([id, one]) => [id, id === 'page' ? { ...one, turn: Math.min(40, one.turn!) } : one]));
+  for (const repeat of [false, true, true]) await act(async () => key(group(), 'keydown', 'ArrowUp', { altKey: true, metaKey: true, shiftKey: true, repeat }));
+  assert.deepEqual([boxSeen()!.turn, readout()], [40, '40°']);
+});
+
 test('without `turn` nothing turns it: no zones, no knob, no keys', async () => {
   const p = mountPicture('E', PHOTO);
   await rest(onPage(ZONE));
@@ -457,6 +478,28 @@ test('one that was hidden when it was taken hold of is no reason to end', async 
   const p = mountPicture('E', { selected: ['title'] }, { things: BOXES.map((one) => (one.id === 'title' ? { ...one, hidden: true } : one)) });
   await press(group(), 'ArrowRight');
   assert.deepEqual([p.commits.length, p.cancels.length], [1, 0]);
+});
+
+/** A group that is not locked and has no box of its own; one of its two things is locked. */
+const HALF_LOCKED: readonly BoxThing[] = [
+  { id: 'free', box: box(200, 200), parent: 'pair' },
+  { id: 'fixed', box: box(500, 200), parent: 'pair', locked: true },
+];
+test('what is locked in a group that is not goes with it, by the hand and by the keys; what is locked in the hand ends that', async () => {
+  for (const consumer of ['E', 'C'] as const) {
+    const p = mountPicture(consumer, { selected: ['pair'], turn: true }, { things: HALF_LOCKED });
+    await pull(p, [at(300, 250), at(320, 250), at(340, 260)]);
+    assert.deepEqual(p.commits.at(-1)?.value.boxes, { pair: box(240, 210, 500), free: box(240, 210), fixed: box(540, 210) }, consumer);
+    await pull(p, [at(740, 310), at(760, 310), at(790, 310)]);
+    assert.deepEqual(p.commits.at(-1)?.value.boxes?.fixed, box(570, 210, 220), consumer);
+    await press(group(), 'ArrowRight');
+    await press(group(), 'ArrowUp', { altKey: true, metaKey: true });
+    assert.deepEqual([p.commits.map((c) => c.label), p.cancels.length], [['Move', 'Resize', 'Move', 'Turn'], 0], consumer);
+    await press(group(), 'ArrowRight', {}, false);
+    p.change('free', { locked: true });
+    assert.deepEqual([p.commits.length, p.cancels.length], [4, 1], consumer);
+    cleanup();
+  }
 });
 
 test('a second finger gives the thing back and takes the picture with it, with no jump, and the first moves nothing after it', async () => {
