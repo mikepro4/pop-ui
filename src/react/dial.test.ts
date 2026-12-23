@@ -378,6 +378,33 @@ test('render: rest, keyed, between, mixed, disabled with its reason, compact, at
   assert.ok(root().hasAttribute('data-at-reset'), 'at its reset value: the dot grows');
 });
 
+test('several at once: Reset sets them all, also where the one given stands at it; one that is refused is not said', async () => {
+  const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+  const log = newLog();
+  dial(log, { label: 'Haze', mixed: true, value: 0, onCommit: (c) => (log.commits.push(c), false) as unknown as void });
+  await click(dom.document.querySelector('.pu-dial__reset')!);
+  assert.deepEqual(log.commits.map((c) => [c.value, c.from, c.label]), [[0, 0, 'Haze reset']]);
+  assert.notEqual(said(), 'Haze reset');
+  cleanup();
+  dial(newLog(), { label: 'Haze', mixed: true, value: 0 });
+  await click(dom.document.querySelector('.pu-dial__reset')!);
+  assert.equal(said(), 'Haze reset');
+});
+
+test('nothing to go back to: Reset is off, a double press on the figure sets nothing, and the scale is counted from the value it first showed', async () => {
+  const log = newLog();
+  dial(log, { value: 37, resetValue: NaN, step: 5, min: undefined, max: undefined } as unknown as Partial<DialProps>);
+  assert.equal(dom.document.querySelector<HTMLButtonElement>('.pu-dial__reset')!.disabled, true);
+  assert.equal(root().style.getPropertyValue('--pu-dial-x'), '0px');
+  assert.equal(root().style.getPropertyValue('--pu-dial-reset'), '0px');
+  await click(figure());
+  await click(figure(), 2);
+  assert.deepEqual([log.inputs.length, log.commits.length], [0, 0]);
+  await click(dom.document.querySelectorAll('.pu-dial__step')[1]!);
+  await wait(STEP_RUN_MS);
+  assert.deepEqual(log.commits.map((c) => [c.value, c.from]), [[40, 37]]);
+});
+
 test('disabled: no gesture starts, and minus and plus do nothing', async () => {
   const log = newLog();
   dial(log, { disabled: true });

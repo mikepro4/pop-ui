@@ -44,7 +44,8 @@ export type ValueSpec = {
   label: string;
   value: number;
   step: number;
-  /** What a double-click on the name, Reset and the menu return to. Not defaultValue. */
+  /** What a double-click on the name, Reset and the menu return to. Not defaultValue. NaN: there is nothing to go back to,
+   *  and Reset is off. */
   resetValue: number;
   min?: number;
   max?: number;

@@ -42,8 +42,8 @@ export type Joined = {
    * from `from`; `pick` reads it from both. `reset` words a commit's label when it is a reset's.
    */
   one(who: string, own: { label: string; pick: (two: Two) => number; spread: (at: number, from: Two) => Two; resetLabel: string }): OneOfTwo;
-  /** Both at once, as one commit (a reset of the two). */
-  set(value: Two, label: string): void;
+  /** Both at once, as one commit (a reset of the two); with `all`, also where the two stand there already. */
+  set(value: Two, label: string, all?: boolean): void;
   ends: GestureEnds<Two>;
 };
 
@@ -118,10 +118,10 @@ export function useTwo(options: TwoOptions): Joined {
     value,
     base: ends.begun() ?? value,
     ends,
-    set(two, label) {
+    set(two, label, all = false) {
       tools.settleOthers('');
       const from = now();
-      if (!sameData(two, from)) ends.commit({ value: two, from, gesture: nextGesture('reset'), label });
+      if (all || !sameData(two, from)) ends.commit({ value: two, from, gesture: nextGesture('reset'), label });
     },
     one(who, { label, pick, spread, resetLabel }) {
       const at = (n: number): Two => spread(n, ends.begun() ?? now());

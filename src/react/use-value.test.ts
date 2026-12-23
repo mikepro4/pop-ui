@@ -468,6 +468,23 @@ test('mixed: a number typed, a reset or a paste sets them all, also to the one t
   one.unmount();
 });
 
+test('a reset the application refuses is not said, one number or several, and a reset value that is no number sets nothing', async () => {
+  const twice = (el: Element): Promise<void> => act(async () => void el.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  for (const [mixed, resetValue] of [[true, 4], [false, 1]] as const) {
+    const asked: number[] = [];
+    const t = mount(4, { label: 'Depth', mixed, resetValue, onCommit: (c) => (asked.push(c.value), false) as unknown as void });
+    await twice(t.name);
+    assert.deepEqual(asked, [resetValue]);
+    assert.notEqual(announced(), 'Depth reset');
+    t.unmount();
+  }
+  const none = mount(4, { label: 'Depth', mixed: true, resetValue: NaN });
+  await twice(none.name);
+  assert.equal(none.log.commits.length, 0);
+  assert.notEqual(announced(), 'Depth reset');
+  none.unmount();
+});
+
 test('cancel() ends a live scrub as Esc does', async () => {
   const t = mount(0);
   await scrub(t.name, 100, [110, 130], {}, false);

@@ -166,10 +166,10 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
   // A reason of the row's is in what the row says already.
   const ownWhy = error ?? (typeof props.disabled === 'string' ? props.disabled : undefined);
   const resetBoth = (): void => {
-    if (!off) two.set(resetValue, messages.reset(label));
+    if (!off) two.set(resetValue, messages.reset(label), mixed);
   };
   const cancel = (): void => [from, to, span].forEach((part) => part.v.cancel());
-  const lines: MenuEntry[] = [{ id: 'reset', label: messages.resetToDefault, disabled: off || (two.value[0] === resetValue[0] && two.value[1] === resetValue[1]), onSelect: resetBoth }];
+  const lines: MenuEntry[] = [{ id: 'reset', label: messages.resetToDefault, disabled: off || (!mixed && two.value[0] === resetValue[0] && two.value[1] === resetValue[1]), onSelect: resetBoth }];
   const own = useOwnMenu(root, inRow ? [] : lines, 'value', {
     name: label,
     accepts: () => !loading,

@@ -374,6 +374,31 @@ test('several colours: the code says Mixed, and any pick is a commit, the one sh
   assert.deepEqual(values(), [{ value: '#d2467a' }]);
 });
 
+test('several colours: a number has nothing to go back to, by its letter, its menu or its dial’s figure', async () => {
+  const m = show({ mixed: true });
+  const letter = dom.document.querySelectorAll('.pu-colourpicker__numbers .pu-value__prefix')[2]!;
+  await act(async () => void letter.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  await act(async () => void letter.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  const reset = dom.document.querySelector<HTMLElement>('[data-pu-line="reset"]')!;
+  assert.equal(reset.getAttribute('aria-disabled'), 'true');
+  await act(async () => reset.click());
+  assert.deepEqual(values(), []);
+  // The number the first of them has, typed, is still theirs all.
+  await focus(number(2));
+  const written = number(2).value;
+  await typeInto(number(2), written === '' ? '340' : written);
+  await key('keydown', 'Enter');
+  assert.equal(values().length, 1);
+  m.unmount();
+  show({ mixed: true }, touch);
+  const figure = dom.document.querySelector<HTMLElement>('.pu-dial__figure')!;
+  await act(async () => {
+    figure.click();
+    figure.click();
+  });
+  assert.deepEqual([values(), said() === 'Hue reset'], [[], false]);
+});
+
 test('a colour given in a spelling of its own is never written again unless it is touched', async () => {
   show({ start: { value: 'teal' } });
   assert.equal(code().value, 'teal');

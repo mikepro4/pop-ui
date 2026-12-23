@@ -55,7 +55,7 @@ export type RowParts = {
   onKey?: () => void;
   /** The name of the variable it follows: a chain after the name. */
   linked?: string;
-  /** Not its reset value: the name in ink 1. Default: value !== resetValue. */
+  /** Not its reset value: the name in ink 1. Default: value !== resetValue, where there is one. */
   changed?: boolean;
   /** Its right-click menu; a default is given; false: none of its own (the browser's still never shows). */
   menu?: readonly MenuEntry[] | false;
@@ -308,7 +308,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   const menuOff = props.menu === false;
   const control = useValueControl(props);
   const { v, value } = control;
-  const changed = props.changed ?? value !== props.resetValue;
+  const changed = props.changed ?? (Number.isFinite(props.resetValue) && value !== props.resetValue);
   // Under a finger, with the dial (the default): one 52 px line whose tap opens the Dial in a sheet. Known after the
   // first render, so a server and the browser's first render draw the desk's form.
   const rowEl = useRef<HTMLDivElement | null>(null);

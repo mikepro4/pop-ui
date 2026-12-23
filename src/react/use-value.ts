@@ -161,12 +161,10 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       now().draw?.(value, written);
     };
     // With several numbers shown, one set on purpose (typed, reset, pasted) is new to some of them also when it is the one
-    // the value has. It is told here: to `commit` that is a gesture come back where it began.
-    const setAll = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (!now().mixed || value !== from) return false;
-      now().onCommit({ value, from, gesture, label: label ?? now().label });
-      return true;
-    };
+    // the value has. It is told here: to `commit` that is a gesture come back where it began. Says whether the application
+    // took it; undefined when it is no such change.
+    const setAll = (value: number, from: number, gesture: string, label?: string): boolean | undefined =>
+      !now().mixed || value !== from ? undefined : (now().onCommit({ value, from, gesture, label: label ?? now().label }) as unknown) !== false;
     const sendInput = (run: Running | Typing, value: number) => {
       if (!Number.isFinite(value)) return;
       const first = !run.sent;
@@ -355,12 +353,10 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       const { now, held, settle, setAll, commit } = tools;
       const o = now();
       if (o.disabled) return;
-      if (setAll(settle(o.resetValue), held(), nextGesture('reset'), latest.current.messages.reset(o.label))) {
-        announce(latest.current.messages.reset(o.label), where ?? home());
-        return;
-      }
       const words = latest.current.messages.reset(o.label);
-      if (commit(settle(o.resetValue), held(), nextGesture('reset'), words) !== undefined) announce(words, where ?? home());
+      const [to, from, gesture] = [settle(o.resetValue), held(), nextGesture('reset')];
+      // Said where the application took it.
+      if (setAll(to, from, gesture, words) ?? commit(to, from, gesture, words) === to) announce(words, where ?? home());
     },
     [tools, latest, home],
   );
@@ -371,7 +367,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     (value: number, label?: string, kind: GestureKind = 'set') => {
       const { held, settle, setAll, commit } = tools;
       const [to, from, gesture] = [settle(value), held(), nextGesture(kind)];
-      if (!setAll(to, from, gesture, label)) commit(to, from, gesture, label);
+      if (setAll(to, from, gesture, label) === undefined) commit(to, from, gesture, label);
     },
     [tools],
   );
@@ -568,7 +564,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
         else {
           value = tools.settle(worked);
           // Told already: below it is neither committed again nor taken back.
-          if (tools.setAll(value, session.entry, session.gesture)) session.sent = false;
+          if (tools.setAll(value, session.entry, session.gesture) !== undefined) session.sent = false;
         }
       }
       setDraftText(null);
