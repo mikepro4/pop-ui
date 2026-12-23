@@ -17,7 +17,7 @@ import {
   type RefObject,
 } from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
-import { useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
+import { neverTheBrowsers, typedFieldAt, useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 
@@ -90,6 +90,12 @@ export type OwnMenu = {
   /** Inside a provider: the part's menu is the provider's. */
   joined: boolean;
   /**
+   * Whether asking for it at `target` (default the part's element) opens something: its own lines, or, inside a provider,
+   * what that has for the place. Where it does not, the press is for what is round the part: a hold is let go by with no
+   * tick, and a right click and the menu keys go on. For a part that times a hold of its own.
+   */
+  opens(how: MenuHow, target?: Element | null): boolean;
+  /**
    * Opens the part's menu at a place: outside a provider its own Menu; inside one, the provider's menu of `target`
    * (default the part's element), which is the part's own lines and the registry's for its kind, unless something
    * inside the part that the registry names is deeper.
@@ -103,7 +109,10 @@ export type OwnMenu = {
  * How a part with lines of its own joins. Inside a provider its lines are the own tier (and the registry's `extend`
  * lines for its kind follow them after a separator); with none (`false`) it writes its kind as data-menu, so the
  * registry's menu of that name answers. Outside one, the part opens its own Menu by a right click, a finger or a pen
- * held still, ⇧ F10 or the Menu key; with `false` a right click on it still opens nothing of the browser's.
+ * held still, ⇧ F10 or the Menu key.
+ *
+ * With `false` or no lines it has no menu there, and each of the three goes on to what is round it (a row's menu, a
+ * panel's); where nothing answers, a right click still opens nothing of the browser's, but in text being typed.
  */
 export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, options: OwnMenuOptions = {}): OwnMenu {
   const has = lines !== false && lines.length > 0;
@@ -118,6 +127,17 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const messages = useMessages();
   latest.current = { has, host, options };
   const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null } | null>(null);
+
+  const opens = useCallback(
+    (how: MenuHow, target?: Element | null): boolean => {
+      const { has: now, host: provider, options: o } = latest.current;
+      const el = element.current;
+      const asked = target ?? el;
+      if (!asked || (o.accepts && !o.accepts(asked, how))) return false;
+      return provider ? provider.answers(o.ownFields && el ? el : asked, how) : now;
+    },
+    [element],
+  );
 
   const show = useCallback(
     (place: MenuPlace, target?: Element | null) => {
@@ -142,41 +162,37 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
 
   const { handlers: press } = useLongPress(
     (at) => {
-      const { has: now, host: provider, options: o } = latest.current;
-      if (!now && !provider) return;
-      if (o.accepts && !o.accepts(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) return;
-      show(placeOf(at), at.target);
+      if (opens(at.pointerType === 'mouse' ? 'pointer' : 'touch', at.target)) show(placeOf(at), at.target);
     },
     {
       disabled: !!options.disabled,
       // One hold, one answer: what a part inside has answered (its own menu, its name) is not also the menu of what is
       // round it, whatever the two parts are and however deep.
       yieldInside: true,
-      // A hold that is not the part's (it has no menu here at all, or the hold is not on what it takes) is left
-      // unanswered (no tick, no swallowed click), so a provider may answer it.
-      accept: (at: LongPressAt) => {
-        const { has: now, host: provider, options: o } = latest.current;
-        return (now || provider !== null) && (o.accepts?.(at.target, 'touch') ?? true);
-      },
+      // A hold that is not the part's (nothing would open, or the hold is not on what it takes) is left unanswered (no
+      // tick, no swallowed click), so what is round it may answer.
+      accept: (at: LongPressAt) => opens('touch', at.target),
     },
   );
   const handlers = useMemo<OwnMenu['handlers']>(
     () => ({
       ...press,
       onContextMenu: (event) => {
-        // A part inside that answered is left alone. (Inside a provider, text being typed gets the field's menu first:
-        // the provider reads it from the press's target.)
-        if (event.defaultPrevented) return;
-        press.onContextMenu(event);
+        const target = event.target as Element;
+        const { fields, ownFields } = latest.current.options;
+        // What a part inside has answered is left alone, and so is text being typed: it is the field's (the browser's own
+        // menu, or a provider's for text). A value and a row tell a number that is typed in from one at rest themselves.
+        if (event.defaultPrevented || (!(fields ?? ownFields) && typedFieldAt(target))) return;
+        if (opens('pointer', target)) press.onContextMenu(event);
+        else neverTheBrowsers(event);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-        const { has: now, host: provider } = latest.current;
-        if (event.target !== event.currentTarget || event.defaultPrevented || !isMenuKey(event) || (!now && !provider)) return;
+        if (event.target !== event.currentTarget || event.defaultPrevented || !isMenuKey(event) || !opens('keyboard', event.currentTarget)) return;
         event.preventDefault();
         show(placeAt(event.currentTarget), event.currentTarget);
       },
     }),
-    [press, show],
+    [press, opens, show],
   );
 
   // Inside a provider: whether its menu is the one open, heard from the provider (only this part draws again).
@@ -195,6 +211,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     open: joined ? shownHere : menu !== null,
     menu,
     joined,
+    opens,
     show,
     attributes: joined && lines === false && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
   };

@@ -787,7 +787,7 @@ export function Stops(props: StopsProps): JSX.Element {
     },
     from: () => (byButton.current ? more.current : (options.get(chosenNow() ?? -1) ?? more.current)),
   });
-  const hasMenu = hosted.joined || (menu !== false && menu.length > 0);
+  const hasMenu = menu === false ? hosted.joined : menu.length > 0;
   // A press on its button while the menu is open closes it (as any press outside it), and does not open it again.
   const shutAt = useRef(-1);
   useBrowserLayoutEffect(() => {
@@ -813,7 +813,7 @@ export function Stops(props: StopsProps): JSX.Element {
       event.stopPropagation();
     };
     if (isMenuKey(event)) {
-      if (!hasMenu) return;
+      if (!hosted.opens('keyboard', event.target as Element)) return;
       event.preventDefault();
       byButton.current = false;
       hosted.show(placeAt(event.target as Element), event.target as Element);
@@ -1087,7 +1087,7 @@ export function Stops(props: StopsProps): JSX.Element {
                 shuts.current = hosted.open || shutAt.current >= event.timeStamp;
               },
               onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-                if (!isMenuKey(event)) return;
+                if (!isMenuKey(event) || !hosted.opens('keyboard', stage.current)) return;
                 event.preventDefault();
                 byButton.current = true;
                 hosted.show(placeAt(event.currentTarget), stage.current);

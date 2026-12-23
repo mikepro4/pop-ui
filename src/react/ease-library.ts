@@ -17,6 +17,7 @@ import {
   type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type Ref,
@@ -34,6 +35,7 @@ import { finds, easeTitle, easeFigures, presetName } from './ease-words.ts';
 import { StarFilledIcon, StarIcon } from '../icons/icons.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
@@ -284,6 +286,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     }
     return lines;
   };
+  const ofItem = (target: Element): boolean => target.closest('[data-pu-item]') !== null;
   const { handlers: hold } = useLongPress(
     (at) => {
       const el = at.target.closest<HTMLElement>('[data-pu-item]');
@@ -291,7 +294,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       if (item) openMenu(item, el, placeOf(at));
     },
     // An easing's menu is all it has: a hold on its head, its shelves or a group's title is let go by.
-    { accept: (at) => at.target.closest('[data-pu-item]') !== null },
+    { accept: (at) => ofItem(at.target) },
   );
 
   // ------------------------------------------------------------------------------------------ naming
@@ -592,6 +595,12 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         // Only its own: what its menu or its strip's popover (drawn elsewhere) hears is not the library's.
         ...ownEvents({
           ...hold,
+          // So is a right click; one in a field of its own is the field's.
+          onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
+            const at = event.target as Element;
+            if (ofItem(at)) hold.onContextMenu(event);
+            else if (!typedFieldAt(at)) neverTheBrowsers(event);
+          },
           onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
             hold.onPointerLeave(event);
             rootProps.onPointerLeave(event);

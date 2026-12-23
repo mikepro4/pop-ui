@@ -15,7 +15,7 @@ import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
-import { onWords, typedFieldAt } from './menu-host.ts';
+import { onWords } from './menu-host.ts';
 
 /** Docked to a side of a panel group: resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -123,7 +123,7 @@ export function Panel(props: PanelProps): JSX.Element {
     if (now !== scrolls) setScrolls(now);
   });
 
-  const lines = Array.isArray(menu) ? menu : null;
+  const lines = Array.isArray(menu) && menu.length ? menu : null;
   const surface = (): HTMLElement | null => root.current ?? ground.current;
   const surfaceRef = useMemo(
     () => ({
@@ -143,27 +143,19 @@ export function Panel(props: PanelProps): JSX.Element {
     from: surface,
   });
   const hasMenu = lines !== null || (owned.joined && menu === false);
-  // For a hold, a menu with no lines is none.
-  const opens = hasMenu && (owned.joined || lines?.length !== 0);
   // A finger or a pen held still on the ground, or a right click where no control answered first: its menu. A hold
   // that a part inside already answered (a dial's own menu) is that part's alone. A hold off its ground is not its
   // own, inside a provider or not: no tick, no swallowed click (the control's press runs), and a provider may answer.
-  const { handlers: hold } = useLongPress(
-    (at) => {
-      if (!hasMenu) return;
-      if (at.pointerType !== 'mouse' && !heldOnGround(at.target, surface())) return;
-      owned.show(placeOf(at), at.target);
-    },
-    { yieldInside: true, accept: (at: LongPressAt) => opens && heldOnGround(at.target, surface()) },
-  );
-  // Text being typed inside it is a field's, never the panel's (the browser's own menu, or the provider's field menu).
+  const { handlers: hold } = useLongPress((at) => owned.show(placeOf(at), at.target), {
+    yieldInside: true,
+    accept: (at: LongPressAt) => hasMenu && owned.opens('touch', at.target),
+  });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;
-    hold.onContextMenu(event);
+    if (hasMenu) owned.handlers.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     props.onKeyDown?.(event);
-    if (event.defaultPrevented || !hasMenu || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    if (event.defaultPrevented || !hasMenu || event.target !== event.currentTarget || !isMenuKey(event) || !owned.opens('keyboard', event.currentTarget)) return;
     event.preventDefault();
     owned.show(placeAt(event.currentTarget), event.currentTarget);
   };

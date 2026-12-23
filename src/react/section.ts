@@ -28,7 +28,6 @@ import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
-import { typedFieldAt } from './menu-host.ts';
 
 export type SectionProps = {
   /** Sentence case: "Colour balance". */
@@ -147,31 +146,26 @@ function SectionBase(props: SectionProps): JSX.Element {
     else set(!open);
   };
 
-  const lines = Array.isArray(menu) ? menu : null;
+  const lines = Array.isArray(menu) && menu.length ? menu : null;
   // Its menu, given to a context-menu provider when there is one (its lines, then the registry's for a section; with
-  // menu={false}, the registry's section menu). Left out, its surface answers.
+  // menu={false}, the registry's section menu). Left out, or with no lines, its surface answers.
   // Its head's ground is the head but its actions: a finger's hold on a control there is never the section's (as a
   // panel's hold is its own only on its ground); a right click anywhere on the head that nothing deeper answers is.
   const onHead = (target: Element, how: string): boolean => how !== 'touch' || !target.closest?.('.pu-section__actions');
   const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current, accepts: onHead });
   const hasMenu = lines !== null || (owned.joined && menu === false);
-  // For a hold, a menu with no lines is none.
-  const opens = hasMenu && (owned.joined || lines?.length !== 0);
   // A right click on the head, or a finger or a pen held still on it: its menu. A hold a part inside answered first
-  // is that part's alone. A hold that is not the head's is left unanswered, inside a provider or not: no tick, no
-  // swallowed click, and a provider may answer it.
-  const { handlers: hold } = useLongPress(
-    (at) => {
-      if (hasMenu && onHead(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) owned.show(placeOf(at), at.target);
-    },
-    { yieldInside: true, accept: (at: LongPressAt) => opens && onHead(at.target, 'touch') },
-  );
+  // is that part's alone. A hold that is not the head's, or that nothing would open for, is left unanswered, inside a
+  // provider or not: no tick, no swallowed click, and what is round it may answer.
+  const { handlers: hold } = useLongPress((at) => owned.show(placeOf(at), at.target), {
+    yieldInside: true,
+    accept: (at: LongPressAt) => hasMenu && owned.opens('touch', at.target),
+  });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;
-    hold.onContextMenu(event);
+    if (hasMenu) owned.handlers.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    if (!hasMenu || !isMenuKey(event)) return;
+    if (!hasMenu || !isMenuKey(event) || !owned.opens('keyboard', event.currentTarget)) return;
     event.preventDefault();
     owned.show(placeAt(event.currentTarget), event.currentTarget);
   };

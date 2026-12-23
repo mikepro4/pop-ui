@@ -86,7 +86,8 @@ export type MenuDefinition = {
   rules?: readonly MenuRule[];
   /** Matched when no rule is: a panel, a list, the picture's ground. */
   surfaces?: readonly MenuRule[];
-  /** The menu where nothing else matches. Required: a right click always opens something. */
+  /** The menu where nothing else matches. Required: a right click always opens something (the browser's own menu, if this
+   *  one has no lines). */
   window: string;
   /** The menu of text being typed. Default: Cut, Copy, Paste, Select all. */
   field?: string;
@@ -97,7 +98,8 @@ export type MenuDefinition = {
 };
 
 export type MenuRegistry = {
-  /** The menu of an element, by the registry alone (a part's own lines are the provider's). */
+  /** The menu of an element, by the registry alone (a part's own lines are the provider's); '' where there is none, not
+   *  even the window's. */
   resolve(element: Element): Omit<MenuTarget, 'at' | 'how'>;
   /** The lines of a target's menu, worked out for it. */
   lines(target: MenuTarget): readonly MenuEntry[];
@@ -236,14 +238,17 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
     return out;
   };
 
+  /** Whether a menu has a line to press. One with none is no menu: what is round its thing answers. */
+  const full = (menu: string): boolean => menus.get(menu)?.some((line) => !isSeparator(line) && !isGroup(line)) ?? false;
+
   /** The deepest element from `from` up that one of `rules` matches (the earlier rule on a tie), or data-menu. */
   const deepest = (from: Element, rules: readonly MenuRule[], withAttribute: boolean): { element: Element; menu: string; rule?: MenuRule } | null => {
     for (let el: Element | null = from; el; el = el.parentElement) {
       const named = withAttribute ? el.getAttribute('data-menu') : null;
-      if (named && menus.has(named)) return { element: el, menu: named };
+      if (named && full(named)) return { element: el, menu: named };
       for (const rule of rules) {
         try {
-          if (el.matches(rule.match) && (!rule.when || rule.when(el))) return { element: el, menu: rule.menu, rule };
+          if (full(rule.menu) && el.matches(rule.match) && (!rule.when || rule.when(el))) return { element: el, menu: rule.menu, rule };
         } catch {
           // A selector this browser cannot read matches nothing.
         }
@@ -271,7 +276,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
       const surface = deepest(element, definition.surfaces ?? [], false);
       if (surface) return { element: surface.element, menu: surface.menu, tier: 'surface', name: nameFrom(surface.element, surface.rule?.name), count: 1 };
       const root = element.ownerDocument.documentElement;
-      return { element: root, menu: definition.window, tier: 'window', name: '', count: 1 };
+      return { element: root, menu: full(definition.window) ? definition.window : '', tier: 'window', name: '', count: 1 };
     },
     lines(target) {
       const own = entriesOf(menus.get(target.menu) ?? [], target, '');
@@ -342,7 +347,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     (element: Element, how: MenuHow): Omit<MenuTarget, 'at' | 'how'> | null => {
       const field = typedFieldAt(element);
       let found = registry.resolve(element);
-      if (field) return found;
+      // A finger's hold in text is the system's: its loupe, its selection and its bar.
+      if (field) return how === 'touch' ? null : found;
       // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
       // not take this press (a panel off its ground under a finger) is passed over for what is round it, whether it
       // has lines of its own or names its kind (data-menu): one rule either way.
@@ -373,7 +379,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // data-menu) opens nothing, whatever surface or window stands round it: a control is pressed, words are the
       // system's to select. Only bare ground is held for the menu of where it stands. A right click is not this rule's.
       if (how === 'touch' && (found.tier === 'surface' || found.tier === 'window') && (controlAt(element) || onWords(element))) return null;
-      return found;
+      // And where even the window's menu has no lines, nothing does.
+      return found.menu ? found : null;
     },
     [registry, own],
   );
@@ -483,10 +490,10 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
       afterWalk(event, walks, false, () => {
         if (mouse.defaultPrevented) return;
-        // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar), and so
-        // is one that nothing answers (on a control, on words): not prevented.
+        // One that nothing answers is the browser's or the system's (a finger's in text, on a control, on words): not
+        // prevented.
         const how = askedBy(event) === 'mouse' ? 'pointer' : 'touch';
-        if (how === 'touch' && (typedFieldAt(target) || !resolve(target, 'touch'))) return;
+        if (!resolve(target, how)) return;
         event.preventDefault();
         open(target, { x: mouse.clientX, y: mouse.clientY }, how);
       });
@@ -497,7 +504,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       const at = (key.target as Element | null) ?? view.document.activeElement;
       if (!at || typeof at.closest !== 'function' || at.closest('[data-pu-menu]')) return;
       afterWalk(event, walks, true, () => {
-        if (key.defaultPrevented) return;
+        if (key.defaultPrevented || !resolve(at, 'keyboard')) return;
         event.preventDefault();
         keyedAt = now();
         open(at, undefined, 'keyboard');
@@ -573,6 +580,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     () => ({
       registry,
       own,
+      answers: (element, how) => resolve(element, how) !== null,
       open,
       close,
       get showing() {
@@ -583,7 +591,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         return () => void watchers.delete(listener);
       },
     }),
-    [registry, own, open, close, watchers],
+    [registry, own, resolve, open, close, watchers],
   );
 
   const menu = opened

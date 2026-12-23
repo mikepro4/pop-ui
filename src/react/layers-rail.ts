@@ -110,8 +110,9 @@ function RailTile(props: TileProps): JSX.Element {
   const owned = useOwnMenu(self, props.lines, 'layer', { name: node.name, before: () => latest.current.onMenu() });
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     ...(props.lifts ? { onLift: () => latest.current.onLift() } : {}),
-    // A tile that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
-    accept: () => latest.current.lifts || Boolean(latest.current.lines && latest.current.lines.length) || owned.joined,
+    // A tile that cannot be carried and has no menu, of its own or a provider's, has nothing to answer a hold with: the
+    // hold is let go by.
+    accept: (at) => latest.current.lifts || owned.opens('touch', at.target),
   });
   const inside = node.children ? countLayers(node.children) : 0;
   const m = node.marks ?? {};
@@ -139,9 +140,7 @@ function RailTile(props: TileProps): JSX.Element {
       tabIndex: props.focused ? 0 : -1,
       ...owned.attributes,
       ...hold.handlers,
-      onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-        if (!event.defaultPrevented) hold.handlers.onContextMenu(event);
-      },
+      onContextMenu: owned.handlers.onContextMenu,
       onKeyDown: owned.handlers.onKeyDown,
     },
     h('span', { className: 'pu-layersrail__inner', 'aria-hidden': true }, drawIcon(kind.icon)),

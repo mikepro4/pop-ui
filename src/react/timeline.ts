@@ -38,9 +38,8 @@ import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
-import { askedBy } from './hold.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
-import { typedFieldAt } from './menu-host.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -1631,19 +1630,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
   };
+  // The corner, the playhead and the ground under the rows have no menu: a press that asks for one there is let go by, for
+  // what is round the timeline. A row's diamond has a menu of its own, and an icon of the strip of play its name.
+  const hasMenu = (target: Element): boolean =>
+    target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-lane], [data-pu-ruler], [data-pu-transport], [data-pu-strip]') !== null;
   const press = useLongPress(
     (at: LongPressAt) => {
       openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
     },
-    // A row's diamond has a menu of its own, and an icon of the strip of play its name; the strip's clock is a field, and the
-    // corner, the playhead and the ground under the rows have none: such a hold is let go by.
-    {
-      yieldInside: true,
-      accept: ({ target }) => !typedFieldAt(target) && target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-lane], [data-pu-ruler], [data-pu-transport], [data-pu-strip]') !== null,
-    },
+    // What a finger holds in the strip's clock is the system's: it is a field.
+    { yieldInside: true, accept: ({ target }) => hasMenu(target) && !typedFieldAt(target) },
   );
   /** What is held, on the sheet and on the strip of play over it, opens what a right click opens there. */
-  const holds = ownEvents(press.handlers);
+  const holds = ownEvents({
+    ...press.handlers,
+    onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+      if (hasMenu(event.target as Element)) press.handlers.onContextMenu(event);
+    },
+  });
 
   // ---------------------------------------------------------------------------------------- what the keys do
   const rowsKeys = (rowId: string): string[] => {
@@ -2351,8 +2355,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           onKeyDown,
           onKeyUp,
           onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-            // Nothing of it shows the browser's; what a finger holds in a field is the system's.
-            if (askedBy(event.nativeEvent) === 'mouse' || !typedFieldAt(event.target as Element)) event.preventDefault();
+            // Where it has no menu, what is round it answers, and never the browser's, but in a field.
+            if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event, true);
           },
         }),
         onFocus: noteFocus,

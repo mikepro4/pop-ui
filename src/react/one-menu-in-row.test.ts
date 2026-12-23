@@ -16,6 +16,7 @@ import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -34,6 +35,7 @@ import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { typedFieldAt } from './menu-host.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
@@ -85,7 +87,8 @@ type Stage = {
    *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu.
    *  `none`: nothing: it stands over the page, not in the row, or it is a field's words, the system's to select. */
   opens?: 'own' | 'row' | 'asks' | 'name' | 'none';
-  /** What a right click opens, where that is not what a hold does. `none`: neither a menu of ours nor the browser's. */
+  /** What a right click opens, where that is not what a hold does (which says a name, or is the system's). `none`: nothing,
+   *  and never the browser's: it stands over the page. */
   right?: 'own' | 'row' | 'none';
   /** Drawn so at a desk alone: under a finger the part has another form. */
   desk?: boolean;
@@ -125,26 +128,26 @@ const STAGES: Stage[] = [
   { part: 'CurveEditor, a number of it', file: 'curve-editor.ts', on: '.pu-curves .pu-value', keys: '.pu-curves .pu-value [role="spinbutton"]', desk: true, tree: EDITOR },
   { part: 'CurveEditor, an easing of its library', file: 'curve-editor.ts', on: '.pu-curves [data-pu-item]', keys: null, desk: true, tree: EDITOR_AND_EASINGS },
   { part: 'Dial', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'asks', tree: () => h(Dial, { ...NUMBER, onMenu: () => void (asked += 1) }) },
-  { part: 'Dial that is off, its name', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'row', right: 'none', tree: DIAL_OFF },
-  { part: 'Dial that is off, its figure', file: 'dial.ts', on: '.pu-dial__figure', keys: null, opens: 'row', right: 'none', tree: DIAL_OFF },
+  { part: 'Dial that is off, its name', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'row', tree: DIAL_OFF },
+  { part: 'Dial that is off, its figure', file: 'dial.ts', on: '.pu-dial__figure', keys: null, opens: 'row', tree: DIAL_OFF },
   { part: 'EaseLibrary', file: 'ease-library.ts', on: '[role="option"]', keys: null, tree: EASINGS },
-  { part: 'EaseLibrary, a group’s title', file: 'ease-library.ts', on: '.pu-easelibrary__title', keys: null, opens: 'row', right: 'none', tree: EASINGS },
+  { part: 'EaseLibrary, a group’s title', file: 'ease-library.ts', on: '.pu-easelibrary__title', keys: null, opens: 'row', tree: EASINGS },
   { part: 'EaseRow', file: 'ease-row.ts', on: '.pu-easerow__glyph', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onInput: acts, onCommit: acts }) },
   { part: 'FontPicker', file: 'font-picker.ts', on: '.pu-select__field', tree: () => h(FontPicker, { label: 'Own', families: [{ family: 'A face' }], value: 'A face', onCommit: acts }) },
   { part: 'Frame', file: 'frame.ts', on: '.pu-frame__picture', keys: null, tree: () => h(Frame, { title: 'Own', menu: LINES }) },
-  { part: 'Frame with no menu', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', right: 'none', tree: () => h(Frame, { title: 'Own' }) },
-  { part: 'Frame with no menu, beside its handle', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', right: 'none', tree: NAMED_HANDLE },
+  { part: 'Frame with no menu', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', tree: () => h(Frame, { title: 'Own' }) },
+  { part: 'Frame with no menu, beside its handle', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', tree: NAMED_HANDLE },
   { part: 'Handle', file: 'handle.ts', on: '.pu-handle', tree: () => h(Frame, { title: 'Picture' }, h(Handle, { ...HANDLE, menu: LINES })) },
-  { part: 'Handle with no menu', file: 'handle.ts', on: '.pu-handle', keys: null, opens: 'name', right: 'none', tree: NAMED_HANDLE },
+  { part: 'Handle with no menu', file: 'handle.ts', on: '.pu-handle', keys: null, opens: 'name', right: 'row', tree: NAMED_HANDLE },
   { part: 'IconButton', file: 'icon-button.ts', on: '.pu-iconbutton', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: LINES }) },
   { part: 'IconButton with no menu', file: 'icon-button.ts', on: '.pu-iconbutton', keys: null, opens: 'name', right: 'row', tree: () => h(IconButton, { icon: Icon, label: 'Own' }) },
   { part: 'Inspector, its subject', file: 'inspector.ts', on: '.pu-inspector__word', keys: '.pu-inspector__subject button', tree: () => h(Inspector, { subject: { kind: 'one', name: 'Own' }, menu: LINES, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, children: null } as never) },
   { part: 'Keyframe', file: 'keyframe.ts', on: '.pu-keyframe', tree: () => h(Keyframe, { state: 'none', label: 'Own', onToggle: acts }) },
   { part: 'KeysSheet', file: 'keys-sheet.ts', on: '.pu-keyssheet__row', keys: null, tree: KEYS },
   { part: 'Layers', file: 'layer-row.ts', on: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onRename: acts } as never) },
-  { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', right: 'none', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
+  { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
   { part: 'LayersRail', file: 'layers-rail.ts', on: '.pu-layersrail__tile', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: acts, onHide: acts } as never) },
-  { part: 'LayersRail that is only read', file: 'layers-rail.ts', on: '.pu-layersrail__tile', opens: 'row', right: 'none', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: acts } as never) },
+  { part: 'LayersRail that is only read', file: 'layers-rail.ts', on: '.pu-layersrail__tile', opens: 'row', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: acts } as never) },
   { part: 'LibraryBrowser', file: 'library-browser.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: acts, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: acts, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
   { part: 'Lights, their ground', file: 'lights.ts', on: '.pu-lights__ground', keys: null, tree: LIGHTS },
   { part: 'Lights, the handle of one', file: 'lights.ts', on: '.pu-lights .pu-handle', tree: LIGHTS },
@@ -153,7 +156,7 @@ const STAGES: Stage[] = [
   { part: 'ListItem', file: 'list-item.ts', on: '.pu-listitem__row', tree: () => h(ListItem.List, { label: 'List', order: ['a'], onMove: acts, children: h(ListItem, { key: 'a', id: 'a', label: 'Own', onRemove: acts }) }) },
   { part: 'Palette', file: 'palette.ts', on: '[role="option"]', keys: '.pu-palette__list', tree: () => h(Palette, { ...COLOURS, editable: true }) },
   { part: 'Palette, a row of swatches', file: 'palette.ts', on: '[role="option"]', keys: '.pu-palette__list', tree: () => h(Palette, { ...COLOURS, layout: 'compact' }) },
-  { part: 'Palette with no menu, only read', file: 'palette.ts', on: '[role="option"]', keys: null, opens: 'row', right: 'none', tree: () => h(Palette, { ...COLOURS, menu: () => null }) },
+  { part: 'Palette with no menu, only read', file: 'palette.ts', on: '[role="option"]', keys: null, opens: 'row', tree: () => h(Palette, { ...COLOURS, menu: () => null }) },
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: acts, onRemove: acts }) },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: acts }) },
@@ -170,7 +173,7 @@ const STAGES: Stage[] = [
   { part: 'Timeline, Play', file: 'timeline.ts', on: '.pu-transport__play', keys: null, tree: TIMELINE },
   { part: 'Timeline, an icon beside Play', file: 'timeline.ts', on: '.pu-transport .pu-iconbutton', keys: null, opens: 'name', right: 'own', desk: true, tree: TIMELINE },
   { part: 'Timeline, the field of its clock', file: 'timeline.ts', on: '.pu-transport__time', keys: null, opens: 'none', right: 'own', desk: true, tree: TIMELINE },
-  { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
+  { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', tree: TIMELINE },
   { part: 'Toast, a line that is cut', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'name', right: 'none', cut: true, tree: TOAST },
   { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
@@ -205,6 +208,8 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
 /** The names shown over what is held. */
 const names = (): number => dom.document.querySelectorAll('[role="tooltip"]').length;
 const menus = (): (string | null)[] => [...dom.document.querySelectorAll('[role="menu"]')].map((menu) => menu.getAttribute('aria-label') ?? menu.closest('[aria-label]')?.getAttribute('aria-label') ?? null);
+/** Menus with no line to press: an empty box. */
+const empty = (): number => [...dom.document.querySelectorAll('[role="menu"]')].filter((menu) => !menu.querySelector('[role^="menuitem"]')).length;
 const dialogs = (): number => dom.document.querySelectorAll('[role="dialog"]').length;
 let pointers = 300;
 
@@ -223,7 +228,8 @@ type Phone = (typeof PHONES)[number];
 /** A finger held still and lifted; with `phone`, on a browser that says so itself, of whatever is under the finger then.
  *  Where `held` answers true the finger goes on before it lifts, as a thumb does. */
 async function hold(on: Element, phone?: Phone, held?: () => boolean | void): Promise<void> {
-  const at = { pointerType: 'touch', pointerId: (pointers += 1), y: 12 };
+  // One finger alone on the glass: each has an id of its own, and is the first of its kind.
+  const at = { pointerType: 'touch', pointerId: (pointers += 1), isPrimary: true, y: 12 };
   const say = (now: Phone): Promise<void> | false =>
     now === phone &&
     act(async () => {
@@ -279,8 +285,7 @@ for (const stage of STAGES)
   test(`${stage.part} in a row: a right click and ⇧ F10 have one answer`, async () => {
     const event = rightClick(show(stage, 'compact'));
     assert.ok(event.defaultPrevented, 'never the browser’s own');
-    if (stage.right === 'none') assert.deepEqual(menus(), []);
-    else one(stage.right ? { ...stage, opens: stage.right } : stage, 'a right click');
+    one(stage.right ? { ...stage, opens: stage.right } : stage, 'a right click');
     if (stage.keys === null) return;
     cleanup();
     show(stage, 'compact');
@@ -292,14 +297,27 @@ for (const stage of STAGES)
 
 // One finger, on every kind of place of a part (one of each class): its hold is answered by one thing that is seen (a
 // menu, a name, a question, the thing lifted) with one tick, or by nothing and no tick. A hold that ticks and shows
-// nothing has taken the row's menu away. A right click, and ⇧ F10 on what takes focus, open one menu at the most.
+// nothing has taken the row's menu away. A right click, and ⇧ F10 on what takes focus, open one menu, the part's or that
+// of what is round it: nowhere two, and nowhere none but in words, whose menu is the browser's.
 // Each tree once; the editor without its library, which is drawn again too slowly for so many presses.
 const TREES = [...STAGES, ...STATES].filter((stage, i, all) => stage.tree !== EDITOR_AND_EASINGS && all.findIndex(({ tree }) => tree === stage.tree) === i);
-for (const { part, tree } of TREES)
+const PLACE = defineMenus({
+  commands: { here: { label: 'Of the place', run: noop }, app: { label: 'Of the application', run: noop } },
+  menus: { place: ['here'], app: ['app'] },
+  surfaces: [{ match: '#place', menu: 'place' }],
+  window: 'app',
+  nouns: { place: 'Place', app: 'App' },
+});
+const ROUND: Record<string, (part: ReactNode) => ReactNode> = {
+  'a row': (part) => h(ValueRow.Custom, { label: 'Row', onReset: noop, onKey: noop, children: part }),
+  'a provider': (part) => h(ContextMenuProvider, { registry: PLACE, children: h('div', { id: 'place' }, part) }),
+};
+const WALKS = Object.entries(ROUND).flatMap(([round, stands]) => TREES.map(({ part, tree }) => ({ stands, part: `${part} in ${round}`, tree })));
+for (const { stands, part, tree } of WALKS)
   test(`${part}: wherever a finger rests on it, one thing answers`, async () => {
     let ticks = 0;
     Object.defineProperty(dom.window.navigator, 'vibrate', { configurable: true, value: () => (ticks += 1) > 0 });
-    mount(h(ValueRow.Custom, { label: 'Row', onReset: noop, onKey: noop, children: h('div', { id: 'part' }, tree()) }));
+    mount(stands(h('div', { id: 'part' }, tree())));
     const been = new Set<string>();
     const next = (): Element | undefined => [...dom.document.querySelectorAll('#part [class]')].find((el) => !been.has(el.getAttribute('class')!) && been.add(el.getAttribute('class')!));
     const close = async (): Promise<void> => {
@@ -323,8 +341,8 @@ for (const { part, tree } of TREES)
           lifted = dom.document.querySelector('#part [data-lifted], #part [data-dragging]') !== null;
           return !lifted && !phone;
         });
-        // A menu with no lines is an empty box: nothing.
-        const seen = [...dom.document.querySelectorAll('[role="menu"]')].filter((menu) => menu.querySelector('[role^="menuitem"]')).length + names() + asked;
+        assert.equal(empty(), 0, `${place}: a hold opens an empty box, a phone’s word ${phone}`);
+        const seen = menus().length + names() + asked;
         assert.ok(seen <= 1, `${place}: ${JSON.stringify(menus())}, ${names()} names, asked ${asked}, a phone’s word ${phone}`);
         assert.deepEqual([seen && done, seen && dialogs() - before], [0, 0], `${place}: the lift of an answered hold is a press too, a phone’s word ${phone}`);
         if (menus().length) assert.ok(dom.document.activeElement?.closest('[role="menu"]'), `${place}: the menu has lost the keyboard to ${dom.document.activeElement?.className}, a phone’s word ${phone}`);
@@ -334,13 +352,14 @@ for (const { part, tree } of TREES)
         assert.equal(dom.document.querySelectorAll('#part [data-held], #part [data-dragging], #part [data-scrubbing], #part [data-scrub]').length, 0, `${place}: still drawn as held, a phone’s word ${phone}`);
       }
       assert.deepEqual([...new Set(answers)], answers.slice(0, 1), `${place}: with a phone’s own word for it the answer is the same`);
-      rightClick(held);
-      assert.ok(menus().length <= 1, `${place}: a right click opens ${JSON.stringify(menus())}`);
+      asked = 0;
+      const right = rightClick(held);
+      if (right.defaultPrevented || !typedFieldAt(held)) assert.deepEqual([menus().length + asked, empty(), right.defaultPrevented], [1, 0, true], `${place}: a right click opens ${JSON.stringify(menus())}`);
       await close();
       if (!held.isConnected || !held.matches('button, input, [tabindex]')) continue;
       act(() => (held as HTMLElement).focus());
       await act(async () => key(held, 'keydown', 'F10', { shiftKey: true }));
-      assert.ok(menus().length <= 1, `${place}: ⇧ F10 opens ${JSON.stringify(menus())}`);
+      assert.deepEqual([menus().length, empty()], [1, 0], `${place}: ⇧ F10 opens ${JSON.stringify(menus())}`);
       await close();
     }
   });

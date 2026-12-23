@@ -19,7 +19,7 @@ import {
 import { describe, keepPressKeys } from './button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import type { MenuEntry } from './menu.ts';
-import { useOwnMenu } from './part-menu.ts';
+import { isMenuKey, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, renderPart, type IconLike, type RenderProp, type Side } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
@@ -89,13 +89,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   const off = disabled !== false;
   const native = disabled === true && !render;
   const about = describe(`${id}-about`, more, reason);
-  const lines = menu ? menu : null;
+  const lines = menu && menu.length ? menu : null;
   // Its menu. Inside a context-menu provider, the provider's: its lines and then the registry's for a button; with
-  // menu={false}, the registry's button menu (it writes data-menu="button"). Left out, its surface's answers.
-  const owned = useOwnMenu(element, menu === false ? false : (menu || []), 'button', { name: label, label });
+  // menu={false}, the registry's button menu (it writes data-menu="button"). Left out, or with no lines, its surface's
+  // answers.
+  const owned = useOwnMenu(element, menu === false ? false : (lines ?? []), 'button', { name: label, label });
   const hasMenu = lines !== null || (owned.joined && menu === false);
-  // For a hold, a menu with no lines is none.
-  const opens = hasMenu && (owned.joined || lines?.length !== 0);
 
   useEffect(() => {
     if (!named) return;
@@ -110,8 +109,9 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   // A finger or a pen held still on it: its menu, or, with none, its name over it. The release after is not a press.
   const hold = useLongPress(
     (at) => {
-      if (opens) owned.show({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }, element.current);
-      else if (at.pointerType !== 'mouse') setNamed(true);
+      const mouse = at.pointerType === 'mouse';
+      if (hasMenu && owned.opens(mouse ? 'pointer' : 'touch')) owned.show({ x: at.x, y: at.y, how: mouse ? 'pointer' : 'hold' }, element.current);
+      else if (!mouse) setNamed(true);
     },
     { disabled: loading },
   );
@@ -156,11 +156,11 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       onContextMenu?.(event);
       if (event.defaultPrevented) return;
       // With a menu, a right click opens it where it was made. Without one, the surface's menu answers.
-      if (hasMenu) hold.handlers.onContextMenu(event);
+      if (hasMenu) owned.handlers.onContextMenu(event);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(event);
-      if (hasMenu && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+      if (hasMenu && isMenuKey(event) && owned.opens('keyboard')) {
         event.preventDefault();
         openMenuAtSelf();
         return;

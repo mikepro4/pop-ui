@@ -105,6 +105,11 @@
     max-block-size: 20px;
   }
 
+  /* Alone, with no main menu, the mark stands where it does in the button. */
+  .pu-topbar__start > .pu-topbar__logo {
+    padding-inline: 4px;
+  }
+
   .pu-topbar__chevron,
   .pu-topbar__plus {
     display: flex;

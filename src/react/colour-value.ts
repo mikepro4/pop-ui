@@ -155,7 +155,7 @@ function Field(given: FieldProps): JSX.Element {
         if (!off) given.press(event.detail === 0 ? 'keys' : 'pointer', event.timeStamp);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-        if (own && isMenuKey(event)) {
+        if (own && isMenuKey(event) && own.opens('keyboard')) {
           event.preventDefault();
           own.show(placeAt(event.currentTarget), event.currentTarget);
           return;

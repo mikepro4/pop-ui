@@ -2,7 +2,7 @@
 // Where a part's own menu lines are given to a context-menu provider, without taking in the menu itself: a part that
 // has a menu only when a provider is there (an edge, a rail) joins through this alone. The provider (context-menu.ts)
 // gives the host.
-import { createContext, useContext, useRef, type RefObject } from 'react';
+import { createContext, useContext, useRef, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { MenuEntry } from './menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
@@ -36,6 +36,8 @@ export type MenuHost = {
   readonly showing: Element | null;
   /** Hears every change of `showing`, so that only the part whose menu opened or closed draws again. */
   subscribe(listener: () => void): () => void;
+  /** Whether it has a menu for `element`, asked for so: a part with none of its own takes no press nothing would answer. */
+  answers(element: Element, how: MenuHow): boolean;
   /** Opens the menu of what `element` is: at a point, or as from the keyboard at `placeOn` (default the element). */
   open(element: Element, at?: { x: number; y: number }, how?: MenuHow, placeOn?: Element): void;
 };
@@ -83,6 +85,23 @@ export function useHostedMenu(
     };
   });
   return host;
+}
+
+/**
+ * A right click on a part with no menu of its own is left to the row or the surface round it, whose menu opens. When
+ * nothing answers it, the browser's menu still never shows: it is prevented as the event leaves the window. A finger's
+ * or a pen's hold is the system's, but on a picture (`held`), which has no words to select.
+ */
+export function neverTheBrowsers(event: ReactMouseEvent<HTMLElement>, held = false): void {
+  const native = event.nativeEvent as MouseEvent & { pointerType?: string };
+  if (!held && (native.pointerType === 'touch' || native.pointerType === 'pen')) return;
+  const view = event.currentTarget.ownerDocument.defaultView;
+  if (!view) return;
+  const last = (at: Event): void => {
+    if (at === native) at.preventDefault();
+  };
+  view.addEventListener('contextmenu', last);
+  setTimeout(() => view.removeEventListener('contextmenu', last), 0);
 }
 
 /** What a finger presses rather than holds for a menu: a control, by its element or its role. */
