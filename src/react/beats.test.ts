@@ -182,6 +182,35 @@ test('the playhead scrubbed holds to the beats and the cuts; a beat past the end
   await act(async () => pointer(dom, 'pointerup', x(LENGTH - 0.05)));
 });
 
+test('only a line that is drawn holds: beats with no room to be drawn take nothing from what stands among them', async () => {
+  // Three minutes at 128 a minute: a beat is under 2 px, a bar under 8, and every fourth bar is drawn, 7.5 s apart.
+  const length = 180;
+  const x = (t: number): number => 200 + 12 + (t * (760 - 24)) / length;
+  const cut = 63.75;
+  for (const snap of [true, 'bars'] as const) {
+    const e = editor({ tempo: { bpm: 128 }, snap, cuts: [{ t: cut, label: 'A cut' }] }, { length });
+    assert.deepEqual([grid(e.m)!.hasAttribute('data-thin'), grid(e.m)!.style.getPropertyValue('--pu-beats-bars')], [true, '16']);
+    await act(async () => pointer(e.m.find('.pu-timeline__ruler')!, 'pointerdown', x(cut) - 6));
+    for (let off = -6; off <= 6; off += 1) {
+      await move(x(cut) + off);
+      assert.deepEqual([e.guide(), e.told.inputs.at(-1)], ['cut', cut], `${off} px from the cut, snap ${snap}`);
+    }
+    await move(x(60) - 4);
+    assert.deepEqual([e.guide(), e.told.inputs.at(-1)], ['beat', 60], 'a bar that is drawn');
+    await move(x(cut) + 8);
+    assert.equal(e.guide(), 'none', 'nor one that is not');
+    await act(async () => pointer(dom, 'pointerup', x(cut) + 8));
+    e.m.unmount();
+  }
+  // Zoomed until each beat has its line, each of them holds.
+  const near = editor({ tempo: { bpm: 128 } }, { length, defaultZoom: 5 });
+  assert.ok(!grid(near.m)!.hasAttribute('data-thin'));
+  const second = 200 + 12 + (BEAT * 5 * (760 - 24)) / length;
+  await act(async () => pointer(near.m.find('.pu-timeline__ruler')!, 'pointerdown', second + 3));
+  assert.deepEqual([near.guide(), near.told.inputs.at(-1)], ['beat', onFrame(BEAT)]);
+  await act(async () => pointer(dom, 'pointerup', second + 3));
+});
+
 test('a cut is on the beat or so many frames off it: by its mark’s shape and in words; one outside the length is not drawn', async () => {
   const cuts = [
     { t: 0.12 + 2 * BEAT, label: 'The cut into this scene' },

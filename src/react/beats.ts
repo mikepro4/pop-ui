@@ -21,8 +21,8 @@ export type BeatsProps = {
   offset?: number;
   /** The faint grid through the lanes. Default true. */
   lanes?: boolean;
-  /** What is dragged, the scrubbed playhead too, holds to the beats within 6 px, `bars` to the first beat of each bar
-   *  only, and to the cuts. Default true. */
+  /** What is dragged, the scrubbed playhead too, holds within 6 px to the cuts and to the beats, `bars` to the first beat
+   *  of each bar only: to those of them that have room to be drawn. Default true. */
   snap?: boolean | 'bars';
   /** Moments of this timeline set against the beat on the ruler: a scene's cut in and its cut out. */
   cuts?: readonly { t: number; label: string }[];
@@ -32,6 +32,14 @@ export type BeatsProps = {
 function timelineBeats({ tempo, offset = 0 }: BeatsProps, bpm: number | undefined): TimelineBeats | null {
   const read = readTempo(tempo ?? { bpm: bpm ?? NaN });
   return read && Number.isFinite(offset) ? { ...read, first: read.first - offset } : null;
+}
+
+/** The lines there is room for at a scale: each beat, or the bars alone, thinned as music counts; and how many beats lie
+ *  from one of those to the next. Only what is drawn holds: a beat nobody sees would take what is dragged from a marker
+ *  that everybody does. */
+function linesAt(pps: number, { bpm, perBar }: TimelineBeats): { beats: boolean; bars: number } {
+  const { beats, bars } = beatLines((60 / bpm) * pps, perBar);
+  return { beats, bars: perBar * bars };
 }
 
 /** A moment of the length shown: what is outside it is neither drawn nor held to. */
@@ -52,8 +60,10 @@ function Lanes({ lanes = true, snap = true, cuts }: BeatsProps): JSX.Element | n
           const { tl, snap, cuts = [] } = latest.current;
           if (!snap) return [];
           const near: SnapTarget[] = cuts.map((cut) => ({ kind: 'cut', t: cut.t }));
-          const per = snap === 'bars' ? tl.beats?.perBar : 1;
-          if (tl.beats && per) near.push({ kind: 'beat', t: nearestBeat(t, { bpm: tl.beats.bpm / per, first: tl.beats.first }) });
+          if (tl.beats) {
+            const { beats, bars } = linesAt(tl.pps, tl.beats);
+            near.push({ kind: 'beat', t: nearestBeat(t, { bpm: tl.beats.bpm / (beats && snap !== 'bars' ? 1 : bars), first: tl.beats.first }) });
+          }
           return near.filter((target) => inside(target.t, tl));
         },
         says(t) {
@@ -63,12 +73,10 @@ function Lanes({ lanes = true, snap = true, cuts }: BeatsProps): JSX.Element | n
       }),
     [tl.add],
   );
-  /** What is drawn at a scale: each beat while there is room, and the bars, thinned as music counts. */
-  const drawn = (pps: number, { bpm, first, perBar }: TimelineBeats): { thin: boolean; bars: number; phase: number } => {
-    const beat = 60 / bpm;
-    const lines = beatLines(beat * pps, perBar);
-    const bars = perBar * lines.bars;
-    return { thin: !lines.beats, bars, phase: phaseOf(first, beat * bars) };
+  /** What the grid is drawn with at a scale. */
+  const drawn = (pps: number, of: TimelineBeats): { thin: boolean; bars: number; phase: number } => {
+    const { beats, bars } = linesAt(pps, of);
+    return { thin: !beats, bars, phase: phaseOf(of.first, (60 / of.bpm) * bars) };
   };
   // A pinch draws the lanes at each step without React: which lines there is room for is told the same way.
   useBrowserLayoutEffect(
