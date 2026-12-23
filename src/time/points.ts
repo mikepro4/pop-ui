@@ -6,7 +6,7 @@
 // one x are a cut: the curve jumps straight up (or down) from the earlier point's height to the later one's, and any
 // time at or past that x reads the later height.
 
-import { newtonThenHalving } from './bezier.ts';
+import { parameterAt } from './bezier.ts';
 import { four } from './spring.ts';
 
 /** One stretch: two control handles and an end point, every coordinate a fraction (0 to 1 for time) of the full easing. */
@@ -71,7 +71,7 @@ export function throughPoints(stretches: readonly Stretch[]): (p: number) => num
     let here: Piece = pieces[0]!;
     for (const piece of pieces) if (piece.width > 0 && piece.from <= p) here = piece;
     if (!(here.width > 0)) return p;
-    const t = newtonThenHalving(here.ax1, here.ax2, Math.min(1, (p - here.from) / here.width));
+    const t = parameterAt(here.ax1, here.ax2, Math.min(1, (p - here.from) / here.width));
     const u = 1 - t;
     const { y1, y2, y } = here.s;
     return u * u * u * here.y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y;
