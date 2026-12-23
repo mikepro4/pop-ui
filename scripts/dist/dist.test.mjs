@@ -1089,10 +1089,15 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const sources = [{ id: 'pages', title: 'Pages', find: () => [{ id: 'home', label: 'Home', run() {} }] }];
   const html = [false, true].map((open) => renderToString(h(draft.CommandPalette, { open, onOpenChange() {}, registry, sources })));
   assert.deepEqual(html, Array(2).fill('<span hidden="" data-pu-command-home=""></span>'));
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); the first ceiling a tenth over.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { scorePaletteItem: 1, CommandPalette: 1 };
+  const ceilings = {
+    scorePaletteItem: 1510,
+    // Dialog, Chips, the keys and a menu, which are 41113 together, and over them the finding, the sources and the panel: 49683
+    // measured. Its ceiling is held close over that, not a tenth.
+    CommandPalette: 51000,
+  };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

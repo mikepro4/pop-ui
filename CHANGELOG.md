@@ -325,6 +325,9 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, wha
 - A bar dragged whole holds by its start alone, as before; a long marker and the loop hold by either end.
 - A span's band does not take a drag but for its 8 px foot: the rest of it is the ruler's, which scrubs inside the loop as outside it.
 - In a page that reads right to left the markers and the beats run left to right, as the `Timeline`'s time does.
+- `CommandPalette` measures 49.7 kB gzip alone, for it carries `Dialog`, `Chips`, the keys and a menu (41.1 kB by themselves); beside those it adds 8.9, where its spec aimed at 2.2. `scorePaletteItem` measures 1.4.
+- In a `CommandPalette` a command takes nothing typed after its name: "zoom 150" does not find Zoom. A source of yours may read the words and give such a row.
+- Under a finger, a name in a `CommandPalette` that does not fit in three lines is cut, and where it lives in less than one; nothing shows the rest of either there.
 
 ## 0.1.0 (2026-12-22)
 
