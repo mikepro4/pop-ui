@@ -41,6 +41,7 @@ export function nearestBeat(t: number, tempo: Tempo): number {
  */
 export function offBeat(t: number, tempo: Tempo, fps: number): number {
   const frames = (t - nearestBeat(t, tempo)) * fps;
-  const whole = Math.max(0, Math.ceil(Math.abs(frames) - 0.5 - SAME));
+  // What a moment kept to a millionth of a second has lost is in seconds too, and so many more of a frame as frames are short.
+  const whole = Math.max(0, Math.ceil(Math.abs(frames) - 0.5 - SAME * fps));
   return whole === 0 ? 0 : Math.sign(frames) * whole;
 }

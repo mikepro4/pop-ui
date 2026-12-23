@@ -91,6 +91,27 @@ test('off the beat in whole frames, after it and before it; half a frame either 
     }
 });
 
+test('a beat’s own frame, kept to a millionth of a second as a marker, a key or a cut is, is on the beat: every whole tempo, every rate', () => {
+  const kept = (t: number): number => Math.round(t * 1e6) / 1e6;
+  for (const fps of [23.976, 24000 / 1001, 24, 25, 29.97, 30000 / 1001, 30, 50, 59.94, 60000 / 1001, 60, 120]) {
+    const wrong: string[] = [];
+    let moments = 0;
+    for (let bpm = 20; bpm <= 300; bpm += 1)
+      for (const b of beatsIn(0, 60, { bpm })) {
+        const t = kept(Math.round(b.t * fps) / fps);
+        moments += 1;
+        if (offBeat(t, { bpm }, fps) !== 0) wrong.push(`beat ${b.n} at ${bpm} a minute, kept as ${t}`);
+        // The next frame, farther from it, is off it to its own side; but halfway between two frames both are on it.
+        const side = t < b.t ? -1 : 1;
+        if (Math.abs(t - b.t) * fps < 0.499 && offBeat(t + side / fps, { bpm }, fps) !== side) wrong.push(`the frame ${side} from beat ${b.n} at ${bpm} a minute`);
+      }
+    assert.equal(moments, 45_241);
+    assert.deepEqual([wrong.length, wrong[0]], [0, undefined], `${fps} frames a second`);
+  }
+  // At 80 a minute the second beat is at 0.75 s, exactly between two frames of 30 a second: both are on it, however kept.
+  assert.deepEqual([0.7, 0.733333, 0.766667, 0.8].map((t) => offBeat(t, { bpm: 80 }, 30)), [-1, 0, 0, 1]);
+});
+
 test('a tempo that is no tempo has no beats: no list, no moment, and nothing that never ends', () => {
   for (const bpm of [0, -120, NaN, Infinity]) {
     assert.deepEqual(beatsIn(0, 10, { bpm }), []);
