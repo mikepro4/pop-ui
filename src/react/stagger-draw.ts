@@ -112,8 +112,9 @@ type Pull = (to: number) => Ease;
  * least to the most, `now` being the pace's own. `past` goes on from the least, where the pace is straight.
  *
  * Later or earlier, a piece goes one way from the pace's own strength, up or down, and never from one to the other: the
- * way that takes it farther. So after its first move nothing leaps as the hand goes on, also where a bouncy spring passes
- * a place many times.
+ * way that takes it farther. So the piece in hand goes with the hand, also where a bouncy spring passes a place many times.
+ * The others need not: where a pace turns back on itself on its way (a very bouncy spring, some of the presets of several
+ * bends), one step of the hand can still move them far.
  */
 function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | null): Pull {
   const now = start.kind === 'spring' ? start.bounce : start.strength;

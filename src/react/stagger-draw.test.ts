@@ -90,7 +90,7 @@ test('the first move of a bar: a thousandth of the spread moves no other piece m
   assert.equal([...most.keys()].filter(leaps).length, 12);
 });
 
-test('after it nothing leaps: a hundredth of the spread more moves the piece no more than two, and no other more than a quarter, also of a bouncy spring', () => {
+test('after it the piece goes with the hand: a hundredth of the spread more moves it no more than two, and no other more than a quarter, also of a bouncy spring', () => {
   for (const pace of EASES)
     for (const share of placesOf(9))
       for (const way of [1, -1] as const) {
