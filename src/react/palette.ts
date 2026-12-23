@@ -227,7 +227,8 @@ export function Palette(props: PaletteProps): JSX.Element {
     // Kept by a press elsewhere, the keyboard still in its field, it stays until that is left: the next ⌫ is a letter's.
     // And another may have been opened from under this one.
     if (!held && now?.on === 'name' && now.id === one) {
-      // Ended by a key, with the keyboard still in the field: the list has it before the field goes.
+      // Ended by a key, with the keyboard still in the field: the list has it before the field goes, which a browser would
+      // tell as a keyboard that has left the page.
       if (root.current?.contains(page().activeElement) && page().activeElement?.localName === 'input') toList();
       setOver(null);
     }
@@ -733,7 +734,6 @@ function Row(props: RowProps): JSX.Element {
   const hold = useLongPress((at) => own.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => ways.lift(colour.id) } : {}),
     accept: () => movable || hasMenu,
-    yieldInside: true,
   }).handlers;
   useBrowserLayoutEffect(() => {
     if (!hasMenu) return;

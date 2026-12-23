@@ -446,6 +446,22 @@ test('a name kept by a press that takes no keyboard keeps its field: the next âŒ
   }
 });
 
+test('ended by a key, a nameâ€™s field gives the keyboard straight to the list: it is never told to have left what the palette stands in', async () => {
+  show();
+  for (const end of ['Enter', 'Escape']) {
+    toList();
+    hit('Enter');
+    const went: (EventTarget | null)[] = [];
+    const left = (event: Event): void => void went.push((event as FocusEvent).relatedTarget);
+    root().addEventListener('focusout', left);
+    await typeName('Dune', end);
+    root().removeEventListener('focusout', left);
+    assert.ok(went.length === 1 && went[0] === list(), end);
+    same(active(), list());
+  }
+  assert.equal(names(), 'Dune Wheat Navy Brick');
+});
+
 test('a name still being typed, its field left by no blur, is kept as something else is done, and what that opened stays', async () => {
   let own: readonly MenuEntry[] = [];
   show({ usedBy: () => 2, menu: (colour, given) => (colour.id === 'b' ? (own = given) : given) });
