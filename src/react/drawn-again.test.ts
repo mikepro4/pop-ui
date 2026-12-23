@@ -69,6 +69,7 @@ import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
 import { Talk } from './talk.ts';
 import { Textarea, TextField } from './text-field.ts';
+import { StyleTiles } from './style-tiles.ts';
 import { Tiles } from './tiles.ts';
 import { Timeline } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
@@ -208,6 +209,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Talk: (n, ref) => h(Talk, { turns: [{ kind: 'said', id: 's', text: 'Make it calmer' }, { kind: 'answer', id: 'a', by: 'Kit', state: 'done', text: `Done ${n}`, undoable: true }], onUndo: () => on(), ref } as never),
   TextField: (n, ref) => h(TextField, { label: 'Name', value: `Frame ${n}`, onCommit: () => on(), ref } as never),
   Textarea: (n, ref) => h(Textarea, { label: 'Caption', value: `Two ${n}`, onCommit: () => on(), ref } as never),
+  StyleTiles: (n, ref) => h(StyleTiles, { label: 'Style', value: 'a', items: [{ id: 'a', name: `Style ${n}`, group: 'x' }, { id: 'b', name: 'Style 2', group: 'y' }], groups: [{ id: 'x', name: 'Big' }, { id: 'y', name: 'Small' }], search: true, more: { count: 9, onOpen: () => on() }, render: (item: { name: string }) => item.name, onCommit: () => on(), ref } as never),
   Tiles: (n, ref) => h(Tiles, { label: 'Colour', value: 'a', items: [{ id: 'a', name: `Item ${n}` }, { id: 'b', name: 'Item 2' }], onCommit: () => on(), ref } as never),
   Timeline: (n, ref) =>
     h(Timeline, { length: 2, fps: 24, time: n / 24, onTime: () => on(), rows: [{ kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0, to: 2 }, { kind: 'track', id: 'o', name: 'Opacity', depth: 1, keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }] }], onKeysCommit: () => on(), ref } as never, h(Timeline.Ruler), h(Timeline.Playhead), h(Timeline.Transport, { playing: false, onPlay: () => on() } as never)),

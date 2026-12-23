@@ -64,6 +64,7 @@ export const SHEETS = [
   'components/inspector.css',
   'components/layers.css',
   'components/tiles.css',
+  'components/style-tiles.css',
   'components/card.css',
   'components/rest-options.css',
   'components/library-browser.css',

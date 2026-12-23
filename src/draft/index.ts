@@ -77,6 +77,8 @@ export type { LayersMessages } from '../react/layers-messages.ts';
 // Choosing by looking: tiles, a card and its budget of live pictures, the library browser, options offered at rest.
 export { Tiles } from '../react/tiles.ts';
 export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
+export { StyleTiles } from '../react/style-tiles.ts';
+export type { StyleItem, StyleTilesProps } from '../react/style-tiles.ts';
 export { Card } from '../react/card.ts';
 export type { CardProps } from '../react/card.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';

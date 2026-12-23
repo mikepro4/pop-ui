@@ -1,0 +1,104 @@
+/*
+ * StyleTiles: ways of setting words, each drawn in its own. A search and the groups, then Tiles (tiles.css), then the way
+ * to the whole library, 8 px between them. The columns are its container's: two from 240 px, three from 400, one under
+ * 240; two under the touch scope. 8 px apart everywhere.
+ *
+ *   picture   16:10 on a near-black ground in both themes, radius 6: a style is judged on what a film is, black
+ *   sample    drawn at its own size and scaled down as a whole, 8 px clear of the picture's edges; never cut or enlarged
+ *   coming    its face is on the way: a still bar where the words will be, and the tile can be pressed
+ *   none      one quiet line in place of the tiles
+ *
+ * What a tile looks like at rest, under the pointer, chosen, off and with the keyboard on it is Tiles'.
+ */
+
+@layer pop-ui.components {
+  .pu-styletiles {
+    --pu-styletiles-ground: #0c0c0e;
+    --pu-styletiles-ratio: 1.6;
+    --pu-styletiles-room: 8px;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pu-styletiles__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pu-styletiles .pu-tiles {
+    --pu-tiles-gap: 8px;
+    --pu-tiles-ratio: var(--pu-styletiles-ratio);
+  }
+
+  .pu-styletiles .pu-tiles__grid:not([data-columns]) {
+    --pu-tiles-cols: 1;
+  }
+
+  @container (min-width: 240px) {
+    .pu-styletiles .pu-tiles__grid:not([data-columns]) {
+      --pu-tiles-cols: 2;
+    }
+  }
+
+  @container (min-width: 400px) {
+    .pu-styletiles .pu-tiles__grid:not([data-columns]) {
+      --pu-tiles-cols: 3;
+    }
+  }
+
+  .pu-styletiles .pu-tiles__picture:not(.pu-skeleton) {
+    position: relative;
+    background: var(--pu-styletiles-ground);
+    color: #fff;
+    color-scheme: dark;
+  }
+
+  .pu-styletiles__room {
+    position: absolute;
+    inset: var(--pu-styletiles-room);
+
+    /* Not seen at the wrong size, not even for a frame. */
+    &:not([data-fitted]) {
+      visibility: hidden;
+    }
+  }
+
+  /* In the middle by its own middle: it may be wider than its room until it is scaled. */
+  .pu-styletiles__sample {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: block;
+    translate: -50% -50%;
+    width: max-content;
+    font: var(--pu-weight-label) 20px / 1.2 var(--pu-font-sans);
+    white-space: pre;
+  }
+
+  .pu-styletiles__coming {
+    width: 52%;
+    height: 8px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.14);
+    animation: none;
+  }
+
+  .pu-styletiles__none {
+    margin: 0;
+    padding: 16px 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type) / 1.4 var(--pu-font-sans);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-styletiles__foot {
+    display: flex;
+    justify-content: center;
+  }
+}
