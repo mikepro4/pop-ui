@@ -2,6 +2,7 @@
 // of the values and their hooks; each later family adds its own field when it lands. A family whose words only its
 // own parts need keeps them in a module of its own and takes a replacement here (`ease`: the easing parts';
 // `timeline`: the timeline's; `picture`: the picture's parts'; `frame`: the editor's frame).
+import type { ChatMessages } from './chat-messages.ts';
 import type { ChoiceMessages } from './choice-messages.ts';
 import type { ColourMessages } from './colour-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
@@ -100,6 +101,8 @@ export type Messages = {
   motion?: Partial<MotionMessages>;
   /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
   overlays?: Partial<OverlaysMessages>;
+  /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
+  chat?: Partial<ChatMessages>;
 };
 
 export const MESSAGES: Messages = {

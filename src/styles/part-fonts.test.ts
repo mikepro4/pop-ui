@@ -12,7 +12,7 @@ const fontOf = (selector: string): string | undefined => {
 };
 
 test('the roots a page can show on their own carry the library’s font', () => {
-  for (const root of ['.pu-popover', '.pu-tooltip', '.pu-keypopover', '.pu-easeglyph', '.pu-dial', '.pu-sheet', '.pu-timeline', '.pu-panel', '.pu-value', '.pu-value-row', '.pu-frame', '.pu-lights', '.pu-easerow', '.pu-easelibrary', '.pu-bezierpad', '.pu-springpad', '.pu-staggerpad', '.pu-curves']) {
+  for (const root of ['.pu-popover', '.pu-tooltip', '.pu-keypopover', '.pu-easeglyph', '.pu-dial', '.pu-sheet', '.pu-timeline', '.pu-panel', '.pu-value', '.pu-value-row', '.pu-frame', '.pu-lights', '.pu-easerow', '.pu-easelibrary', '.pu-bezierpad', '.pu-springpad', '.pu-staggerpad', '.pu-curves', '.pu-talk', '.pu-steps', '.pu-jobs', '.pu-choice', '.pu-choice__window']) {
     assert.match(fontOf(root) ?? '', /var\(--pu-font-sans\)|var\(--pu-font-/, root);
   }
 });

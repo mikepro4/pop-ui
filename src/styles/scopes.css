@@ -204,6 +204,18 @@
     --pu-palette-swatch: 16px;
     --pu-palette-naming: 12px;
     --pu-palette-compact-gap: 6px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 12.5px;
+    --pu-talk-change: 26px;
+    --pu-talk-reply: 30px;
+    --pu-talk-acts: 0;
+    --pu-talk-back: 24px;
+    --pu-talk-back-place: absolute;
+    --pu-talk-back-press: none;
+    --pu-talk-said-areas: "went went" "back said";
+    --pu-jobs-row: 40px;
   }
 
   [data-density="comfortable"] {
@@ -376,6 +388,18 @@
     --pu-palette-swatch: 20px;
     --pu-palette-naming: 13px;
     --pu-palette-compact-gap: 6px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 14px;
+    --pu-talk-change: 32px;
+    --pu-talk-reply: 36px;
+    --pu-talk-acts: 0;
+    --pu-talk-back: 24px;
+    --pu-talk-back-place: absolute;
+    --pu-talk-back-press: none;
+    --pu-talk-said-areas: "went went" "back said";
+    --pu-jobs-row: 48px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -549,6 +573,18 @@
     --pu-palette-swatch: 24px;
     --pu-palette-naming: 16px;
     --pu-palette-compact-gap: 8px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 15px;
+    --pu-talk-change: 44px;
+    --pu-talk-reply: 44px;
+    --pu-talk-acts: 1;
+    --pu-talk-back: 44px;
+    --pu-talk-back-place: static;
+    --pu-talk-back-press: auto;
+    --pu-talk-said-areas: "went went" ". said" "back back";
+    --pu-jobs-row: 56px;
   }
 
   @media (pointer: coarse) {
@@ -720,6 +756,18 @@
       --pu-palette-swatch: 24px;
       --pu-palette-naming: 16px;
       --pu-palette-compact-gap: 8px;
+      /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+         pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+         and takes a press before it is seen, and where its place is. */
+      --pu-talk-type: 15px;
+      --pu-talk-change: 44px;
+      --pu-talk-reply: 44px;
+      --pu-talk-acts: 1;
+      --pu-talk-back: 44px;
+      --pu-talk-back-place: static;
+      --pu-talk-back-press: auto;
+      --pu-talk-said-areas: "went went" ". said" "back back";
+      --pu-jobs-row: 56px;
     }
   }
 
@@ -811,5 +859,10 @@
     --pu-swatch-check-b: rgb(var(--pu-ink-rgb) / 0.04);
     --pu-colourpicker-ring: var(--pu-over-ink);
     --pu-colourpicker-ring-out: var(--pu-over-ground);
+
+    /* A talk: what an answer is written in; the corners of what the person said, and the small one at the end's foot. */
+    --pu-talk-answer-ink: rgb(var(--pu-ink-rgb) / 0.86);
+    --pu-talk-said-radius: var(--pu-radius-2xl);
+    --pu-talk-said-corner: var(--pu-radius-sm);
   }
 }

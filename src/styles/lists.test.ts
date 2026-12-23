@@ -67,6 +67,7 @@ test('the grip and the actions keep their room: hidden by opacity, shown on hove
   assert.equal(decl('.pu-listitem__grip', 'opacity'), 'var(--pu-listitem-acts)');
   assert.equal(decl('.pu-listitem__row .pu-listitem__acts > *', 'opacity'), 'var(--pu-listitem-acts)');
   assert.equal(decl('.pu-listitem__row .pu-listitem__acts > :is([data-pressed], [aria-expanded="true"])', 'opacity'), '1');
+  assert.equal(decl('.pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging])', '--pu-listitem-acts'), '1');
   for (const b of blocks) assert.ok(!b.decls.some((d) => (d.prop === 'display' && d.value === 'none' && !b.prelude.includes('[hidden]')) || d.prop === 'visibility'), b.path.join(' '));
 });
 

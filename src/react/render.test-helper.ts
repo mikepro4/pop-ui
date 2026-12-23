@@ -54,6 +54,28 @@ export function placeAt(element: Element, box: { left: number; top: number; widt
     ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON() {} }) as DOMRect;
 }
 
+/** The window at another size, told as a browser tells it. */
+export function sizeWindow(width: number, height: number): void {
+  dom.innerWidth = width;
+  dom.innerHeight = height;
+  fire(dom, new dom.Event('resize'));
+}
+
+/** A touch screen given the desk's density (a tablet, a phone that asks for it), until the returned function is called:
+ *  its browser has a bar and a keyboard that come and go by themselves. */
+export function fingerScreen(): () => void {
+  const had = Object.getOwnPropertyDescriptor(dom, 'matchMedia');
+  const { innerWidth, innerHeight } = dom;
+  Object.defineProperty(dom, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }) });
+  dom.document.documentElement.setAttribute('data-density', 'compact');
+  return () => {
+    if (had) Object.defineProperty(dom, 'matchMedia', had);
+    else delete (dom as unknown as Record<string, unknown>)['matchMedia'];
+    dom.document.documentElement.removeAttribute('data-density');
+    sizeWindow(innerWidth, innerHeight);
+  };
+}
+
 /**
  * Gives every element of a class a size when it is drawn (its laid-out size, which placement reads, and its rectangle
  * at the place it wrote itself), for floating parts.
@@ -135,6 +157,13 @@ export function fire(target: Element | Document | Window, event: Event): void {
 
 export function hover(element: Element, pointerType = 'mouse'): void {
   fire(element, new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 1 }));
+}
+
+/** The pointer moves onto it and there, as a hand's does. `hover` alone is all a browser says as something comes under a
+ *  pointer that stays where it is. */
+export function moveOnto(element: Element, pointerType = 'mouse'): void {
+  hover(element, pointerType);
+  fire(element, new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, movementX: 3 }));
 }
 
 export function leave(element: Element, pointerType = 'mouse'): void {

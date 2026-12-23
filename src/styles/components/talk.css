@@ -1,0 +1,790 @@
+/*
+ * Talk: one list that scrolls, with turn after turn in it.
+ *
+ * .pu-talk holds the list (__log) and what stands over it and does not scroll: the ring of its focus, the pill that
+ * goes down to the newest words (__latest), and the line that a screen reader hears (__heard). The turns are one column
+ * of blocks, because a browser that holds a reader's place by itself (scroll anchoring) needs such blocks to hold it
+ * by.
+ *
+ *   said       keeps to the far side and is as wide as its words, up to --pu-talk-said-max. One of its corners is
+ *              nearly square, the lower one on that side. The chips of what was sent along stand above it
+ *   answer     has no box. Its parts follow each other with one small gap, and each is there only if it has something
+ *              in it:
+ *     __text       the words. Held at a few lines, the last of them fade out, and a button below brings the rest
+ *     __changes    what it did, line for line, ruled off by real borders. These lines reach a little past the words on
+ *                  both sides: the fill under the pointer has room, and the ticks still begin where the words do
+ *     __undo       how many there are, and one button for all of them
+ *     __end        the box of an answer that failed (on the ground of danger) or was stopped (on the well), with the
+ *                  reason and what can be done now
+ *     __foot       Copy, the steps it took, and what there is to know about it, in small faint words
+ *   question   has a button for each reply, its number before the words
+ *   coming     three still shapes, for turns that are on their way
+ *
+ * While an answer arrives, a dot breathes where its next word will stand. It is out of the flow: no line breaks on its
+ * account, and none is mended when it goes. With less motion asked for it only stands there.
+ *
+ * What is wanted now and then, Back to here and the foot of an answer, is seen while the pointer or the focus is in
+ * that turn; the newest answer always shows its foot. It keeps its room, or stands in room that is free, so nothing
+ * moves as it comes. A finger rests on nothing: under one, all of it is always seen (--pu-talk-acts is 1).
+ */
+
+@layer pop-ui.components {
+  .pu-talk {
+    position: relative;
+    /* What floats over the turns stays under all that floats over the talk. */
+    isolation: isolate;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    min-block-size: 0;
+    block-size: 100%;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-talk__log {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    /* A press held on a line or a button selects nothing; the words themselves can be selected. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* A finger held on a link has the phone's own menu of it, as a right click has the browser's. */
+  .pu-talk__log a[href] {
+    -webkit-touch-callout: default;
+  }
+
+  /* The list's ring stands over what is said, and does not scroll with it: under it, a picture that has come up to the
+     edge would hide it. */
+  .pu-talk__log:focus-visible {
+    box-shadow: none;
+
+    & + .pu-talk__ring {
+      box-shadow: var(--pu-focus-ring);
+    }
+  }
+
+  .pu-talk__ring {
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .pu-talk__turns {
+    display: flow-root;
+    padding: var(--pu-talk-pad);
+  }
+
+  .pu-talk__turn {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    font: var(--pu-weight-body) var(--pu-talk-type) / var(--pu-talk-leading) var(--pu-font-sans);
+
+    /* It has the focus only where the turn that had it has gone. */
+    &:focus-visible {
+      border-radius: var(--pu-radius-md);
+      box-shadow: none;
+      outline: var(--pu-focus-width) solid var(--pu-accent);
+      outline-offset: 4px;
+    }
+  }
+
+  .pu-talk__turn + .pu-talk__turn,
+  .pu-talk__coming + .pu-talk__coming {
+    margin-block-start: var(--pu-talk-gap);
+  }
+
+  .pu-talk__coming {
+    font: var(--pu-weight-body) var(--pu-talk-type) / var(--pu-talk-leading) var(--pu-font-sans);
+
+    & > [data-shape="block"] {
+      block-size: calc(1lh + 14px);
+      margin-inline-start: auto;
+    }
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the words */
+
+  .pu-talk__text,
+  .pu-talk__said {
+    min-inline-size: 0;
+    /* A line is broken as its words come and stays as it is: never balanced again with those after it. */
+    text-wrap: wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* As it was written, its line breaks too. */
+  .pu-talk__paragraph {
+    margin-block: 0;
+    white-space: pre-wrap;
+
+    & + .pu-talk__paragraph {
+      margin-block-start: 8px;
+    }
+  }
+
+  /* A consumer may draw anything here. What comes first in it stands at its top, by a rule of its own: one for each thing
+     that has another before it (`* + *`) would make a browser style all of the talk again as a turn or a button comes. */
+  .pu-talk__text {
+    color: var(--pu-talk-answer-ink);
+
+    & > * {
+      margin-block: 8px 0;
+    }
+
+    & > :first-child {
+      margin-block-start: 0;
+    }
+
+    /* A consumer's line of code scrolls by itself. */
+    & pre {
+      max-inline-size: 100%;
+      overflow-x: auto;
+    }
+  }
+
+  /* It goes to the next line whole, and with it the comma after it. */
+  .pu-talk__value {
+    padding: 1px 4px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-mono);
+    font-size: 0.9em;
+    /* A line with a value in it is as tall as any other. */
+    line-height: 1;
+    white-space: pre;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+
+    /* An address, a line of code: broken as words are. */
+    &[data-long] {
+      white-space: pre-wrap;
+    }
+  }
+
+  /* As many lines as it is held at, to the pixel: whether it is longer is measured by the same sum (talk-fold.ts). */
+  .pu-talk__text:is([data-fold="held"], [data-fold="folded"]) {
+    max-block-size: calc(var(--pu-talk-lines) * 1lh);
+    overflow: hidden;
+  }
+
+  .pu-talk__text[data-fold="folded"] {
+    mask-image: linear-gradient(#000 calc(100% - 3em), transparent);
+  }
+
+  /* Its word begins where the text does. */
+  .pu-talk__more {
+    --pu-button-pad: 8px;
+
+    justify-self: start;
+    margin-block-start: -4px;
+    margin-inline-start: -8px;
+  }
+
+  .pu-talk__more[aria-expanded="true"] svg {
+    rotate: 0.5turn;
+  }
+
+  /* ----------------------------------------------------------------------------------------------- what arrives */
+
+  .pu-talk__turn[data-state="arriving"] > .pu-talk__text {
+    min-block-size: 1lh;
+  }
+
+  /* Where the next word will stand: after the last one, on its line and out of the flow. */
+  .pu-talk__turn[data-state="arriving"] > .pu-talk__text:empty::after,
+  .pu-talk__turn[data-state="arriving"] > .pu-talk__text > :last-child:not(ul, ol)::after,
+  .pu-talk__turn[data-state="arriving"] > .pu-talk__text > :is(ul, ol):last-child > :last-child::after {
+    content: "";
+    position: absolute;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-block-start: calc((1lh - 6px) / 2);
+    margin-inline-start: 5px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ink-3);
+    /* A breath of the pulse, 1.6 s there and as much back, in a second. */
+    animation: pu-breathe calc(var(--pu-duration-pulse) * 0.3125) var(--pu-ease-colour) infinite alternate;
+  }
+
+  .pu-talk__turn[data-state="arriving"] > .pu-talk__text:empty::after {
+    margin-inline-start: 0;
+  }
+
+  /* ---------------------------------------------------------------------------------------- what the person said */
+
+  .pu-talk__turn[data-kind="said"] {
+    position: relative;
+    grid-template-areas: var(--pu-talk-said-areas);
+    grid-template-columns: minmax(0, 1fr) fit-content(var(--pu-talk-said-max));
+    gap: 0;
+  }
+
+  .pu-talk__said {
+    grid-area: said;
+    padding: 7px 10px;
+    border-radius: var(--pu-talk-said-radius);
+    border-end-end-radius: var(--pu-talk-said-corner);
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-talk__went {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: went;
+    gap: 4px;
+    justify-content: flex-end;
+    justify-self: end;
+    max-inline-size: var(--pu-talk-said-max);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    & + .pu-talk__said {
+      margin-block-start: 4px;
+    }
+  }
+
+  .pu-talk__thing {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    min-block-size: 24px;
+    padding-inline: 7px;
+    border-radius: 7px;
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-talk__thumb,
+  .pu-talk__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+
+  /* As far from the chip's start as from its top. */
+  .pu-talk__thumb {
+    inline-size: 18px;
+    block-size: 18px;
+    margin-inline-start: -4px;
+    overflow: hidden;
+    border-radius: 4px;
+
+    & > :where(img, video, canvas, svg) {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .pu-talk__icon > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-talk__name {
+    min-inline-size: 0;
+    max-inline-size: 168px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* One line tall, at the foot of what was said, in the room that is left beside it. A button too wide for that room goes
+     to a second line, which stands under the first and out of the box: in the gap between two turns, over no word. Under
+     a finger it always shows, in a line of its own: then it covers nothing, and needs no ground. */
+  .pu-talk__back {
+    --pu-button-h: var(--pu-talk-back);
+
+    position: var(--pu-talk-back-place);
+    z-index: var(--pu-z-raised);
+    inset-block-end: 4px;
+    inset-inline: 0;
+    grid-area: back;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    box-sizing: border-box;
+    block-size: var(--pu-talk-back);
+    margin-block-end: calc(-8px * var(--pu-talk-acts));
+    padding-inline-end: calc(6px * (1 - var(--pu-talk-acts)));
+    opacity: var(--pu-talk-acts);
+    pointer-events: none;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+
+    /* The first line is never without something on it, so that the button may go to the second. */
+    &::before {
+      content: "";
+      inline-size: 1px;
+      block-size: 100%;
+    }
+
+    /* (Its margin takes nothing on the first line, which it ends with; on the second it stands midway between the words
+       above it and those below.) */
+    & > .pu-button {
+      --pu-button-pad: calc(8px + 2px * var(--pu-talk-acts));
+
+      align-self: flex-end;
+      margin-block-start: calc(-3px * (1 - var(--pu-talk-acts)));
+      margin-inline-start: auto;
+      background: color-mix(in srgb, var(--pu-ground-raised) calc(100% * (1 - var(--pu-talk-acts))), transparent);
+      box-shadow: 0 0 0 calc(1px * (1 - var(--pu-talk-acts))) var(--pu-line);
+      color: var(--pu-ink-2);
+      font-size: var(--pu-type-sm);
+      pointer-events: var(--pu-talk-back-press);
+    }
+
+    & > .pu-button:hover:not([data-disabled], [data-loading], [data-pressed]) {
+      background: linear-gradient(var(--pu-fill-2), var(--pu-fill-2)) var(--pu-ground-raised);
+      color: var(--pu-ink-1);
+    }
+
+    & > .pu-button:focus-visible {
+      box-shadow: var(--pu-focus-ring);
+    }
+  }
+
+  /* Under the last one there is room for it too: what is out of the flow never makes the list longer. */
+  .pu-talk__turn[data-kind="said"]:last-child {
+    margin-block-end: calc(12px * (1 - var(--pu-talk-acts)));
+  }
+
+  .pu-talk__turn:is(:hover, :focus-within) > .pu-talk__back {
+    opacity: 1;
+
+    & > .pu-button {
+      pointer-events: auto;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------- what it changed */
+
+  .pu-talk__changes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 -6px;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Square, with a real line along the top of every one but the first, under which its fill lies as a plain rectangle. */
+  .pu-talk__change {
+    display: grid;
+    grid-template-columns: max(14px, var(--pu-icon-sm)) minmax(0, 1fr) fit-content(45%);
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: var(--pu-talk-change);
+    margin: 0;
+    padding: 0 6px;
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type) / 1.3 var(--pu-font-sans);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-talk__changes > li:first-child > .pu-talk__change {
+    border-width: 0;
+  }
+
+  button.pu-talk__change {
+    &:hover {
+      background: var(--pu-well);
+      color: var(--pu-ink-1);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-talk__tick {
+    display: grid;
+    place-items: center;
+    color: var(--pu-success);
+  }
+
+  .pu-talk__what {
+    justify-self: start;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-talk__where {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-talk__changes[data-undone] {
+    & .pu-talk__change,
+    & .pu-talk__tick {
+      color: var(--pu-ink-3);
+    }
+
+    & .pu-talk__what {
+      text-decoration: line-through;
+    }
+  }
+
+  .pu-talk__undo {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: var(--pu-button-h);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  /* -------------------------------------------------------------------------------------------- failed, stopped */
+
+  .pu-talk__end {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px;
+    padding-inline-start: 12px;
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-talk__turn[data-state="failed"] > .pu-talk__end {
+    background: var(--pu-danger-soft);
+  }
+
+  .pu-talk__reason {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+
+    /* On the first line of its words. */
+    & > svg {
+      margin-block-start: calc((1lh - var(--pu-icon-sm)) / 2);
+    }
+
+    & > span {
+      min-inline-size: 0;
+    }
+  }
+
+  .pu-talk__turn[data-state="failed"] > .pu-talk__end > .pu-talk__reason > svg {
+    color: var(--pu-danger);
+  }
+
+  /* In ink 3, the whole sign at once: in a translucent ink its line would be seen over its own fill. */
+  .pu-talk__turn[data-state="stopped"] > .pu-talk__end > .pu-talk__reason > svg {
+    opacity: calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift));
+  }
+
+  /* Side by side where they fit, else one under the other and on one edge: the words of the quiet one begin where the box
+     of the other does. It gives up the room before its words for that, and the gap has it, so that side by side they
+     stand no nearer. Words longer than the card is wide take a second line. */
+  .pu-talk__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: max(6px, var(--pu-tool-gap)) calc(max(6px, var(--pu-tool-gap)) + var(--pu-button-pad));
+    padding-inline-start: calc(var(--pu-icon-sm) + 8px);
+
+    & > .pu-button[data-tone="quiet"] {
+      margin-inline-start: calc(-1 * var(--pu-button-pad));
+      text-align: start;
+    }
+  }
+
+  .pu-talk__acts > .pu-button,
+  .pu-talk__undo > .pu-button {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: var(--pu-button-h);
+    padding-block: 4px;
+    line-height: 1.25;
+    text-wrap: balance;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  /* The count beside it gives way first. */
+  .pu-talk__undo > .pu-button {
+    flex: none;
+    max-inline-size: 75%;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- a question */
+
+  .pu-talk__replies {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: max(4px, var(--pu-tool-gap));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pu-talk__reply {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: var(--pu-talk-reply);
+    margin: 0;
+    padding: 4px;
+    padding-inline: 6px 10px;
+    border: 0;
+    border-radius: var(--pu-radius-lg);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-talk-type) / 1.35 var(--pu-font-sans);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  button.pu-talk__reply {
+    &:hover {
+      background: var(--pu-well-hover);
+    }
+
+    &:active {
+      background: var(--pu-press);
+      scale: var(--pu-press-scale);
+    }
+  }
+
+  /* Answered: the one that was given keeps a fill, the others stand back. */
+  div.pu-talk__reply {
+    background: transparent;
+    color: var(--pu-ink-3);
+
+    &[data-given] {
+      background: var(--pu-fill-chosen);
+      color: var(--pu-ink-1);
+    }
+  }
+
+  .pu-talk__number {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 18px;
+    block-size: 18px;
+    border-radius: 5px;
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-title) 11px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-talk__words {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-talk__hint {
+    margin: 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  /* -------------------------------------------------------------------------------------------- an answer's foot */
+
+  /* It keeps its room while it is not seen. */
+  .pu-talk__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    align-items: center;
+    min-block-size: var(--pu-iconbutton);
+    margin-block-start: -4px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    opacity: var(--pu-talk-acts);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &[data-open] {
+      opacity: 1;
+    }
+
+    /* The steps' line is one of the foot's own, and what opens under it takes a line to itself. */
+    & > .pu-steps {
+      display: contents;
+    }
+
+    & > .pu-steps > .pu-steps__list {
+      flex: 0 0 100%;
+      order: 1;
+      box-sizing: border-box;
+      padding-inline-start: 0;
+    }
+
+    /* What a button begins with, a picture or a word, stands where the text begins. (The button gives up the room before
+       it, and not the foot: a line of words may begin there too.) */
+    & > .pu-talk__copy {
+      margin-inline-start: calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2);
+    }
+
+    & > .pu-steps:first-child > .pu-steps__fold {
+      margin-inline-start: -6px;
+    }
+  }
+
+  .pu-talk__turn:is([data-last], :hover, :focus-within) > .pu-talk__foot {
+    opacity: 1;
+  }
+
+  .pu-talk__foot > .pu-talk__copy[data-went="copied"] {
+    color: var(--pu-success);
+  }
+
+  .pu-talk__foot > .pu-talk__copy[data-went="refused"] {
+    color: var(--pu-danger);
+  }
+
+  .pu-talk__meta {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-talk__took {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the latest */
+
+  .pu-talk__latest {
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset-block-end: 8px;
+    inset-inline: 0;
+    inline-size: fit-content;
+    margin-inline: auto;
+    border-radius: calc(var(--pu-button-h) / 2);
+    corner-shape: round;
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+
+    &:hover:not([data-disabled], [data-loading], [data-pressed]) {
+      background: linear-gradient(var(--pu-fill-2), var(--pu-fill-2)) var(--pu-ground-raised);
+    }
+
+    &:active:not([data-disabled], [data-loading], [data-pressed]) {
+      background: linear-gradient(var(--pu-press), var(--pu-press)) var(--pu-ground-raised);
+    }
+
+    &:focus-visible {
+      box-shadow:
+        var(--pu-focus-ring),
+        var(--pu-shadow-float);
+    }
+  }
+
+  .pu-talk__heard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (forced-colors: active) {
+    .pu-talk__said,
+    .pu-talk__thing,
+    .pu-talk__end,
+    .pu-talk__value,
+    .pu-talk__latest {
+      border: 1px solid CanvasText;
+    }
+
+    /* The quiet one has a box as well here, and that stands on the edge. */
+    .pu-talk__acts {
+      column-gap: max(6px, var(--pu-tool-gap));
+
+      & > .pu-button[data-tone="quiet"] {
+        margin-inline-start: 0;
+      }
+    }
+
+    .pu-talk__more {
+      margin-inline-start: 0;
+    }
+
+    .pu-talk__reply {
+      border: 1px solid ButtonText;
+    }
+
+    div.pu-talk__reply {
+      border-color: GrayText;
+      color: GrayText;
+
+      &[data-given] {
+        border-color: Highlight;
+        background: Highlight;
+        color: HighlightText;
+        forced-color-adjust: none;
+      }
+
+      &[data-given] > .pu-talk__number {
+        background: transparent;
+        color: inherit;
+      }
+    }
+
+    .pu-talk__turn:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-talk__turn[data-state="arriving"] > .pu-talk__text:empty::after,
+    .pu-talk__turn[data-state="arriving"] > .pu-talk__text > :last-child:not(ul, ol)::after,
+    .pu-talk__turn[data-state="arriving"] > .pu-talk__text > :is(ul, ol):last-child > :last-child::after {
+      background: CanvasText;
+    }
+  }
+}

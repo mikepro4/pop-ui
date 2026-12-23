@@ -135,6 +135,21 @@ export { FontPicker, searchFonts } from '../react/font-picker.ts';
 export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
+// What is said in a chat: a talk and its turns, and the three parts that some turns are made of, for work that goes on,
+// a choice between pictures, and jobs that take a while. The words are CHAT_MESSAGES, replaced through
+// MessagesProvider's `chat`.
+export { Talk } from '../react/talk.ts';
+export type { TalkProps } from '../react/talk.ts';
+export { nextOf } from '../react/talk-model.ts';
+export type { Attachment, ChangeLine, Suggestion, TalkHandlers, Turn, TurnState } from '../react/talk-model.ts';
+export { Steps } from '../react/steps.ts';
+export type { StepsProps, WorkStep, WorkStepState } from '../react/steps.ts';
+export { ChoiceTurn } from '../react/choice-turn.ts';
+export type { ChoiceTurnProps } from '../react/choice-turn.ts';
+export { JobRows } from '../react/job-rows.ts';
+export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
+export { CHAT_MESSAGES } from '../react/chat-messages.ts';
+export type { ChatMessages } from '../react/chat-messages.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):

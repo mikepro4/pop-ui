@@ -24,6 +24,7 @@ import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
+import { JobRows } from './job-rows.ts';
 import { defineKeys } from './key-table.ts';
 import { Keyframe } from './keyframe.ts';
 import { KeysSheet } from './keys-sheet.ts';
@@ -42,6 +43,8 @@ import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
 import { Tabs } from './tabs.ts';
+import { Talk } from './talk.ts';
+import type { Turn } from './talk-model.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ValueRange } from './value-range.ts';
@@ -96,6 +99,11 @@ const EDITOR = (): ReactNode => h(CurveEditor, { ...CURVES, library: false });
 const EDITOR_AND_EASINGS = (): ReactNode => h(CurveEditor, CURVES);
 const LIGHTS = (): ReactNode => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never);
 const NAMED_HANDLE = (): ReactNode => h(Frame, { title: 'Picture' }, h(Handle, HANDLE));
+const JOB = { id: 'j', title: 'Own', state: 'making' } as const;
+const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture: null }));
+const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', undoable: true, changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }] };
+const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: noop, onGoTo: noop, onReply: noop, onBackTo: noop, onStop: noop, onJobStop: noop, onKeep: noop });
+const ANSWERED = (): ReactNode => talk(ANSWER);
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
 function Says(): ReactNode {
   const { show } = useToast();
@@ -133,6 +141,8 @@ const STAGES: Stage[] = [
   { part: 'IconButton', file: 'icon-button.ts', on: '.pu-iconbutton', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: LINES }) },
   { part: 'IconButton with no menu', file: 'icon-button.ts', on: '.pu-iconbutton', keys: null, opens: 'name', right: 'row', tree: () => h(IconButton, { icon: Icon, label: 'Own' }) },
   { part: 'Inspector, its subject', file: 'inspector.ts', on: '.pu-inspector__word', keys: '.pu-inspector__subject button', tree: () => h(Inspector, { subject: { kind: 'one', name: 'Own' }, menu: LINES, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, children: null } as never) },
+  { part: 'JobRows', file: 'job-rows.ts', on: '.pu-jobs__title', keys: '.pu-jobs__act', tree: () => h(JobRows, { jobs: [JOB], onStop: noop, menu: () => LINES }) },
+  { part: 'JobRows with no menu', file: 'job-rows.ts', on: '.pu-jobs__title', keys: null, opens: 'row', right: 'none', tree: () => h(JobRows, { jobs: [JOB], onStop: noop }) },
   { part: 'Keyframe', file: 'keyframe.ts', on: '.pu-keyframe', tree: () => h(Keyframe, { state: 'none', label: 'Own', onToggle: noop }) },
   { part: 'KeysSheet', file: 'keys-sheet.ts', on: '.pu-keyssheet__row', keys: null, tree: KEYS },
   { part: 'Layers', file: 'layer-row.ts', on: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onRename: noop } as never) },
@@ -158,6 +168,9 @@ const STAGES: Stage[] = [
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, menu: LINES }) },
   { part: 'Tabs', file: 'tabs.ts', on: '[role="tab"]', keys: null, opens: 'name', right: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A', icon: Icon }], value: 'a', onValue: noop } as never) },
   { part: 'Tabs, beside them', file: 'tabs.ts', on: '[role="tablist"]', keys: null, opens: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A' }], value: 'a', onValue: noop } as never) },
+  { part: 'Talk, a turn', file: 'talk.ts', on: '.pu-talk__turn', tree: ANSWERED },
+  { part: 'Talk, a change in a turn', file: 'talk.ts', on: '.pu-talk__change', tree: ANSWERED },
+  { part: 'Talk, beside its turns', file: 'talk.ts', on: '.pu-talk__log', opens: 'row', right: 'none', keys: null, tree: ANSWERED },
   { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: TIMELINE },
   { part: 'Timeline, a row’s diamond', file: 'timeline.ts', on: '.pu-timeline .pu-keyframe', tree: TIMELINE },
   { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
@@ -184,6 +197,18 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
   { part: 'StaggerPad over several', tree: () => h(StaggerPad, { ...STAGGER, mixed: true }) },
   { part: 'StaggerPad, ticks', tree: () => h(StaggerPad, { ...STAGGER, count: 60 }) },
+  {
+    part: 'Talk, a turn of each kind',
+    tree: () =>
+      talk(
+        { kind: 'said', id: 's', text: 'Slower, please.', attachments: [{ id: 't', label: 'Title' }] },
+        { kind: 'question', id: 'q', by: 'Ada', text: 'Which one?', replies: ['The first', 'The second'] },
+        { kind: 'choices', id: 'o', by: 'Ada', text: 'Two of them.', options: OPTIONS },
+        { kind: 'jobs', id: 'j', by: 'Ada', text: 'On their way.', jobs: [JOB] },
+        { kind: 'answer', id: 'f', by: 'Ada', state: 'failed', text: '', reason: 'It broke off.' },
+        { kind: 'steps', id: 'w', startedAt: 1, steps: [{ id: '1', label: 'Read it', state: 'now' }] },
+      ),
+  },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
 ];
 

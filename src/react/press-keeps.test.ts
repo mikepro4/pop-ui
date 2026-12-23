@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
 import { Button } from './button.ts';
+import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { Dial, TYPE_WAIT_MS } from './dial.ts';
 import { Dialog } from './dialog.ts';
@@ -24,6 +25,7 @@ import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { Inspector } from './inspector.ts';
+import { JobRows } from './job-rows.ts';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
 import { LibraryBrowser } from './library-browser.ts';
@@ -34,6 +36,9 @@ import { Popover } from './popover.ts';
 import { Section } from './section.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
+import { Steps } from './steps.ts';
+import type { TurnOf } from './talk-model.ts';
+import { Talk } from './talk.ts';
 import { TextField, Textarea } from './text-field.ts';
 import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
 import { Switch } from './toggle.ts';
@@ -353,6 +358,11 @@ test('a number the part keeps itself has moved, whatever the application answers
 
 // ---------------------------------------------------------------------------------------------- each thing pressed
 
+/** An answer of a chat, with what it changed. */
+const ANSWER: TurnOf<'answer'> = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', changes: [{ id: 'c', label: 'Slower title' }], undoable: true };
+/** (A finger's first tap on an option shows it, and a mouse's press keeps it.) */
+const pressed = (what?: unknown): void => void (what === null || heard.at(-1) === 'pressed' || heard.push('pressed'));
+
 /** Of several, the one after the field (a Focus has a picture and handles of its own). */
 const last = (selector: string): Element => [...doc.querySelectorAll(selector)].at(-1)!;
 /** Things beside the field, each telling of its press; what is pressed on it, and what it tells. */
@@ -368,6 +378,11 @@ const THINGS: Record<string, { draw(): ReactNode; on(): Element; tells?: string 
   'a picture’s point': { draw: () => h(Focus, { picture: null, ratio: 1.6, value: at(0.5), onInput() {}, onCommit() {} }), on: () => last('.pu-handle') },
   'a picture field': { draw: () => h(PictureField, { label: 'Fill', value: null, onChoose() {} }), on: () => $('.pu-picturefield__press') },
   'a font': { draw: () => h(FontPicker, { label: 'Font', defaultValue: null, families: [], onCommit() {} } as never), on: () => $('.pu-select__field') },
+  'a change in a talk': { draw: () => h(Talk, { turns: [ANSWER], onGoTo: pressed }), on: () => $('.pu-talk__change'), tells: 'pressed' },
+  '“Undo this” in a talk': { draw: () => h(Talk, { turns: [ANSWER], onUndo: pressed }), on: () => $('.pu-talk__undo button'), tells: 'pressed' },
+  'an option of a choice': { draw: () => h(ChoiceTurn, { text: 'Two ways.', options: ['a', 'b'].map((id) => ({ id, name: id, why: 'So', picture: null })), kept: null, onPreview: pressed, onKeep: pressed }), on: () => $('.pu-restoptions__option'), tells: 'pressed' },
+  'the line of some steps': { draw: () => h(Steps, { steps: [{ id: '1', label: 'Reads the piece', state: 'done' }], over: 'done', onOpenChange: pressed }), on: () => $('.pu-steps__fold'), tells: 'pressed' },
+  'a job’s Stop': { draw: () => h(JobRows, { jobs: [{ id: 'j', title: 'Wide', state: 'making' }], onStop: pressed }), on: () => $('.pu-jobs__act'), tells: 'pressed' },
   'a handle on it': { draw: () => h(Frame, { title: 'Picture', children: h(Handle, { kind: 'point', x: 0.5, y: 0.5, label: 'Glow', onPress: () => heard.push('pressed'), onInput() {}, onCommit() {} }) } as never), on: () => last('.pu-handle'), tells: 'pressed' },
 };
 
@@ -398,6 +413,10 @@ const PLACES: Record<string, { around(field: ReactNode): ReactNode; pressed: rea
   'an inspector': {
     around: (field) => h(Inspector, { id: 'i', tabs: [{ id: 'design', label: 'Design', icon: () => h('svg') }], tab: 'design', onTab() {}, subject: { kind: 'one', name: 'Title', icon: () => h('svg') }, children: h(Section, { title: 'Glow', children: h('div', null, X(), field) }) } as never),
     pressed: ['#x', '.pu-section__toggle', '.pu-panel__body'],
+  },
+  'a turn of the application’s own in a talk': {
+    around: (field) => h(Talk, { turns: [ANSWER, { kind: 'custom', id: 'field', label: 'Name it', render: () => field }], onGoTo() {}, onUndo() {} }),
+    pressed: ['.pu-talk__change', '.pu-talk__undo button', '.pu-talk__text', '.pu-talk__log'],
   },
   'the foot of a library': {
     around: (field) => h(LibraryBrowser, { open: true, onOpenChange() {}, kinds: [{ id: 'boxes', label: 'Boxes' }], kind: 'boxes', onKind() {}, items: [{ id: 'one', kind: 'boxes', name: 'One' }], renderPicture: () => null, onAdd() {}, foot: field }),

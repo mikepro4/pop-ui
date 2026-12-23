@@ -2,7 +2,7 @@
 // the window; text being typed first), the lines worked out per target, and the provider: a right click, ⇧ F10, the
 // Menu key and a long press open the right menu and never the browser's; a part that answered itself is left alone.
 import { dom, pointer } from './dom.test-helper.ts';
-import { cleanup, mount, rightClick, wait } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, rightClick, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -321,6 +321,37 @@ test('beforeOpen runs before the lines are worked out: a count of 3 after select
   rightClick(dom.document.getElementById('title')!);
   assert.deepEqual(seen, [1]);
   assert.equal(words().at(-1), 'Delete 3 layers');
+});
+
+test('a right click that chooses a row sends the inspector beside it to its top: the row’s menu stays, until its row is scrolled away', () => {
+  let chosen = '';
+  app(true, h('div', { id: 'inspector' }), (t) => {
+    chosen = t.name;
+  });
+  const title = dom.document.getElementById('title')!;
+  placeAt(title, { left: 0, top: 40, width: 240, height: 28 });
+  rightClick(title, 40, 60);
+  assert.equal(chosen, 'Title');
+  // What it shows now is another thing's, from its top: the browser tells of that scroll in the next frame.
+  fire(dom.document.getElementById('inspector')!, new dom.Event('scroll'));
+  assert.deepEqual(words(), ['Layer · Title', 'Duplicate', 'Rename…', 'More', 'Delete']);
+  placeAt(title, { left: 0, top: 12, width: 240, height: 28 });
+  fire(dom.document.getElementById('ground')!, new dom.Event('scroll'));
+  assert.ok(menu() === null);
+});
+
+test('the window’s own menu, asked for on its ground, stays while a list in the window scrolls, unless it is under the point', () => {
+  app(true, h('div', { id: 'log' }));
+  const ground = dom.document.getElementById('ground')!;
+  const log = dom.document.getElementById('log')!;
+  placeAt(ground, { left: 0, top: 0, width: 900, height: 700 });
+  placeAt(log, { left: 600, top: 0, width: 300, height: 700 });
+  for (const [x, stays] of [[300, true], [700, false]] as const) {
+    rightClick(ground, x, 200);
+    assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
+    fire(log, new dom.Event('scroll'));
+    assert.equal(menu() !== null, stays);
+  }
 });
 
 test('useOwnMenu: inside a provider the part’s own lines, then the registry’s extend for its kind; a thing inside it wins; outside, its own Menu', () => {

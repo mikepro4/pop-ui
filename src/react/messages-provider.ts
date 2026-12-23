@@ -34,6 +34,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.pictures || messages.pictures) joined.pictures = { ...above.pictures, ...messages.pictures };
       if (above.motion || messages.motion) joined.motion = { ...above.motion, ...messages.motion };
       if (above.overlays || messages.overlays) joined.overlays = { ...above.overlays, ...messages.overlays };
+      if (above.chat || messages.chat) joined.chat = { ...above.chat, ...messages.chat };
       return joined;
     },
     [above, messages],

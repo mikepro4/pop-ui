@@ -24,6 +24,9 @@ export type LayerHandlers = {
   surface(): HTMLElement | null;
   /** What opened it: a layer opened from inside another one stands above it, even when both open in one commit. */
   opener?(): Element | null;
+  /** What it stands beside and closes without (a menu, a list). A thing that scrolls by itself keeps still under it
+   *  (besideIn). */
+  beside?(): Element | null | undefined;
   /** The element that takes its place on the stack as --pu-layer (default: the surface), for a part whose surface and
    *  scrim stand side by side in one element. */
   stack?(): HTMLElement | null;
@@ -230,6 +233,12 @@ export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean;
     const surface = layer.passive ? null : layer.surface();
     return surface ? [{ surface, modal: layer.modal === true, at }] : [];
   });
+}
+
+/** What a menu or a list is open beside, if that is inside `el`: it closes as that is scrolled from under it. */
+export function besideIn(el: Element): Element | undefined {
+  const all = (stacks.get(el.ownerDocument)?.entries ?? []).map((entry) => entry.read().beside?.());
+  return all.find((at) => at && el.contains(at)) ?? undefined;
 }
 
 function join(doc: Document, entry: Entry): () => void {

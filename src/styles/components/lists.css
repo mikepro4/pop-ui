@@ -388,8 +388,10 @@
     opacity: 1;
   }
 
-  .pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging]) :is(.pu-listitem__grip, .pu-listitem__acts > *) {
-    opacity: 1;
+  /* By its own token, which they read: a rule that named any element in the row (`*`) would make a browser style again
+     all that stands in whatever takes the hover or the focus, a page's every element among it. */
+  .pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging]) {
+    --pu-listitem-acts: 1;
   }
 
   .pu-listitem__row--coming {
