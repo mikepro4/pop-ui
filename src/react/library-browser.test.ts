@@ -301,7 +301,7 @@ test('the details: the thing large and live, Add there; Space again goes back to
   openFromOpener();
   typeKey(field(), 'ArrowDown');
   typeKey(tile('boxes-1'), ' ');
-  assert.deepEqual(pictures.get('boxes-1:large'), { live: true, near: true, large: true });
+  assert.deepEqual(pictures.get('boxes-1:large'), { live: true, near: true, large: true, playing: false });
   const region = q('[role="region"]')!;
   assert.ok(active() === region);
   typeKey(region, ' ');
@@ -542,27 +542,30 @@ test('under a finger the sheet keeps the height it is dragged to, and opens full
   assert.equal(sheet().getAttribute('data-detent'), 'half', 'the grabber steps it down and it stays');
 });
 
-test('under a finger the details take the whole sheet, so Add is in reach; coming back, the sheet is at the height it had', () => {
-  const h1 = heard();
-  mount(h(Page, { heard: h1, touch: true }));
-  openFromOpener();
-  const sheet = () => q('.pu-librarybrowser-sheet')!;
-  typeKey(q('.pu-librarybrowser-sheet .pu-sheet__grab')!, 'ArrowDown');
-  assert.equal(sheet().getAttribute('data-detent'), 'half');
-  press(tile('boxes-3'), { pointerType: 'touch' });
-  assert.ok(q('[role="region"][aria-label="Item 3"]'), 'the details');
-  assert.equal(sheet().getAttribute('data-detent'), 'full', 'the details at full');
-  typeKey(active()!, 'Escape');
-  assert.ok(q('[role="region"]') === null, 'back to the grid');
-  assert.equal(sheet().getAttribute('data-detent'), 'half', 'half again, as it was');
-  // Opened at full, the details leave it full, and so does coming back.
-  typeKey(q('.pu-librarybrowser-sheet .pu-sheet__grab')!, 'ArrowUp');
-  assert.equal(sheet().getAttribute('data-detent'), 'full');
-  press(tile('boxes-4'), { pointerType: 'touch' });
-  assert.equal(sheet().getAttribute('data-detent'), 'full');
-  typeKey(active()!, 'Escape');
-  assert.equal(sheet().getAttribute('data-detent'), 'full');
-  assert.deepEqual(h1.opens, [], 'the browser stays open throughout');
+test('under a finger the details take the whole sheet, in both forms, so Add is in reach; coming back, the sheet is at the height it had', () => {
+  for (const form of ['window', 'popover'] as const) {
+    const h1 = heard();
+    mount(h(Page, { heard: h1, touch: true, form }));
+    openFromOpener();
+    const sheet = () => q('.pu-librarybrowser-sheet')!;
+    typeKey(q('.pu-librarybrowser-sheet .pu-sheet__grab')!, 'ArrowDown');
+    assert.equal(sheet().getAttribute('data-detent'), 'half');
+    press(tile('boxes-3'), { pointerType: 'touch' });
+    assert.ok(q('[role="region"][aria-label="Item 3"]'), 'the details');
+    assert.equal(sheet().getAttribute('data-detent'), 'full', `${form}: the details at full`);
+    typeKey(active()!, 'Escape');
+    assert.ok(q('[role="region"]') === null, 'back to the grid');
+    assert.equal(sheet().getAttribute('data-detent'), 'half', 'half again, as it was');
+    // Opened at full, the details leave it full, and so does coming back.
+    typeKey(q('.pu-librarybrowser-sheet .pu-sheet__grab')!, 'ArrowUp');
+    assert.equal(sheet().getAttribute('data-detent'), 'full');
+    press(tile('boxes-4'), { pointerType: 'touch' });
+    assert.equal(sheet().getAttribute('data-detent'), 'full');
+    typeKey(active()!, 'Escape');
+    assert.equal(sheet().getAttribute('data-detent'), 'full');
+    assert.deepEqual(h1.opens, [], 'the browser stays open throughout');
+    cleanup();
+  }
 });
 
 test('under a finger the height before the details is forgotten when the browser closes: reopened, it is where a person leaves it', () => {

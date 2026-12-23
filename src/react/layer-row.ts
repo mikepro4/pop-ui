@@ -8,18 +8,16 @@
 // treeitem; hiding and locking are reached by the tree's keys and the row's menu, and its description says "hidden",
 // "locked". Its menu joins a context-menu provider as a "layer": its own lines (the tree's), then the registry's
 // `extend` lines; with none, the registry's menu answers (data-menu="layer", its name as data-menu-name).
-import { createElement as h, Fragment, useEffect, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
 import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
-import { keyboardOf } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
-import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, drawIcon, joinRefs } from './parts.ts';
+import { RenameField } from './rename-field.ts';
 import { Spinner } from './spinner.ts';
-import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
-import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 
 export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onToggle'> & {
@@ -121,85 +119,6 @@ function Ring(props: { share: number }): JSX.Element {
   return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
 }
 
-/** The rename field: the name in place, chosen whole; ↵, leaving or a press elsewhere keeps it, Esc puts it back, and so
- *  does an empty name unless an empty one is a name too. (Not part of the package's API: a colour of a palette and a place
- *  of the side are renamed in it too, the last under a class of its own.) */
-export function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; className?: string; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
-  const input = useRef<HTMLInputElement | null>(null);
-  const ended = useRef(false);
-  /** Told by a press elsewhere, with nothing typed since: all that is left to tell is that the field was left. */
-  const held = useRef(false);
-  const end = (name: string | null): void => {
-    if (ended.current) return;
-    ended.current = true;
-    listed.end();
-    props.onEnd(held.current ? null : name);
-  };
-  const typed = (el: HTMLInputElement): string | null => el.value.trim() || (props.empty === 'commit' ? '' : null);
-  const keep = (el: HTMLInputElement): void => end(typed(el));
-  const listed = useTyping({
-    keep: () => {
-      listed.end();
-      held.current = true;
-      props.onEnd(typed(input.current!), true);
-    },
-    holds: (at) => at === input.current,
-  });
-  useEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    el.select();
-  }, []);
-  // Taken away while its name is being typed (another row is renamed, the panel closes): as leaving it does, once the
-  // element is really gone (React's strict mode runs this with the field still in the page).
-  const keepNow = useRef(keep);
-  keepNow.current = keep;
-  useBrowserLayoutEffect(
-    () => {
-      const el = input.current;
-      return () => {
-        if (el && !ended.current && !held.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
-      };
-    },
-    [],
-  );
-  return h('input', {
-    ref: input,
-    className: props.className ?? 'pu-layerrow__field',
-    defaultValue: props.name,
-    dir: 'auto',
-    'aria-label': props.label,
-    spellCheck: false,
-    autoComplete: 'off',
-    // Still here after its end (whoever asked for the rename has not let it go): typed in again, it can end again.
-    onInput: (event: { currentTarget: HTMLInputElement; nativeEvent: Event }) => {
-      ended.current = held.current = false;
-      listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing);
-    },
-    onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-      const { key, currentTarget: el, nativeEvent: press } = event;
-      // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
-      const composing = press.isComposing || event.keyCode === 229;
-      const chord = press.metaKey || press.ctrlKey;
-      // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text keeps (⌘ S) is
-      // the application's, and goes on.
-      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) event.stopPropagation();
-      if (composing) return;
-      if (key === 'Enter') {
-        event.preventDefault();
-        keep(el);
-      } else if (key === 'Escape') {
-        event.preventDefault();
-        end(null);
-      }
-    },
-    onBlur: (event: { currentTarget: HTMLInputElement }) => keep(event.currentTarget),
-    onClick: (event: ReactMouseEvent) => event.stopPropagation(),
-    onDoubleClick: (event: ReactMouseEvent) => event.stopPropagation(),
-  });
-}
-
 export function LayerRow(props: LayerRowProps): JSX.Element {
   const {
     node,
@@ -256,7 +175,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
-    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name, held) => latest.current.onRenameEnd?.(name, held) })
+    ? h(RenameField, { key: 'field', className: 'pu-layerrow__field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name, held) => latest.current.onRenameEnd?.(name, held) })
     : h(
         'span',
         // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.
@@ -381,7 +300,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       },
       hasChildren ? h(ChevronRightIcon, { size: 'sm', className: 'pu-layerrow__chevron' }) : null,
     ),
-    h('span', { key: 'kind', className: 'pu-layerrow__kind', 'aria-hidden': true }, drawIcon(kind.icon)),
+    h('span', { key: 'kind', className: 'pu-layerrow__kind', 'aria-hidden': true }, drawIcon(node.icon ?? kind.icon)),
     name,
     marks,
     acts,

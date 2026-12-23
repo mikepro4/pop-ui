@@ -265,6 +265,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // The system's Back used by the part (a page went back): the sheet listens for the next one.
   const [backs, setBacks] = useState(0);
   const systemBack = (): void => {
+    // No press and no key comes with it: what is still in hand in the sheet is kept first, as by any other way out of it.
+    keepTyped(sheet.current);
     if (steering.current?.back?.()) setBacks((n) => n + 1);
     else latest.current.go('closed');
   };

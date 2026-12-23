@@ -37,7 +37,7 @@ import { useTouchScope } from './density.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { KeyHint } from './key-tiles.ts';
-import { RenameField } from './layer-row.ts';
+import { RenameField } from './rename-field.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -558,5 +558,5 @@ function Naming(props: { name: string; label: string; row(): HTMLElement | null;
     }
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${row.offsetWidth}px`, height: `${row.offsetHeight}px` });
   });
-  return h('div', { ref: field, className: 'pu-chatlist__naming' }, h(RenameField, { name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
+  return h('div', { ref: field, className: 'pu-chatlist__naming' }, h(RenameField, { className: 'pu-layerrow__field', name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
 }

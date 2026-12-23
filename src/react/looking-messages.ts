@@ -1,6 +1,6 @@
 'use client';
-// The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions): kept in a module of their own, read
-// only by those parts, so a part that is not one of them pays nothing for them. A consumer replaces any of them
+// The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions, BeforeAfter): kept in a module of their
+// own, read only by those parts, so a part that is not one of them pays nothing for them. A consumer replaces any of them
 // through MessagesProvider's `looking`.
 import { useMemo } from 'react';
 import { useMessages } from './messages-provider.ts';
@@ -55,6 +55,14 @@ export type LookingMessages = {
   /** RestOptions' foot once one is kept: "Kept Slope". */
   kept: (name: string) => string;
   undoThis: string;
+  /** What a press on a thing that is heard does, and does while it is heard. */
+  listen: string;
+  stop: string;
+  /** BeforeAfter: the words beside its line, the name of the line, and where it stands: "50% before". */
+  before: string;
+  after: string;
+  beforeAfter: string;
+  shareBefore: (percent: number) => string;
   /** The mark of a thing new this month. */
   isNew: string;
   /** RestOptions under a finger, once one option is shown. */
@@ -66,6 +74,8 @@ export type LookingMessages = {
   /** Added with the parts: a card's and a tile's lines. */
   open: string;
   rename: string;
+  /** The last line of the menu of one's own thing. Where you ask first: "Delete…". */
+  delete: string;
   keep: string;
   /** A RestOptions option's checks, after its name: "Checked: contrast · fit". */
   checked: (checks: string) => string;
@@ -108,12 +118,19 @@ export const LOOKING_MESSAGES: LookingMessages = {
   tapHint: 'Tap one to see it. Tap it again to keep it.',
   kept: (name) => `Kept ${name}`,
   undoThis: 'Undo this',
+  listen: 'Listen',
+  stop: 'Stop',
+  before: 'Before',
+  after: 'After',
+  beforeAfter: 'Before and after',
+  shareBefore: (percent) => `${percent}% before`,
   isNew: 'New',
   tapAgainToKeep: 'Tap again to keep',
   sorts: {},
   moreLikeIt: 'More like it',
   open: 'Open',
   rename: 'Rename',
+  delete: 'Delete',
   keep: 'Keep',
   checked: (checks) => `Checked: ${checks}`,
   keysAdd: 'Add',

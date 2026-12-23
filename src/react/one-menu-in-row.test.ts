@@ -18,6 +18,7 @@ import { ColourValue } from './colour-value.ts';
 import { Chat } from './chat.ts';
 import { ChatList } from './chat-list.ts';
 import { Composer } from './composer.ts';
+import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -137,6 +138,8 @@ const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, tab
 const MARKS = { markers: [{ id: 'm', t: 0.8, name: 'Lands' }, { id: 'l', t: 1.5, name: 'Falls', long: 0.5 }], workArea: { from: 0.5, to: 2 } };
 const MOMENTS = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
+const THINGS = [{ id: 'things', title: 'Things', find: () => [{ id: 'a', label: 'Own', run: noop }] }];
+const FOUND = (): ReactNode => h(CommandPalette, { open: true, onOpenChange: noop, sources: THINGS });
 const FILM = { scenes: ['a', 'b', 'c'].map((id) => ({ id, name: `Scene ${id}`, seconds: 2 })), open: 'b', onOpen: noop, acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }] };
 const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
 const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: noop, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: noop, onLengthCommit: noop }, h(Minimap)));
@@ -146,6 +149,7 @@ const STAGES: Stage[] = [
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: noop }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
   { part: 'ColourValue, with a row of its own', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
+  { part: 'CommandPalette', file: 'command-palette.ts', on: '.pu-command__row', keys: '.pu-command__field', tree: FOUND },
   { part: 'CurveEditor', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', tree: EDITOR },
   { part: 'CurveEditor, a number of it', file: 'curve-editor.ts', on: '.pu-curves .pu-value', keys: '.pu-curves .pu-value [role="spinbutton"]', desk: true, tree: EDITOR },
   { part: 'CurveEditor, an easing of its library', file: 'curve-editor.ts', on: '.pu-curves [data-pu-item]', keys: null, desk: true, tree: EDITOR_AND_EASINGS },
@@ -172,7 +176,7 @@ const STAGES: Stage[] = [
   { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', right: 'none', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
   { part: 'LayersRail', file: 'layers-rail.ts', on: '.pu-layersrail__tile', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop, onHide: noop } as never) },
   { part: 'LayersRail that is only read', file: 'layers-rail.ts', on: '.pu-layersrail__tile', opens: 'row', right: 'none', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop } as never) },
-  { part: 'LibraryBrowser', file: 'library-browser.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
+  { part: 'LibraryBrowser', file: 'library-tile.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
   { part: 'Lights, their ground', file: 'lights.ts', on: '.pu-lights__ground', keys: null, tree: LIGHTS },
   { part: 'Lights, the handle of one', file: 'lights.ts', on: '.pu-lights .pu-handle', tree: LIGHTS },
   { part: 'Lights, one in their list', file: 'lights.ts', on: '.pu-lights__name', keys: null, tree: LIGHTS },

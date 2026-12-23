@@ -254,6 +254,10 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 40px;
     --pu-chatlist-naming: 12px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   [data-density="comfortable"] {
@@ -473,6 +477,10 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 48px;
     --pu-chatlist-naming: 13px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -693,6 +701,10 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 56px;
     --pu-chatlist-naming: 16px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 16px;
+    --pu-command-field: 56px;
+    --pu-command-row: 48px;
   }
 
   @media (pointer: coarse) {
@@ -911,6 +923,10 @@
       /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
       --pu-chatlist-row: 56px;
       --pu-chatlist-naming: 16px;
+      /* The command palette: how far under the window's top it stands, its field and its rows. */
+      --pu-command-top: 16px;
+      --pu-command-field: 56px;
+      --pu-command-row: 48px;
     }
   }
 

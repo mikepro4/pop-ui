@@ -671,6 +671,18 @@ test('not modal: a press outside closes it and leaves focus where it went; a pre
   assert.ok(sheet() === null, 'the trigger toggles it closed');
 });
 
+test('not modal, one that stays, in any form or as this sheet: a press outside leaves it open; its Done closes it', () => {
+  for (const stays of [true, 'sheet'] as const) {
+    const m = popover({ stays }, h('button', { id: 'ok', type: 'button' }, 'OK'));
+    tap(m.find('#trigger')!);
+    tap(m.find('#after')!);
+    assert.ok(sheet() !== null, `${stays}`);
+    tap(sheet()!.querySelector('.pu-sheet__done')!);
+    assert.ok(sheet() === null, `${stays}`);
+    m.unmount();
+  }
+});
+
 test('not modal: a press outside on what takes no focus closes it and gives focus to nothing', () => {
   const m = mount(touch(h(Popover, { label: 'Key', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('button', { type: 'button', id: 'ok' }, 'OK') }), h('p', { id: 'words' }, 'words')));
   tap(m.find('#trigger')!);

@@ -5,6 +5,7 @@
 import type { ChatMessages } from './chat-messages.ts';
 import type { ChoiceMessages } from './choice-messages.ts';
 import type { ColourMessages } from './colour-messages.ts';
+import type { CommandMessages } from './command-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
@@ -104,8 +105,9 @@ export type Messages = {
   pictures?: Partial<PicturesMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
   motion?: Partial<MotionMessages>;
-  /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
-  overlays?: Partial<OverlaysMessages>;
+  /** The words of the surfaces that answer (Dialog, Confirm, Toast), and of the command palette; theirs are in overlays-messages.ts
+   *  and command-messages.ts. */
+  overlays?: Partial<OverlaysMessages & CommandMessages>;
   /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
   chat?: Partial<ChatMessages>;
   /** The words of the Scenes view and the Minimap; theirs are in scenes-messages.ts. */
