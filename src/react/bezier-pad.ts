@@ -20,7 +20,7 @@ import { writeValue } from './sums.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { keepTyped } from './typing.ts';
-import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type ValueProps } from './value.ts';
 import { nextGesture } from './gesture.ts';
 import { announce } from './announce.ts';
@@ -232,7 +232,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     setHeld(null);
     setSettled((n) => n + 1);
   };
-  const dragging = usePointerDrag<HTMLDivElement>({
+  const taking: DragEngineOptions = {
     disabled: off || !handles,
     onPress: (at) => {
       const which = nearest(at);
@@ -286,7 +286,12 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       end();
       latest.current.onCancel?.(d.back(), gesture);
     },
-  });
+    // A handle is held from the press: let go when the press was a menu's, a swipe or a second finger's.
+    onLapse: () => {
+      if (drag.current) end();
+    },
+  };
+  const dragging = usePointerDrag<HTMLDivElement>(taking);
   // After every render with no gesture going on, what a gesture painted by ref is painted again from the easing drawn
   // (what the application gives, or inside <HoldCommits> a commit it has not applied yet), as Value, the Dial and Handle
   // do: React redraws only what its props change, so a commit refused by leaving the easing as it was, or not applied,

@@ -5,7 +5,8 @@
 // wait for a long press (useLongPress with onLift) to lift the thing first.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { nextGesture } from './gesture.ts';
-import { holdAt, markDragging } from './hold.ts';
+import { forgetAnswer, holdAt, markDragging, wasAnswered } from './hold.ts';
+import { sameHold } from './lift-guard.ts';
 import { dragHasPress, keepTyped } from './typing.ts';
 import type { GestureKind } from './types.ts';
 
@@ -72,6 +73,16 @@ export type PointerDragOptions = {
    * both named. Written as CSS writes it ("pan-x pan-y"; the order of its words does not matter).
    */
   touchAction?: string;
+};
+
+/** What a part of the package's own may hear besides. */
+export type DragEngineOptions = PointerDragOptions & {
+  /**
+   * A press that came to neither a drag nor a click, with no other in hand: not taken at all (⌃ on a Mac, the edge of the
+   * screen), given up before the slop by what would have cancelled a drag, refused by `accept` or `onStart`, or left to
+   * the browser. What was begun with the press is taken back here.
+   */
+  onLapse?(): void;
 };
 
 /** Whether two values of touch-action say the same, whatever the order of their words. */
@@ -153,7 +164,7 @@ function warnTouchAction(element: HTMLElement, view: Window, options: PointerDra
  * drag begins, with what was pressed: what is typed anywhere else is kept (typing.ts); a value with a field of its own
  * settles that itself.
  */
-export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
+export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
   let live: Live | null = null;
   // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
   // wherever it lifts.
@@ -225,10 +236,23 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     if (live === s) live = null;
   };
 
-  const sendCancel = (s: Live): void => {
-    const started = s.started;
+  const lapse = (s: Live): void => {
     finish(s);
-    if (started) read().onCancel?.(s.gesture);
+    read().onLapse?.();
+  };
+
+  const sendCancel = (s: Live): void => {
+    if (!s.started) return lapse(s);
+    finish(s);
+    read().onCancel?.(s.gesture);
+  };
+
+  /** A press whose hold was answered, by the part or by what is round it (a menu, a name), is that and no more: going on, it
+   *  starts no drag, and its lift is no click. For a part that hears of a lapse; any other goes on as it did. */
+  const answered = (s: Live): boolean => {
+    if (!read().onLapse || !wasAnswered(s.pointerId)) return false;
+    lapse(s);
+    return true;
   };
 
   const flush = (s: Live): void => {
@@ -249,14 +273,14 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   /** The drag begins: false when it was refused. */
   const start = (s: Live, at: DragAt): boolean => {
     if (read().accept?.(at) === false) {
-      finish(s);
+      lapse(s);
       return false;
     }
     first(s.on);
     // What was kept may have taken the element away.
     if (live !== s) return false;
     if (read().onStart?.(at) === false) {
-      finish(s);
+      lapse(s);
       return false;
     }
     s.started = true;
@@ -285,13 +309,14 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const options = read();
     const at = pointOf(s, event);
     if (!s.started) {
+      if (answered(s)) return;
       const ownX = (event.clientX - s.left) / s.scaleX - s.startX;
       const ownY = (event.clientY - s.top) / s.scaleY - s.startY;
       const slop = options.slop ?? (s.pointerType === 'touch' ? 8 : 3);
       const hold = options.afterHold && s.pointerType === 'touch' ? holdAt(s.pointerId, event.clientX, event.clientY) : null;
       if (hold === 'none') {
         // Not lifted yet: travel past the slop is a scroll or a swipe, the browser's; under it, wait for the lift.
-        if (Math.hypot(ownX, ownY) > slop) finish(s);
+        if (Math.hypot(ownX, ownY) > slop) lapse(s);
         return;
       }
       if (hold === 'lifted') return;
@@ -299,7 +324,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
         if (Math.hypot(ownX, ownY) < slop) return;
         const axis = options.axis ?? 'both';
         if ((axis === 'x' && Math.abs(ownY) > Math.abs(ownX)) || (axis === 'y' && Math.abs(ownX) > Math.abs(ownY))) {
-          finish(s);
+          lapse(s);
           return;
         }
       }
@@ -315,6 +340,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const s = live;
     if (!s || event.pointerId !== s.pointerId) return;
     if (!s.started) {
+      if (answered(s)) return;
       const at = late ? pointAt(s, { clientX: s.left + s.startX * s.scaleX, clientY: s.top + s.startY * s.scaleY }, {}) : pointOf(s, event);
       finish(s);
       read().onEnd?.(at, false);
@@ -343,16 +369,23 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   };
 
   const press = (event: PointerEvent, element: HTMLElement): void => {
+    if (live) return;
     const options = read();
-    if (event.pointerId === ignored?.pointerId) return;
-    if (live || options.disabled || event.button !== 0) return;
     const view = element.ownerDocument.defaultView;
-    if (!view) return;
-    // ⌃ at the press is a right click on a Mac: the menu's, not a drag's.
-    if (event.ctrlKey && isMac(view)) return;
     const pointerType = typeOf(event);
     const edge = options.edge ?? 16;
-    if (pointerType === 'touch' && (event.clientX < edge || event.clientX > view.innerWidth - edge)) return;
+    if (
+      !view ||
+      options.disabled ||
+      event.button !== 0 ||
+      event.pointerId === ignored?.pointerId ||
+      // ⌃ at the press is a right click on a Mac: the menu's, not a drag's.
+      (event.ctrlKey && isMac(view)) ||
+      (pointerType === 'touch' && (event.clientX < edge || event.clientX > view.innerWidth - edge))
+    ) {
+      options.onLapse?.();
+      return;
+    }
     const box = element.getBoundingClientRect();
     const scaleX = element.offsetWidth > 0 && box.width > 0 ? box.width / element.offsetWidth : 1;
     const scaleY = element.offsetHeight > 0 && box.height > 0 ? box.height / element.offsetHeight : 1;
@@ -382,7 +415,13 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       if (event.target !== view && event.target !== view.document) return;
       if (live) sendCancel(live);
     };
+    // A phone says for itself that a finger is held still, in a drag too: one begun with the press, or that rests after a
+    // few pixels. The press is the drag's, and opens no menu; a mouse's other button does, whatever its first one drags.
+    const onHeld = (event: Event): void => {
+      if (live?.started && live.pointerType !== 'mouse') sameHold(event);
+    };
     view.addEventListener('blur', onBlur);
+    view.addEventListener('contextmenu', onHeld, true);
     view.addEventListener('keydown', onKey, true);
     view.addEventListener('pointerdown', onDown, true);
     view.addEventListener('pointermove', onMove, true);
@@ -412,6 +451,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       seen: null,
       detach: () => {
         view.removeEventListener('blur', onBlur);
+        view.removeEventListener('contextmenu', onHeld, true);
         view.removeEventListener('keydown', onKey, true);
         view.removeEventListener('pointerdown', onDown, true);
         view.removeEventListener('pointermove', onMove, true);
@@ -420,6 +460,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       },
     };
     live = s;
+    forgetAnswer(s.pointerId);
     dragHasPress(view);
     // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
     // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.

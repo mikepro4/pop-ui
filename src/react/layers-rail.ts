@@ -109,7 +109,7 @@ function RailTile(props: TileProps): JSX.Element {
   latest.current = props;
   const owned = useOwnMenu(self, props.lines, 'layer', { name: node.name, before: () => latest.current.onMenu() });
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
-    onLift: () => latest.current.onLift(),
+    ...(props.lifts ? { onLift: () => latest.current.onLift() } : {}),
     // A tile that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
     accept: () => latest.current.lifts || Boolean(latest.current.lines && latest.current.lines.length) || owned.joined,
   });

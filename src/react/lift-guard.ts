@@ -39,6 +39,8 @@ export type LiftGuardOptions = {
   on?: EventTarget | null;
   /** How long after the lift it waits for the click (and, for a tap, for the lift). Default a second. */
   ms?: number;
+  /** Armed by a hold that was answered: what the phone says of that same hold (sameHold) is stopped too. */
+  hold?: boolean;
 };
 
 export type LiftGuard = {
@@ -53,6 +55,16 @@ export type LiftGuard = {
 export function byPointer(event: MouseEvent): boolean {
   const type = (event as MouseEvent & { pointerType?: string }).pointerType;
   return Boolean(type) || event.detail >= 1;
+}
+
+/**
+ * A contextmenu that is a hold already answered, or a drag's: a phone sends one of its own for a finger held still. It goes
+ * no further than the window, so neither the browser nor any part answers the same press again. A mouse's is a right click.
+ */
+export function sameHold(event: Event): void {
+  if ((event as PointerEvent).pointerType === 'mouse') return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /** Puts focus back into a surface (its sheet's title, or itself) when it is not there already. */
@@ -136,6 +148,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     listen('pointercancel', pointerUp as EventListener);
     listen('pointerdown', pressAgain as EventListener);
   }
+  if (options.hold) listen('contextmenu', sameHold);
   if (held === undefined) timer = setTimeout(off, ms);
   return { off, active: () => on };
 }

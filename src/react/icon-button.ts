@@ -155,10 +155,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {
       onContextMenu?.(event);
       if (event.defaultPrevented) return;
-      // With a menu, a right click opens it where it was made. Without one, the surface's menu answers, but for the
-      // contextmenu a phone sends after the hold has already shown the name.
+      // With a menu, a right click opens it where it was made. Without one, the surface's menu answers.
       if (hasMenu) hold.handlers.onContextMenu(event);
-      else if (hold.fired.current) event.preventDefault();
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(event);

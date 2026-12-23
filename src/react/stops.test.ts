@@ -1649,6 +1649,29 @@ test('a finger’s hold on another stop chooses it as the menu opens, what is ty
   assert.deepEqual([menuLines().length > 0, to.chosen], [true, [2, 0]]);
 });
 
+test('its menu is the whole part’s, by a hold as by a right click: beside the bar too, alone and inside a provider, and of no stop pressed before', async () => {
+  const registry = defineMenus({ commands: { keep: { label: 'Keep as a preset', run() {} } }, menus: { window: ['keep'] }, window: 'window', extend: { stops: ['keep'] } });
+  for (const provided of [false, true])
+    for (const density of ['compact', 'touch'])
+      for (const how of ['hold', 'right click']) {
+        to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+        mount(provided ? h(ContextMenuProvider, { registry, children: h(One) }) : h(One), (host) => host.setAttribute('data-density', density));
+        lay();
+        const head = at('.pu-stops__head');
+        await act(async () => pointer(stop(1), 'pointerdown', 200, { ...touch, y: 129 }));
+        await act(async () => pointer(stop(1), 'pointerup', 200, { ...touch, y: 129 }));
+        if (how === 'right click') rightClick(head);
+        else {
+          await act(async () => pointer(head, 'pointerdown', 330, { ...touch, y: 110 }));
+          await wait(480);
+          await act(async () => pointer(head, 'pointerup', 330, { ...touch, y: 110 }));
+        }
+        assert.deepEqual([dom.document.querySelectorAll('[role="menu"]').length, line('Add') !== undefined, line('Keep') !== undefined, to.chosen], [1, true, provided, []], `${how}, ${density}${provided ? ', in a provider' : ''}`);
+        cleanup();
+        await wait(100);
+      }
+});
+
 test('a mouse’s press on another stop, with either button, keeps what is typed at once and then chooses; beside the stops it is nobody’s: kept as it lifts, and the field has the keyboard still', async () => {
   for (const where of ['here', 'elsewhere'] as const) {
     for (const button of [0, 2]) {

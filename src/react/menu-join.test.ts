@@ -292,6 +292,7 @@ test('Section inside a provider: its lines and the registry’s from its head; m
   assert.equal(menus(), 1);
   assert.deepEqual(words(), ['Fold all', 'Fold the others']);
   escape();
+  await act(async () => wait(100));
   rightClick(dom.document.getElementById('row')!);
   assert.deepEqual(words(), ['Paste here'], 'its rows are not its head');
   escape();

@@ -30,7 +30,7 @@ import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import { keepTyped as keepTypedElsewhere, useTyping } from './typing.ts';
 import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
-import { createPointerDrag, useLatest, type DragAt, type PointerDrag, type PointerDragOptions } from './use-pointer-drag.ts';
+import { createPointerDrag, useLatest, type DragAt, type DragEngineOptions, type PointerDrag } from './use-pointer-drag.ts';
 
 /** What a field shows, as its placeholder, when its value is not a finite number. */
 export const NO_VALUE = '–';
@@ -223,10 +223,14 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       now().onCancel?.(run.back(), gesture);
     };
 
+    // A hold that was answered, by its own menu or by what is round it, moves no value, and is no click on the field.
+    const onLapse = (): void => {};
+
     // Scrub: one step per `pixelsPerStep` of travel in the element's own pixels; ⇧ ten steps, ⌥ a tenth.
-    const scrubOptions = (): PointerDragOptions => ({
+    const scrubOptions = (): DragEngineOptions => ({
       units: 'px',
       disabled: !!now().disabled,
+      onLapse,
       onStart: (at) => {
         pointer.current = begin(at);
         setScrubbing(true);
@@ -264,10 +268,11 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     // Track: the value moves by the travel's share of the width times the range; nothing jumps to the press.
     // ⌥ makes the travel ten times finer and the grid a tenth of a step; ⇧ keeps the travel and holds the value
     // to every tenth step.
-    const trackOptions = (): PointerDragOptions => ({
+    const trackOptions = (): DragEngineOptions => ({
       units: 'share',
       axis: 'x',
       disabled: !!now().disabled,
+      onLapse,
       onStart: (at) => {
         pointer.current = begin(at);
         setDragging(true);

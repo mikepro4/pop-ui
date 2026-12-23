@@ -24,7 +24,7 @@ import {
 } from 'react';
 import { FIELD_COMMANDS, fieldWords, refusedWords, relabel } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
-import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.ts';
+import { answerHold, askedBy, forgetAnswer, isDragging, timeHold, wasAnswered } from './hold.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
@@ -460,7 +460,6 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     const view = 'document' in home ? (home as Window) : (home as HTMLElement).ownerDocument.defaultView;
     if (!view) return;
     let keyedAt = Number.NEGATIVE_INFINITY;
-    let heldAt = Number.NEGATIVE_INFINITY;
     const now = (): number => view.performance?.now?.() ?? Date.now();
     const walks = new Set<() => void>();
 
@@ -469,16 +468,12 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     // itself (its own menu, a line of an open menu run by a right click) has prevented its default, and is left alone.
     const onContextMenu = (event: Event): void => {
       const mouse = event as MouseEvent;
-      if (now() - keyedAt < SWALLOW_MS || now() - heldAt < SWALLOW_MS * 2) {
+      if (now() - keyedAt < SWALLOW_MS) {
         event.preventDefault();
         return;
       }
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
-      // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
-      const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
-      const how = kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer';
-      if (how === 'touch' && typedFieldAt(target)) return;
       // An open sheet's scrim stands for nothing: a press there closes the sheet, and opens no menu of what is under it.
       if (target.closest(SCRIM)) {
         event.preventDefault();
@@ -488,8 +483,10 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
       afterWalk(event, walks, false, () => {
         if (mouse.defaultPrevented) return;
-        // A finger's that nothing answers (on a control, on words) is the system's: not prevented.
-        if (how === 'touch' && !resolve(target, 'touch')) return;
+        // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar), and so
+        // is one that nothing answers (on a control, on words): not prevented.
+        const how = askedBy(event) === 'mouse' ? 'pointer' : 'touch';
+        if (how === 'touch' && (typedFieldAt(target) || !resolve(target, 'touch'))) return;
         event.preventDefault();
         open(target, { x: mouse.clientX, y: mouse.clientY }, how);
       });
@@ -509,24 +506,14 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
 
     // The long press: a finger or a pen held still. A part that answered the hold itself is left alone, and so is a
     // text field (the system's own long press, its loupe and its bar, is kept there).
-    let held: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout>; stop(): void } | null = null;
-    const release = (): void => {
-      if (!held) return;
-      clearTimeout(held.timer);
-      held.stop();
-      forgetAnswer(held.id);
-      held = null;
-    };
+    let release = (): void => {};
     const onPointerDown = (event: Event): void => {
       const down = event as PointerEvent;
       release();
       // A new press of this pointer: a hold some part answered before (a pen's id comes again) is forgotten.
       forgetAnswer(down.pointerId);
-      // A press is a new request: a right click that follows it is the pointer's, not the keyboard's or the hold's.
-      if (down.pointerType === 'mouse') {
-        keyedAt = Number.NEGATIVE_INFINITY;
-        heldAt = Number.NEGATIVE_INFINITY;
-      }
+      // A press is a new request: a right click that follows it is the pointer's, not the keyboard's.
+      if (down.pointerType === 'mouse') keyedAt = Number.NEGATIVE_INFINITY;
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
       const target = down.target as Element | null;
       if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(SCRIM)) return;
@@ -536,42 +523,29 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     };
     const hold = (down: PointerEvent, target: Element): void => {
       release();
+      const { pointerId: id, clientX: x, clientY: y } = down;
       const move = (e: PointerEvent): void => {
-        if (held && e.pointerId === held.id && Math.hypot(e.clientX - held.x, e.clientY - held.y) > HOLD_SLOP) release();
+        if (e.pointerId === id && Math.hypot(e.clientX - x, e.clientY - y) > HOLD_SLOP) release();
       };
       const up = (e: PointerEvent): void => {
-        if (held && e.pointerId === held.id) release();
-        else if (e.type === 'pointercancel') forgetAnswer(e.pointerId);
+        if (e.pointerId === id) release();
       };
+      const stop = timeHold(view, id, HOLD_MS, () => {
+        release();
+        if (wasAnswered(id) || isDragging(id) || !resolve(target, 'touch')) return;
+        answerHold(view, id);
+        // What is typed elsewhere is kept first: the menu is made of what is true as it opens, if its thing is still there.
+        keepTyped(target);
+        if (target.isConnected) open(target, { x, y }, 'touch');
+      });
       view.addEventListener('pointermove', move, true);
       view.addEventListener('pointerup', up, true);
       view.addEventListener('pointercancel', up, true);
-      const id = down.pointerId;
-      held = {
-        id,
-        x: down.clientX,
-        y: down.clientY,
-        timer: setTimeout(() => {
-          const h = held;
-          if (!h || wasAnswered(id) || isDragging(id) || !resolve(target, 'touch')) {
-            release();
-            return;
-          }
-          // The lift that follows is not a press, and the contextmenu a phone sends after the hold is the same one.
-          heldAt = now();
-          swallowNextClick(view, id);
-          view.navigator?.vibrate?.(10);
-          h.stop();
-          held = null;
-          // What is typed elsewhere is kept first: the menu is made of what is true as it opens, if its thing is still there.
-          keepTyped(target);
-          if (target.isConnected) open(target, { x: h.x, y: h.y }, 'touch');
-        }, HOLD_MS),
-        stop: () => {
-          view.removeEventListener('pointermove', move, true);
-          view.removeEventListener('pointerup', up, true);
-          view.removeEventListener('pointercancel', up, true);
-        },
+      release = () => {
+        stop();
+        view.removeEventListener('pointermove', move, true);
+        view.removeEventListener('pointerup', up, true);
+        view.removeEventListener('pointercancel', up, true);
       };
     };
 

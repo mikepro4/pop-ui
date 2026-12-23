@@ -36,7 +36,7 @@ import type { PanelDock, PanelProps } from './panel.ts';
 import { useHostedMenu } from './menu-host.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
-import { usePointerDrag } from './use-pointer-drag.ts';
+import { usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { PanelBottomIcon, PanelLeftIcon, PanelRightIcon } from '../icons/icons.ts';
 
 /** Each docked panel's size and fold, by its id. */
@@ -630,7 +630,7 @@ function Edge(props: EdgeProps): JSX.Element {
     unmark();
   };
 
-  const { ref: dragRef } = usePointerDrag<HTMLDivElement>({
+  const resizing: DragEngineOptions = {
     // An edge has one axis: a drag on it resizes along that axis however it starts (a press that sets off more down
     // than across still drags), so no lock to the axis at the start.
     axis: 'both',
@@ -693,7 +693,10 @@ function Edge(props: EdgeProps): JSX.Element {
       putBack();
       apply(id, {});
     },
-  });
+    // The same for a press that came to nothing: a hold that opened its menu resizes nothing as the finger goes on.
+    onLapse: () => apply(id, {}),
+  };
+  const { ref: dragRef } = usePointerDrag<HTMLDivElement>(resizing);
 
   // Unmounted in the middle of a drag: the marks it left on the page go with it.
   useEffect(() => () => unmark(), []);

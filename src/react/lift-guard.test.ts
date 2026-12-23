@@ -183,6 +183,36 @@ test('a hold’s guard waits for its own pointer’s lift however long it is hel
   }
 });
 
+test('a hold’s guard told that the hold was answered stops what the phone says of it too, as long as it is on; a mouse’s right click goes on', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const s = stage();
+  const watch = attachedListeners();
+  const heard: string[] = [];
+  const hear = (event: Event): void => void heard.push((event as PointerEvent).pointerType);
+  s.page.addEventListener('contextmenu', hear);
+  const say = (pointerType: string): boolean => {
+    const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType });
+    s.page.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  try {
+    guardLift(dom, { held: 7, ms: 80, hold: true });
+    assert.deepEqual([say('touch'), say(''), say('mouse'), heard.splice(0)], [true, true, false, ['mouse']]);
+    up(7);
+    mock.timers.tick(79);
+    assert.deepEqual([say('touch'), heard], [true, []], 'said as the finger lifts');
+    mock.timers.tick(1);
+    assert.deepEqual([say('touch'), heard.splice(0)], [false, ['touch']]);
+    guardLift(dom, { held: 7, ms: 80 }).off();
+    s.page.removeEventListener('contextmenu', hear);
+    assert.deepEqual(watch.byType(), {});
+  } finally {
+    watch.stop();
+    s.done();
+    mock.timers.reset();
+  }
+});
+
 test('a pointer that goes down again was never heard to lift: the guard comes off, and its click is its own; another finger’s press meanwhile is not that', () => {
   const s = stage();
   const watch = attachedListeners();

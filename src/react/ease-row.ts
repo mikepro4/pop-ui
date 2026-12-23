@@ -42,7 +42,7 @@ import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
-import { useLatest, usePointerDrag } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
 
 export type EaseRowProps = {
@@ -124,8 +124,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
   const lift = useRef<LiftGuard | null>(null);
   useEffect(() => () => lift.current?.off(), []);
-  const drag = usePointerDrag<HTMLButtonElement>({
+  const bending: DragEngineOptions = {
     disabled: off || mixed,
+    // A hold that was answered, by its own menu or by what is round it, bends nothing and opens no sheet as it lifts.
+    onLapse: () => {},
     onStart: () => {
       const from = kept.read(latest.current.ease);
       bend.current = { from, back: kept.start(from), start: bendStart(read, from), now: from };
@@ -171,7 +173,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setSettled((n) => n + 1);
       if (b) latest.current.onCancel?.(b.back(), gesture);
     },
-  });
+  };
+  const drag = usePointerDrag<HTMLButtonElement>(bending);
   const buttonRef = useCallback(
     (el: HTMLButtonElement | null) => {
       button.current = el;

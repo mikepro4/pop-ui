@@ -906,10 +906,9 @@ export function Layers(props: LayersProps): JSX.Element {
       menu: linesFor(id),
       onMenu: () => rowMenuOpens(id),
     };
-    // A row that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
-    if (props.onMove || (rowProps.menu && rowProps.menu.length))
+    // A hold lifts a row where the rows are carried. Where they are not it is the menu's at once, and goes by with no menu.
+    if (props.onMove)
       rowProps.onLift = () => {
-        if (!latest.current.onMove) return;
         setLifting(id);
         onceLifted(root.current?.ownerDocument.defaultView, () => {
           if (!dragNow.current) setLifting(null);
