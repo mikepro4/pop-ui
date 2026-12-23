@@ -92,20 +92,23 @@ export function windowOf(offsets: readonly number[], top: number, height: number
   return { first, last: Math.min(count - 1, last) };
 }
 
+/** What is seen of the grid, in the grid's own measure: where it is seen from (less than 0 while something stands over it
+ *  in the same scroll) and how much of it. */
+export type Sight = { top(): number; height(): number };
+
 /**
  * The rows to draw for a scroller: under `all` rows every one is drawn; past it, the window of what is seen with
  * `margin` px either side. It draws again only when the first or the last row of the window changes (a scroll, the
  * scroller's height, the rows). `again` works it out at once, for a scroll the caller has just made.
  */
-export function useRowWindow(scroller: HTMLElement | null, offsets: readonly number[], margin: number, all: number): { first: number; last: number; again(): void } {
+export function useRowWindow(scroller: HTMLElement | null, sight: Sight, offsets: readonly number[], margin: number, all: number): { first: number; last: number; again(): void } {
   const count = offsets.length - 1;
   const [range, setRange] = useState(() => (count <= all ? { first: 0, last: count - 1 } : windowOf(offsets, 0, 800, margin)));
-  const latest = useRef({ offsets, margin, all, count, scroller });
-  latest.current = { offsets, margin, all, count, scroller };
+  const latest = useRef({ offsets, margin, all, count, sight });
+  latest.current = { offsets, margin, all, count, sight };
   const measure = (): void => {
-    const el = latest.current.scroller;
-    const { offsets: o, margin: m, all: a, count: n } = latest.current;
-    const next = n <= a ? { first: 0, last: n - 1 } : windowOf(o, el?.scrollTop ?? 0, el?.clientHeight || 800, m);
+    const { offsets: o, margin: m, all: a, count: n, sight: s } = latest.current;
+    const next = n <= a ? { first: 0, last: n - 1 } : windowOf(o, s.top(), s.height() || 800, m);
     setRange((now) => (now.first === next.first && now.last === next.last ? now : next));
   };
   // The rows changed: the window again, now.

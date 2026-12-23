@@ -55,6 +55,36 @@ export function guardSecondPress(first: MouseEvent): void {
   rest();
 }
 
+/**
+ * What acts goes by itself, or does another thing from now on: Stop, as the work it would stop has ended. A press that was
+ * on its way to it is not one on what stands in its place then, so that place takes none for half a second. With `stays`
+ * the button is still there, and a press of it by a key or by a screen reader was meant for what it was, too.
+ *
+ * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
+ */
+export function guardPlace(button: Element, stays = false): void {
+  const view = button.ownerDocument.defaultView;
+  const box = button.getBoundingClientRect();
+  if (!view || !box.width) return;
+  const heard = (event: Event): void => {
+    const at = event as MouseEvent;
+    // (Said to go, it is here still: React tries its refs so while an application is developed.)
+    if (at.button > 0 || (!stays && button.isConnected)) return;
+    const there =
+      event.type === 'click' && !byPointer(at)
+        ? button.contains(event.target as Node)
+        : at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
+    if (there) quiet(event);
+  };
+  for (const type of STOPPED) view.addEventListener(type, heard, true);
+  setTimeout(() => {
+    for (const type of STOPPED) view.removeEventListener(type, heard, true);
+  }, SECOND_MS);
+}
+
+/** The ref of what acts and may go by itself. */
+export const quietAsItGoes = (element: Element | null): (() => void) => () => guardPlace(element!);
+
 /** The keydown of a button that acts, in the capture phase: ↵ held presses it once, and its repeats press neither it nor
  *  what focus goes to after it. */
 export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: KeyboardEvent; preventDefault(): void }): void {

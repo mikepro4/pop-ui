@@ -276,6 +276,29 @@ test('the palette is the provider’s when none is given', () => {
   assert.equal(dom.document.querySelector('[role="radiogroup"]')!.getAttribute('aria-label'), 'Palette', 'the group of those in none');
 });
 
+test('the provider’s groups name the headings and put them in order: those in none first, then those only a colour names last', () => {
+  to = { inputs: [], commits: [], cancels: [] };
+  const colours: readonly PaletteColour[] = [
+    { id: 'a', name: 'Moss', value: '#465a32', group: 'x' },
+    { id: 'b', name: 'Dawn', value: '#f0c0a0', group: 'y' },
+    { id: 'c', name: 'Dusk', value: '#101418', group: 'Night' },
+    { id: 'd', name: 'Clay', value: '#a06040' },
+    { id: 'g', name: 'Sand', value: '#e0d0b0', group: '' },
+    { id: 'e', name: 'Fern', value: '#5a7a42', group: 'x' },
+    { id: 'f', name: 'Rose', value: '#d08080', group: 'z' },
+  ];
+  // Two of one name, which are two all the same.
+  const groups = [{ id: 'y', name: 'Skies' }, { id: 'x', name: 'Greens' }, { id: 'none', name: 'Empty' }, { id: 'z', name: 'Skies' }];
+  const wrong: unknown[] = [];
+  const { error } = console;
+  console.error = (...args: unknown[]) => wrong.push(args[0]);
+  mount(h(PaletteProvider, { colours, groups, children: h(One, { palette: undefined }) }));
+  console.error = error;
+  const drawn = [...dom.document.querySelectorAll('.pu-colourpicker__named [role="radiogroup"]')].map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('.pu-swatch')].map((el) => el.getAttribute('aria-label')).join(' ')]);
+  assert.deepEqual(drawn, [['Palette', 'Clay Sand'], ['Skies', 'Dawn'], ['Greens', 'Moss Fern'], ['Skies', 'Rose'], ['Night', 'Dusk']]);
+  assert.equal(wrong.length, 0, String(wrong[0] ?? ''));
+});
+
 test('the code in any spelling: ↵ commits once, as hex; leaving with nothing typed is nothing', async () => {
   show();
   await focus(code());
@@ -372,6 +395,31 @@ test('several colours: the code says Mixed, and any pick is a commit, the one sh
   await typeInto(code(), '#d2467a');
   await key('keydown', 'Enter');
   assert.deepEqual(values(), [{ value: '#d2467a' }]);
+});
+
+test('several colours: a number has nothing to go back to, by its letter, its menu or its dial’s figure', async () => {
+  const m = show({ mixed: true });
+  const letter = dom.document.querySelectorAll('.pu-colourpicker__numbers .pu-value__prefix')[2]!;
+  await act(async () => void letter.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  await act(async () => void letter.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  const reset = dom.document.querySelector<HTMLElement>('[data-pu-line="reset"]')!;
+  assert.equal(reset.getAttribute('aria-disabled'), 'true');
+  await act(async () => reset.click());
+  assert.deepEqual(values(), []);
+  // The number the first of them has, typed, is still theirs all.
+  await focus(number(2));
+  const written = number(2).value;
+  await typeInto(number(2), written === '' ? '340' : written);
+  await key('keydown', 'Enter');
+  assert.equal(values().length, 1);
+  m.unmount();
+  show({ mixed: true }, touch);
+  const figure = dom.document.querySelector<HTMLElement>('.pu-dial__figure')!;
+  await act(async () => {
+    figure.click();
+    figure.click();
+  });
+  assert.deepEqual([values(), said() === 'Hue reset'], [[], false]);
 });
 
 test('a colour given in a spelling of its own is never written again unless it is touched', async () => {

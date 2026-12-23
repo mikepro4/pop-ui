@@ -3,6 +3,7 @@
 import { dom, key, pointer, wheel } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
+import { placeAt } from './render.test-helper.ts';
 import { scrollerPage, type Scroller, type ScrollerOptions } from './scroller.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -331,6 +332,18 @@ test('nothing moves under a press held on what is said, and what came is caught 
   dom.dispatchEvent(new dom.FocusEvent('blur'));
   s.frame(20);
   assert.equal(s.left(), 0);
+
+  // A finger that the browser takes for a scroll: nothing is written into that, and if it goes nowhere the end comes after it.
+  pointer(last, 'pointerdown', 10, { pointerType: 'touch' });
+  word(s);
+  s.frame();
+  s.written();
+  pointer(last, 'pointercancel', 10, { pointerType: 'touch' });
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+  mock.timers.tick(200);
+  s.frame(20);
+  assert.equal(s.left(), 0);
 });
 
 test('a glide under way stops at a press and goes on after it', () => {
@@ -381,11 +394,59 @@ test('what stands above the reader and changes its height: left to a browser tha
     bare.frame(2);
     assert.equal(read.getBoundingClientRect().top, place);
     assert.deepEqual(bare.written(), []);
-    // The very thing it held by is taken away: nothing is written blindly.
+    // The very thing it held by is taken away: the one after it stays where it stood.
+    const next = bare.content.children[2]!;
+    const stoodAt = next.getBoundingClientRect().top;
     bare.content.children[1]!.remove();
     bare.frame();
-    assert.deepEqual(bare.written(), []);
+    assert.equal(next.getBoundingClientRect().top, stoodAt);
   }
+});
+
+test('the page goes somewhere in the very frame in which what is above changes: that is not taken back', () => {
+  for (const anchors of [true, false]) {
+    const s = stage([300, 300, 300, 300, 300, 300], { anchors });
+    s.scroll(-700);
+    s.frame(2);
+    // In the frame's own time, so that what is laid out anew is told before the scroll is.
+    dom.requestAnimationFrame(() => {
+      s.scroller.scrollTop = 350;
+      s.grow(s.content.lastElementChild as HTMLElement, 90);
+    });
+    s.frame(3);
+    assert.equal(s.top(), 350, anchors ? 'anchored' : 'not anchored');
+    // And it is what they read from there on.
+    const read = s.content.children[1]!;
+    const stood = read.getBoundingClientRect().top;
+    s.grow(s.content.children[0] as HTMLElement, 40);
+    s.frame(3);
+    assert.equal(read.getBoundingClientRect().top, stood);
+  }
+});
+
+test('let go of, what is read is held from that moment; followed again, it is forgotten', () => {
+  const s = stage(undefined, { anchors: false });
+  s.talk.letGo();
+  const read = s.content.children[2]!;
+  const stood = read.getBoundingClientRect().top;
+  s.grow(s.content.children[0] as HTMLElement, 60);
+  s.frame(2);
+  assert.equal(read.getBoundingClientRect().top, stood);
+
+  // Up a little and at rest there, it is the end again, and goes on to be.
+  const again = stage(undefined, { anchors: false });
+  again.scroll(-30);
+  again.frame();
+  mock.timers.tick(200);
+  word(again, 100);
+  again.frame(20);
+  assert.deepEqual([again.left(), again.talk.now().following], [0, true]);
+  again.written();
+  // The next hand that goes up is not put back to what was read then.
+  wheel(again.scroller, { deltaY: -8 });
+  word(again);
+  again.frame();
+  assert.deepEqual(again.written(), []);
 });
 
 test('where a browser scrolls by whole pixels the fractions do not add up: what is read stays within one, however often what is above it changes', () => {
@@ -427,17 +488,50 @@ test('something opened by the reader does not pull the end into view; the end at
   assert.equal(little.talk.now().following, true);
 });
 
-test('a change can leave a thing where it stands in the window, whatever is taken from above it', () => {
-  const s = stage([300, 900, 60, 700]);
-  s.scroll(-500);
-  s.frame();
-  const button = s.content.children[2] as HTMLElement;
-  const stood = button.getBoundingClientRect().top;
-  s.talk.holding(button, () => s.grow(s.content.children[1] as HTMLElement, -640));
-  assert.equal(button.getBoundingClientRect().top, stood);
-  s.frame(3);
-  assert.equal(button.getBoundingClientRect().top, stood);
-  assert.equal(s.talk.now().following, false);
+test('a change can leave a thing where it stands in the window, whatever is taken from above it, and that is what stays from then on', () => {
+  for (const [anchors, drawnAt] of [[true, 1], [false, 1], [true, 0.5], [false, 2]] as const) {
+    const s = stage([300, 900, 60, 700], { anchors, drawnAt });
+    s.scroll(-500);
+    s.frame();
+    const button = s.content.children[2] as HTMLElement;
+    const stood = button.getBoundingClientRect().top;
+    s.talk.holding(button, () => s.grow(s.content.children[1] as HTMLElement, -640));
+    assert.equal(button.getBoundingClientRect().top, stood);
+    s.frame(3);
+    assert.equal(button.getBoundingClientRect().top, stood, `${anchors ? 'anchored' : 'not anchored'}, at ${drawnAt}`);
+    // What is above it changes again.
+    s.grow(s.content.children[0] as HTMLElement, 70);
+    s.frame(3);
+    assert.equal(button.getBoundingClientRect().top, stood);
+    assert.equal(s.talk.now().following, false);
+  }
+});
+
+test('a change out of view leaves all that is in view where it stands: away from the end, at it, and in the middle of a glide', () => {
+  for (const anchors of [true, false]) {
+    const s = stage([300, 900, 300, 300, 300], { anchors });
+    const [, tall, , fourth] = Array.from(s.content.children) as HTMLElement[];
+    const y = (): number => fourth!.getBoundingClientRect().top;
+    // At the end, with a line that still glides into view.
+    word(s);
+    s.frame(2);
+    const left = s.left();
+    const stood = y();
+    assert.ok(left > 1);
+    s.talk.unseen(() => s.grow(tall!, -600));
+    assert.equal(y(), stood);
+    assert.equal(s.left(), left);
+    s.frame(20);
+    assert.equal(s.left(), 0);
+    assert.equal(s.talk.now().following, true);
+    // Away from it.
+    s.scroll(-150);
+    s.frame(2);
+    const at = y();
+    s.talk.unseen(() => s.grow(tall!, 600));
+    s.frame(3);
+    assert.equal(y(), at);
+  }
 });
 
 test('a fold below the reader that brings the end near makes it the end again, and moves nothing', () => {
@@ -529,4 +623,77 @@ test('nothing listens to the window at rest, and nothing at all once it is stopp
   s.frame(3);
   mock.timers.tick(1000);
   assert.deepEqual(s.written(), []);
+});
+
+/** Older turns, as they are put before those that are here: after `row`, or first of all. */
+const older = (s: Stage, count: number, row?: Element): void => {
+  for (let i = 0; i < count; i += 1) {
+    const el = dom.document.createElement('article');
+    el.setAttribute('data-tall', '300');
+    if (row) row.after(el);
+    else s.content.prepend(el);
+  }
+};
+
+test('older turns put before: what is read stays, at the very top too, where no browser anchors it', () => {
+  for (const [anchors, up] of [[true, 5000], [false, 5000], [true, 640], [false, 640]] as const) {
+    const s = stage([300, 300, 300, 300, 300], { anchors });
+    s.scroll(-up);
+    s.frame();
+    const read = s.content.children[up === 5000 ? 0 : 1]!;
+    const stood = read.getBoundingClientRect().top;
+    older(s, 3);
+    s.frame(3);
+    assert.equal(read.getBoundingClientRect().top, stood, `${anchors ? 'anchored' : 'not anchored'}, ${s.top()} px down`);
+    // And again, as a hand that goes on up would ask for more.
+    older(s, 3);
+    s.frame(3);
+    assert.equal(read.getBoundingClientRect().top, stood);
+  }
+});
+
+test('a row at the very top that says older turns are on their way: replaced by them, or staying above them, it moves nothing of what follows it', () => {
+  for (const anchors of [true, false]) {
+    for (const stays of [false, true]) {
+      for (const down of [0, 15]) {
+        const s = stage([40, 300, 300, 300], { anchors });
+        s.scroll(down - s.top());
+        s.frame();
+        const row = s.content.children[0]!;
+        const read = s.content.children[1]!;
+        const stood = read.getBoundingClientRect().top;
+        older(s, 4, row);
+        if (!stays) row.remove();
+        s.frame(3);
+        assert.equal(read.getBoundingClientRect().top, stood, `${anchors ? 'anchored' : 'not anchored'}, the row ${stays ? 'stays' : 'goes'}, ${down} px down`);
+      }
+    }
+  }
+  // Something that comes after a first turn too tall for that is below what is read, and is no business of the reader's.
+  const s = stage([900, 300, 300]);
+  s.scroll(200 - s.top());
+  s.frame();
+  s.written();
+  older(s, 1, s.content.children[0]!);
+  s.frame(3);
+  assert.equal(s.top(), 200);
+  assert.deepEqual(s.written(), []);
+});
+
+test('what is read is folded into something and stands nowhere: nothing is scrolled by where it is not, and the turn after it stays', () => {
+  const s = stage([300, 300, 300, 300, 300], { anchors: false });
+  const line = dom.document.createElement('p');
+  const third = s.content.children[2] as HTMLElement;
+  third.append(line);
+  placeAt(line, { left: 0, top: 130, width: 300, height: 20 });
+  s.scroll(-250);
+  s.frame();
+  const next = s.content.children[3]!;
+  const stood = next.getBoundingClientRect().top;
+  // In a closed fold of the consumer's: no box at all.
+  line.getClientRects = () => [] as unknown as DOMRectList;
+  line.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) as DOMRect;
+  s.grow(third, -120);
+  s.frame(3);
+  assert.equal(next.getBoundingClientRect().top, stood);
 });

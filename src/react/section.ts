@@ -155,6 +155,8 @@ function SectionBase(props: SectionProps): JSX.Element {
   const onHead = (target: Element, how: string): boolean => how !== 'touch' || !target.closest?.('.pu-section__actions');
   const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current, accepts: onHead });
   const hasMenu = lines !== null || (owned.joined && menu === false);
+  // For a hold, a menu with no lines is none.
+  const opens = hasMenu && (owned.joined || lines?.length !== 0);
   // A right click on the head, or a finger or a pen held still on it: its menu. A hold a part inside answered first
   // is that part's alone. A hold that is not the head's is left unanswered, inside a provider or not: no tick, no
   // swallowed click, and a provider may answer it.
@@ -162,7 +164,7 @@ function SectionBase(props: SectionProps): JSX.Element {
     (at) => {
       if (hasMenu && onHead(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) owned.show(placeOf(at), at.target);
     },
-    { yieldInside: true, accept: (at: LongPressAt) => hasMenu && onHead(at.target, 'touch') },
+    { yieldInside: true, accept: (at: LongPressAt) => opens && onHead(at.target, 'touch') },
   );
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;

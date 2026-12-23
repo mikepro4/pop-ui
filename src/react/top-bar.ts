@@ -38,6 +38,7 @@ import { cx, drawIcon, useBrowserLayoutEffect, warnOnce, type IconLike } from '.
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
+import { useTyping } from './typing.ts';
 import { ArrowLeftIcon, ChevronDownIcon, MoreIcon, PlusIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 
@@ -394,10 +395,27 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const rename = (commit: boolean, value: string, giveBack = false): void => {
     backToTitle.current = giveBack;
     setRenaming(false);
+    listed.end();
+    if (commit) tell(value);
+    told.current = null;
+  };
+  // A press elsewhere keeps the words as leaving the field does, and the field goes on with the keyboard: left with the
+  // same ones, it tells nothing more.
+  const told = useRef<string | null>(null);
+  const tell = (value: string): void => {
     const next = value.trim();
-    if (!commit || !onRename || !next || next === title) return;
+    if (!onRename || !next || next === title || next === told.current) return;
+    told.current = next;
     onRename({ value: next, from: title, gesture: nextGesture('type'), label: words.rename(title) });
   };
+  const titleInput = useRef<HTMLInputElement | null>(null);
+  const listed = useTyping({
+    keep: () => {
+      listed.end();
+      tell(titleInput.current!.value);
+    },
+    holds: (at) => at === titleInput.current,
+  });
   useBrowserLayoutEffect(() => {
     if (renaming || !backToTitle.current) return;
     backToTitle.current = false;
@@ -405,11 +423,13 @@ export function TopBar(props: TopBarProps): JSX.Element {
   }, [renaming]);
   const titleField = renaming
     ? h('input', {
+        ref: titleInput,
         className: 'pu-topbar__field',
         defaultValue: title,
         'aria-label': words.rename(title),
         autoFocus: true,
         onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
+        onInput: (event: { currentTarget: HTMLInputElement; nativeEvent: Event }) => listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
           // The ↵ that confirms a composition (Japanese, Chinese, Korean input) is the input method's, not a rename.
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;

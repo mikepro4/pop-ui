@@ -1,5 +1,5 @@
 'use client';
-// Segmented: one choice of two to four short words (or icons), all of them seen at once, in segments of one width; the
+// Segmented: one choice of two to five short words (or icons), all of them seen at once, in segments of one width; the
 // chosen one a step of fill, its word no bolder than the rest, so nothing beside it ever moves. A radio group with one
 // tab stop.
 //
@@ -22,6 +22,7 @@ import {
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { keySteps } from './key-steps.ts';
 import { useMessages } from './messages-provider.ts';
 import { drawIcon, joinRefs, warnOnce, type IconLike } from './parts.ts';
@@ -36,6 +37,8 @@ export type SegmentedOption<T extends string = string> = {
   icon?: IconLike;
   /** The name when the label is not words (an icon): its tooltip and its accessible name. */
   name?: string;
+  /** The key that chooses it, as the key table writes it: "⌘ 1". Shown in its tooltip with its name. */
+  keys?: string;
   /** true, or the reason, said and shown on rest. */
   disabled?: boolean | string;
 };
@@ -44,7 +47,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> &
   ValueEvents<T> & {
     /** Names the choice for a reader and is the commit's label: "Fit". Not shown. */
     label: string;
-    /** Two to four. A plain string is its own word. */
+    /** Two to five. A plain string is its own word. */
     options: readonly (T | SegmentedOption<T>)[];
     /** As wide as its container (the default inside a ValueRow.Custom), else the widest segment times the count. */
     fill?: boolean;
@@ -60,11 +63,12 @@ export type SegmentedProps<T extends string = string> = Controlled<T> &
   };
 
 /** At most this many: more is a Select. */
-const MOST = 4;
+const MOST = 5;
 
 export function Segmented<T extends string = string>(props: SegmentedProps<T>): JSX.Element {
   const { label, mixed = false, loading = false, name } = props;
   const messages = useMessages();
+  const platform = useKeyPlatform();
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const segments = useRef(new Map<T, HTMLButtonElement>()).current;
@@ -196,6 +200,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
         className: 'pu-segmented__segment',
         'aria-checked': o.value === chosen,
         'aria-label': o.name,
+        'aria-keyshortcuts': o.keys ? ariaKeys(o.keys, platform) : undefined,
         'aria-disabled': (!native && (off || !!o.disabled)) || undefined,
         'aria-describedby': why ? `${id}-${o.value}` : undefined,
         'data-chosen': o.value === chosen || undefined,
@@ -211,10 +216,11 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       why ? h('span', { id: `${id}-${o.value}`, hidden: true }, why) : null,
     );
     // Its tooltip: why it is off; the name of an icon; a word that is cut. A whole word needs none.
-    const says = o.label === undefined || cut === o.value || (typeof o.label !== 'string' && o.name);
+    const says = o.label === undefined || o.keys !== undefined || cut === o.value || (typeof o.label !== 'string' && o.name);
     return h(Tooltip, {
       key: o.value,
       label: whole ?? o.value,
+      ...(o.keys ? { keys: o.keys } : {}),
       ...(why && !reason ? { more: why } : {}),
       kind: 'label',
       ...(reason || !(why || says) ? { open: false } : {}),

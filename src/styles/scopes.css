@@ -123,6 +123,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 28px;
     --pu-bezierpad-handle: 10px;
+    --pu-staggerpad-bar: 4px;
+    --pu-staggerpad-pad: 150px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 28px;
@@ -173,6 +175,35 @@
     --pu-fontpicker-row: 32px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 0;
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
+    --pu-stops-bar: 20px;
+    --pu-stops-lane: 18px;
+    --pu-stops-stop: 12px;
+    --pu-stops-off: 32px;
+    --pu-stops-place: 64px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 36px;
+    --pu-toast-act: 24px;
+    --pu-toast-act-gap: 4px;
+    --pu-toast-above: 24px;
+    /* A badge: its height, alone and hung off something; the room at each side of a word; its words, its figures, its dot. */
+    --pu-badge-h: 16px;
+    --pu-badge-on-h: 14px;
+    --pu-badge-pad: 6px;
+    --pu-badge-type: 11px;
+    --pu-badge-count: 10px;
+    --pu-badge-dot: 6px;
+    /* An empty place: the tile behind its icon, and the room at its sides where it is a window's. */
+    --pu-empty-icon: 24px;
+    --pu-empty-side: 24px;
+    /* A palette: its rows, the swatch in one, the letters of a name being typed there, and the room between two swatches
+       where it has no rows. */
+    --pu-palette-row: 28px;
+    --pu-palette-swatch: 16px;
+    --pu-palette-naming: 12px;
+    --pu-palette-compact-gap: 6px;
     /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
        pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
        and takes a press before it is seen, and where its place is. */
@@ -297,6 +328,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 32px;
     --pu-bezierpad-handle: 10px;
+    --pu-staggerpad-bar: 4px;
+    --pu-staggerpad-pad: 150px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 32px;
@@ -347,6 +380,31 @@
     --pu-fontpicker-row: 32px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 0;
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
+    --pu-stops-bar: 24px;
+    --pu-stops-lane: 20px;
+    --pu-stops-stop: 14px;
+    --pu-stops-off: 32px;
+    --pu-stops-place: 80px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 36px;
+    --pu-toast-act: 24px;
+    --pu-toast-act-gap: 4px;
+    --pu-toast-above: 24px;
+    --pu-badge-h: 20px;
+    --pu-badge-on-h: 14px;
+    --pu-badge-pad: 8px;
+    --pu-badge-type: 12px;
+    --pu-badge-count: 10px;
+    --pu-badge-dot: 6px;
+    --pu-empty-icon: 24px;
+    --pu-empty-side: 24px;
+    --pu-palette-row: 32px;
+    --pu-palette-swatch: 20px;
+    --pu-palette-naming: 13px;
+    --pu-palette-compact-gap: 6px;
     /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
        pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
        and takes a press before it is seen, and where its place is. */
@@ -469,6 +527,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 44px;
     --pu-bezierpad-handle: 16px;
+    --pu-staggerpad-bar: 6px;
+    --pu-staggerpad-pad: 200px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 52px;
@@ -519,6 +579,31 @@
     --pu-fontpicker-row: 52px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 1;
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
+    --pu-stops-bar: 32px;
+    --pu-stops-lane: 44px;
+    --pu-stops-stop: 28px;
+    --pu-stops-off: 60px;
+    --pu-stops-place: 88px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 48px;
+    --pu-toast-act: 44px;
+    --pu-toast-act-gap: 8px;
+    --pu-toast-above: 8px;
+    --pu-badge-h: 22px;
+    --pu-badge-on-h: 20px;
+    --pu-badge-pad: 8px;
+    --pu-badge-type: 13px;
+    --pu-badge-count: 12px;
+    --pu-badge-dot: 8px;
+    --pu-empty-icon: 44px;
+    --pu-empty-side: 16px;
+    --pu-palette-row: 52px;
+    --pu-palette-swatch: 24px;
+    --pu-palette-naming: 16px;
+    --pu-palette-compact-gap: 8px;
     /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
        pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
        and takes a press before it is seen, and where its place is. */
@@ -639,6 +724,8 @@
       --pu-easerow-glyph-w: 48px;
       --pu-easerow-glyph-h: 44px;
       --pu-bezierpad-handle: 16px;
+      --pu-staggerpad-bar: 6px;
+      --pu-staggerpad-pad: 200px;
       /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
          rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
       --pu-layerrow-h: 52px;
@@ -689,6 +776,31 @@
       --pu-fontpicker-row: 52px;
       /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
       --pu-focuspoint-held: 1;
+      /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
+      --pu-stops-bar: 32px;
+      --pu-stops-lane: 44px;
+      --pu-stops-stop: 28px;
+      --pu-stops-off: 60px;
+      --pu-stops-place: 88px;
+      /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+         what the application keeps there, it stands. */
+      --pu-toast-h: 48px;
+      --pu-toast-act: 44px;
+      --pu-toast-act-gap: 8px;
+      --pu-toast-above: 8px;
+      --pu-badge-h: 22px;
+      --pu-badge-on-h: 20px;
+      --pu-badge-pad: 8px;
+      --pu-badge-type: 13px;
+      --pu-badge-count: 12px;
+      --pu-badge-dot: 8px;
+      --pu-empty-icon: 44px;
+      --pu-empty-side: 16px;
+      --pu-palette-row: 52px;
+      --pu-palette-swatch: 24px;
+      --pu-palette-naming: 16px;
+      --pu-palette-compact-gap: 8px;
       /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
          pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
          and takes a press before it is seen, and where its place is. */
@@ -784,7 +896,7 @@
 
     /* The faint lines the easing parts draw with, in the ink of the theme in force: a glyph's two dashed ends, the
        pad's square and its thirds, the curve editor's lines of time, the band of the segment in hand and the hatch
-       where a value cannot go. */
+       where a value cannot go, the spring's lines of 0 and 1, and a stagger's bars. */
     --pu-easeglyph-ends: rgb(var(--pu-ink-rgb) / 0.12);
     --pu-bezierpad-box: rgb(var(--pu-ink-rgb) / 0.04);
     --pu-bezierpad-grid: rgb(var(--pu-ink-rgb) / 0.06);
@@ -792,6 +904,8 @@
     --pu-curves-grid-strong: rgb(var(--pu-ink-rgb) / 0.08);
     --pu-curves-band: rgb(var(--pu-ink-rgb) / 0.03);
     --pu-curves-clip: rgb(var(--pu-ink-rgb) / 0.06);
+    --pu-springpad-ends: rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-staggerpad-bar-ink: rgb(var(--pu-ink-rgb) / 0.55);
 
     /* The line along the top of every layers row but the first: the theme's line. Set it to the panel's ground (or
        transparent) to part the unchosen rows by nothing. */

@@ -146,10 +146,14 @@ export type DialInside = {
 };
 
 export function DialBase(props: DialProps & DialInside): JSX.Element {
-  const { label, step, resetValue, min, max, unit, units, precision: givenPrecision, format, keyed = 'none', onKey, pixelsPerStep = 8, about, compact = false, typing, onMenu, track, mixed = false, disabled = false, className } = props;
+  const { label, step, min, max, unit, units, precision: givenPrecision, format, keyed = 'none', onKey, pixelsPerStep = 8, about, compact = false, typing, onMenu, track, mixed = false, disabled = false, className } = props;
   const messages = useMessages();
   const reasonId = useId();
   const aboutId = useId();
+  // With nothing to go back to, Reset is off, and the scale is counted from what it first showed.
+  const resets = Number.isFinite(props.resetValue);
+  const [first] = useState(props.value ?? props.defaultValue ?? 0);
+  const resetValue = resets ? props.resetValue : Number.isFinite(first) ? first : 0;
   const [own, setOwn] = useState<number>(props.value ?? props.defaultValue ?? resetValue);
   // Drawn, and begun from: the value given, or a commit of the Dial's the application has not applied yet.
   const kept = useCommitHold<number>(() => root.current?.ownerDocument.defaultView);
@@ -192,7 +196,10 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
     kept.keep(c);
-    kept.answer(latest.current.props.onCommit(c));
+    const answer = latest.current.props.onCommit(c);
+    kept.answer(answer);
+    // Its figure's field hears the answer too.
+    return answer;
   };
   /** Where a gesture begins: read when it begins, through the hold. */
   const startValue = (): number => kept.read(latest.current.given);
@@ -213,7 +220,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     label,
     value,
     step,
-    resetValue,
+    resetValue: props.resetValue,
     ...(min !== undefined ? { min } : {}),
     ...(max !== undefined ? { max } : {}),
     ...(unit !== undefined ? { unit } : {}),
@@ -586,13 +593,18 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // A long press on the name or the figure, or a right click: the value's menu. Inside a context-menu provider, a
   // dial with no onMenu names its kind (data-menu="value"), and the registry's value menu answers there.
   const owned = useOwnMenu(root, onMenu ? [] : false, 'value', { name: label });
-  const { handlers: hold } = useLongPress((at) => {
-    // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu.
-    if (live.current || run.current) return;
-    if (onMenu) {
-      if (!off) onMenu();
-    } else if (owned.joined) owned.show(pressPlace(at), at.target);
-  });
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu (nor
+      // the menu of what is round the dial, so the hold is answered all the same).
+      if (live.current || run.current) return;
+      if (onMenu) {
+        if (!off) onMenu();
+      } else if (owned.joined) owned.show(pressPlace(at), at.target);
+    },
+    // A dial that is off asks for no menu: a hold on it is let go by, for what is round it.
+    { accept: () => (onMenu ? !off : owned.joined) },
+  );
   const menuHandlers = onMenu || owned.joined
     ? ownEvents({
         onPointerDown: hold.onPointerDown,
@@ -677,7 +689,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       'div',
       { className: 'pu-dial__scale', style: span !== null && !bring ? { width: `${span}px` } : undefined },
       track ? createElement('div', { className: 'pu-dial__paint', style: { background: track } }) : null,
-      createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }),
+      resets ? createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }) : null,
     ),
     createElement('span', { className: 'pu-dial__needle', 'aria-hidden': true }),
   );
@@ -698,7 +710,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
           createElement(PlusIcon, {}),
         ),
         createElement('span', { ref: chip, className: 'pu-dial__fine', 'aria-live': 'polite' }),
-        createElement('button', { type: 'button', className: 'pu-dial__reset', disabled: off || undefined, onClick: reset }, messages.resetWord),
+        createElement('button', { type: 'button', className: 'pu-dial__reset', disabled: off || !resets || undefined, onClick: reset }, messages.resetWord),
       );
 
   const pad = createElement(NumberPad, {
@@ -710,7 +722,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     ...(max !== undefined ? { max } : {}),
     ...(unit !== undefined ? { unit } : {}),
     ...(units !== undefined ? { units } : {}),
-    resetValue,
+    ...(resets ? { resetValue } : {}),
     ...(bring ? { bring } : {}),
     onDone: (at: number) => {
       setTypingNow(null);

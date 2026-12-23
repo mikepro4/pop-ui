@@ -355,6 +355,27 @@ test('a search field past 12 options, not at 12; it takes the keyboard, filters 
   same(dom.document.activeElement, field(), 'and the keyboard is back on the field');
 });
 
+test('whether a list has a search is settled as it opens: options gone or come meanwhile neither take the field, with what is typed and the keyboard, nor bring one', () => {
+  const m = mount(h(Chooser, { heard: heard(), options: many(13), start: 'o3' }));
+  press(field());
+  const query = m.find<HTMLInputElement>('.pu-select__query')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(query), 'value')!.set!.call(query, 'option 2');
+    query.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  m.render(h(Chooser, { heard: heard(), options: many(5), start: 'o3' }));
+  same(m.find('.pu-select__query'), query, 'five are left, and the field stands');
+  same(dom.document.activeElement, query);
+  assert.deepEqual([query.value, lines().map((l) => l.textContent)], ['option 2', ['Option 2']]);
+  key('Escape');
+  press(field());
+  assert.ok(m.find('.pu-select__query') === null, 'opened again with five: none');
+  m.render(h(Chooser, { heard: heard(), options: many(13), start: 'o3' }));
+  assert.ok(m.find('.pu-select__query') === null);
+  key('ArrowDown');
+  assert.equal(inHand(), 'Option 5', 'the field still says which line is in hand');
+});
+
 test('the search finds a name with a capital I in a browser whose language is Turkish too', (t) => {
   t.after(turkishBrowser());
   const m = mount(h(Chooser, { heard: heard(), options: [...many(12), { value: 'i', label: 'Inter' }, { value: 'l', label: 'Işık' }], start: 'o3' }));

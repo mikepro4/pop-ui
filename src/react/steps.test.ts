@@ -1,9 +1,9 @@
 // Steps: each step as it is given, the seconds with no render, one line once it is over, a step said once as it begins.
 import { dom, key } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Profiler, useState } from 'react';
+import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { MessagesProvider } from './messages-provider.ts';
@@ -243,5 +243,40 @@ test('drawn on a server and taken over without a word, working and over', async 
     assert.deepEqual(errors, []);
   } finally {
     console.error = real;
+  }
+});
+
+test('the work ends by itself: a press on its way to Stop presses nothing that came there, for half a second', () => {
+  const heard: string[] = [];
+  const m = mount(h(Steps, { steps: STEPS, onStop: () => void heard.push('stop') }));
+  placeAt(m.find('.pu-steps__stop')!, { left: 200, top: 40, width: 60, height: 24 });
+  m.render(h('button', { type: 'button', onClick: () => void heard.push('undo') }, 'Undo this'));
+  const undo = m.find('button')!;
+  press(undo, { clientX: 230, clientY: 52 });
+  pass(300);
+  press(undo, { clientX: 255, clientY: 60 });
+  assert.deepEqual(heard, []);
+  // Beside it, and once the half second is over, a press is a press.
+  press(undo, { clientX: 300, clientY: 52 });
+  assert.deepEqual(heard, ['undo']);
+  pass(300);
+  press(undo, { clientX: 230, clientY: 52 });
+  assert.deepEqual(heard, ['undo', 'undo']);
+});
+
+test('tried twice by React as an application is developed, Stop can be pressed from the first moment', () => {
+  const heard: string[] = [];
+  const m = mount(h(StrictMode, null, h('div', { id: 'place' })));
+  const real = dom.HTMLElement.prototype.getBoundingClientRect;
+  // Its place is known as it comes, or nothing would be guarded at all.
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.classList.contains('pu-steps__stop') ? ({ left: 200, right: 260, top: 40, bottom: 64, width: 60, height: 24, x: 200, y: 40 } as DOMRect) : real.call(this);
+  };
+  try {
+    m.render(h(StrictMode, null, h(Steps, { steps: STEPS, onStop: () => void heard.push('stop') })));
+    press(m.find('.pu-steps__stop')!, { clientX: 230, clientY: 52 });
+    assert.deepEqual(heard, ['stop']);
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = real;
   }
 });

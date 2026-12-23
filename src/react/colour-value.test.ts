@@ -3,7 +3,7 @@
 // own history.
 import { dom, key as rawKey, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -242,6 +242,24 @@ test('bare in a row of the consumer’s it is named by that row; its picker’s 
   assert.equal(root().getAttribute('data-keyed'), 'some');
   press(field());
   assert.equal(dom.document.querySelector('.pu-colourpicker__code input')!.getAttribute('aria-label'), 'Code');
+});
+
+test('bare in a row of the consumer’s, held by a finger: its own menu opens, and not the row’s over it', async () => {
+  const hold = async (el: HTMLElement, pointerId: number): Promise<(string | undefined)[]> => {
+    const at = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId, clientX: 150, clientY: 110 };
+    fire(el, new dom.PointerEvent('pointerdown', { ...at, button: 0, buttons: 1 }));
+    await wait(480);
+    fire(el, new dom.PointerEvent('pointerup', at));
+    return [...dom.document.querySelectorAll('[role="menu"]')].map((menu) => menu.querySelector('[role="menuitem"]')?.textContent?.slice(0, 5));
+  };
+  mount(h(ValueRow.Custom, { label: 'Backdrop', onReset() {}, children: h(ColourValue, { bare: true, label: 'Colour', defaultValue: { value: '#d2467a' }, onCommit() {} }) }), (host) => host.setAttribute('data-density', 'touch'));
+  assert.deepEqual(await hold(field(), 21), ['Pick ']);
+  cleanup();
+  mount(h(ValueRow.Custom, { label: 'Backdrop', onReset() {}, children: h(ColourValue, { bare: true, label: 'Colour', menu: false, defaultValue: { value: '#d2467a' }, onCommit() {} }) }), (host) => host.setAttribute('data-density', 'touch'));
+  assert.deepEqual(await hold(field(), 23), ['Reset'], 'with none of its own, the row’s');
+  cleanup();
+  mount(h(ValueRow.Custom, { label: 'Backdrop', onReset() {}, children: h('span', { id: 'plain' }, 'x') }), (host) => host.setAttribute('data-density', 'touch'));
+  assert.deepEqual(await hold(dom.document.getElementById('plain')!, 22), ['Reset'], 'anything else in the row is still the row’s');
 });
 
 test('under a finger: its picker is a sheet, and the field’s own menu a hold', () => {

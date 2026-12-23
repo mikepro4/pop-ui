@@ -14,7 +14,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ChangeEvent,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -25,8 +24,10 @@ import { useCommitHold } from './commit-hold.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
+import { useLanguage } from './language.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
+import { keepTyped as keepTypedElsewhere, useTyping } from './typing.ts';
 import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
 import { createPointerDrag, useLatest, type DragAt, type PointerDrag, type PointerDragOptions } from './use-pointer-drag.ts';
 
@@ -53,18 +54,8 @@ type Running = {
  *  Home and End are each a gesture of their own. */
 type KeyRun = Running & { down: Set<string>; joins: boolean; detach: () => void };
 
-// A typing session runs from focus to ↵, ⇥, leaving the field, or Esc.
+// A typing session runs from focus to ↵, ⇥, leaving the field, a press elsewhere (typing.ts), or Esc.
 type Typing = { gesture: string; entry: number; back: () => number; current: number; sent: boolean };
-
-// The document's language, read on the client after hydration, so a server and a browser draw the same first markup.
-function subscribeToLanguage(change: () => void): () => void {
-  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => {};
-  const watch = new MutationObserver(change);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  return () => watch.disconnect();
-}
-const languageNow = (): string => document.documentElement.lang || 'en';
-const languageOnServer = (): string => 'en';
 
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
 /** The keys that step from where the value is: held together, they are one gesture. */
@@ -93,6 +84,8 @@ export type ValueCore = {
 
 /** What a drag of a part's own is given of the value: its beginning, its moves and its ends are the value's. */
 export type DragKit = {
+  /** What comes before the drag begins: what is typed anywhere but in what was pressed is kept. */
+  first(pressed: Element): void;
   off(): boolean;
   step(): number;
   running(): Running | null;
@@ -126,7 +119,7 @@ export function useValue(options: UseValueOptions): UseValue {
 
 export function useValueInside(options: UseValueOptions, core: ValueCore = {}): ValueInside {
   const messages = useMessages();
-  const locale = useSyncExternalStore(subscribeToLanguage, languageNow, languageOnServer);
+  const locale = useLanguage();
   const latest = useLatest({ options, messages, locale, core });
 
   const [scrubbing, setScrubbing] = useState(false);
@@ -167,6 +160,11 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       if (field && field.ownerDocument.activeElement !== field) field.value = written;
       now().draw?.(value, written);
     };
+    // With several numbers shown, one set on purpose (typed, reset, pasted) is new to some of them also when it is the one
+    // the value has. It is told here: to `commit` that is a gesture come back where it began. Says whether the application
+    // took it; undefined when it is no such change.
+    const setAll = (value: number, from: number, gesture: string, label?: string): boolean | undefined =>
+      !now().mixed || value !== from ? undefined : (now().onCommit({ value, from, gesture, label: label ?? now().label }) as unknown) !== false;
     const sendInput = (run: Running | Typing, value: number) => {
       if (!Number.isFinite(value)) return;
       const first = !run.sent;
@@ -175,21 +173,31 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       run.sent = true;
       if (first || changed) now().onInput?.(value, run.gesture);
     };
-    const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (!Number.isFinite(value) || value === from) return false;
+    /** Where the commit leaves the value: where it was, when the application answers `false`. Undefined with nothing to commit. */
+    const commit = (value: number, from: number, gesture: string, label?: string): number | undefined => {
+      if (!Number.isFinite(value) || value === from) return undefined;
       hold.keep({ value, from });
-      hold.answer(now().onCommit({ value, from, gesture, label: label ?? now().label }));
-      return true;
+      const answer: unknown = now().onCommit({ value, from, gesture, label: label ?? now().label });
+      hold.answer(answer);
+      return answer === false ? from : value;
     };
-    return { now, held, precision, settle, write, show, sendInput, commit };
+    return { now, held, precision, settle, write, show, setAll, sendInput, commit };
   }, [latest, hold]);
 
   // ------------------------------------------------------------------ pointer gestures: the scrub and the track
 
   const drags = useMemo(() => {
     const { now, held, settle, show, sendInput, commit } = tools;
+    // Before a drag begins: what is typed or stepped in this very value, or in another number of the same thing, ends
+    // first, and the drag goes on from where that left it, whatever the store has made of it so far. Then what is typed
+    // anywhere else is kept.
+    let left: number | undefined;
+    const first = (pressed: Element): void => {
+      left = settleOthers.current() ?? latest.current.core.before?.();
+      keepTypedElsewhere(pressed);
+    };
     const begin = (at: DragAt): Running => {
-      const from = settleOthers.current() ?? latest.current.core.before?.() ?? held();
+      const from = left ?? held();
       return { gesture: at.gesture, from, back: hold.start(from), current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
     };
     const rebase = (run: Running, at: DragAt, travel: number) => {
@@ -204,7 +212,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
     const end = (run: Running) => {
       pointer.current = null;
-      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(run.back(), run.gesture);
+      if (commit(run.current, run.from, run.gesture) === undefined && run.sent) now().onCancel?.(run.back(), run.gesture);
     };
     const cancelled = (gesture: string) => {
       const run = pointer.current;
@@ -292,6 +300,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     });
 
     const kit: DragKit = {
+      first,
       off: () => !!now().disabled,
       step: () => now().step,
       running: () => pointer.current,
@@ -317,8 +326,8 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       },
     };
     return {
-      scrub: createPointerDrag(scrubOptions, 'scrub'),
-      track: createPointerDrag(trackOptions, 'drag'),
+      scrub: createPointerDrag(scrubOptions, 'scrub', first),
+      track: createPointerDrag(trackOptions, 'drag', first),
       turn: latest.current.core.turn?.(kit),
     };
   }, [tools]);
@@ -341,11 +350,13 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
 
   const resetIn = useCallback(
     (where?: Document) => {
-      const { now, held, settle, commit } = tools;
+      const { now, held, settle, setAll, commit } = tools;
       const o = now();
       if (o.disabled) return;
       const words = latest.current.messages.reset(o.label);
-      if (commit(settle(o.resetValue), held(), nextGesture('reset'), words)) announce(words, where ?? home());
+      const [to, from, gesture] = [settle(o.resetValue), held(), nextGesture('reset')];
+      // Said where the application took it.
+      if (setAll(to, from, gesture, words) ?? commit(to, from, gesture, words) === to) announce(words, where ?? home());
     },
     [tools, latest, home],
   );
@@ -354,8 +365,9 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
 
   const set = useCallback(
     (value: number, label?: string, kind: GestureKind = 'set') => {
-      const { held, settle, commit } = tools;
-      commit(settle(value), held(), nextGesture(kind), label);
+      const { held, settle, setAll, commit } = tools;
+      const [to, from, gesture] = [settle(value), held(), nextGesture(kind)];
+      if (setAll(to, from, gesture, label) === undefined) commit(to, from, gesture, label);
     },
     [tools],
   );
@@ -396,17 +408,20 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     [tools],
   );
 
+  /** Ends the held keys' gesture, and says where that leaves the value. */
   const endKey = useCallback(
-    (cancelled = false) => {
+    (cancelled = false): number | undefined => {
       const run = keyRun.current;
-      if (!run) return;
+      if (!run) return undefined;
       keyRun.current = null;
       run.detach();
       if (cancelled) {
         escaped.escaped();
         tools.show(run.from);
-        tools.now().onCancel?.(run.back(), run.gesture);
-      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.back(), run.gesture);
+      }
+      const left = cancelled ? undefined : tools.commit(run.current, run.from, run.gesture);
+      if (left === undefined && (cancelled || run.sent)) tools.now().onCancel?.(run.back(), run.gesture);
+      return left ?? run.from;
     },
     [tools, escaped],
   );
@@ -524,10 +539,20 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     draftRef.current = text;
     setDraft(text);
   }, []);
+  // Something typed or stepped here is kept by a press elsewhere too (typing.ts). Its own are the field and the well round
+  // it, with its unit; the letter that scrubs it is another control.
+  const listed = useTyping({
+    keep: () => keepTyped(true),
+    holds: (at) => {
+      const field = input.current;
+      return Boolean((field?.closest('.pu-value__well') ?? field)?.contains(at)) && !at.closest('.pu-value__prefix');
+    },
+  });
 
   // Keeps what was typed (or stepped by ↑ ↓) as one commit, and starts a fresh session if the field stays focused.
   const keepTyped = useCallback(
     (stay: boolean) => {
+      listed.end();
       const session = typing.current;
       if (!session) return;
       const o = tools.now();
@@ -536,19 +561,26 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       if (text !== null) {
         const worked = readTyped(text, { current: session.current, unit: o.unit, units: o.units, min: o.min, max: o.max });
         if (worked === null) announce(latest.current.messages.notANumber, home());
-        else value = tools.settle(worked);
+        else {
+          value = tools.settle(worked);
+          // Told already: below it is neither committed again nor taken back.
+          if (tools.setAll(value, session.entry, session.gesture) !== undefined) session.sent = false;
+        }
       }
       setDraftText(null);
       setTyped(null);
-      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(session.back(), session.gesture);
-      typing.current = stay ? { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false } : null;
+      const left = tools.commit(value, session.entry, session.gesture);
+      if (left === undefined && session.sent) tools.now().onCancel?.(session.back(), session.gesture);
+      const at = left ?? session.entry;
+      typing.current = stay ? { gesture: nextGesture('type'), entry: at, back: hold.start(at), current: at, sent: false } : null;
     },
-    [tools, latest, setDraftText],
+    [tools, latest, setDraftText, listed],
   );
 
   // Drops what was typed and stepped; tells the consumer to go back if it was told anything.
   const putBack = useCallback(
     (stay: boolean) => {
+      listed.end();
       const session = typing.current;
       if (!session) return;
       setDraftText(null);
@@ -556,7 +588,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       if (session.sent) tools.now().onCancel?.(session.back(), session.gesture);
       typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, back: session.back, current: session.entry, sent: false } : null;
     },
-    [tools, setDraftText],
+    [tools, setDraftText, listed],
   );
 
   const inputRef = useCallback((element: HTMLInputElement | null) => {
@@ -588,11 +620,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
   // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
   // sent input; the drag starts from the value either left.
   settleOthers.current = () => {
-    const run = keyRun.current;
-    if (run) {
-      endKey();
-      return run.current;
-    }
+    if (keyRun.current) return endKey();
     const session = typing.current;
     if (session && (session.sent || draftRef.current !== null)) {
       keepTyped(true);
@@ -601,7 +629,13 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     return undefined;
   };
 
-  const onChange = useCallback((event: ChangeEvent<HTMLInputElement>) => setDraftText(event.target.value), [setDraftText]);
+  const onChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      setDraftText(event.target.value);
+      listed.begin(event.target, (event.nativeEvent as InputEvent).isComposing);
+    },
+    [setDraftText, listed],
+  );
 
   const onInputKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -647,8 +681,9 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       setDraftText(null);
       setTyped(value);
       tools.sendInput(session, value);
+      listed.begin(field);
     },
-    [tools, keepTyped, putBack, keyTarget, setDraftText],
+    [tools, keepTyped, putBack, keyTarget, setDraftText, listed],
   );
 
   // ------------------------------------------------------------------ what is shown and said

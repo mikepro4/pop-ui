@@ -202,7 +202,8 @@ const NOTHING_LATE: { stood: string; late: ReadonlyMap<string, number> } = { sto
 /**
  * The search's field, open or not, over the consumer's own query. A query given from outside opens it. Closing sends an
  * empty query. A store may answer that as late as it likes: the query that stood does not open the search again, and a
- * letter sent before it, which lands after, does only if it is still there when the empty one should long have landed.
+ * letter sent before it, which lands after, does only if it is still there when the empty one should long have landed (and
+ * if that lands after all, the search closes again, unless someone has taken it up meanwhile).
  */
 function useFind(search: InspectorSearch | undefined, words: InspectorMessages): Find {
   const query = search?.query ?? '';
@@ -217,6 +218,8 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
   // Closed by Esc: the query that stood then, whose clearing may be long in coming; and the letters that may still land,
   // each with how long before the clearing it was sent, which is how long it will stand.
   const [cleared, setCleared] = useState<{ stood: string; late: ReadonlyMap<string, number> }>(NOTHING_LATE);
+  /** Opened by itself, on a letter taken for a query of the page's own, and nothing typed in it since. */
+  const guessed = useRef(false);
   if (query !== seen) {
     setSeen(query);
     if (query === '') setCleared(NOTHING_LATE);
@@ -229,15 +232,25 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
   useEffect(() => {
     const stands = cleared.late.get(query);
     if (opened || stands === undefined || query === cleared.stood) return;
-    const timer = setTimeout(() => setOpened(true), stands + LATE_MOST);
+    const timer = setTimeout(() => {
+      guessed.current = true;
+      setOpened(true);
+    }, stands + LATE_MOST);
     return () => clearTimeout(timer);
   }, [opened, query, cleared]);
+  // It was a letter on its way after all: the empty query lands on it. Someone with the keyboard in the field keeps it.
+  useBrowserLayoutEffect(() => {
+    if (!guessed.current || cleared.late.has(query)) return;
+    guessed.current = false;
+    if (query === '' && field.current?.ownerDocument.activeElement !== field.current) setOpened(false);
+  }, [query, cleared]);
   const finding = search !== undefined && opened;
   const latest = useRef(search);
   latest.current = search;
 
   // Each change of the field is told, whatever was told last: the page may have changed the query since.
   const tell = (next: string): void => {
+    guessed.current = false;
     sent.current.push({ query: next, at: performance.now() });
     latest.current?.onQuery(next);
   };

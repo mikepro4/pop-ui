@@ -67,6 +67,9 @@
     margin: 0;
     overflow: hidden;
     font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    /* At the panel's start, whichever way its words are read (dir="auto"). */
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

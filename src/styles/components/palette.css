@@ -1,0 +1,413 @@
+/*
+ * Palette: named colours as a list and, where there is no room for one, as a row of swatches.
+ *
+ * A row is straight, with a hairline along the top of every one but the first of its group: a real top border, under which
+ * its fills lie as plain rectangles. The swatch and the name begin where they do in every row; the code, the uses and the ⋯
+ * stand in columns at the end and keep their room, so nothing moves as a row is hovered.
+ *
+ *   hover      one step of fill; its ⋯ shows
+ *   in hand    the accent's soft fill; while the list has the keyboard, the ring inside the row
+ *   carried    raised where it stands, with a shadow; where it will land, a straight line of the accent across the whole
+ *              width, the rows either side of it a little apart
+ *   renamed    the field stands over the name, which is not drawn under it
+ *   narrow     a long name is cut; where one would have less than 4.2em (eight letters), the codes go, whole and all
+ *              together
+ *   compact    16 px, 6 apart (44 px circles, 8 apart, under a finger); in hand, the ink's ring, or the accent's with the
+ *              keyboard
+ *   empty      what to do next, over the button that does it
+ */
+@layer pop-ui.components {
+  .pu-palette {
+    position: relative;
+    min-inline-size: 0;
+    font-family: var(--pu-font-sans);
+  }
+
+  /* The swatch, the words, the uses, the ⋯: columns of the whole list, each as wide as its longest, the words with what is
+     left. */
+  .pu-palette__list {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    min-inline-size: 0;
+    /* A swipe before a hold scrolls what the list stands in; a hold then lifts the colour. */
+    touch-action: pan-y;
+
+    /* The colour in hand has the ring. */
+    &:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+
+  .pu-palette__group,
+  .pu-palette__row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+
+  .pu-palette__head {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    padding: var(--pu-space-2) var(--pu-space-2) var(--pu-space-1);
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-weight: var(--pu-weight-name);
+    line-height: 1.2;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-palette__none {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    block-size: var(--pu-palette-row);
+    padding-inline: var(--pu-space-2);
+    color: var(--pu-ink-off);
+    font-size: var(--pu-type);
+    line-height: 1;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-palette__row {
+    --pu-swatch-size: var(--pu-palette-swatch);
+
+    position: relative;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: var(--pu-palette-row);
+    padding-inline-end: var(--pu-space-1);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    color: var(--pu-ink-1);
+    font-size: var(--pu-type);
+    line-height: 1;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-y;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      translate var(--pu-duration-fast) var(--pu-ease-out);
+
+    &:hover {
+      background: var(--pu-well);
+    }
+
+    /* Under a finger, whose tap chooses it only as it lifts. */
+    &:active {
+      background: var(--pu-press);
+    }
+
+    &[data-hand],
+    &[data-hand]:is(:hover, :active) {
+      background: var(--pu-accent-soft);
+    }
+
+    &[data-aside="up"] {
+      translate: 0 -3px;
+    }
+
+    &[data-aside="down"] {
+      translate: 0 3px;
+    }
+
+    &[data-dragging],
+    &[data-dragging]:is(:hover, :active) {
+      z-index: var(--pu-z-raised);
+      background: var(--pu-ground-raised);
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  /* The first of a group has no line above it; its room is kept, so every one is as tall. */
+  .pu-palette__row:first-child,
+  .pu-palette__head + .pu-palette__row {
+    border-color: transparent;
+  }
+
+  .pu-palette__list:focus-visible .pu-palette__row[data-hand]:not([data-dragging]) {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  /* The whole start of the row is the swatch's to be pressed. */
+  .pu-palette__lead {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    padding-inline: var(--pu-space-2);
+  }
+
+  /* The name and the code on one line as tall as the row. Where there is no room for the code and 4.2em of a name, the code
+     goes under it, out of sight, and the name has the whole of it: half a code would read as another colour. */
+  .pu-palette__words {
+    display: flex;
+    flex-wrap: wrap;
+    /* Between the two, whichever way either is read: a margin of the code's would stand at its own start. */
+    column-gap: var(--pu-space-2);
+    align-items: center;
+    align-self: stretch;
+    min-inline-size: 0;
+    overflow: hidden;
+
+    &::before {
+      block-size: 100%;
+      margin-inline-end: calc(-1 * var(--pu-space-2));
+      content: "";
+    }
+  }
+
+  .pu-palette__name {
+    flex: 1 1 min(4.2em, 100%);
+    min-inline-size: 0;
+    overflow: hidden;
+    /* The room of a letter's tail, which a line of 1 would cut. */
+    padding-block: 2px;
+    font-weight: var(--pu-weight-name);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-palette__row[data-over="name"] .pu-palette__name {
+    visibility: hidden;
+  }
+
+  .pu-palette__code,
+  .pu-palette__uses {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* As wide as any code of the palette, so that they all begin at one place, and go together. */
+  .pu-palette__code {
+    flex: none;
+    min-inline-size: 5em;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+
+  .pu-palette__list[data-clear] .pu-palette__code {
+    min-inline-size: 6.2em;
+  }
+
+  .pu-palette__uses {
+    margin-inline-start: var(--pu-space-2);
+    text-align: end;
+  }
+
+  /* Its column is the last, also where nothing is used. */
+  .pu-palette__more {
+    display: grid;
+    grid-column: 4;
+    place-items: center;
+    inline-size: var(--pu-listitem-act);
+    block-size: var(--pu-listitem-act);
+    margin-inline-start: var(--pu-space-1);
+    border-radius: var(--pu-radius-sm);
+    color: var(--pu-ink-3);
+    /* With the pointer on its row; under a finger, always. */
+    opacity: var(--pu-listitem-acts);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover,
+    &[data-open] {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-open] {
+      opacity: 1;
+    }
+  }
+
+  .pu-palette__row:hover > .pu-palette__more {
+    opacity: 1;
+  }
+
+  /* Colours still coming: a swatch, and a name where there are names. */
+  .pu-palette__list > [data-coming] {
+    & > .pu-skeleton {
+      inline-size: 60%;
+    }
+
+    & > .pu-skeleton:first-child {
+      inline-size: var(--pu-swatch-size);
+      block-size: var(--pu-swatch-size);
+      border-radius: calc(var(--pu-swatch-size) * 5 / 16 * var(--pu-radius-scale));
+    }
+  }
+
+  .pu-palette__row > .pu-skeleton:first-child {
+    margin-inline: var(--pu-space-2);
+  }
+
+  .pu-palette__list > [data-coming="circle"] > .pu-skeleton:first-child {
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  /* Where a drop lands: a straight line with square ends. Filled by its shadow: the plain accent is never a ground. */
+  .pu-palette__drop {
+    position: absolute;
+    z-index: calc(var(--pu-z-raised) + 1);
+    inset-inline: 0;
+    block-size: var(--pu-listitem-drop);
+    margin-block-start: calc(var(--pu-listitem-drop) / -2);
+    border-radius: 0;
+    box-shadow: inset 0 0 0 calc(var(--pu-listitem-drop) / 2) var(--pu-accent);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .pu-palette__naming {
+    --pu-layerrow-h: var(--pu-palette-row);
+
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    display: flex;
+    align-items: center;
+    /* As the name's, but 16 px under a finger: a phone zooms the page into a field of less. */
+    font-size: var(--pu-palette-naming);
+    line-height: 1;
+  }
+
+  /* The plus stands under the swatches, and its word under the names. */
+  .pu-palette__foot {
+    padding-block-start: var(--pu-space-1);
+
+    & > .pu-button[data-tone="quiet"] {
+      --pu-button-pad: calc(var(--pu-space-2) + (var(--pu-palette-swatch) - var(--pu-icon-sm)) / 2);
+      --pu-button-gap: var(--pu-button-pad);
+    }
+  }
+
+  /* The button stands where an empty state's own does, 12 under the words: it is the same one the list has, so the
+     keyboard stays on it as the first colour comes. */
+  .pu-palette[data-empty]:not([data-layout="compact"]) > .pu-palette__foot {
+    display: grid;
+    justify-content: center;
+    margin-block-start: -12px;
+    padding-block: 0 24px;
+  }
+
+  /* ------------------------------------------------------------------------------------------- a row of swatches */
+
+  .pu-palette[data-layout="compact"] {
+    --pu-palette-press: calc(var(--pu-swatch-size) + var(--pu-palette-compact-gap) - 2px);
+
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+
+    /* What is pressed is wider than its swatch by all of the room between two but this. Nothing is carried here: a swipe
+       goes any way what it stands in does. */
+    & > .pu-palette__list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      touch-action: manipulation;
+    }
+
+    /* The groups run on in one row. */
+    & .pu-palette__group {
+      display: contents;
+    }
+
+    /* In the middle of the first row, beside it however many there are. */
+    & > .pu-palette__foot {
+      margin-block: calc((var(--pu-palette-press) - var(--pu-iconbutton)) / 2);
+      padding: 0;
+    }
+
+    & > .pu-palette__none {
+      block-size: var(--pu-palette-press);
+    }
+  }
+
+  .pu-palette__swatch {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-palette-press);
+    block-size: var(--pu-palette-press);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-palette__list:focus-visible .pu-palette__swatch[data-hand] > .pu-swatch > .pu-swatch__shape::after {
+    border-color: var(--pu-accent);
+  }
+
+  /* ------------------------------------------------------------------------------------------- less motion */
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-palette__row[data-aside] {
+      translate: none;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-palette__row:first-child,
+    .pu-palette__head + .pu-palette__row {
+      border-color: Canvas;
+    }
+
+    .pu-palette__row[data-hand] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-palette__list:focus-visible .pu-palette__row[data-hand]:not([data-dragging]) {
+      outline-width: 4px;
+      outline-offset: -4px;
+    }
+
+    .pu-palette__row[data-dragging] {
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-palette__drop {
+      background: Highlight;
+    }
+
+    .pu-palette__none {
+      color: GrayText;
+    }
+
+    /* The ring it has in hand, in the theme's own colour and a pixel wider: a second one would meet its neighbours. */
+    .pu-palette__list:focus-visible .pu-palette__swatch[data-hand] > .pu-swatch {
+      --pu-swatch-rings: calc(var(--pu-swatch-ring-gap) + 3px);
+    }
+
+    .pu-palette__list:focus-visible .pu-palette__swatch[data-hand] > .pu-swatch > .pu-swatch__shape::after {
+      --pu-swatch-ring: 3px;
+      border-color: Highlight;
+    }
+  }
+}

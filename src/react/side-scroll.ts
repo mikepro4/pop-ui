@@ -20,8 +20,8 @@ export function markEnd(box: HTMLElement): void {
 /** Whether a row holds more than its room. */
 export const overflows = (box: HTMLElement): boolean => box.scrollWidth > box.clientWidth + 1;
 
-/** `item` shown whole inside the row, clear of the fade (`fade` names its token); measured as drawn, so it holds in a
- *  right-to-left row and whatever margin the row stands at. */
+/** `item` shown whole inside the row, clear of the fade (`fade` names its token), or from its start where the row is too
+ *  narrow for that; measured as drawn, so it holds in a right-to-left row and whatever margin the row stands at. */
 export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   if (!overflows(box)) return;
   const view = box.getBoundingClientRect();
@@ -31,7 +31,8 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   // The fade stands at the end the row scrolls toward: room is kept for it there.
   const left = view.left + (rtl ? room : 0);
   const right = view.right - (rtl ? 0 : room);
-  if (it.left < left) box.scrollLeft -= left - it.left;
+  if (it.width > right - left) box.scrollLeft += rtl ? it.right - right : it.left - left;
+  else if (it.left < left) box.scrollLeft -= left - it.left;
   else if (it.right > right) box.scrollLeft += it.right - right;
   markEnd(box);
 }

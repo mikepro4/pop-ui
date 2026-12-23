@@ -11,13 +11,16 @@ import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { HOLD_MOST } from './commit-hold.ts';
-import { within, inHold, newProbe, settle, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, newProbe, settle, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
 import { Dial, type DialProps } from './dial.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { EaseRow } from './ease-row.ts';
+import { Focus } from './focus-point.ts';
+import { Lights } from './lights.ts';
 import { BezierPad } from './bezier-pad.ts';
+import { CurveEditor } from './curve-editor.ts';
 import type { Ease } from '../time/types.ts';
 
 // The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
@@ -113,6 +116,35 @@ test('inside <HoldCommits>, R0 (onCommit returns false): back at once to the val
   assert.equal(v.number(), '0.64');
   await press(v.well, 'ArrowUp');
   assert.equal(v.probe.commits.at(-1)!.from, 0.64);
+});
+
+test('inside <HoldCommits>, a number of a part answered false: its field too shows at once what the application holds, and ↑ steps from that', async () => {
+  const TRACKS = [{ id: 'o', name: 'Opacity', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.2, 0, 0.7, 1)' }] }];
+  const LIGHTS = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 1.78, reading: 'sequence', sequence: [[0, '#000000'], [1, '#ffffff']], lights: [{ id: 'a', x: 0.37, y: 0.58, rx: 0.42, ry: 0.23, angle: 15, strength: 0.65 }] };
+  let asked = 0;
+  const events = { onInput() {}, onCancel() {}, onCommit: () => ((asked += 1), false) };
+  const parts = {
+    BezierPad: () => h(BezierPad, { ease: 'cubic-bezier(0.2, 0, 0.8, 1)', ...events } as never),
+    CurveEditor: () => h(CurveEditor, { tracks: TRACKS, length: 2, fps: 24, defaultSelected: ['b'], ...events } as never),
+    Focus: () => h(Focus, { picture: null, ratio: 1.6, value: { x: 0.5, y: 0.5, crop: { left: 0.2, top: 0.2, right: 0.8, bottom: 0.8 } }, ...events } as never),
+    Lights: () => h(Lights, { value: LIGHTS, defaultSelected: ['a'], ...events } as never),
+  };
+  for (const [name, part] of Object.entries(parts))
+    for (const at of [0, 2]) {
+      asked = 0;
+      const t = mountTree(inHold(part()));
+      const field = [...t.host.querySelectorAll<HTMLInputElement>('.pu-value__input')].at(at)!;
+      const was = field.value;
+      const what = `${name}, its ${at ? 'third' : 'first'} number`;
+      await act(async () => field.focus());
+      await typeInto(field, '0.01');
+      await act(async () => key(field, 'keydown', 'Enter'));
+      assert.deepEqual([asked, field.value], [1, was], what);
+      await act(async () => key(field, 'keydown', 'ArrowUp'));
+      const by = Number(field.value) - Number(was);
+      assert.ok(by > 0 && by <= 1, `${what}: ${was}, then ${field.value}`);
+      cleanup();
+    }
 });
 
 test('inside <HoldCommits>, R= (refuses, the value stays): the commit shows until the bound, then the value given, once; a second gesture inside the bound begins from the commit, and refused too, the part ends at what the application holds', async () => {

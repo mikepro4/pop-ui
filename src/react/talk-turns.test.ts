@@ -1,7 +1,7 @@
 // The turns of a talk: each kind and state as it is drawn, every press told once with the turn's id, no control with
 // nobody to tell, and what a page may give that is not quite a turn.
-import { dom, key } from './dom.test-helper.ts';
-import { cleanup, mount, moveOnto, press, typeKey } from './render.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, moveOnto, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type JSX } from 'react';
@@ -141,6 +141,22 @@ test('↵ held on a button of a turn presses it once', () => {
   act(() => key(button, 'keyup', 'Enter'));
 });
 
+test('↵ and Space on a change or a reply are that button’s, and no shortcut of the page as well', (c) => {
+  const t = talk([answer({ changes: CHANGES }), { kind: 'question', id: 'q1', by: 'Ada', text: 'Which?', replies: ['The title', 'The light'] }]);
+  const page: string[] = [];
+  const hear = (event: Event): void => void page.push(`${event.type} ${(event as KeyboardEvent).key}`);
+  for (const type of ['keydown', 'keyup']) dom.addEventListener(type, hear);
+  c.after(() => ['keydown', 'keyup'].forEach((type) => dom.removeEventListener(type, hear)));
+  const both = (button: Element, name: string): void => {
+    typeKey(button, name);
+    act(() => key(button, 'keyup', name));
+  };
+  for (const at of ['.pu-talk__change', '.pu-talk__reply']) for (const name of [' ', 'Enter']) both(t.find(at)!, name);
+  assert.deepEqual(page, []);
+  both(t.find('.pu-talk__change')!, 'k');
+  assert.deepEqual(page, ['keydown k', 'keyup k']);
+});
+
 test('failed or stopped, an answer ends in its place: why, the way on, and what was done taken back', () => {
   const t = talk([
     answer({ state: 'failed', reason: 'The picture was too large. What was done stays.', undoable: true, changes: CHANGES }),
@@ -254,6 +270,29 @@ test('a turn that is not quite one is drawn soberly or left out, and the others 
   assert.equal(t.all('.pu-talk__change').length, 2);
 });
 
+test('a server may leave out a list that is empty: each kind without its own is its words, has a menu and is heard; so may it a talk’s turns', () => {
+  const bare = [
+    { kind: 'question', id: 'q', by: 'Ada', text: 'Shall I go on?' },
+    { kind: 'choices', id: 'c', by: 'Ada', text: 'None of them came out well.' },
+    { kind: 'jobs', id: 'j', by: 'Ada', text: 'Nothing is being made.' },
+    { kind: 'steps', id: 'w', title: 'Looking' },
+  ] as unknown as Turn[];
+  const t = talk([said()]);
+  t.give([said(), ...bare]);
+  assert.deepEqual(t.articles().slice(1).map((turn) => turn.textContent), ['Shall I go on?', 'None of them came out well.', 'Nothing is being made.', 'LookingStop']);
+  assert.equal(t.find('.pu-talk__heard[role="status"]')!.textContent, 'Ada said: Shall I go on? Ada said: None of them came out well. Ada said: Nothing is being made.');
+  for (const turn of t.articles().slice(1, 4)) {
+    assert.equal(rightClick(turn).defaultPrevented, true);
+    assert.deepEqual(Array.from(dom.document.querySelectorAll('.pu-menu__word')).map((word) => word.textContent), ['Copy']);
+    press(dom.document.body, { clientX: 700, clientY: 700 });
+  }
+  // With no words either there is nothing of them to draw.
+  t.give([said(), ...bare.slice(0, 3).map((turn) => ({ ...turn, text: '' }) as Turn)]);
+  assert.equal(t.articles().length, 1);
+  t.give(undefined as unknown as Turn[]);
+  assert.equal(t.articles().length, 0);
+});
+
 test('the consumer’s way to draw a text is asked for an answerer’s words, with the turn, and only when they are others', () => {
   const asked: string[] = [];
   const renderText = (text: string, turn: string): JSX.Element => (asked.push(`${turn}: ${text}`), h('ul', null, h('li', null, text)));
@@ -317,7 +356,10 @@ for (const [how, clip] of [
     assert.equal(announced(), CHAT_MESSAGES.copyFailed);
     assert.deepEqual(t.taken(), [], 'onCopy is told of a copy, and there was none');
     assert.equal(dom.document.getSelection()!.toString(), answer().text);
-    act(() => mock.timers.tick(4001));
+    // It is a sentence to be read, and stands longer than a tick.
+    act(() => mock.timers.tick(3999));
+    assert.equal(button.dataset['went'], 'refused');
+    act(() => mock.timers.tick(2));
     assert.equal(button.getAttribute('aria-label'), 'Copy');
   });
 }
@@ -344,4 +386,75 @@ test('a talk taken away while the browser still thinks about a copy leaves no ti
   through();
   await act(async () => undefined);
   assert.equal(timers, 0);
+});
+
+test('Undo this in an application that is slow to follow: a second press that finds Redo this there does not put it back', () => {
+  const done = answer({ changes: CHANGES, undoable: true });
+  const t = talk([done]);
+  const button = t.button('Undo this');
+  placeAt(button, { left: 20, top: 30, width: 80, height: 24 });
+  press(button, { clientX: 40, clientY: 40 });
+  mock.timers.tick(740);
+  // Down on Undo this, up on Redo this.
+  act(() => pointer(button, 'pointerdown', 40, { y: 40 }));
+  t.give([{ ...done, undone: true }]);
+  act(() => pointer(button, 'pointerup', 40, { y: 40 }));
+  fire(button, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 40, clientY: 40 }));
+  assert.deepEqual(t.taken(), ['onUndo a1']);
+  // On its way as the word changed.
+  mock.timers.tick(300);
+  press(button, { clientX: 40, clientY: 40 });
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(300);
+  press(button, { clientX: 40, clientY: 40 });
+  assert.deepEqual(t.taken(), ['onRedo a1']);
+});
+
+test('and by the keyboard: Space held over the change, or pressed a moment after it, does not put it back; a screen reader’s press counts for what it has read', () => {
+  const done = answer({ changes: CHANGES, undoable: true });
+  const t = talk([done]);
+  const button = t.button('Undo this');
+  placeAt(button, { left: 20, top: 30, width: 80, height: 24 });
+  const click = (): void => void fire(button, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+  act(() => button.focus());
+  // Down on Undo this, and held for longer than the place is quiet.
+  act(() => key(button, 'keydown', ' '));
+  t.give([{ ...done, undone: true }]);
+  mock.timers.tick(700);
+  act(() => void button.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: ' ', repeat: true })));
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), []);
+  // The next press is one on what it says now.
+  act(() => key(button, 'keydown', ' '));
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), ['onRedo a1']);
+  // Pressed again while the page was slow: on its way as the word changed.
+  t.give([done]);
+  mock.timers.tick(300);
+  act(() => key(button, 'keydown', ' '));
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), []);
+  // Nothing goes down before a screen reader's.
+  click();
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(300);
+  click();
+  assert.deepEqual(t.taken(), ['onUndo a1']);
+});
+
+test('an answer begins again by itself: a press on its way to Try again is not one on what comes up there', () => {
+  const failed = answer({ state: 'failed', reason: 'The picture was too large.' });
+  const after = answer({ id: 'a2', changes: CHANGES, undoable: true });
+  const t = talk([failed, after]);
+  placeAt(t.host.querySelector('.pu-talk__end')!, { left: 12, top: 60, width: 336, height: 80 });
+  t.give([answer({ state: 'arriving', text: '' }), after]);
+  const undo = t.button('Undo this');
+  press(undo, { clientX: 60, clientY: 120 });
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(600);
+  press(undo, { clientX: 60, clientY: 120 });
+  assert.deepEqual(t.taken(), ['onUndo a2']);
 });

@@ -8,8 +8,11 @@
  *             hue only when open), the label at 12 px weight 500, the count at 10.5 px in ink 3, tabular; under
  *             752 px of sheet (800 of window) 56 px of icons, each named in its tooltip
  *   head      a 28 px search on the well, and Close
- *   bar       the open kind's groups as chips (Chips, on one line that scrolls under a fade), the consumer's own
- *             control, and the view switch at the end (three 24 px radios)
+ *   bar       the open kind's groups as chips, each with its count after its word, on one line that scrolls under a
+ *             fade; at its end, where they do not all fit, the button of the list of every group; the consumer's own
+ *             control; and the view switch (three signs in one well). Under a finger the switch is in the search's row
+ *   filters   a row each under it: its name in ink 3 at 11 px, then its options as chips on their own line, the lines
+ *             starting under one another. Under a finger one row for all of them: several are fields that open a list
  *   grid      cards at least 248 px, as many as fit and never more than six a row; dense at least 184 and eight; a
  *             list of rows at least 420, two columns; 12 px apart (dense 8). Its columns are the grid's own room's
  *             (worked out from it by the script, never from the window). A group may be dense, or compact: small
@@ -20,6 +23,8 @@
  *   groups    a head per group: its name at 12 px weight 600, its count, one line of about at 11 px; each as tall as
  *             it is
  *   details   in place of the grid: Back, the thing large (16:9, radius 10), its name, about and facts, Add
+ *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
+ *             search and the foot stay
  *   foot      40 px at least: the consumer's foot at the start, the keys at the end
  *   popover   320 px with the popover's 8 px round everything: its title and Close when it has a title, the search, the
  *             chips, cards two a row whose name has the whole line, the consumer's foot
@@ -279,8 +284,38 @@
   }
 
   /* The chips take what the controls at the line's end leave. */
-  .pu-librarybrowser__bar > .pu-librarybrowser__chips {
+  .pu-librarybrowser__groups {
+    display: flex;
     flex: 1 1 160px;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .pu-librarybrowser__groups > .pu-librarybrowser__chips {
+    flex: 1 1 0;
+  }
+
+  /* The list of every group: its field is a button as tall as the chips, with the sign alone. */
+  .pu-librarybrowser__every {
+    --pu-librarybrowser-every: max(var(--pu-control-sm), var(--pu-target));
+    flex: none;
+    width: var(--pu-librarybrowser-every);
+  }
+
+  .pu-librarybrowser__every .pu-select__field {
+    justify-content: center;
+    height: var(--pu-librarybrowser-every);
+    padding: 0;
+    background: var(--pu-fill-1);
+  }
+
+  .pu-librarybrowser__every .pu-select__field:is(:hover, [data-state="open"]) {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-librarybrowser__every :is(.pu-select__words, .pu-select__icon) {
+    display: none;
   }
 
   .pu-librarybrowser__tools {
@@ -294,14 +329,74 @@
   }
 
   .pu-librarybrowser__views {
-    display: flex;
+    --pu-segmented-pad: 6px;
+    flex: none;
     margin-inline-start: auto;
-    gap: 2px;
   }
 
-  .pu-librarybrowser__views > [aria-checked="true"] {
-    background: var(--pu-fill-chosen);
-    color: var(--pu-ink-1);
+  /* Each sign a finger's target wide. */
+  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__views {
+    --pu-segmented-pad: calc((var(--pu-target) - var(--pu-icon-sm)) / 2);
+  }
+
+  /* --------------------------------------------------------------------------------------------- the filters */
+
+  .pu-librarybrowser__filters {
+    display: grid;
+    flex: none;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 0 var(--pu-librarybrowser-pad) 8px;
+  }
+
+  .pu-librarybrowser__filtername {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Several under a finger: side by side, each its name and the field of its list; more than fit are swiped to. */
+  .pu-librarybrowser__filters[data-folded] {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .pu-librarybrowser__filters[data-folded]:not([data-end]) {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--pu-chips-fade)), transparent);
+  }
+
+  .pu-librarybrowser__filters[data-folded]:not([data-end]):dir(rtl) {
+    mask-image: linear-gradient(to left, #000 calc(100% - var(--pu-chips-fade)), transparent);
+  }
+
+  /* Two of them share the narrowest phone; with more the row is swiped, so each has the room of its words. */
+  .pu-librarybrowser__fold {
+    display: flex;
+    flex: 1 0 130px;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .pu-librarybrowser__filters[data-folded]:has(> :nth-child(3)) > .pu-librarybrowser__fold {
+    flex-basis: 176px;
+  }
+
+  .pu-librarybrowser__fold > .pu-librarybrowser__filtername {
+    flex: 0 1 auto;
+    max-width: 45%;
+  }
+
+  .pu-librarybrowser__fold > .pu-select {
+    --pu-select-pad: 10px;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   /* --------------------------------------------------------------------------------------------- the grid */
@@ -336,10 +431,14 @@
     position: static;
   }
 
-  /* 16 px above it, between groups; 8 below, before its tiles. */
+  /* 16 px above it, between groups (4 above the first); 8 below, before its tiles. */
   .pu-librarybrowser__row--head {
     display: block;
     padding: 16px 0 8px;
+  }
+
+  .pu-librarybrowser__row--head[data-place="0"] {
+    padding-top: 4px;
   }
 
   .pu-librarybrowser__group {
@@ -794,6 +893,56 @@
     padding-inline: var(--pu-edge);
   }
 
+  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__head {
+    padding-top: 8px;
+  }
+
+  /* A low sheet: all of it scrolls, to its edges, and the search and the foot stay over the grid. */
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__main {
+    display: block;
+    margin-inline: calc(-1 * var(--pu-edge));
+    padding-inline: var(--pu-edge);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__scroll {
+    overflow: visible;
+  }
+
+  /* Whole between the search and the foot, with the lines that leave nothing over it. */
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__empty {
+    padding-block: 16px;
+  }
+
+  .pu-librarybrowser__body[data-low] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
+    position: sticky;
+    z-index: var(--pu-z-raised);
+    background: var(--pu-ground-sheet);
+  }
+
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__head {
+    top: 0;
+  }
+
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__foot {
+    bottom: 0;
+  }
+
+  /* Its title, as the sheet's head draws it. */
+  .pu-librarybrowser__titlerow {
+    display: grid;
+    grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+    gap: var(--pu-gap);
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .pu-librarybrowser__titlerow > .pu-sheet__done {
+    margin-inline-end: -8px;
+  }
+
   .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__where {
     white-space: normal;
   }
@@ -824,8 +973,7 @@
       outline-offset: -2px;
     }
 
-    .pu-librarybrowser__tick,
-    .pu-librarybrowser__views > [aria-checked="true"] {
+    .pu-librarybrowser__tick {
       background: Highlight;
       color: HighlightText;
     }

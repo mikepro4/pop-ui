@@ -174,6 +174,20 @@ test('a right click opens the thing’s menu at the pointer, its caption first, 
   assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
 });
 
+test('a contextmenu that names no pointer (a plain MouseEvent, as some browsers send it) is a mouse’s: text being typed and a control answer it, where a finger’s is left to the system', () => {
+  app(true, h('button', { type: 'button', id: 'control' }, 'Play'));
+  for (const [id, lines] of [['field', ['Cut', 'Copy', 'Paste', 'Select all']], ['control', ['Zoom to fit', 'Paste here']]] as const) {
+    const at = dom.document.getElementById(id)!;
+    const finger = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: -1, pointerType: 'touch', pointerId: 31, clientX: 10, clientY: 10 });
+    act(() => void at.dispatchEvent(finger));
+    assert.deepEqual([finger.defaultPrevented, words()], [false, []], `${id}, a finger’s`);
+    const plain = rightClick(at);
+    assert.equal('pointerType' in plain, false);
+    assert.deepEqual([plain.defaultPrevented, words()], [true, lines], `${id}, no pointer named`);
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  }
+});
+
 test('outside a scope given, a right click is left to the page', () => {
   const registry = defineMenus(definition());
   function Scoped(): ReactNode {

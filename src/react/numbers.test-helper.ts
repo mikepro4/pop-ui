@@ -33,20 +33,20 @@ export function mountPart<T, P extends object>(part: ComponentType<P>, consumer:
 export type Point = readonly [x: number, y: number];
 
 /** A press at the first point, a move to each of the others (a frame between), and the release unless told not to. */
-export async function drag(el: Element, points: readonly Point[], more: { keys?: readonly Keys[]; release?: boolean; pointerType?: string; tick?: () => void } = {}): Promise<void> {
-  const { keys = [], release = true, pointerType = 'mouse', tick } = more;
+export async function drag(el: Element, points: readonly Point[], more: { keys?: readonly Keys[]; release?: boolean; pointerType?: string; pointerId?: number; tick?: () => void } = {}): Promise<void> {
+  const { keys = [], release = true, pointerType = 'mouse', pointerId = 1, tick } = more;
   const [first, ...rest] = points;
-  await act(async () => pointer(el, 'pointerdown', first![0], { y: first![1], pointerType }));
+  await act(async () => pointer(el, 'pointerdown', first![0], { y: first![1], pointerType, pointerId }));
   for (const [i, [x, y]] of rest.entries()) {
     await act(async () => {
-      pointer(el, 'pointermove', x, { y, pointerType, ...keys[i] });
+      pointer(el, 'pointermove', x, { y, pointerType, pointerId, ...keys[i] });
       await frame();
     });
     await frame();
     if (tick) await act(async () => tick());
   }
   const last = points.at(-1)!;
-  if (release) await act(async () => pointer(el, 'pointerup', last[0], { y: last[1], pointerType, ...keys.at(-1) }));
+  if (release) await act(async () => pointer(el, 'pointerup', last[0], { y: last[1], pointerType, pointerId, ...keys.at(-1) }));
 }
 
 /** A key pressed, repeated and let go. */

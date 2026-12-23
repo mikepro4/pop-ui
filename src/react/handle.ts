@@ -20,6 +20,7 @@ import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
+import { keepTyped } from './typing.ts';
 import { usePointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, useMenuPlace } from './value.ts';
 
@@ -135,7 +136,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const [busy, setBusy] = useState(false);
   const [named, setNamed] = useState(false);
   const menuAt = useMenuPlace();
-  const lines = menu ? menu : null;
+  // A list with no lines is no menu.
+  const lines = menu && (typeof menu === 'function' || menu.length > 0) ? menu : null;
   // The lines of the menu now open, built as it opened.
   const built = useRef<readonly MenuEntry[] | null>(null);
   const openMenu = (place: Parameters<typeof menuAt.open>[0]): void => {
@@ -155,6 +157,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || geometry.disabled,
     onPress: (at) => {
+      // What is typed is kept first: the press takes hold of the handle where that leaves it, and chooses it after.
+      keepTyped(button.current);
       const p = latest.current.props;
       // A held arrow ends as its own commit before a press begins, and the drag goes on from where the keys left it
       // (the place given may not show that commit yet).

@@ -101,6 +101,30 @@ test('one that comes under a pointer that has not moved is not rested on; the po
   assert.deepEqual(h1.previews, ['one', null]);
 });
 
+test('straight down is a move as well; and a browser that says no distance is believed for the place', () => {
+  const browser = (way: Record<string, unknown>): PointerEvent => {
+    const event = new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 });
+    for (const [name, value] of Object.entries({ isTrusted: true, clientX: 40, clientY: 40, ...way })) Object.defineProperty(event, name, { value });
+    return event;
+  };
+  const enter = (): void => fire(option('one'), new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1, clientX: 40, clientY: 40 }));
+  const none = { movementX: undefined, movementY: undefined };
+  for (const [way, rests] of [
+    [{ movementX: 0, movementY: 3 }, true],
+    [{ ...none, clientY: 42 }, true],
+    [{ ...none, clientX: 39 }, true],
+    [none, false],
+    [{ movementX: 0, movementY: 0, clientX: 40.4 }, false],
+  ] as const) {
+    const h1 = heard();
+    const m = mount(h(Others, { heard: h1 }));
+    enter();
+    fire(option('one'), browser(way));
+    assert.deepEqual(h1.previews, rests ? ['one'] : [], JSON.stringify(way));
+    m.unmount();
+  }
+});
+
 test('focus that leaves gives the picture back while the pointer only lies on the list, and not while it rests on one', () => {
   const h1 = heard();
   mount(h(Others, { heard: h1 }));
@@ -166,6 +190,31 @@ test('a right click opens the option’s menu, never the browser’s', () => {
   assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1);
 });
 
+test('the buttons of the foot are one run, and one of the consumer’s is the same button once an option is kept', () => {
+  const page = (kept: string | null) => h(RestOptions, { label: 'Others', options: OPTIONS, kept, onKeep() {}, onUnkeep() {}, idle: h('button', { key: 'more', id: 'more', type: 'button' }, 'More'), keptExtra: h('button', { key: 'more', id: 'more', type: 'button' }, 'More') });
+  const m = mount(page(null));
+  const acts = () => dom.document.querySelector('.pu-restoptions__foot > .pu-restoptions__acts')!;
+  const more = dom.document.getElementById('more')!;
+  assert.deepEqual(Array.from(acts().querySelectorAll('button')).map((b) => b.textContent), ['More']);
+  m.render(page('two'));
+  assert.deepEqual(Array.from(acts().querySelectorAll('button')).map((b) => b.textContent), ['Undo this', 'More']);
+  assert.ok(dom.document.getElementById('more') === more);
+  assert.equal(dom.document.querySelectorAll('.pu-restoptions__foot > *').length, 2, 'the words, and the buttons');
+});
+
+test('a second quick press on Undo this is none on what stands there then', () => {
+  const h1 = heard();
+  mount(h(Others, { heard: h1 }));
+  press(option('two'), { clientX: 40, clientY: 40 });
+  press(dom.document.querySelector('.pu-restoptions__foot button')!, { clientX: 300, clientY: 200 });
+  assert.equal(h1.unkept, 1);
+  const under = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: 301, clientY: 200 });
+  fire(dom.document.body, under);
+  assert.ok(under.defaultPrevented, 'so the focus does not fall to the page');
+  press(option('one'), { clientX: 301, clientY: 200 });
+  assert.equal(h1.kept.length, 1);
+});
+
 test('a disabled option neither shows nor keeps', () => {
   const h1 = heard();
   mount(h(Others, { heard: h1 }));
@@ -181,6 +230,7 @@ test('under a finger: the first tap shows, a second on it keeps, a tap on anothe
   press(option('one'), { pointerType: 'touch' });
   assert.deepEqual([h1.previews, h1.kept], [['one'], []]);
   assert.equal(dom.document.querySelector('.pu-restoptions__hint')?.textContent, 'Tap again to keep');
+  assert.deepEqual(Array.from(dom.document.querySelectorAll('.pu-restoptions__acts > button')).map((b) => b.textContent), ['Done']);
   press(option('two'), { pointerType: 'touch' });
   assert.deepEqual(h1.previews, ['one', 'two']);
   press(option('two'), { pointerType: 'touch' });
@@ -188,6 +238,14 @@ test('under a finger: the first tap shows, a second on it keeps, a tap on anothe
   press(option('four'), { pointerType: 'touch' });
   fire(dom.document.body, new dom.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 3 }));
   assert.deepEqual(h1.previews, ['one', 'two', 'four', null]);
+});
+
+test('the foot says what a finger does under a finger, unless the consumer says it', () => {
+  const hint = () => dom.document.querySelector('.pu-restoptions__hint')!.textContent;
+  const m = mount(h('div', { 'data-density': 'touch' }, h(RestOptions, { label: 'Others', options: OPTIONS, onKeep() {} })));
+  assert.equal(hint(), 'Tap one to see it. Tap it again to keep it.');
+  m.render(h('div', { 'data-density': 'touch' }, h(RestOptions, { label: 'Others', options: OPTIONS, onKeep() {}, hint: 'Which one?' })));
+  assert.equal(hint(), 'Which one?');
 });
 
 test('nothing moves when one is kept: the tick stands out of the flow, and the words stay', () => {
@@ -206,6 +264,32 @@ test('loading draws skeleton options; the layouts are written on the root', () =
   mount(h(RestOptions, { label: 'Options', options: [], loading: 3, layout: 'lead', onKeep() {} }));
   assert.equal(dom.document.querySelectorAll('.pu-restoptions__cell--coming').length, 3);
   assert.equal(dom.document.querySelector('.pu-restoptions')?.getAttribute('data-layout'), 'lead');
+});
+
+test('options that come one by one go under those that stand: how they stand is decided once, and anew for fewer or for others', () => {
+  const some = (ids: string) => Array.from(ids, (id) => ({ id, name: id, why: 'So', picture: h('i') }));
+  const page = (ids: string, loading = 0) => h(RestOptions, { label: 'Options', options: some(ids), loading, onKeep() {} });
+  const form = () => dom.document.querySelector('.pu-restoptions__list')!.getAttribute('data-count');
+  const m = mount(page(''));
+  const seen: string[] = [];
+  for (const ids of ['a', 'ab', 'abc', 'abcd', 'abcde']) {
+    m.render(page(ids));
+    seen.push(`${ids} ${form()}`);
+  }
+  assert.deepEqual(seen, ['a 1', 'ab 1', 'abc 1', 'abcd 1', 'abcde 1']);
+  for (const [ids, loading, want] of [
+    ['xyz', 0, '3'], // others, three at once
+    ['xyzw', 0, '3'], // one more
+    ['yx', 0, '2'], // fewer than it was for
+    ['yxz', 0, '2'],
+    ['', 3, '3'], // still ones
+    ['abc', 0, '3'],
+    ['abc', 5, '4'], // made anew while those are here
+    ['abcdef', 0, '4'],
+  ] as const) {
+    m.render(page(ids, loading));
+    assert.equal(form(), want, `${ids} ${loading}`);
+  }
 });
 
 test('going away while an option is shown gives the picture back, once; with nothing shown it says nothing', () => {

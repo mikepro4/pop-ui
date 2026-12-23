@@ -2,7 +2,7 @@
 // Where focus goes when a floating part closes. To the element that opened it, when it can still take focus; when it
 // cannot (disabled, hidden, inert or gone), to the nearest focusable ancestor of where it was; else into the layer
 // that is now on top. Never to the body while a layer is open: a keyboard would lose its place.
-import { openedFrom, topSurface } from './layers.ts';
+import { layersIn, openedFrom } from './layers.ts';
 
 /** What a person can focus by its kind, in groups: links, buttons, fields, then the rest. */
 const NATIVE = [
@@ -159,7 +159,8 @@ export const inItsPlace = new WeakMap<Element, () => HTMLElement | null | undefi
 export function returnFocus(doc: Document, opener: Opener): void {
   if (take(opener.element)) return;
   for (const el of opener.around) if (el.isConnected && (take(inItsPlace.get(el)?.()) || (isFocusable(el) && take(el)))) return;
-  const below = topSurface(doc);
+  // The surface on top, under any tooltip: that is no place for a keyboard.
+  const below = layersIn(doc).findLast(({ surface }) => surface.isConnected)?.surface;
   if (below && (take(focusables(below)[0]) || take(below))) return;
 }
 
@@ -178,6 +179,20 @@ export function leaveFocus(surface: HTMLElement | null | undefined): void {
   if (!surface || !focused || focused === surface || !openedFrom(surface, focused)) return;
   focused.blur();
   surface.focus({ preventScroll: true });
+}
+
+/** ⇥ pressed inside `root`, a modal surface: after its last stop comes its first, and before its first its last. */
+export function holdTab(event: { key: string; shiftKey: boolean; defaultPrevented: boolean; preventDefault(): void }, root: HTMLElement): void {
+  if (event.key !== 'Tab' || event.defaultPrevented) return;
+  const stops = focusables(root);
+  const at = root.ownerDocument.activeElement;
+  const k = stops.findIndex((stop) => stop === at);
+  // What has the focus may be no stop itself (the surface, a list's option): then what stands after it, or before it.
+  const side = event.shiftKey ? 2 /* DOCUMENT_POSITION_PRECEDING */ : 4; /* DOCUMENT_POSITION_FOLLOWING */
+  const more = k < 0 ? Boolean(at && root.contains(at) && stops.some((stop) => at.compareDocumentPosition(stop) & side)) : event.shiftKey ? k > 0 : k < stops.length - 1;
+  if (more) return;
+  event.preventDefault();
+  stops[event.shiftKey ? stops.length - 1 : 0]?.focus();
 }
 
 /** Whether focus is in `el`, or was lost with it (on the body or nowhere). */

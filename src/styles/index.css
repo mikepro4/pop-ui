@@ -32,6 +32,8 @@
 @import "./components/ease-row.css";
 @import "./components/ease-library.css";
 @import "./components/bezier-pad.css";
+@import "./components/spring-pad.css";
+@import "./components/stagger-pad.css";
 @import "./components/curve-editor.css";
 @import "./components/transport.css";
 @import "./components/timeline.css";
@@ -68,3 +70,9 @@
 @import "./components/suggestions.css";
 @import "./components/answerer-chip.css";
 @import "./components/steps-card.css";
+@import "./components/stops.css";
+@import "./components/dialog.css";
+@import "./components/toast.css";
+@import "./components/badge.css";
+@import "./components/empty-state.css";
+@import "./components/palette.css";

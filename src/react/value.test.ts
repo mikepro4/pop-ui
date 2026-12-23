@@ -299,6 +299,18 @@ test('its menu: a right click opens it at the pointer instead of the browser’s
   t.unmount();
 });
 
+test('its menu while several are shown: Reset is on also where the value has the number it gives, and sets them all', async () => {
+  const reset = (): HTMLElement => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset to default')!;
+  for (const mixed of [false, true]) {
+    const { log, ...t } = controlled(0, { mixed });
+    await act(async () => void t.q('.pu-value').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+    assert.equal(reset().getAttribute('aria-disabled') === 'true', !mixed);
+    await act(async () => reset().click());
+    assert.deepEqual(log.commits.map((c) => [c.value, c.from]), mixed ? [[0, 0]] : []);
+    t.unmount();
+  }
+});
+
 test('the fill starts at zero when the range crosses it', () => {
   assert.deepEqual(fillOf(0.5, -1, 1), { left: 50, width: 25 });
   assert.deepEqual(fillOf(-0.5, -1, 1), { left: 25, width: 25 });

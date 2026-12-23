@@ -462,13 +462,15 @@ export function Layers(props: LayersProps): JSX.Element {
   };
   /** While the keyboard leaves something in the tree: what it goes to, if anything. */
   const wentTo = useRef<EventTarget | null>(null);
-  const renameEnd = (id: string, name: string | null): void => {
+  const renameEnd = (id: string, name: string | null, held = false): void => {
     // The nodes as they are now: a field that went with its row ends after the tree has drawn again.
     const node = indexNow.current.get(id)?.node;
     if (name !== null && node && name !== node.name && (name !== '' || emptyName === 'commit')) {
       latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
       announce(name, root.current?.ownerDocument);
     }
+    // Kept by a press elsewhere, the keyboard still in its field: it stays until that is left.
+    if (held) return;
     // Another row is being renamed already: this one only gives up its name.
     if (askedNow.current !== id) return;
     broughtIn.current = null;
@@ -619,7 +621,7 @@ export function Layers(props: LayersProps): JSX.Element {
     },
     onStart: () => {
       const p = pressed.current;
-      if (!p || p.refused || p.id === null || !latest.current.onMove || renamingNow.current !== null) return false;
+      if (!p || p.refused || p.id === null || !latest.current.onMove || renamingNow.current === p.id) return false;
       const ids = chosen.has(p.id) ? inTreeOrder(nodes, selected) : [p.id];
       const first = tree.current?.querySelector<HTMLElement>('.pu-layerrow[role="treeitem"]');
       p.pitch = first?.offsetHeight ?? 0;
@@ -894,7 +896,7 @@ export function Layers(props: LayersProps): JSX.Element {
       solo: solo === id,
       nameCut,
       onToggle: (all) => toggle(id, all),
-      onRenameEnd: (name) => renameEnd(id, name),
+      onRenameEnd: (name, held) => renameEnd(id, name, held),
       onEye: (alt) => {
         if (alt) latest.current.onSolo?.(solo === id ? null : id);
         else hideAll([id]);
@@ -902,14 +904,16 @@ export function Layers(props: LayersProps): JSX.Element {
       onLock: () => lockAll([id]),
       menu: linesFor(id),
       onMenu: () => rowMenuOpens(id),
-      onLift: () => {
+    };
+    // A row that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
+    if (props.onMove || (rowProps.menu && rowProps.menu.length))
+      rowProps.onLift = () => {
         if (!latest.current.onMove) return;
         setLifting(id);
         onceLifted(root.current?.ownerDocument.defaultView, () => {
           if (!dragNow.current) setLifting(null);
         });
-      },
-    };
+      };
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
     if (r.hiddenAbove) rowProps.hiddenByGroup = true;
