@@ -7,7 +7,8 @@ import { useColourMessages, type ColourMessages } from './colour-messages.ts';
 export type PaletteMessages = {
   /** The button at the foot. */
   addAColour: string;
-  /** What a new colour is called until it is given a name: `n` is the first number that no colour is called by. */
+  /** What a new colour is called until it is given a name: `n` is the first number, past how many there are, that no
+   *  colour is called by. */
   newColourName: (n: number) => string;
   /** The acts, as a history names them. */
   addColour: string;

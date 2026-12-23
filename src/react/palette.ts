@@ -66,7 +66,8 @@ export type PaletteProps = Controlled<readonly PaletteColour[]> &
     /** The groups in their order. A colour's `group` is the id of one; a colour of no group stands before them all. Give
      *  them to the PaletteProvider too, and a picker's headings say the same. */
     groups?: readonly PaletteGroup[];
-    /** How many values follow a colour: drawn in its row, and said before it is deleted. */
+    /** How many values follow a colour: drawn in its row, and said before it is deleted. Asked of every colour at each move
+     *  of a picker, so it must be cheap: a count kept, not a walk through the document. */
     usedBy?(id: string): number;
     /** What follows a deleted colour keeps the one it was drawn with: your onCommit gives each value through letGo. The
      *  question then says so; left out, it says that each goes back to the colour it had when it was linked. */
@@ -83,7 +84,7 @@ export type PaletteProps = Controlled<readonly PaletteColour[]> &
     layout?: 'list' | 'compact';
     /** The colours are still coming. */
     loading?: boolean;
-    /** A colour's own menu, made from the lines it has; null for none. */
+    /** A colour's own menu, made from the lines it has; null for none. Asked of every colour at each move of a picker too. */
     menu?(colour: PaletteColour, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
     className?: string;
     ref?: Ref<HTMLDivElement>;
