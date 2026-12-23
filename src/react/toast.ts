@@ -418,11 +418,13 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
   // A line longer than its room is cut: resting on it, or a finger held on it, shows it whole.
   const [cut, setCut] = useState(false);
   const [whole, setWhole] = useState(false);
-  const look = (): void => setCut(Boolean(text.current && text.current.scrollWidth > text.current.clientWidth));
-  const hold = useLongPress(() => {
-    look();
-    setWhole(true);
-  });
+  const look = (): boolean => {
+    const short = Boolean(text.current && text.current.scrollWidth > text.current.clientWidth);
+    setCut(short);
+    return short;
+  };
+  // On a line that is whole the hold is let go by: it would tick, and show nothing.
+  const hold = useLongPress(() => setWhole(true), { accept: look });
   useEffect(() => {
     if (!whole) return;
     const timer = setTimeout(() => setWhole(false), WHOLE_MS);
@@ -506,7 +508,7 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
             role: alert ? 'alert' : 'status',
             'aria-atomic': true,
             dir: 'auto',
-            onPointerEnter: look,
+            onPointerEnter: () => void look(),
             ...hold.handlers,
             onContextMenu: undefined,
           },

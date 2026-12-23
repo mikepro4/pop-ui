@@ -1214,6 +1214,18 @@ test('every tone has its picture and its role, and a line cut short is shown who
   await pass(1000);
   assert.equal(all('[role="tooltip"]').length, 0, 'one that is whole needs no more');
   leave(words);
+  let ticks = 0;
+  const { vibrate } = dom.window.navigator;
+  Object.defineProperty(dom.window.navigator, 'vibrate', { configurable: true, value: () => (ticks += 1) > 0 });
+  const held = async () => {
+    ticks = 0;
+    act(() => pointer(words, 'pointerdown', 100, { pointerType: 'touch' }));
+    await pass(600);
+    return [all('[role="tooltip"]').map((tip) => tip.textContent), ticks];
+  };
+  const lifted = () => act(() => pointer(dom.document.body, 'pointerup', 100, { pointerType: 'touch' }));
+  assert.deepEqual(await held(), [[], 0], 'nor a finger held on it: nothing is shown, and no tick says that something is');
+  lifted();
   Object.defineProperty(words, 'scrollWidth', { configurable: true, value: 600 });
   Object.defineProperty(words, 'clientWidth', { configurable: true, value: 300 });
   await pass(1000);
@@ -1224,10 +1236,9 @@ test('every tone has its picture and its role, and a line cut short is shown who
   leave(words);
   await pass(1000);
   assert.equal(all('[role="tooltip"]').length, 0);
-  act(() => pointer(words, 'pointerdown', 100, { pointerType: 'touch' }));
-  await pass(600);
-  assert.equal(q('[role="tooltip"]').textContent, long, 'a finger held on it');
-  act(() => pointer(dom.document.body, 'pointerup', 100, { pointerType: 'touch' }));
+  assert.deepEqual(await held(), [[long], 1], 'a finger held on it');
+  lifted();
+  Object.defineProperty(dom.window.navigator, 'vibrate', { configurable: true, value: vibrate });
   await pass(2400);
   assert.equal(all('[role="tooltip"]').length, 0);
   assert.deepEqual(lines(), [long]);
