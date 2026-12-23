@@ -1,16 +1,19 @@
 // Cubic Bézier curves from (0, 0) to (1, 1), read as an easing: the time p is given, the value is wanted.
 //
-// A handle's x stays within 0 and 1, so time only runs forwards along the curve and x(t) = p has one answer. Two
-// ways of finding it live here, and both are kept because each is what a stored key has always been read by:
+// A handle's x stays within 0 and 1, so time only runs forwards along the curve and x(t) = p has one answer. One way of
+// finding it, `parameterAt`, serves all that reads a cubic stretch here: cubic-bezier(…) and the words, every stretch of
+// curve(…), and the slopes. So the same handles give the same value however they are written, to about 1e-14: a stretch
+// sums it in another order.
 //
-//   - `halving`, for cubic-bezier(…) and the words: start the guess at p and halve [0, 1] towards the answer until
-//     x is within 1e-9 of p, at most 40 times. Bounded, branch-light and the same on every machine.
-//   - `newtonThenHalving`, for the stretches of curve(…): up to 8 of Newton's steps from p, stopping within 1e-9;
-//     where the curve stands too upright for them, the same halving, at most 50 times.
+// It takes Newton's steps from a first guess of p, as a rule three to five, until a step is shorter than 1e-13 or the
+// time is within 1e-14 of p. Where they cannot go on (the curve stands too upright to give a step, a step would leave
+// 0 to 1, or eight were not enough) it halves [0, 1] towards the answer until its two ends are 1e-15 apart, at most 64
+// times. It is bounded, and the same on every machine: nothing but sums, products and quotients.
 //
-// Either lands within 1e-9 of p in time. The value is then off by about the curve's slope × 1e-9: under 4e-7 on any
-// legal curve whose slope stays under 400, and at worst about 1.3e-5 at the one kind of place a legal curve can stand
-// upright inside its span (handles like x1 = 1, x2 = 0, around p = 0.5), where any solver's answer is that sensitive.
+// The value is then off by less than 1e-12 wherever the curve has a slope to speak of. At the one kind of place a legal
+// curve can stand upright inside its span (handles like x1 = 1, x2 = 0, around p = 0.5) any solver's answer is as
+// sensitive as the curve: the next number a computer can write for the time is about 1e-5 further in value, and no
+// finer stop mends that.
 
 /** x (or y) of the curve at its own parameter t, for handles a and b: the Bernstein sum written in Horner's form. */
 export function cubicAt(a: number, b: number, t: number): number {
@@ -28,53 +31,47 @@ export function cubicSlope(a: number, b: number, t: number): number {
   return (3 * r * t + 2 * q) * t + c;
 }
 
-const NEAR = 1e-9;
-
-/** The parameter where the curve's time (handles x1, x2) is p, found by halving from a first guess of p. */
-export function halving(x1: number, x2: number, p: number, times = 40): number {
+/** The parameter where the curve's time (handles x1, x2) is p: Newton's steps, and halving where they cannot go on. */
+export function parameterAt(x1: number, x2: number, p: number): number {
+  let t = p;
+  for (let n = 0; n < 8; n++) {
+    const miss = cubicAt(x1, x2, t) - p;
+    if (Math.abs(miss) < 1e-14) return t;
+    const slope = cubicSlope(x1, x2, t);
+    if (Math.abs(slope) < 1e-7) break;
+    const next = t - miss / slope;
+    if (!(next >= 0 && next <= 1)) break;
+    const step = Math.abs(next - t);
+    t = next;
+    if (step < 1e-13) return t;
+  }
   let lo = 0;
   let hi = 1;
-  let t = p;
-  for (let n = 0; n < times; n++) {
-    const x = cubicAt(x1, x2, t);
-    if (Math.abs(x - p) < NEAR) break;
-    if (x < p) lo = t;
+  t = p;
+  for (let n = 0; n < 64 && hi - lo > 1e-15; n++) {
+    if (cubicAt(x1, x2, t) < p) lo = t;
     else hi = t;
     t = (lo + hi) / 2;
   }
   return t;
 }
 
-/** The parameter where the curve's time is p, by Newton's steps first and halving where they cannot go on. */
-export function newtonThenHalving(x1: number, x2: number, p: number): number {
-  let t = p;
-  for (let n = 0; n < 8; n++) {
-    const miss = cubicAt(x1, x2, t) - p;
-    if (Math.abs(miss) < NEAR) return t;
-    const slope = cubicSlope(x1, x2, t);
-    if (Math.abs(slope) < 1e-7) break;
-    t -= miss / slope;
-  }
-  return halving(x1, x2, p, 50);
-}
-
 /**
- * A cubic-bezier as a function of time: 0 at p ≤ 0 and 1 at p ≥ 1 exactly, whatever its numbers. Solved to 1e-9 in
- * time, so about slope × 1e-9 in value (see above). x1 and x2 are expected within 0 and 1 (parseEase refuses others);
- * outside it the answer is still a number, never a throw.
+ * A cubic-bezier as a function of time: 0 at p ≤ 0 and 1 at p ≥ 1 exactly, whatever its numbers. x1 and x2 are
+ * expected within 0 and 1 (parseEase refuses others); outside it the answer is still a number, never a throw.
  */
 export function bezier(x1: number, y1: number, x2: number, y2: number): (p: number) => number {
   return (p) => {
     if (!(p > 0)) return 0;
     if (p >= 1) return 1;
-    return cubicAt(y1, y2, halving(x1, x2, p));
+    return cubicAt(y1, y2, parameterAt(x1, x2, p));
   };
 }
 
 /** The slope dy/dx of a cubic-bezier at time p, or NaN where the curve stands upright there. */
 export function bezierSlope(x1: number, y1: number, x2: number, y2: number, p: number): number {
   const q = Math.min(1, Math.max(0, p));
-  const t = q <= 0 ? 0 : q >= 1 ? 1 : halving(x1, x2, q);
+  const t = q <= 0 ? 0 : q >= 1 ? 1 : parameterAt(x1, x2, q);
   const dx = cubicSlope(x1, x2, t);
   return Math.abs(dx) < 1e-12 ? NaN : cubicSlope(y1, y2, t) / dx;
 }
