@@ -993,8 +993,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   /**
    * Under a finger the time of what is dragged is shown in a loupe 112 px above the finger, so the finger does not
-   * cover it; where there is not that room under the timeline's top, beside the finger instead. Placed in the pixels
-   * of the box it is positioned in. The point is the sheet's, or `within`'s for a part's own drag.
+   * cover it; where there is not that room under the timeline's top, beside the finger instead: after it, or before it
+   * where the timeline, which cuts what stands out of it, ends too soon. Placed in the pixels of the box it is
+   * positioned in. The point is the sheet's, or `within`'s for a part's own drag.
    */
   const showLoupe = (at: DragAt | null, text: string, within?: HTMLElement): void => {
     const el = loupe.current;
@@ -1010,12 +1011,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const sheetBox = sh.getBoundingClientRect();
     const k = sh.offsetWidth ? sheetBox.width / sh.offsetWidth : 1;
     const finger = { x: sheetBox.left + at.x * k, y: sheetBox.top + at.y * k };
-    const room = finger.y - LOUPE_RISE - el.offsetHeight / 2 - r.getBoundingClientRect().top;
-    const beside = room < 4;
+    const box = r.getBoundingClientRect();
+    const [width, half] = [el.offsetWidth, el.offsetHeight / 2];
+    const beside = finger.y - LOUPE_RISE - half - box.top < 4;
     const parent = (el.offsetParent ?? r).getBoundingClientRect();
+    /** Whole inside the timeline, 4 px from its edges; a timeline that is not laid out has none. */
+    const inside = (from: number, size: number, least: number, most: number): number => (most > least ? clamp(from, least + 4, Math.max(least + 4, most - 4 - size)) : from);
+    const after = finger.x + LOUPE_BESIDE;
+    const x = !beside ? finger.x - width / 2 : box.width && after + width > box.right - 4 ? finger.x - LOUPE_BESIDE - width : after;
     el.toggleAttribute('data-beside', beside);
-    el.style.left = `${finger.x + (beside ? LOUPE_BESIDE : 0) - parent.left}px`;
-    el.style.top = `${finger.y - (beside ? 0 : LOUPE_RISE) - parent.top}px`;
+    el.style.left = `${inside(x, width, box.left, box.right) + (beside ? 0 : width / 2) - parent.left}px`;
+    el.style.top = `${inside(finger.y - (beside ? 0 : LOUPE_RISE) - half, half * 2, box.top, box.bottom) + half - parent.top}px`;
   };
   /**
    * The time of what a part drags, in a tag over the ruler at its moment (null: hidden): its flag stands at the ruler's

@@ -851,6 +851,47 @@ test('under a finger the loupe stands 112 px above the finger, or beside it wher
   }
 });
 
+test('the loupe is whole inside the timeline: beside a finger near its end it stands before it', async () => {
+  const { m } = harness();
+  await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
+  const loupe = m.find<HTMLElement>('.pu-timeline__loupe')!;
+  const size = (el: HTMLElement, width: number, height: number): void => {
+    Object.defineProperty(el, 'offsetWidth', { configurable: true, value: width });
+    Object.defineProperty(el, 'offsetHeight', { configurable: true, value: height });
+  };
+  size(loupe, 160, 30);
+  const [right, bottom] = [640, 400];
+  m.find<HTMLElement>('.pu-timeline')!.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: right, height: bottom, right, bottom, toJSON() {} }) as DOMRect;
+  await act(async () => pointer(keyEl(m, 'b'), 'pointerdown', xAt(1), { pointerType: 'touch', y: 60 }));
+  /** Where it is seen from and to, whichever way it is laid from its place. */
+  const at = async (x: number, y: number): Promise<{ from: number; to: number; top: number; bottom: number; beside: boolean }> => {
+    await act(async () => {
+      pointer(dom, 'pointermove', x, { pointerType: 'touch', y });
+      await frame();
+    });
+    const beside = loupe.hasAttribute('data-beside');
+    const wide = loupe.offsetWidth;
+    const from = parseFloat(loupe.style.left) - (beside ? 0 : wide / 2);
+    const middle = parseFloat(loupe.style.top);
+    return { from, to: from + wide, top: middle - 15, bottom: middle + 15, beside };
+  };
+  assert.deepEqual(await at(300, 60), { from: 356, to: 516, top: 45, bottom: 75, beside: true });
+  // After the finger there is just room, and then no more: it stands before it, as far away.
+  assert.deepEqual(await at(420, 60), { from: 476, to: 636, top: 45, bottom: 75, beside: true });
+  assert.deepEqual(await at(421, 60), { from: 205, to: 365, top: 45, bottom: 75, beside: true });
+  assert.deepEqual(await at(right, 60), { from: 424, to: 584, top: 45, bottom: 75, beside: true });
+  // Over the finger it goes with it as far as the edge. (4 px are left between.)
+  assert.deepEqual(await at(620, 300), { from: 476, to: 636, top: 173, bottom: 203, beside: false });
+  assert.deepEqual(await at(30, 300), { from: 4, to: 164, top: 173, bottom: 203, beside: false });
+  // A finger that has gone out over the top still sees the whole of it.
+  assert.deepEqual(await at(300, -20), { from: 356, to: 516, top: 4, bottom: 34, beside: true });
+  // With less room than it is wide it begins at the edge, beside the finger or over it.
+  size(loupe, 700, 30);
+  assert.equal((await at(300, 60)).from, 4);
+  assert.equal((await at(400, 300)).from, 4);
+  await act(async () => pointer(dom, 'pointerup', 300, { pointerType: 'touch', y: 60 }));
+});
+
 test('the top edge: ⇧ ↑ steps 80, held to the most its tokens give', async () => {
   const heights: number[] = [];
   const { m } = harness({ resizable: true, height: 600, onHeight: (px) => void heights.push(px) });
