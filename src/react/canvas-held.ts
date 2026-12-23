@@ -68,6 +68,8 @@ export type Watch = {
   read(given: Boxes, answering: boolean): 'before' | 'answer' | null;
   /** Those of them that somebody else has changed. */
   others(given: Boxes): string[];
+  /** Whether an application that answers late is still on its way: these are boxes it was told before the last. */
+  isPassing(given: Boxes): boolean;
 };
 
 /** So many of the last tellings may still come back: two seconds of them; and of the gesture before, its last. */
@@ -116,5 +118,9 @@ export function watchHeld(): Watch {
       return 'answer';
     },
     others,
+    isPassing(given) {
+      const [ids, last] = [Object.keys(given), told.slice(-1)];
+      return answers === 'late' && ids.some((id) => !isIn(last, id, given[id]!)) && ids.every((id) => isIn(told, id, given[id]!));
+    },
   };
 }

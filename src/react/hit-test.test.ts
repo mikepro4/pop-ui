@@ -46,6 +46,12 @@ test('a locked thing is found only where nothing else is, and says so', () => {
   assert.deepEqual([hit.locked('veil'), hit.locked('one')], [true, false]);
 });
 
+test('⇥ goes to a group whose own box is left out of the list, and on from it, where the first thing in it lies', () => {
+  const hit = createBoxHitTest([{ id: 'one', box: box(0, 0, 50, 50) }, { id: 'left', box: box(100, 0, 50, 50), parent: 'pair' }, { id: 'right', box: box(200, 0, 50, 50), parent: 'pair' }, { id: 'last', box: box(300, 0, 50, 50) }]);
+  assert.deepEqual([hit.nextOf('one', false), hit.nextOf('pair', false), hit.nextOf('pair', true), hit.nextOf('last', true), hit.nextOf('last', false)], ['pair', 'last', 'one', 'pair', null]);
+  assert.deepEqual([hit.nextOf('left', false), hit.nextOf('right', false)], ['right', null], 'and among those in it');
+});
+
 test('a locked thing in a group that is not locked is the ground too: the group is not taken by it', () => {
   const hit = createBoxHitTest([{ id: 'one', box: box(0, 0, 100, 100), parent: 'pair' }, { id: 'other', box: box(200, 0, 100, 100), parent: 'pair', locked: true }]);
   assert.deepEqual([at(hit, 50, 50), at(hit, 250, 50), at(hit, 250, 50, 0, true)], ['pair', 'other', 'other']);

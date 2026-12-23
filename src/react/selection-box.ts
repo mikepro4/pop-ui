@@ -48,7 +48,8 @@ export type SelectionBoxProps = {
   hit: HitTest;
   /** What is chosen, by id. While nothing is, a keyboard has nothing here to come to: offer the things in a list as well. */
   selected: readonly string[];
-  /** `ids` is the whole selection after it. Never a step of history. */
+  /** `ids` is the whole selection after it. Never a step of history. Return false when you do not take it: what was
+   *  pressed is not dragged then. */
   onSelect(ids: string[], how: HowChosen): void;
   /** Where a gesture is now: draw it, store nothing. At most once a frame. */
   onInput(transform: Transform, gesture: string): void;
