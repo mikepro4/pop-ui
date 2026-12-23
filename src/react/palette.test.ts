@@ -750,6 +750,22 @@ test('a gesture in the picker that begins from a commit still held is cancelled 
   assert.deepEqual(app.cancels.map((colours) => colours[0]!.value), ['#3cb4c8']);
 });
 
+test('one cancelled while another act is still held gives back the names the application has, not those drawn meanwhile', async () => {
+  within.held = true;
+  show({}, { consumer: 'CL' });
+  toList();
+  hit('Enter');
+  await typeName('Azure');
+  assert.equal(names(), 'Azure Wheat Navy Brick', 'drawn at once');
+  hit(' ');
+  const hue = q('.pu-colourpicker__hues');
+  act(() => hue.focus());
+  hit('ArrowRight', {}, hue);
+  await frame();
+  hit('Escape', {}, hue);
+  assert.deepEqual(app.cancels.map((colours) => colours.map((colour) => colour.name).join(' ')), ['Sky Wheat Navy Brick']);
+});
+
 // ------------------------------------------------------------------------------------------------- put in order
 
 test('⌥ ↑ ↓ move the one in hand a place, one commit a press: held, it moves once; at the ends not at all', async () => {
@@ -935,6 +951,30 @@ test('a drop lands where the line was last drawn, however far off the hand lets 
   assert.equal(picker().getAttribute('aria-label'), 'Navy');
 });
 
+test('a reader’s press after a drop that made no click chooses, as any other of its presses does', async () => {
+  show();
+  await grab('Sky');
+  await carry(75);
+  await release(75);
+  assert.equal(names(), 'Wheat Navy Sky Brick');
+  click(row('Brick'), 0);
+  assert.equal(inHand(), 'Brick');
+});
+
+test('a colour that goes between the press and the first move is not carried, and the keys are the list’s', async () => {
+  show();
+  await grab('Sky');
+  act(() => app.set(COLOURS.slice(1)));
+  await carry(75);
+  assert.deepEqual([drop().hidden, lifted()], [true, '']);
+  toList();
+  hit('Home');
+  hit('ArrowDown');
+  assert.equal(inHand(), 'Navy');
+  await release(75);
+  assert.equal(app.commits.length, 0);
+});
+
 // ------------------------------------------------------------------------------------------------- under a finger
 
 const TOUCH: By = { pointerType: 'touch' };
@@ -999,6 +1039,40 @@ test('a hold lifts only what can be carried, and what is lifted and let go still
   assert.equal(lifted(), 'Sky');
   await release(14, TOUCH);
   assert.equal(lifted(), '');
+});
+
+test('a hold that begins at the very side of the window lifts and carries too: the system’s swipe from there is over by then', async () => {
+  for (const x of [4, dom.innerWidth - 4]) {
+    const m = show({}, { touch: true });
+    const name = row('Sky').querySelector('.pu-palette__name')!;
+    implicitCapture(list(), name);
+    const by = (type: string, y: number, on: Element | Window = dom) => act(async () => pointer(on, type, x, { pointerId: 3, pointerType: 'touch', y: TOP + y }));
+    await by('pointerdown', 14, name);
+    await pass(450);
+    await by('pointermove', 75);
+    await frame();
+    await by('pointerup', 75);
+    assert.equal(names(), 'Wheat Navy Sky Brick', `at ${x}`);
+    await rest();
+    m.unmount();
+  }
+});
+
+test('a hold on a colour only shown, with no menu of its own, is what is round it’s; with a menu it is the colour’s', async () => {
+  const held: string[] = [];
+  const Round = (props: AppProps) => h('div', useLongPress(() => void held.push('round'), { yieldInside: true }).handlers, h(App, props));
+  for (const [menu, end] of [[() => null, ['round']], [undefined, []]] as const) {
+    held.length = 0;
+    app = newProbe<Colours>('E', COLOURS);
+    const m = mount(h(Round, { editable: false, ...(menu ? { menu } : {}) }), (host) => host.setAttribute('data-density', 'touch'));
+    await grab('Sky', TOUCH);
+    await pass(450);
+    await release(14, TOUCH);
+    await rest();
+    assert.deepEqual(held, end);
+    assert.equal(lines().length > 0, !menu);
+    m.unmount();
+  }
 });
 
 test('held, a colour is lifted; carried from there it is put in order, one commit; let go still, its menu opens', async () => {

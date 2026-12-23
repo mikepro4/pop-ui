@@ -87,6 +87,17 @@ test('a carried one lands on a straight line of the accent across the whole widt
   assert.equal(decl(`${ROW}[data-aside]`, 'translate', still), 'none', 'with less motion they stay');
 });
 
+test('what stands over the rows does: the carried one, and the field a name is typed in, with no name seen under it', () => {
+  assert.equal(decl(`${ROW}[data-dragging]`, 'z-index'), 'var(--pu-z-raised)');
+  assert.deepEqual([decl('.pu-palette__naming', 'position'), decl('.pu-palette__naming', 'z-index')], ['absolute', 'var(--pu-z-raised)']);
+  assert.equal(decl(`${ROW}[data-over="name"] .pu-palette__name`, 'visibility'), 'hidden');
+});
+
+test('all codes are as wide as the longest there may be: six figures, or eight where one has an opacity', () => {
+  assert.equal(decl('.pu-palette__code', 'min-inline-size'), '5em');
+  assert.equal(decl('.pu-palette__list[data-clear] .pu-palette__code', 'min-inline-size'), '6.2em');
+});
+
 test('a hold selects nothing and shows no callout, and a swipe before it scrolls; swatches never touch', () => {
   for (const held of [ROW, '.pu-palette__swatch']) assert.deepEqual([decl(held, 'user-select'), decl(held, '-webkit-user-select'), decl(held, '-webkit-touch-callout')], ['none', 'none', 'none'], held);
   const compact = '.pu-palette[data-layout="compact"]';
