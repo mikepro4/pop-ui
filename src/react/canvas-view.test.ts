@@ -459,12 +459,26 @@ test('the keys answer inside the view, in the whole window, or nowhere; never wh
   assert.equal(told.views.length, 2);
 });
 
-test('an input method keeps its keys, a layer over the picture has the window\'s, and a drag is not zoomed away', async () => {
-  const told = stage({ keys: 'window', beside: h(Popover, { key: 'p', defaultOpen: true, label: 'More', trigger: h('button', {}, 'More'), children: 'Words' }) });
-  await press(dom.document.body, '0', { metaKey: true });
-  assert.equal(told.views.length, 0, 'under a layer');
-  await press(dom.document.body, 'Escape');
-  await wait(200);
+test('the window\'s keys: a layer that has the keyboard to itself leaves none to a picture under it, and all to one in it; any other keeps nothing', async () => {
+  const layer = (modal: boolean, children: ReactNode): ReactNode => h(Popover, { key: 'p', defaultOpen: true, modal, label: 'More', trigger: h('button', {}, 'More'), children });
+  for (const modal of [true, false]) {
+    const told = stage({ keys: 'window', beside: layer(modal, h('i', { className: 'in' }, 'Words')) });
+    for (const from of [dom.document.body, dom.document.querySelector('.in')!]) await press(from, '=', { metaKey: true });
+    assert.equal(told.views.length, modal ? 0 : 2, `modal: ${modal}`);
+    await press(dom.document.body, 'Escape');
+    await wait(200);
+    await press(dom.document.body, '-', { metaKey: true });
+    assert.equal(told.views.length, modal ? 1 : 3, 'it is gone');
+    cleanup();
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+  }
+  const told = stage({ keys: 'window', wrap: (node) => layer(true, [h('i', { key: 'i', className: 'in' }, 'Words'), h('div', { key: 'v' }, node)]) });
+  await press(dom.document.querySelector('.in')!, '0', { metaKey: true });
+  assert.equal(told.views.length, 1, 'in the layer itself');
+});
+
+test('an input method keeps its keys, and a drag is not zoomed away', async () => {
+  const told = stage({ keys: 'window' });
   assert.ok(composed(dom.document.body, '0', { metaKey: true }) && composed(dom.document.body, ' '));
   assert.equal(told.views.length, 0);
   await press(dom.document.body, '0', { metaKey: true });

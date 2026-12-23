@@ -12,7 +12,7 @@ import type { Cursor, Grab } from './canvas-press.ts';
 import { sweepRound, turnTo } from './canvas-transform.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { askKeys } from './match-keys.ts';
 import { drawTurnCursors } from './turn-cursor.ts';
 
 /** What is turned, by the part that holds it. */
@@ -98,16 +98,16 @@ export function createTurning({ surface, presses }: CanvasKit, turned: Turned): 
       turned.finish(gesture);
     },
     key(event, plain = false) {
-      const { key, code, target, altKey, ctrlKey, metaKey, shiftKey } = event;
-      const way = key === 'ArrowUp' || (plain && key === 'ArrowRight') ? 1 : key === 'ArrowDown' || (plain && key === 'ArrowLeft') ? -1 : 0;
-      const isHeld = plain ? !altKey && !ctrlKey && !metaKey : matchKeys({ key, code, altKey, ctrlKey, metaKey, shiftKey: false }, `⌥ ⌘ ${key}`, platformOf((target as Element).ownerDocument));
-      if (!way || !isHeld) {
+      const is = askKeys(event, (event.target as Element).ownerDocument);
+      const isOf = (arrows: string): boolean => (plain ? is(arrows) || is(`⇧ ${arrows}`) : is(`⌥ ⌘ ${arrows}`) || is(`⌥ ⇧ ⌘ ${arrows}`));
+      const way = isOf(plain ? '↑ →' : '↑') ? 1 : isOf(plain ? '↓ ←' : '↓') ? -1 : 0;
+      if (!way) {
         // Any other key is another thing to do; ⇧ alone only changes how far these go.
-        if (!['Shift', 'Alt', 'Meta', 'Control'].includes(key)) steps.settle();
+        if (!['Shift', 'Alt', 'Meta', 'Control'].includes(event.key)) steps.settle();
         return false;
       }
       event.preventDefault();
-      if (!presses.dragging) step(event, way * (shiftKey ? turned.step() : 1));
+      if (!presses.dragging) step(event, way * (event.shiftKey ? turned.step() : 1));
       return true;
     },
     released(event) {

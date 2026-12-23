@@ -16,6 +16,7 @@ import { ORDER, type Spot } from './canvas-press.ts';
 import { transformBox, turnOf } from './canvas-transform.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { densityAt, useTouchScope, type Density } from './density.ts';
+import { isComposed } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { createMarks } from './selection-marks.ts';
@@ -96,7 +97,7 @@ function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
   const key = (event: KeyboardEvent): void => {
     const target = event.target as Element;
     // The knob answers for itself.
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || typedFieldAt(target) || target.closest('.pu-turn')) return;
+    if (event.defaultPrevented || isComposed(event) || typedFieldAt(target) || target.closest('.pu-turn')) return;
     if (event.key === 'Escape' ? !turning.cancel() : !turning.key(event)) return;
     event.preventDefault();
     event.stopPropagation();

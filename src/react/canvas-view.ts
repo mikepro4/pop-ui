@@ -27,8 +27,8 @@ import type { HowSeen } from './canvas-surface.ts';
 import { CanvasViewZoom } from './canvas-zoom.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { FIT, type View } from './frame-view.ts';
-import { isCovered } from './layers.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { heardIn, hearKeys } from './layers.ts';
+import { askKeys } from './match-keys.ts';
 import { controlAt, typedFieldAt } from './menu-host.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
@@ -232,25 +232,21 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
   };
 
   /** What a key does to the view; null for one that is not the view's. */
-  const keyOf = (event: KeyboardEvent, doc: Document): (() => void) | null => {
-    const platform = platformOf(doc);
-    const is = (written: string): boolean => matchKeys(event, written, platform);
+  const keyOf = (is: (keys: string) => boolean): (() => void) | null => {
     if (is('⇧ 1')) return surface.fit;
     if (is('⇧ 0') || is('⌘ 0')) return () => surface.zoomTo(1);
     if (is('⇧ 2') && surface.selected()) return surface.zoomToSelection;
-    // Plus is ⇧ = on many keyboards, and a key of its own on others: ⌘ with either, and with or without ⇧.
-    const command = platform === 'mac' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (!command || event.altKey) return null;
-    if (event.key === '+' || event.key === '=') return () => surface.step(true);
-    if (event.key === '-' || event.key === '_') return () => surface.step(false);
+    if (is('⌘ +')) return () => surface.step(true);
+    // ⇧ may still be down from ⌘ +.
+    if (is('⌘ −') || is('⇧ ⌘ −') || is('⌘ _')) return () => surface.step(false);
     return null;
   };
   const answer = (event: KeyboardEvent): void => {
     const target = event.target as Element;
     const doc = area.current?.ownerDocument;
-    if (!doc || event.defaultPrevented || event.isComposing || event.keyCode === 229 || typedFieldAt(target)) return;
-    const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-    const act = event.key === ' ' && plain ? (controlAt(target) ? null : () => (event.repeat || space.current || !doc.defaultView ? undefined : holdSpace(doc.defaultView))) : keyOf(event, doc);
+    if (!doc || event.defaultPrevented || typedFieldAt(target)) return;
+    const is = askKeys(event, doc);
+    const act = is('Space') ? (controlAt(target) ? null : () => (event.repeat || space.current || !doc.defaultView ? undefined : holdSpace(doc.defaultView))) : keyOf(is);
     if (!act) return;
     // Its own even where it does nothing: the browser would zoom the page, or scroll it.
     event.preventDefault();
@@ -259,13 +255,11 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
   const answers = useLatest(answer);
   useEffect(() => {
     const el = area.current;
-    const window = el?.ownerDocument.defaultView;
-    if (keys !== 'window' || !el || !window) return;
-    const heard = (event: KeyboardEvent): void => {
-      if (!isCovered(el)) answers.current(event);
-    };
-    window.addEventListener('keydown', heard);
-    return () => window.removeEventListener('keydown', heard);
+    if (keys !== 'window' || !el) return;
+    const doc = el.ownerDocument;
+    return hearKeys(doc, (event) => {
+      if (heardIn(doc, event, event.target as Element | null)(el)) answers.current(event);
+    });
   }, [keys, answers]);
 
   // --------------------------------------------------------------------------------------- the ground's menu
