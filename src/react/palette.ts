@@ -70,6 +70,9 @@ export type PaletteProps = Controlled<readonly PaletteColour[]> &
     /** What follows a deleted colour keeps the one it was drawn with: your onCommit gives each value through letGo. The
      *  question then says so; left out, it says that each goes back to the colour it had when it was linked. */
     followersKeep?: boolean;
+    /** Opacity offered and kept, for every colour. Default false: only one that has an opacity is offered it, until it is made
+     *  opaque, and a code typed for any other is kept without. */
+    alpha?: boolean;
     /** Colours can be added, renamed, recoloured, put in order and deleted. Left out: shown and chosen only. */
     editable?: boolean;
     /** Ids for new colours. Default crypto.randomUUID. Never one that was used before: a value may still follow it. */
@@ -133,7 +136,7 @@ function anId(): string {
 }
 
 export function Palette(props: PaletteProps): JSX.Element {
-  const { groups, usedBy, layout = 'list', loading = false, followersKeep = false } = props;
+  const { groups, usedBy, layout = 'list', loading = false, alpha = false, followersKeep = false } = props;
   const editable = Boolean(props.editable) && !loading;
   const compact = layout === 'compact';
   const words = usePaletteMessages();
@@ -540,7 +543,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     anchor: pickAt,
     ...(compact ? {} : { ...beside.current, align: 'start' }),
     palette: [],
-    alpha: over?.alpha ?? false,
+    alpha: alpha || over?.alpha === true,
     onInput: (to, gesture) => latest.current.props.onInput?.(withPicked(to.value, latest.current.colours), gesture),
     onCancel: (from, gesture) => latest.current.props.onCancel?.(withPicked(from.value, latest.current.props.value ?? latest.current.colours), gesture),
   });
@@ -609,8 +612,8 @@ export function Palette(props: PaletteProps): JSX.Element {
       'aria-activedescendant': inHand === null ? undefined : optionId(inHand),
       'aria-keyshortcuts': editable ? ['Space', '⌥ ↑', '⌥ ↓'].map((keys) => ariaKeys(keys, platform)).join(' ') : undefined,
       className: 'pu-palette__list',
-      // One that is not opaque: every code has the room of two figures more.
-      'data-clear': drawn.some((colour) => parseColour(colour.value)?.a !== 1) || undefined,
+      // One that is not opaque, or may be made so: every code has the room of two figures more.
+      'data-clear': alpha || over?.alpha || drawn.some((colour) => parseColour(colour.value)?.a !== 1) || undefined,
       tabIndex: 0,
       onPointerDownCapture,
       onClick,

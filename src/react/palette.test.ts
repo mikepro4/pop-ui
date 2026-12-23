@@ -630,6 +630,25 @@ test('a colour with an opacity is offered one in its picker, and keeps the strip
   assert.ok(there('.pu-colourpicker__clear'), 'nothing under the pointer goes while it is open');
 });
 
+test('with `alpha` every colour is offered an opacity, and keeps the one typed; left out, an opaque one stays opaque. The codes stand where they stood', async () => {
+  for (const alpha of [true, false]) {
+    const m = show(alpha ? { alpha } : {});
+    toList();
+    assert.equal(list().hasAttribute('data-clear'), alpha, 'the room of a longer code is there before there is one');
+    hit(' ');
+    assert.equal(there('.pu-colourpicker__clear'), alpha);
+    act(() => code().focus());
+    await typeInto(code(), '3cb4c880');
+    hit('Enter', {}, code());
+    assert.equal(app.commits.length, alpha ? 1 : 0, 'what is seen has not changed');
+    await typeInto(code(), '#ff000080');
+    hit('Enter', {}, code());
+    assert.equal(app.value()[0]!.value, alpha ? '#ff000080' : '#ff0000');
+    assert.equal(list().hasAttribute('data-clear'), alpha);
+    m.unmount();
+  }
+});
+
 test('a space that a name goes on with, typed straight after its letters, is the name’s; any other opens the picker', async () => {
   const start = [COLOURS[0]!, { id: 'e', name: 'Colour 5', value: '#446644' }, { id: 'f', name: 'Colour 7', value: '#664466' }, COLOURS[2]!];
   const m = show({}, { start });
