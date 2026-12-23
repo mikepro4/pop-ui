@@ -66,8 +66,8 @@ test('a spring’s line has the room of its widest, whatever it says, and the bu
   // It is written left to right, and stands beside the facts where the page runs the other way.
   assert.deepEqual([decl('.pu-springpad__line', 'direction'), decl('.pu-springpad__line:dir(rtl)', 'text-align')], ['ltr', 'right']);
   assert.equal(decl('.pu-springpad__key', 'min-height'), 'var(--pu-button-h)');
-  // The words of a quiet button end where the picture does, not its unseen edge.
-  assert.equal(decl('.pu-springpad__settle', 'margin-inline'), 'auto calc(-1 * var(--pu-button-pad))');
+  // At the line's end and no farther: a section cuts what hangs past its rows, the button's ground with it.
+  assert.deepEqual(['margin-inline-start', 'margin-inline', 'margin-inline-end', 'margin-right'].map((prop) => decl('.pu-springpad__settle', prop)), ['auto', undefined, undefined, undefined]);
 });
 
 test('a pad that is off is dimmed whole: what it draws and what it says; its controls dim themselves', () => {

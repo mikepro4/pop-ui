@@ -249,15 +249,15 @@
     opacity: 1;
   }
 
-  /* A line of its own, as tall with the button as without: nothing under the pad moves as it comes and goes. Its words
-     end where the picture does. */
+  /* A line of its own, as tall with the button as without: nothing under the pad moves as it comes and goes. The button's
+     ground ends where the picture does: a section cuts what hangs past its rows. */
   .pu-springpad__key {
     display: flex;
     min-height: var(--pu-button-h);
   }
 
   .pu-springpad__settle {
-    margin-inline: auto calc(-1 * var(--pu-button-pad));
+    margin-inline-start: auto;
   }
 
   .pu-springpad__reason {
