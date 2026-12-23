@@ -6,7 +6,7 @@ import { fingerScreen, fire, hover, mount, placeAt, press, rightClick, sizeAll, 
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
-import { act, createElement as h, useState } from 'react';
+import { act, createElement as h, useState, type ReactElement } from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
 import { Popover } from './popover.ts';
 import { layersOpen } from './layers.ts';
@@ -243,6 +243,19 @@ test('at a point: opened beside it, flipped at the window’s right edge; focus 
   typeKey(panel()!, 'Escape');
   same(panel(), null);
   same(active(), surface);
+  restore();
+  m.unmount();
+});
+
+test('a second line that comes while it is open: it stands anew, by the room it takes now', () => {
+  let restore = sizeAll('pu-menu', 220, 120);
+  const menu = (more?: string): ReactElement => h(Menu, { anchor: { x: 300, y: 700 }, open: true, label: 'Layer', items: [{ id: 'a', label: 'Rename', ...(more ? { more } : {}) }] });
+  const m = mount(menu());
+  const top = parseFloat(panel()!.style.top);
+  restore();
+  restore = sizeAll('pu-menu', 220, 150);
+  m.render(menu('Its name in the list'));
+  assert.equal(parseFloat(panel()!.style.top), top - 30);
   restore();
   m.unmount();
 });
@@ -625,6 +638,18 @@ test('openedBy says how a menu at a point was opened: the keyboard lands on its 
   m.unmount();
 });
 
+test('openedBy the keyboard, with a trigger: at a desk a press with the pointer too lands on the first line', () => {
+  const tree = (density: string, openedBy?: 'keyboard') => h('div', { 'data-density': density }, h(Menu, { label: 'M', ...(openedBy ? { openedBy } : {}), trigger: h('button', { type: 'button', id: 't' }, 'T'), items: [{ id: 'a', label: 'Alpha' }] }));
+  const m = mount(tree('compact', 'keyboard'));
+  press(m.find('#t')!, { clientX: 5, clientY: 5 });
+  same(active(), line('a'));
+  m.render(h('div'));
+  m.render(tree('compact'));
+  press(m.find('#t')!, { clientX: 5, clientY: 5 });
+  same(active(), panel(), 'without it, the menu itself, as ever');
+  m.unmount();
+});
+
 test('at a point taken on an element that can take focus, focus goes back to it, unless what had focus was inside it', () => {
   let close: () => void = () => {};
   function Owner(props: { from: () => HTMLElement | null }) {
@@ -746,6 +771,50 @@ test('the window losing focus closes it and gives focus back as Esc does; a fram
   await blur(false);
   assert.deepEqual(seen, [false]);
   n.unmount();
+});
+
+test('a line’s second line: what it does, in a few words, is read as its description, and the reason after it', () => {
+  const m = mount(
+    h(Menu, {
+      label: 'Add',
+      items: [
+        { id: 'picture', label: 'Picture…', more: 'From this device', keys: '⌘ U' },
+        { id: 'page', label: 'Web page…', more: 'By its address', disabled: 'Not while this is offline' },
+        { id: 'plain', label: 'Plain' },
+      ],
+      trigger: h('button', { type: 'button', id: 'trigger' }, 'Add'),
+    }),
+  );
+  press(m.find('#trigger')!);
+  const first = line('picture')!;
+  const second = first.querySelector('.pu-menu__more')!;
+  assert.equal(second.textContent, 'From this device');
+  assert.equal(first.getAttribute('aria-label'), 'Picture…', 'its name is its label alone');
+  assert.equal(first.getAttribute('aria-describedby'), second.id, 'and the rest describes it');
+  assert.equal(first.querySelector('.pu-menu__text > .pu-menu__word')!.textContent, 'Picture…', 'the label stands over it');
+  assert.ok(first.querySelector('.pu-menu__keys'), 'its keys are still at the end');
+  const off = line('page')!;
+  assert.deepEqual(
+    off.getAttribute('aria-describedby')!.split(' ').map((id) => dom.document.getElementById(id)?.textContent),
+    ['By its address', 'Not while this is offline'],
+    'a line out of use says what it does and why it is not to be had',
+  );
+  const plain = line('plain')!;
+  assert.equal(plain.getAttribute('aria-label'), null, 'a line without one is drawn as it was');
+  assert.equal(plain.querySelector('.pu-menu__text'), null);
+  m.unmount();
+});
+
+test('a second line that arrives or changes while the menu is open is drawn', () => {
+  const items = (more?: string): MenuEntry[] => [{ id: 'picture', label: 'Picture…', ...(more ? { more } : {}) }];
+  const menu = (more?: string) => h(Menu, { anchor: { x: 10, y: 10 }, open: true, label: 'Add', items: items(more) });
+  const m = mount(menu());
+  assert.equal(dom.document.querySelector('.pu-menu__more'), null);
+  m.render(menu('From this device'));
+  assert.equal(dom.document.querySelector('.pu-menu__more')?.textContent, 'From this device');
+  m.render(menu('From this computer'));
+  assert.equal(dom.document.querySelector('.pu-menu__more')?.textContent, 'From this computer');
+  m.unmount();
 });
 
 test('on a phone what the browser moves a script may move on in that frame: the menu goes along still; and below the window its trigger is out of sight too', () => {

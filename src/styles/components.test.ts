@@ -55,6 +55,14 @@ test('a menu line is one line, and the menu is as wide as its longest line, up t
   assert.equal(decl('.pu-menu__group', 'white-space'), 'nowrap');
 });
 
+test('a line’s second line stands under its label and is read whole: it makes the menu wider only so far, then it wraps; the row is 40 px', () => {
+  assert.equal(decl('.pu-menu__line:has(> .pu-menu__text)', 'min-height'), '40px');
+  assert.equal(decl('.pu-menu__more', 'white-space'), 'normal');
+  assert.equal(decl('.pu-menu__more', 'text-overflow'), undefined, 'not cut');
+  assert.deepEqual(['width', 'min-width', 'max-width'].map((p) => decl('.pu-menu__more', p)), ['max-content', '100%', '20em']);
+  assert.equal(decl('.pu-sheetmenu__more', 'white-space'), 'normal', 'in the sheet of lines too');
+});
+
 test('the sheet of lines: lines a finger’s height, each word on one line, a reason whole under it, no ring round its list or a line in hand', () => {
   assert.equal(decl('.pu-sheetmenu__line', 'min-height'), '48px');
   assert.equal(decl('.pu-sheetmenu__line', 'white-space'), 'nowrap');
@@ -85,6 +93,7 @@ test('in a contrast theme a disabled line of the sheet of lines is GrayText, its
   const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
   assert.equal(colour('.pu-sheetmenu__line[aria-disabled]'), 'GrayText');
   assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why'), 'GrayText', 'the reason does not keep its own ink');
+  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more'), 'GrayText', 'nor what it does');
 });
 
 test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {

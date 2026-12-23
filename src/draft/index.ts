@@ -163,6 +163,18 @@ export { JobRows } from '../react/job-rows.ts';
 export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
 export { CHAT_MESSAGES } from '../react/chat-messages.ts';
 export type { ChatMessages } from '../react/chat-messages.ts';
+// What is typed in it: the field a message is written in, with what goes with it.
+export { Composer } from '../react/composer.ts';
+export type { ComposerProps, ComposerSend } from '../react/composer.ts';
+// Over it, the next steps that came with an answer.
+export { Suggestions } from '../react/suggestions.ts';
+export type { SuggestionsProps } from '../react/suggestions.ts';
+// Beside Send, or in a head: who answers.
+export { AnswererChip } from '../react/answerer-chip.ts';
+export type { AnswererChipProps, AnswererState } from '../react/answerer-chip.ts';
+// In a chat's place, or anywhere: a few steps to take before something works.
+export { StepsCard } from '../react/steps-card.ts';
+export type { CardStep, CardStepState, StepsCardProps } from '../react/steps-card.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):

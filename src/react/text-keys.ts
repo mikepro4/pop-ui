@@ -52,6 +52,10 @@ function nameOf(press: TextPress): string {
   return place ? place[1]!.toLowerCase() : press.key;
 }
 
+/** Whether the key is an input method's: of the word being made, or the ↵ that ends it, which Safari sends after the word
+ *  has ended, as key 229. */
+export const isMethodKey = (press: { isComposing: boolean; keyCode: number }): boolean => press.isComposing || press.keyCode === 229;
+
 /** Whether the key is the text's. */
 export function keepsKey(press: TextPress, platform: Platform): boolean {
   // A sign written with AltGr is the text's, whatever is held to write it.

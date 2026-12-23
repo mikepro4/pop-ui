@@ -11,11 +11,13 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { LockIcon } from '../icons/icons.ts';
 import { Angle } from './angle.ts';
+import { AnswererChip } from './answerer-chip.ts';
 import { Button } from './button.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
 import { CommandPalette } from './command-palette.ts';
+import { Composer } from './composer.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { DialField } from './dial-field.ts';
 import { Dial } from './dial.ts';
@@ -47,6 +49,7 @@ import { Sheet } from './sheet.ts';
 import { SideNav } from './side-nav.ts';
 import { Steps } from './steps.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { Swatch } from './swatch.ts';
 import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
@@ -152,6 +155,9 @@ const LINES: readonly Line[] = [
   { of: 'steps', at: '.pu-steps__fold', part: h(Steps, { steps: [{ id: 's', label: 'Read the brief', state: 'done' }], over: 'done' }) },
   { of: 'talk-turns', at: '.pu-talk__change', part: h(Talk, { turns: [{ kind: 'answer', id: 't', by: 'Helper', state: 'done', text: 'Wider now', changes: [{ id: 'c', label: 'Title', where: 'Scene 1' }] }], onGoTo: tell }) },
   { of: 'talk-turns', at: '.pu-talk__reply', part: h(Talk, { turns: [{ kind: 'question', id: 'q', by: 'Helper', text: 'Which one?', replies: ['This', 'That'] }], onReply: tell }) },
+  { of: 'composer', at: '.pu-composer__send', part: h(Composer, { onSend: tell }) },
+  { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
+  { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
   { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, form: 'phone' }) },
   { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: tell }, groups: [{ id: 'g', items: places }] }) },

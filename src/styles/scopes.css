@@ -228,6 +228,23 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 40px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 12.5px;
+    --pu-composer-pad: 9px 6px;
+    --pu-composer-pad-inline: 10px 8px;
+    --pu-composer-send: 28px;
+    --pu-composer-stop: 18px;
+    --pu-composer-chip: 24px;
+    --pu-composer-line: 32px;
+    --pu-composer-folded: 40px;
+    /* Next steps over the field: the room between two pills, and either side of a pill's words. */
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 9px;
+    /* Who answers: the room before its sign and after what follows its name. */
+    --pu-answerer-pad: 7px 8px;
+    /* The circle a step's number stands in. */
+    --pu-stepscard-number: 22px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 8px;
@@ -434,6 +451,20 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 48px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 14px;
+    --pu-composer-pad: 11px 8px;
+    --pu-composer-pad-inline: 12px 8px;
+    --pu-composer-send: 36px;
+    --pu-composer-stop: 24px;
+    --pu-composer-chip: 32px;
+    --pu-composer-line: 40px;
+    --pu-composer-folded: 48px;
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 12px;
+    --pu-answerer-pad: 10px 11px;
+    --pu-stepscard-number: 22px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 8px;
@@ -641,6 +672,20 @@
     --pu-talk-back-press: auto;
     --pu-talk-said-areas: "went went" ". said" "back back";
     --pu-jobs-row: 56px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 16px;
+    --pu-composer-pad: 12px 8px;
+    --pu-composer-pad-inline: 16px 8px;
+    --pu-composer-send: 44px;
+    --pu-composer-stop: 28px;
+    --pu-composer-chip: 36px;
+    --pu-composer-line: 44px;
+    --pu-composer-folded: 56px;
+    --pu-suggestions-gap: 8px;
+    --pu-suggestions-pad: 16px;
+    --pu-answerer-pad: 13px 14px;
+    --pu-stepscard-number: 32px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 13px;
@@ -846,6 +891,20 @@
       --pu-talk-back-press: auto;
       --pu-talk-said-areas: "went went" ". said" "back back";
       --pu-jobs-row: 56px;
+      /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+         the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+      --pu-composer-type: 16px;
+      --pu-composer-pad: 12px 8px;
+      --pu-composer-pad-inline: 16px 8px;
+      --pu-composer-send: 44px;
+      --pu-composer-stop: 28px;
+      --pu-composer-chip: 36px;
+      --pu-composer-line: 44px;
+      --pu-composer-folded: 56px;
+      --pu-suggestions-gap: 8px;
+      --pu-suggestions-pad: 16px;
+      --pu-answerer-pad: 13px 14px;
+      --pu-stepscard-number: 32px;
       /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
          room from the box to the read-out, which stands clear of the squares. */
       --pu-selection-handle: 13px;
