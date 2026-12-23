@@ -1,0 +1,996 @@
+/*
+ * The whole film: a side (as wide as the timeline's names: how many scenes and how long, Find, the tools), and beside
+ * it a scroller holding the sheet: the film's ruler, the acts over their scenes and the strip of tiles, with a map of
+ * the whole under it. Under a finger the side is a row of tools with the acts as chips after it, and the map stands
+ * over the strip. Time runs left to right in every direction of the page.
+ *
+ * Where a tile, an act or the playhead stands is written on it in pixels by the part that draws it: a scene is never
+ * drawn narrower than a target, so no single scale places them all.
+ *
+ *   open        an even 2 px accent ring outside the tile
+ *   chosen      an even 1.5 px ring of the accent's line
+ *   the keys    an even 1.5 px accent ring inside it, on the tile they are on
+ *   left out    by Find: at 22%
+ *   carried     lifted with a shadow over the others, which make room in 140 ms
+ *   not ready   a whole ring in its corner; a failure a round dot there: never a line along an edge
+ *
+ * In a low timeline the strip comes first: the map gives its height to it, then the acts.
+ */
+
+@layer pop-ui.components {
+  .pu-scenes {
+    position: relative;
+    z-index: 0;
+    /* Its own stacking context: the acts and tiles 0, the open one 1, the one under the pointer 2, carried ones 3, the
+       playhead 4, the ruler with its flag 5, the length in hand 6. */
+    isolation: isolate;
+    display: grid;
+    /* What the timeline has left under its head; where the timeline is as tall as what it holds, a height of its own. */
+    flex: 1 1 var(--pu-scenes-height);
+    grid-template-areas: var(--pu-scenes-areas);
+    grid-template-rows: var(--pu-scenes-rows);
+    grid-template-columns: var(--pu-timeline-names) minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    container: pu-scenes / size;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Outside a timeline: a panel of its own. */
+  .pu-scenes[data-alone] {
+    height: var(--pu-scenes-height);
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  /* ------------------------------------------------------------------------------------------------------ side */
+
+  .pu-scenes__side {
+    position: relative;
+    display: flex;
+    flex-flow: var(--pu-scenes-side);
+    grid-area: side;
+    gap: var(--pu-row-gap);
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 var(--pu-space-2) var(--pu-space-2);
+    scrollbar-width: none;
+  }
+
+  /* As the timeline's corner beside its ruler: on the same line, over the same hairline. */
+  .pu-scenes__corner {
+    display: var(--pu-desk-only);
+    flex: none;
+    height: var(--pu-timeline-ruler);
+    margin: 0 calc(-1 * var(--pu-space-2)) var(--pu-space-1);
+    padding: 0 var(--pu-space-2) 0 var(--pu-space-3);
+    background: linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat;
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: calc(var(--pu-timeline-ruler) - 1px);
+    white-space: nowrap;
+  }
+
+  /* Words with numbers in them read in their own direction, whichever way the page does. */
+  .pu-scenes__many,
+  .pu-scenes__found,
+  .pu-scenes__chosen > span,
+  .pu-scenes__act-holds {
+    unicode-bidi: plaintext;
+  }
+
+  .pu-scenes__many {
+    float: inline-start;
+    color: var(--pu-ink-2);
+    font-weight: var(--pu-weight-label);
+  }
+
+  .pu-scenes__whole {
+    float: inline-end;
+    color: var(--pu-ink-3);
+    direction: ltr;
+  }
+
+  .pu-scenes__search {
+    display: var(--pu-desk-only);
+    flex: none;
+  }
+
+  .pu-scenes__find {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    height: max(24px, var(--pu-target));
+    padding-inline: var(--pu-space-2);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-scenes__find > svg {
+    flex: none;
+  }
+
+  /* The ring of what is typed in stands round the whole field, its glass and its count with it. */
+  .pu-scenes__find:focus-within {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-scenes__field {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+  }
+
+  .pu-scenes__field:focus {
+    box-shadow: none;
+  }
+
+  .pu-scenes__field::placeholder {
+    color: var(--pu-ink-3);
+    opacity: 1;
+  }
+
+  .pu-scenes__field::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .pu-scenes__found {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-scenes__goes {
+    display: var(--pu-touch-only);
+    flex: none;
+  }
+
+  .pu-scenes__goes > .pu-scenes__tool + .pu-scenes__tool {
+    margin-inline-start: var(--pu-row-gap);
+  }
+
+  .pu-scenes__tools {
+    display: flex;
+    flex: none;
+    gap: var(--pu-row-gap);
+  }
+
+  .pu-scenes__tool[data-tone="quiet"]:not([data-pressed]) {
+    padding-inline: var(--pu-space-1-5) var(--pu-space-2);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-scenes__tool[data-tone="quiet"]:not([data-pressed], [data-disabled]):hover {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-scenes__chosen {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: max(24px, var(--pu-target));
+    margin: 0;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  /* Under a finger: the acts as a row that scrolls, on a line of its own unless there is room beside the tools. */
+  .pu-scenes__chips {
+    position: relative;
+    display: var(--pu-touch-only);
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-scenes__chip {
+    height: var(--pu-target);
+    margin: 0;
+    padding: 0 var(--pu-chips-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-1);
+    color: var(--pu-ink-2);
+    font: var(--pu-font-label);
+    cursor: var(--pu-cursor-arrow);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-scenes__chip + .pu-scenes__chip {
+    margin-inline-start: var(--pu-chips-gap);
+  }
+
+  .pu-scenes__chip[data-open] {
+    background: var(--pu-scenes-act-open);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-scenes__chip > .pu-scenes__act-name {
+    font: inherit;
+  }
+
+  /* In line with the strip's first tile and its last; with nothing drawn in it, it takes no room. */
+  .pu-scenes__map {
+    grid-area: map;
+    min-width: 0;
+    padding: 0 12px 4px;
+  }
+
+  .pu-scenes__map:empty {
+    display: none;
+  }
+
+  /* ----------------------------------------------------------------------------------------------------- sheet */
+
+  .pu-scenes__scroller {
+    position: relative;
+    grid-area: strip;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    contain: inline-size;
+    overscroll-behavior: contain;
+    direction: ltr;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* The whole room of the view even with no scene in it: its ruler's line and what it says stand there. */
+  .pu-scenes__sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 100%;
+    height: 100%;
+  }
+
+  .pu-scenes__ruler {
+    position: relative;
+    z-index: 5;
+    flex: none;
+    height: var(--pu-timeline-ruler);
+    background: linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat;
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-scenes__counts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .pu-scenes__count {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 7px 0 0 3px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-timeline-count-type) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-scenes__count::before {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    height: 8px;
+    background: var(--pu-ink-off);
+    content: "";
+  }
+
+  /* A number with no room after its mark stands before it, never cut by the strip's end. */
+  .pu-scenes__count[data-before] {
+    padding: 7px 3px 0 0;
+    translate: -100% 0;
+  }
+
+  .pu-scenes__count[data-before]::before {
+    right: 0;
+    left: auto;
+  }
+
+  .pu-scenes__ready {
+    position: absolute;
+    top: 100%;
+    height: var(--pu-scenes-band);
+    border-radius: calc(var(--pu-scenes-band) / 2);
+    corner-shape: round;
+    background: color-mix(in srgb, var(--pu-success) 70%, transparent);
+    pointer-events: none;
+  }
+
+  .pu-scenes__flag {
+    position: absolute;
+    top: 5px;
+    left: 0;
+    height: var(--pu-timeline-pill);
+    padding: 0 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
+    font: 650 var(--pu-timeline-count-type) / var(--pu-timeline-pill) var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-scenes__playhead {
+    position: absolute;
+    top: calc(5px + var(--pu-timeline-pill));
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--pu-ink-1);
+    pointer-events: none;
+  }
+
+  .pu-scenes__flag[hidden],
+  .pu-scenes__playhead[hidden],
+  .pu-scenes__tag[hidden] {
+    display: none;
+  }
+
+  .pu-scenes__empty {
+    position: absolute;
+    inset: var(--pu-timeline-ruler) 0 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+  }
+
+  /* ------------------------------------------------------------------------------------------------------ acts */
+
+  .pu-scenes__acts {
+    position: relative;
+    display: var(--pu-desk-only);
+    flex: none;
+    height: var(--pu-scenes-acts);
+    margin-top: var(--pu-space-2);
+  }
+
+  /* A bracket over its scenes by its whole fill, never by a line along one edge. */
+  .pu-scenes__act {
+    --pu-press-scale: calc(1 - 0.01 * var(--pu-motion));
+    position: absolute;
+    top: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--pu-scenes-tile-radius) - 2px);
+    background-color: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: 600 11.5px / var(--pu-scenes-acts) var(--pu-font-sans);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-scenes__act:hover {
+    background-color: var(--pu-well-hover);
+  }
+
+  .pu-scenes__act[data-open] {
+    background-color: var(--pu-scenes-act-open);
+  }
+
+  .pu-scenes__act[data-open]:hover {
+    background-color: color-mix(in srgb, var(--pu-ink-1) 6%, var(--pu-scenes-act-open));
+  }
+
+  .pu-scenes__act:active {
+    scale: var(--pu-press-scale);
+  }
+
+  /* One line that wraps: a word that does not fit whole goes to a second line, which is not seen. The words keep in view
+     while their act does. */
+  .pu-scenes__act-words {
+    position: sticky;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--pu-space-1-5);
+    width: fit-content;
+    max-width: 100%;
+    height: var(--pu-scenes-acts);
+    padding: 0 var(--pu-space-2) 0 2px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  /* Nothing wide on the first line, so that the name itself can go to the second. */
+  .pu-scenes__act-first {
+    flex: none;
+    width: 0;
+    height: 100%;
+  }
+
+  .pu-scenes__act-name,
+  .pu-scenes__act-holds {
+    flex: none;
+  }
+
+  .pu-scenes__act-holds {
+    color: var(--pu-ink-2);
+    font-weight: var(--pu-weight-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ----------------------------------------------------------------------------------------------------- tiles */
+
+  .pu-scenes__strip {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  /* The ring of the keys is on the tile they are on, not round the whole strip. */
+  .pu-scenes__strip:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-scenes__tile {
+    --pu-scenes-name: var(--pu-ink-1);
+    --pu-scenes-number: var(--pu-ink-3);
+    --pu-scenes-said: var(--pu-ink-2);
+    --pu-scenes-hatch: rgb(var(--pu-ink-rgb) / 0.5);
+    position: absolute;
+    top: var(--pu-space-2);
+    bottom: var(--pu-space-2);
+    /* Clipped and not hidden: a tile is no scroller, so its words can stay in view as the strip goes by. */
+    overflow: clip;
+    border-radius: var(--pu-scenes-tile-radius);
+    background: var(--pu-well);
+    cursor: var(--pu-cursor-arrow);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-scenes__tile[data-pictured] {
+    --pu-scenes-name: var(--pu-over-ink);
+    --pu-scenes-number: rgb(255 255 255 / 0.6);
+    --pu-scenes-said: rgb(255 255 255 / 0.7);
+    --pu-scenes-hatch: rgb(255 255 255 / 0.5);
+  }
+
+  .pu-scenes__tile:hover {
+    z-index: 2;
+    background: var(--pu-well-hover);
+  }
+
+  /*
+   * The edge of every tile, over its picture and the hatch in its corner, bent as the tile is: by the tokens the tile is
+   * bent by, never by `inherit`. An `inherit` of a property that does not inherit makes a browser work out the style of
+   * all that is inside a tile again each time the tile moves: 45 tiles a frame, and a pinch no longer keeps up.
+   */
+  .pu-scenes__tile::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: var(--pu-scenes-tile-radius);
+    corner-shape: var(--pu-corner-shape);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    pointer-events: none;
+    content: "";
+  }
+
+  .pu-scenes__tile[data-chosen] {
+    box-shadow: 0 0 0 1.5px var(--pu-accent-line);
+  }
+
+  .pu-scenes__tile[data-open] {
+    z-index: 1;
+    box-shadow: 0 0 0 2px var(--pu-accent);
+  }
+
+  .pu-scenes__strip:focus-visible .pu-scenes__tile[data-active]::after,
+  .pu-scenes[data-find] .pu-scenes__tile[data-active]::after {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-scenes__tile[data-dim] {
+    opacity: var(--pu-scenes-dim);
+  }
+
+  /* Drawn wider than its scene lasts: a hatched corner. Its time is the ruler's to say. */
+  .pu-scenes__tile[data-widened]::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    width: 8px;
+    height: 8px;
+    background: repeating-linear-gradient(135deg, var(--pu-scenes-hatch) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+    content: "";
+  }
+
+  .pu-scenes__picture {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .pu-scenes__picture > :where(img, video, canvas, svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* One line that wraps: the length gives way to the name before the name is cut, and is then on a line not seen. */
+  .pu-scenes__foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 5px;
+    height: 28px;
+    padding: 11px 7px 5px;
+    color: var(--pu-scenes-said);
+    font: var(--pu-weight-body) 10.5px / 12px var(--pu-font-sans);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* The shade is whole where the words stand, so they hold on the whitest picture. */
+  .pu-scenes__tile[data-pictured] > .pu-scenes__foot {
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--pu-scenes-shade) 40%, transparent) 5px, var(--pu-scenes-shade) 13px);
+  }
+
+  .pu-scenes__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pu-scenes__said {
+    position: sticky;
+    left: 7px;
+    display: flex;
+    gap: 5px;
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .pu-scenes__number {
+    flex: none;
+    color: var(--pu-scenes-number);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-scenes__name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pu-scenes-name);
+    font-weight: 550;
+    text-overflow: ellipsis;
+  }
+
+  .pu-scenes__length {
+    display: none;
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-scenes__tile[data-timed] .pu-scenes__length {
+    display: block;
+  }
+
+  /* Too narrow for a name: the number alone, in the middle. */
+  .pu-scenes__tile[data-narrow] > .pu-scenes__foot {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .pu-scenes__tile[data-narrow] .pu-scenes__title {
+    flex: none;
+  }
+
+  .pu-scenes__tile[data-narrow] .pu-scenes__said {
+    position: static;
+  }
+
+  .pu-scenes__tile[data-narrow] .pu-scenes__name {
+    display: none;
+  }
+
+  .pu-scenes__mark {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 12px;
+    height: 12px;
+    color: var(--pu-ink-2);
+    pointer-events: none;
+  }
+
+  .pu-scenes__tile[data-narrow] > .pu-scenes__mark {
+    left: calc(50% - 6px);
+  }
+
+  /* A whole ring at every share: the part that is here in ink, the rest a fill, never a gap. */
+  .pu-scenes__share {
+    --pu-scenes-share: 0;
+    width: 12px;
+    height: 12px;
+    background: conic-gradient(var(--pu-ink-2) calc(var(--pu-scenes-share) * 1turn), var(--pu-fill-3) 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
+  }
+
+  .pu-scenes__failed {
+    width: 6px;
+    height: 6px;
+    background: var(--pu-danger);
+  }
+
+  .pu-scenes__tile[data-pictured] .pu-scenes__failed {
+    box-shadow: 0 0 0 2px var(--pu-over-ground);
+  }
+
+  .pu-scenes__grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    display: var(--pu-desk-only);
+    /* Never more than a quarter of the narrowest tile: its middle is still a press on the scene. */
+    width: min(8px, 25%);
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-scenes__grip[data-pu-grip="start"] {
+    left: 0;
+  }
+
+  .pu-scenes__grip[data-pu-grip="end"] {
+    right: 0;
+  }
+
+  .pu-scenes__grip::before {
+    position: absolute;
+    top: calc(50% - 7px);
+    left: calc(50% - 1px);
+    width: 2px;
+    height: 14px;
+    border-radius: 1px;
+    corner-shape: round;
+    background: var(--pu-timeline-grip);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+    content: "";
+  }
+
+  .pu-scenes__tile[data-pictured] > .pu-scenes__grip::before {
+    background: rgb(255 255 255 / 0.9);
+  }
+
+  .pu-scenes__tile:hover > .pu-scenes__grip::before {
+    opacity: 1;
+  }
+
+  .pu-scenes__more {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 3;
+    display: var(--pu-desk-only);
+    width: 20px;
+    height: 20px;
+    padding: 4px;
+    border-radius: 5px;
+    background: rgb(0 0 0 / 0.55);
+    color: var(--pu-over-ink);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-scenes__more > svg {
+    display: block;
+  }
+
+  .pu-scenes__tile:hover > .pu-scenes__more {
+    opacity: 1;
+  }
+
+  .pu-scenes__tile[data-narrow] > .pu-scenes__more {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------- held in a hand */
+
+  .pu-scenes__sheet[data-carrying] {
+    cursor: var(--pu-cursor-grabbing);
+  }
+
+  .pu-scenes__sheet[data-carrying] .pu-scenes__tile {
+    transition: translate var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  .pu-scenes__sheet[data-carrying] :is(.pu-scenes__acts, .pu-scenes__ready, .pu-scenes__playhead) {
+    opacity: 0.3;
+  }
+
+  /* The flag stands over the ruler's numbers: it is pale by colours of its own, and they are never read through it. */
+  :where(.pu-scenes__sheet[data-carrying]) .pu-scenes__flag {
+    background: color-mix(in srgb, var(--pu-ink-1) 30%, var(--pu-ground-panel));
+    color: var(--pu-ink-1);
+  }
+
+  .pu-scenes__sheet .pu-scenes__tile[data-lifted] {
+    z-index: 3;
+    background: var(--pu-ground-raised);
+    box-shadow:
+      0 0 0 2px var(--pu-accent),
+      var(--pu-timeline-bar-lift);
+    transition: none;
+  }
+
+  /* While scenes are carried nothing under the hand answers a pointer passing over it. */
+  .pu-scenes__sheet[data-carrying] :is(.pu-scenes__grip, .pu-scenes__more) {
+    display: none;
+  }
+
+  .pu-scenes__tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    padding: 2px 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: 600 var(--pu-timeline-count-type) / 12px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Where a rested scene's or act's tooltip stands: its own box, taking no press. */
+  .pu-scenes__tip {
+    position: fixed;
+    pointer-events: none;
+  }
+
+  /* ----------------------------------------------------------------------------- go to and find, under a finger */
+
+  .pu-scenes__numbers {
+    display: grid;
+    gap: var(--pu-space-2);
+  }
+
+  .pu-scenes__group {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--pu-target), 1fr));
+    gap: var(--pu-space-2);
+  }
+
+  /* Where an act begins: a hairline between two straight rows. */
+  .pu-scenes__group + .pu-scenes__group {
+    padding-top: var(--pu-space-2);
+    background: linear-gradient(var(--pu-line), var(--pu-line)) top / 100% 1px no-repeat;
+  }
+
+  .pu-scenes__key {
+    height: max(28px, var(--pu-target));
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-number);
+    font-variant-numeric: tabular-nums;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-scenes__key:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-scenes__key[aria-current] {
+    background: var(--pu-scenes-act-open);
+  }
+
+  .pu-scenes__finder {
+    display: grid;
+    gap: var(--pu-space-2);
+  }
+
+  .pu-scenes__rows {
+    display: grid;
+    gap: 2px;
+  }
+
+  .pu-scenes__row {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    height: max(28px, var(--pu-target));
+    padding-inline: var(--pu-space-2);
+    border-radius: var(--pu-radius-control);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-scenes__row[aria-selected="true"] {
+    background: var(--pu-well);
+  }
+
+  .pu-scenes__row-number,
+  .pu-scenes__row-length {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-scenes__row-number {
+    min-width: 3ch;
+  }
+
+  .pu-scenes__row-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-scenes__none {
+    margin: 0;
+    padding: var(--pu-space-2);
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+    overflow-wrap: anywhere;
+  }
+
+  /* No key can be set on what is asked for: its field goes up to the end of the row. */
+  .pu-scenes__ask {
+    --pu-row-key: 0px;
+    min-width: min(240px, calc(100vw - 32px));
+  }
+
+  /* ------------------------------------------------------------------------------------------ a low timeline */
+
+  @container pu-scenes (height < 260px) and (width < 640px) {
+    .pu-scenes__map {
+      display: var(--pu-desk-only);
+    }
+  }
+
+  /* The chips stand after the tools, on one line that scrolls. */
+  @container pu-scenes (height < 208px) {
+    .pu-scenes__side {
+      flex-wrap: nowrap;
+    }
+
+    .pu-scenes__chips {
+      flex: none;
+      overflow: visible;
+    }
+
+    .pu-scenes__map {
+      display: var(--pu-desk-only);
+    }
+  }
+
+  @container pu-scenes (height < 146px) {
+    .pu-scenes__map {
+      display: none;
+    }
+  }
+
+  @container pu-scenes (height < 122px) {
+    .pu-scenes__acts {
+      display: none;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-scenes[data-alone] {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-scenes__find,
+    .pu-scenes__chip,
+    .pu-scenes__key,
+    .pu-scenes__act {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+
+    /* On the edge that lies over the picture: an outline of the tile's own is drawn under what is placed inside it. */
+    .pu-scenes__tile::after {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
+    }
+
+    .pu-scenes__tile[data-chosen]::after {
+      outline: 1px solid Highlight;
+    }
+
+    .pu-scenes__chip[data-open],
+    .pu-scenes__key[aria-current],
+    .pu-scenes__act[data-open] {
+      outline: 2px solid Highlight;
+    }
+
+    /* Inside the tile, which cuts off what is past its edge. */
+    .pu-scenes__tile[data-open]::after {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-scenes__strip:focus-visible .pu-scenes__tile[data-active]::after,
+    .pu-scenes[data-find] .pu-scenes__tile[data-active]::after,
+    .pu-scenes__row[aria-selected="true"] {
+      outline: 2px dashed Highlight;
+      outline-offset: -3px;
+    }
+
+    .pu-scenes__playhead,
+    .pu-scenes__flag,
+    .pu-scenes__tag {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .pu-scenes__ready,
+    .pu-scenes__grip::before,
+    .pu-scenes__failed {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-scenes__share {
+      background: conic-gradient(CanvasText calc(var(--pu-scenes-share) * 1turn), GrayText 0);
+      forced-color-adjust: none;
+    }
+  }
+}
