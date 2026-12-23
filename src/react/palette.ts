@@ -31,6 +31,7 @@ import { codeOf } from './colour-panel.ts';
 import { PickerView } from './colour-picker.ts';
 import { Confirm } from './confirm.ts';
 import { wholeCount, writeCount } from './count-words.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { useTouchScope } from './density.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { EmptyState } from './empty-state.ts';
@@ -41,7 +42,6 @@ import { isDragging, onceLifted } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useLanguage } from './language.ts';
-import { RenameField } from './layer-row.ts';
 import { byPointer } from './lift-guard.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -51,6 +51,7 @@ import { usePaletteMessages } from './palette-messages.ts';
 import { freeName, moveColour, placeBeside, sectionsOf, type Place } from './palette-model.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { cx, goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { RenameField } from './rename-field.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Swatch } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
@@ -502,7 +503,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       if (found >= 0) {
         stop();
         go(order[found]);
-      } else if (editable && here !== null && (key === 'Enter' || key === 'F2' || key === ' ' || key === 'Backspace' || key === 'Delete')) {
+      } else if (editable && here !== null && (key === 'Enter' || key === 'F2' || key === ' ' || isDeleteKey(event))) {
         // Swatches have no room for a name to be typed in: ↵ opens the colour there, as Space does.
         if (key === 'F2' && compact) return;
         stop();
@@ -835,5 +836,5 @@ function Naming(props: { name: string; label: string; row(): HTMLElement | null;
     if (!field.current || !row || !name || !list) return;
     Object.assign(field.current.style, { top: `${list.offsetTop + row.offsetTop}px`, left: `${list.offsetLeft + name.offsetLeft}px`, width: `${name.offsetWidth}px`, height: `${row.offsetHeight}px` });
   });
-  return h('div', { ref: field, className: 'pu-palette__naming' }, h(RenameField, { name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
+  return h('div', { ref: field, className: 'pu-palette__naming' }, h(RenameField, { className: 'pu-layerrow__field', name: props.name, label: props.label, onEnd: props.onEnd }));
 }

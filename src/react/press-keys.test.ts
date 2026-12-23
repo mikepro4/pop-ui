@@ -15,6 +15,7 @@ import { Button } from './button.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
+import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { DialField } from './dial-field.ts';
 import { Dial } from './dial.ts';
@@ -145,6 +146,8 @@ const LINES: readonly Line[] = [
   { of: 'lights', at: '.pu-lights__fold, .pu-lights__segment', part: lights },
   { of: 'library-browser', at: '.pu-librarybrowser__kind', part: library() },
   { of: 'library-browser', at: '.pu-sheet__done', part: library({ form: 'popover', title: 'Boxes', anchor: { x: 9, y: 9 } }), touch: true, low: 390 },
+  { of: 'library-details', at: '.pu-librarybrowser__rename', part: library({ items: [{ id: 'i', kind: 'one', name: 'Box', own: true }], onRename: tell }), before: () => press(one('.pu-librarybrowser__name')) },
+  { of: 'command-palette', at: '.pu-command__esc', part: h(CommandPalette, { open: true, onOpenChange: tell, sources: [] }) },
   { of: 'sheet', at: '.pu-sheet__back, .pu-sheet__done', part: h(Sheet, { title: 'More', detent: 'fit', detents: ['fit'], onBack: tell, onDetent: tell, children: 'Rows' }) },
   { of: 'steps', at: '.pu-steps__fold', part: h(Steps, { steps: [{ id: 's', label: 'Read the brief', state: 'done' }], over: 'done' }) },
   { of: 'talk-turns', at: '.pu-talk__change', part: h(Talk, { turns: [{ kind: 'answer', id: 't', by: 'Helper', state: 'done', text: 'Wider now', changes: [{ id: 'c', label: 'Title', where: 'Scene 1' }] }], onGoTo: tell }) },
@@ -172,7 +175,7 @@ const LINES: readonly Line[] = [
   { of: 'timeline', at: '[data-pu-key]', part: timeline(), itself: true, keys: ['Enter'] },
   { of: 'markers-drawn', at: '.pu-markers__tab, .pu-markers__end, .pu-workarea__grip, .pu-workarea__foot', part: timeline(h(Markers, { key: 'm', markers: [{ id: 'm', t: 1, long: 0.5, name: 'Drop' }], onMarkersCommit: tell, workArea: { from: 0.5, to: 1.5 }, onWorkAreaCommit: tell })), itself: true },
   { of: 'library-browser', at: '[data-item]', part: library(), itself: true },
-  { of: 'library-browser', at: '.pu-librarybrowser__name', part: library(), itself: true },
+  { of: 'library-tile', at: '.pu-librarybrowser__name', part: library(), itself: true },
   { of: 'panel-group', at: '.pu-dock__edge', part: h(PanelGroup, { children: [h(Panel, { key: 'p', id: 'p', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'Rows' }), h(PanelGroup.Fill, { key: 'f', children: 'Picture' })] }), itself: true, keys: ['Enter'] },
   // A slider that is drawn on a button: nothing there is pressed.
   { of: 'handle', at: '.pu-handle', part: h(Frame, { title: 'Glow' }, h(Handle, { kind: 'point', label: 'Glow', value: 'in the middle', x: 0.5, y: 0.5, onInput: tell, onCommit: tell })), keys: [] },
@@ -243,6 +246,7 @@ type Round = Partial<Line> & Pick<Line, 'of' | 'part'>;
 const ROUND: readonly Round[] = [
   { of: 'library-browser', part: library(mine) },
   { of: 'library-browser', part: library({ ...mine, onLike: tell }) },
+  { of: 'library-browser', part: library({ ...mine, onLike: tell, kinds: [{ id: 'one', label: 'Sounds', plays: true }], onPlay: tell }) },
   { of: 'library-browser', part: library({ ...mine, onLike: tell }), before: () => press(one('.pu-librarybrowser__name')) },
   { of: 'ease-library', part: eases('dock'), before: down('.pu-easelibrary__find') },
   { of: 'ease-library', part: eases('sheet'), before: down('.pu-easelibrary__find') },

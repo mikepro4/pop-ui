@@ -32,6 +32,7 @@ import { GripIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { HOLD_MOST, useCommitHold } from './commit-hold.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
 import { nextGesture } from './gesture.ts';
@@ -581,7 +582,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     } else if (event.altKey) return;
     else if (key === 'Home') to = all[0];
     else if (key === 'End') to = all[all.length - 1];
-    else if (key === 'Backspace' || key === 'Delete') {
+    else if (isDeleteKey(event)) {
       const now = chosenNow();
       // With a choice to make, only what is chosen; in a list that does not choose, the item in hand.
       const ids = now.length || props.onSelect ? now : [id];

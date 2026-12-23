@@ -175,13 +175,12 @@ function Lines(props: LinesProps): JSX.Element {
   const left = found(entries, query);
   const place = new Map(left.map((index, k) => [index, k + 1]));
   const icons = entries.some((entry) => isOption(entry) && entry.icon !== undefined);
-  // The entries as they stand, gathered by the label above them: a reader hears a group by its name.
+  // The entries as they stand, gathered by the label above them, up to a separator: a reader hears a group by its name.
   const groups: { label: string | undefined; index: number; nodes: ReactNode[] }[] = [{ label: undefined, index: -1, nodes: [] }];
   entries.forEach((entry, index) => {
-    const nodes = groups.at(-1)!.nodes;
     if (isOption(entry)) {
       if (!place.has(index)) return;
-      nodes.push(
+      groups.at(-1)!.nodes.push(
         h(Line, {
           key: entry.value,
           id: lineId(listId, index),
@@ -197,11 +196,14 @@ function Lines(props: LinesProps): JSX.Element {
         }),
       );
     } else if (entry.type === 'label') groups.push({ label: entry.label, index, nodes: [] });
-    // Among what a search leaves there are no parts to separate.
-    else if (!query.trim()) nodes.push(h('div', { key: `s${index}`, role: 'presentation', className: sheet ? 'pu-sheetmenu__separator' : 'pu-menu__separator' }));
+    else {
+      if (groups.at(-1)!.label !== undefined) groups.push({ label: undefined, index, nodes: [] });
+      // Among what a search leaves there are no parts to separate.
+      if (!query.trim()) groups.at(-1)!.nodes.push(h('div', { key: `s${index}`, role: 'presentation', className: sheet ? 'pu-sheetmenu__separator' : 'pu-menu__separator' }));
+    }
   });
   const drawn = groups.map((group): ReactNode => {
-    if (group.label === undefined) return h(Fragment, { key: 'top' }, group.nodes);
+    if (group.label === undefined) return h(Fragment, { key: group.index }, group.nodes);
     if (!group.nodes.length) return null;
     const id = `${lineId(listId, group.index)}-label`;
     return h(

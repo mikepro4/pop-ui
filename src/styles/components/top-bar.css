@@ -217,13 +217,17 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
 
-    &:hover,
+    &:hover:not([data-disabled]),
     &[aria-expanded="true"] {
       background: var(--pu-accent-fill-hover);
     }
 
-    &:active {
+    &:active:not([data-disabled]) {
       scale: var(--pu-press-scale);
+    }
+
+    &[data-disabled] {
+      opacity: 0.4;
     }
 
     &:not([data-word]) {
@@ -303,6 +307,11 @@
     .pu-topbar,
     .pu-topbar__add {
       border: 1px solid ButtonText;
+    }
+
+    .pu-topbar__add[data-disabled] {
+      border-color: GrayText;
+      color: GrayText;
     }
 
     .pu-topbar__unsaved {

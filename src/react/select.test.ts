@@ -420,6 +420,21 @@ test('groups are named by their labels, separators and labels are no options', (
   assert.equal(m.all('[role="separator"]').length, 0);
 });
 
+test('a separator ends what a label gathers: the options after it are of no group, while the list is searched too', () => {
+  const options: SelectEntry[] = [{ type: 'label', label: 'Darker' }, { value: 'd', label: 'Darken' }, { type: 'separator' }, { value: 'c', label: 'Custom' }, { value: 'o', label: 'Own dark' }];
+  mount(h(Chooser, { heard: heard(), options, start: 'd', search: true }));
+  press(field());
+  const grouped = () => lines().map((l) => [l.querySelector('.pu-menu__word')!.textContent, l.closest('.pu-select__group') !== null]);
+  const parted = () => dom.document.querySelectorAll('.pu-menu__separator').length;
+  assert.deepEqual([grouped(), parted()], [[['Darken', true], ['Custom', false], ['Own dark', false]], 1]);
+  const query = dom.document.querySelector<HTMLInputElement>('.pu-select__query')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(query), 'value')!.set!.call(query, 'dark');
+    query.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  assert.deepEqual([grouped(), parted()], [[['Darken', true], ['Own dark', false]], 0]);
+});
+
 test('off, wrong, loading: off natively; focusable with its reason; the error said; a still well; lines still coming', () => {
   const m = mount(h(Chooser, { heard: heard(), disabled: true }));
   assert.equal(field().disabled, true);

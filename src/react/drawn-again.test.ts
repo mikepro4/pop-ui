@@ -13,11 +13,13 @@ import { Badge } from './badge.ts';
 import { Beats } from './beats.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { Button } from './button.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { Dialog } from './dialog.ts';
@@ -31,6 +33,7 @@ import { FoldStrip } from './fold-strip.ts';
 import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
+import { createBoxHitTest } from './hit-test.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
 import { InspectorRail } from './inspector-rail.ts';
@@ -57,6 +60,7 @@ import { Scrollbars } from './scrollbars.ts';
 import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
+import { SelectionBox } from './selection-box.ts';
 import { Sheet } from './sheet.ts';
 import { SideNavShell } from './side-nav-shell.ts';
 import { SideNav } from './side-nav.ts';
@@ -141,12 +145,20 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Beats: (n) => moments(n, h(Beats, { tempo: { bpm: 100 + n, first: 0, perBar: 4 }, cuts: [{ t: n / 24, label: 'cut in' }] } as never)),
   BezierPad: (_, ref) => h(BezierPad, { ...ease, onInput: () => on(), ref } as never),
   Button: (n, ref) => h(Button, { onClick: () => on(), ref, children: `Save ${n}` } as never),
+  CanvasView: (n, ref) =>
+    h(CanvasView, {
+      frame: { width: 1600, height: 900 },
+      label: `Picture ${n}`,
+      ref,
+      children: h(SelectionBox, { hit: createBoxHitTest([{ id: 'a', box: { x: 100 + n, y: 100, w: 400, h: 200 } }]), selected: ['a'], turn: true, onSelect: () => on(), onInput: () => on(), onCommit: () => on() }),
+    } as never),
   Card: (n, ref) => h(Card, { name: `Item ${n}`, picture, ref } as never),
   Checkbox: (n, ref) => h(Checkbox, { label: 'Loop', value: n % 2 === 0, onCommit: () => on(), ref } as never),
   Chips: (n, ref) => h(Chips, { label: 'Kinds', multiple: true, value: [], options: [{ value: 'a', label: 'Text', count: n }, { value: 'b', label: 'Lines' }], onCommit: () => on(), ref } as never),
   ChoiceTurn: (n) => h(ChoiceTurn, { text: `Three, by light ${n}`, options: OPTIONS, onKeep: () => on(), onPreview: () => on() } as never),
   ColourPicker: (n, ref) => h(ColourPicker, { inline: true, open: true, onOpenChange: on, value: { value: `#2030${10 + n}` }, onCommit: () => on(), ref } as never),
   ColourValue: (n, ref) => h(ColourValue, { label: 'Tint', value: { value: `#2030${10 + n}` }, onCommit: () => on(), ref } as never),
+  CommandPalette: (n) => h(CommandPalette, { open: true, onOpenChange: () => on(), registry: null, sources: [{ id: 's', title: 'Layers', find: () => [{ id: 'a', label: `Glow ${n}`, icon: Icon, run: () => on() }] }], recent: ['a'], trailing: () => null } as never),
   CurveEditor: (_, ref) => h(CurveEditor, { tracks: [{ id: 'o', name: 'Opacity', unit: '%', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'out' }] }], length: 2, fps: 24, onCommit: () => on(), ref } as never),
   Dial: (n, ref) => h(Dial, { label: 'Glow', value: n, ...value, onCommit: () => on(), ref } as never),
   Dialog: (n, ref) => h(Dialog, { open: true, onOpenChange: () => on(), title: `Item ${n}`, children: 'words', ref } as never),
@@ -221,13 +233,13 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'Scrollbars', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'Scrollbars', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 
 /** The part on a page, and what draws the page again. */
 async function drawn(name: string, ref?: Ref<never>): Promise<{ again(): void; unmount(): void }> {
-  undo.push(sizeAll('pu-frame__picture', 400, 225), measure('pu-group', 1440, 800));
+  undo.push(sizeAll('pu-frame__picture', 400, 225), measure('pu-group', 1440, 800), measure('pu-canvas', 800, 450));
   let next: () => void = on;
   function Page(): ReactNode {
     const [n, set] = useState(1);
@@ -240,7 +252,7 @@ async function drawn(name: string, ref?: Ref<never>): Promise<{ again(): void; u
 }
 
 /** An element of the part whose drag is heard on it: what the count has to see, or it says nothing. */
-const DRAGGED: Record<string, string> = { Handle: '.pu-handle', PanelGroup: '.pu-dock__edge', Focus: '.pu-focuspoint__body', Lights: '.pu-lights__ground', Dial: '.pu-dial__ruler' };
+const DRAGGED: Record<string, string> = { CanvasView: '.pu-canvas', Handle: '.pu-handle', PanelGroup: '.pu-dock__edge', Focus: '.pu-focuspoint__body', Lights: '.pu-lights__ground', Dial: '.pu-dial__ruler' };
 
 for (const name of Object.keys(PARTS)) {
   test(`${name}, drawn ${TIMES} times more: every element listens as it did after the first`, async () => {

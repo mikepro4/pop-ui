@@ -51,6 +51,9 @@ export type ChipOption<T extends string = string> = {
   icon?: IconComponent | ReactElement;
   /** Its name when the label is not words. */
   name?: string;
+  /** The heading it stands under, in words: written, quiet, before the first of those that share it (among chips that wrap,
+   *  over them), and heard with each of them. Give them one after another. */
+  under?: string;
   /** Hung off the word's top end: how many it stands for. */
   count?: number;
   /** A kind's hue: the chosen chip tinted in it. */
@@ -313,7 +316,8 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
   const drawn: ReactNode =
     loading > 0
       ? Array.from({ length: loading }, (_, i) => h('span', { key: i, className: 'pu-chips__coming pu-skeleton', 'data-width': i % 3, 'aria-hidden': true }))
-      : options.map((option) =>
+      : options.flatMap((option, i) => [
+          (option.under ?? '') === (options[i - 1]?.under ?? '') ? null : h('span', { key: `under ${option.value}`, className: 'pu-chips__under', 'aria-hidden': true }, option.under),
           h(Chip, {
             key: option.value,
             id: `${id}-${option.value}`,
@@ -336,7 +340,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
             },
             ref: (el: HTMLElement | null) => void (el ? chips.set(option.value, el) : chips.delete(option.value)),
           }),
-        );
+        ]);
 
   const chosen = many ? (given as readonly T[]) : given === null ? [] : [given as T];
   return h(
@@ -416,7 +420,7 @@ function Chip(props: ChipProps): JSX.Element {
     const word = self.current?.querySelector<HTMLElement>('.pu-chips__word');
     setCut(Boolean(word && word.scrollWidth > word.clientWidth));
   };
-  const about = [reason, some ? props.someWord : undefined].filter(Boolean).join(', ');
+  const about = [option.under, reason, some ? props.someWord : undefined].filter(Boolean).join(', ');
   const word = option.label === undefined ? null : h('span', { className: 'pu-chips__word' }, option.label);
   const tally = count === undefined ? null : h('span', { className: 'pu-chips__count', 'aria-hidden': says !== undefined || undefined }, count);
   const button = h(
