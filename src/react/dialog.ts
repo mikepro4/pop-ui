@@ -45,7 +45,7 @@ import { endKey, ESC_BEFORE_TIPS, openedFrom, pressedAway, useLayer } from './la
 import { byPointer } from './lift-guard.ts';
 import { typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
@@ -94,11 +94,15 @@ export type DialogWays = {
   onKey?(event: ReactKeyboardEvent<HTMLElement>): void;
   /** It has closed and is drawn no more. */
   onGone?(): void;
+  /** Drawn whole by the part (the command palette), which is told whether it is a sheet: no head, no foot, its title said and not
+   *  shown, and under a finger a full sheet. With the classes of its window, of that window's layer and of its sheet. */
+  whole?: { className: string; layer: string; sheet: string; draw(sheet: boolean): ReactNode };
 };
 
 const FIT: readonly Detent[] = ['fit'];
 /** What a browser lights up as a finger comes down on it. */
 const LIGHTS = 'a, button, input, label, select, summary, textarea';
+const FULL: readonly Detent[] = ['full'];
 
 /**
  * An event that goes no further up React's tree, which hands on what happens in the dialog, drawn at the end of the body,
@@ -196,7 +200,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   // While it closes it goes on saying what it said: an application often lets go of the question as it closes it.
   const kept = useRef(props);
   if (open) kept.current = props;
-  const { title, description, children, footer, error, width = 'medium', dismissible = true, role = 'dialog', way, again = false, ref } = kept.current;
+  const { title, description, children, footer, error, width = 'medium', dismissible = true, role = 'dialog', way, again = false, whole, ref } = kept.current;
   const now = useLatest(props);
 
   // What had the focus, read while the page is still as it was: what opens a dialog may close (a popover) or be taken
@@ -468,13 +472,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const theirRef = useMemo(() => joinRefs(surface, ref), [ref]);
   const says = {
     role,
-    'aria-label': undefined,
-    'aria-labelledby': `${id}-title`,
+    'aria-label': whole ? title : undefined,
+    'aria-labelledby': whole ? undefined : `${id}-title`,
     'aria-describedby': description === undefined ? undefined : `${id}-text`,
     'data-state': open ? 'open' : 'closed',
     'data-pu-dialog': '',
   };
-  const inside = form && [
+  const inside = !form ? null : whole ? whole.draw(form === 'sheet') : [
     createElement(
       'div',
       // Its Esc is not a tooltip's first: "Close", shown from the keyboard, says the very key.
@@ -527,25 +531,25 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
           { value: steer },
           createElement(Sheet, {
             modal: true,
-            detents: FIT,
-            detent: open ? 'fit' : 'closed',
+            detents: whole ? FULL : FIT,
+            detent: open ? (whole ? 'full' : 'fit') : 'closed',
             onDetent: (to) => to === 'closed' && asked('close'),
             closable: dismissible,
-            className: 'pu-dialog-sheet',
+            className: cx('pu-dialog-sheet', whole?.sheet),
             ref: theirRef,
             children: inside,
           }),
         )
       : form
-        ? createElement(DialogWindow, { open, home, asked, scrim, props: { ...says, ref: theirRef, 'data-width': width }, children: inside })
+        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': width }, children: inside })
         : null,
   );
 }
 
-type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; props: Record<string, unknown>; children: ReactNode };
+type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; layerClass: string | undefined; props: Record<string, unknown>; children: ReactNode };
 
 /** The desk's form: a scrim, and the dialog in the middle of what is left of the window, a little above it. */
-function DialogWindow({ open, home, asked, scrim, props, children }: WindowProps): JSX.Element {
+function DialogWindow({ open, home, asked, scrim, layerClass, props, children }: WindowProps): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   // A tablet with a mouse has a keyboard on its screen too: the dialog stands above it.
   useInsets(true);
@@ -562,7 +566,7 @@ function DialogWindow({ open, home, asked, scrim, props, children }: WindowProps
   return createPortal(
     createElement(
       'div',
-      { ref: layer, className: 'pu-dialog-layer', 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
+      { ref: layer, className: cx('pu-dialog-layer', layerClass), 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
       createElement('div', {
         className: 'pu-dialog__scrim',
         'aria-hidden': true,
@@ -576,7 +580,7 @@ function DialogWindow({ open, home, asked, scrim, props, children }: WindowProps
         'div',
         // Out of reach by itself as it closes. The layer stack marks the whole layer inert under a question over it, and
         // takes that mark off as the question goes, whoever else has made it inert meanwhile.
-        { className: 'pu-dialog', inert: !open || undefined, 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
+        { inert: !open || undefined, 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
         // What is in it is not in the row it was opened from.
         createElement(RowContext.Provider, { value: null }, children),
       ),

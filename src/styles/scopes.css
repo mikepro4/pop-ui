@@ -122,6 +122,14 @@
     --pu-workarea-grip-h: 12px;
     --pu-markers-swatch: 20px;
     --pu-markers-hues: 8;
+    /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
+    --pu-scenes-least: 24px;
+    --pu-scenes-areas: "side strip" "side map";
+    --pu-scenes-rows: minmax(0, 1fr) auto;
+    --pu-scenes-side: column nowrap;
+    --pu-scenes-height: 216px;
+    --pu-minimap-height: 20px;
+    --pu-minimap-band: 10px;
     --pu-touch-only: none;
     --pu-desk-only: block;
     --pu-easerow-glyph-w: 48px;
@@ -220,6 +228,16 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 40px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   [data-density="comfortable"] {
@@ -314,6 +332,14 @@
     --pu-workarea-grip-h: 12px;
     --pu-markers-swatch: 20px;
     --pu-markers-hues: 8;
+    /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
+    --pu-scenes-least: 24px;
+    --pu-scenes-areas: "side strip" "side map";
+    --pu-scenes-rows: minmax(0, 1fr) auto;
+    --pu-scenes-side: column nowrap;
+    --pu-scenes-height: 216px;
+    --pu-minimap-height: 20px;
+    --pu-minimap-band: 10px;
     --pu-touch-only: none;
     --pu-desk-only: block;
     --pu-easerow-glyph-w: 48px;
@@ -408,6 +434,16 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 48px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -503,6 +539,14 @@
     --pu-workarea-grip-h: 20px;
     --pu-markers-swatch: 44px;
     --pu-markers-hues: 4;
+    /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
+    --pu-scenes-least: 44px;
+    --pu-scenes-areas: "side side" "map map" "strip strip";
+    --pu-scenes-rows: auto auto minmax(0, 1fr);
+    --pu-scenes-side: row wrap;
+    --pu-scenes-height: 320px;
+    --pu-minimap-height: 44px;
+    --pu-minimap-band: 12px;
     --pu-touch-only: block;
     --pu-desk-only: none;
     --pu-easerow-glyph-w: 48px;
@@ -597,6 +641,16 @@
     --pu-talk-back-press: auto;
     --pu-talk-said-areas: "went went" ". said" "back back";
     --pu-jobs-row: 56px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 13px;
+    --pu-selection-hit: 44px;
+    --pu-selection-free: 24px;
+    --pu-selection-readout-gap: 12px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 16px;
+    --pu-command-field: 56px;
+    --pu-command-row: 48px;
   }
 
   @media (pointer: coarse) {
@@ -690,6 +744,14 @@
       --pu-workarea-grip-h: 20px;
       --pu-markers-swatch: 44px;
       --pu-markers-hues: 4;
+      /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
+      --pu-scenes-least: 44px;
+      --pu-scenes-areas: "side side" "map map" "strip strip";
+      --pu-scenes-rows: auto auto minmax(0, 1fr);
+      --pu-scenes-side: row wrap;
+      --pu-scenes-height: 320px;
+      --pu-minimap-height: 44px;
+      --pu-minimap-band: 12px;
       --pu-touch-only: block;
       --pu-desk-only: none;
       --pu-easerow-glyph-w: 48px;
@@ -784,6 +846,16 @@
       --pu-talk-back-press: auto;
       --pu-talk-said-areas: "went went" ". said" "back back";
       --pu-jobs-row: 56px;
+      /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+         room from the box to the read-out, which stands clear of the squares. */
+      --pu-selection-handle: 13px;
+      --pu-selection-hit: 44px;
+      --pu-selection-free: 24px;
+      --pu-selection-readout-gap: 12px;
+      /* The command palette: how far under the window's top it stands, its field and its rows. */
+      --pu-command-top: 16px;
+      --pu-command-field: 56px;
+      --pu-command-row: 48px;
     }
   }
 
@@ -855,6 +927,12 @@
     /* The span that loops, on the ruler: its band and its foot. */
     --pu-workarea-band: rgb(var(--pu-ink-rgb) / 0.045);
     --pu-workarea-foot: rgb(var(--pu-ink-rgb) / 0.32);
+    /* The act that holds the open scene: its whole fill in the accent, on the panel's ground. */
+    --pu-scenes-act-open: color-mix(in srgb, var(--pu-accent) 26%, var(--pu-ground-panel));
+    /* A map of the whole: the ring of the part in view, and the two tones acts take by turns. */
+    --pu-minimap-window: rgb(var(--pu-ink-rgb) / 0.75);
+    --pu-minimap-tone-a: rgb(var(--pu-ink-rgb) / 0.22);
+    --pu-minimap-tone-b: rgb(var(--pu-ink-rgb) / 0.12);
     /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
     --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
     --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
@@ -888,5 +966,8 @@
     --pu-talk-answer-ink: rgb(var(--pu-ink-rgb) / 0.86);
     --pu-talk-said-radius: var(--pu-radius-2xl);
     --pu-talk-said-corner: var(--pu-radius-sm);
+
+    /* An application's side as a rail: a square of a large control and the side's 8 px either side of it. */
+    --pu-sidenav-rail: calc(var(--pu-control-lg) + var(--pu-space-4));
   }
 }

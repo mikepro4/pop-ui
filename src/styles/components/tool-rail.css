@@ -1,0 +1,322 @@
+/*
+ * ToolRail: what can be done with the thing in hand, on a phone. A strip 64 px tall on the raised ground, one step up from
+ * the tab bar under it, with a straight hairline along its foot: filled chips of 44 px, 8 px apart, each an icon beside its
+ * word and as wide as its word. The first place stands still; the chips scroll sideways past it. Its measures are a
+ * phone's own and the same in every scope.
+ *
+ *   rest       the well, the word in ink 1, the icon in ink 2
+ *   hover      one step of fill (a mouse, in a narrow window)
+ *   pressed    the press fill, and it gives at a desk; under a thumb the fill alone
+ *   chosen     the accent at 30%, the icon in ink 1
+ *   key        the icon in the key colour
+ *   danger     the word and the icon in the danger colour, last in the strip after a line
+ *   focus      the ring inside the chip's edge
+ *   disabled   the disabled ink; a press shows the reason over it
+ *
+ * A level slides in from the side it lies on: the end when one goes down into a tool, the start on the way back.
+ */
+
+@layer pop-ui.components {
+  .pu-toolrail {
+    --pu-toolrail-radius: 12px;
+    --pu-toolrail-icon: 20px;
+    --pu-toolrail-type: 13px;
+    --pu-toolrail-more: 4px;
+    --pu-toolrail-chosen: 30%;
+    --pu-toolrail-where: 16%;
+    /* The room either side of the line after the first place. */
+    --pu-toolrail-apart: 6px;
+    /* The safe sides are the screen's own; the strip begins at one and ends at the other, whichever way it is read. */
+    --pu-toolrail-start: var(--pu-safe-left);
+    --pu-toolrail-end: var(--pu-safe-right);
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: var(--pu-toolrail-h);
+    /* A level slides in within it, and never widens the page. */
+    overflow-x: clip;
+    background: var(--pu-ground-raised);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-toolrail-type) / 1.35 var(--pu-font-sans);
+    /* A swipe that begins on what stands still scrolls nothing, and least of all the browser's pages. */
+    touch-action: pinch-zoom;
+    user-select: none;
+    -webkit-user-select: none;
+
+    &:dir(rtl) {
+      --pu-toolrail-start: var(--pu-safe-right);
+      --pu-toolrail-end: var(--pu-safe-left);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      block-size: var(--pu-hairline);
+      background: var(--pu-line);
+      pointer-events: none;
+    }
+  }
+
+  /* An editor's shell keeps the safe sides in the place it stands in: it reaches over them, so that its ground and its
+     line run the whole width, and keeps them itself. */
+  .pu-shell__rail > .pu-toolrail {
+    margin-inline: calc(-1 * var(--pu-safe-left)) calc(-1 * var(--pu-safe-right));
+  }
+
+  /* --------------------------------------------------------------------------------------------- the first place */
+
+  .pu-toolrail__where,
+  .pu-toolrail__back,
+  .pu-toolrail__chip {
+    flex: none;
+    box-sizing: border-box;
+    block-size: var(--pu-toolrail-chip);
+    margin: 0;
+    border: 0;
+    border-radius: calc(var(--pu-toolrail-radius) * var(--pu-radius-scale));
+    background: var(--pu-well);
+  }
+
+  .pu-toolrail__where,
+  .pu-toolrail__back {
+    display: grid;
+    place-items: center;
+    inline-size: var(--pu-toolrail-chip);
+    margin-inline-start: calc(var(--pu-space-2) + var(--pu-toolrail-start));
+    padding: 0;
+    color: var(--pu-ink-2);
+
+    & > svg {
+      inline-size: var(--pu-toolrail-icon);
+      block-size: var(--pu-toolrail-icon);
+    }
+  }
+
+  .pu-toolrail__where[data-pu-kind-hue] {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) var(--pu-toolrail-where), transparent);
+    color: var(--pu-kind, var(--pu-ink-2));
+  }
+
+  .pu-toolrail__back {
+    color: var(--pu-ink-1);
+
+    &:dir(rtl) > svg {
+      rotate: 0.5turn;
+    }
+  }
+
+  .pu-toolrail__line {
+    flex: none;
+    inline-size: 1px;
+    block-size: 24px;
+    background: var(--pu-line);
+  }
+
+  .pu-toolrail > .pu-toolrail__line {
+    margin-inline-start: var(--pu-toolrail-apart);
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the strip */
+
+  /* Its chips fade out toward the end while there is more there, and into the room before the line at the start, so that
+     none is ever cut at it. */
+  .pu-toolrail__track {
+    --pu-toolrail-fades: var(--pu-toolrail-fade);
+
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--pu-space-2);
+    min-inline-size: 0;
+    padding-inline-start: var(--pu-toolrail-apart);
+    scroll-padding-inline-end: calc(2 * var(--pu-space-2) + var(--pu-toolrail-end));
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 var(--pu-toolrail-apart), #000 calc(100% - var(--pu-toolrail-fades)), transparent);
+    touch-action: pan-x pinch-zoom;
+
+    &:dir(rtl) {
+      mask-image: linear-gradient(to left, transparent, #000 var(--pu-toolrail-apart), #000 calc(100% - var(--pu-toolrail-fades)), transparent);
+    }
+
+    &[data-end] {
+      --pu-toolrail-fades: 0px;
+    }
+
+    &[data-fits] {
+      touch-action: pinch-zoom;
+    }
+
+    /* 16 px after the last chip, of which the gap is 8. It is a thing of the row: a scroller's own end padding is left out
+       of its scroll in some browsers. */
+    &::after {
+      content: "";
+      flex: none;
+      inline-size: calc(var(--pu-space-2) + var(--pu-toolrail-end));
+      block-size: 1px;
+    }
+
+    &[data-by] {
+      --pu-toolrail-from: var(--pu-toolrail-slide);
+
+      animation: pu-toolrail-come var(--pu-duration-page) var(--pu-ease-out);
+    }
+
+    &[data-by="back"],
+    &[data-by="in"]:dir(rtl) {
+      --pu-toolrail-from: calc(-1 * var(--pu-toolrail-slide));
+    }
+
+    &[data-by="back"]:dir(rtl) {
+      --pu-toolrail-from: var(--pu-toolrail-slide);
+    }
+
+    /* With nothing in the first place the strip begins at the rail's own edge. */
+    &:first-child {
+      padding-inline-start: calc(var(--pu-space-2) + var(--pu-toolrail-start));
+    }
+  }
+
+  @keyframes pu-toolrail-come {
+    from {
+      opacity: 0;
+      translate: calc(var(--pu-toolrail-from) * var(--pu-motion)) 0;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------------------- the chips */
+
+  .pu-toolrail__chip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-block: 0;
+    padding-inline: 12px 14px;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+  }
+
+  .pu-toolrail__back,
+  .pu-toolrail__chip {
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    @media (hover: hover) {
+      &:hover:not([aria-disabled], :disabled) {
+        background: var(--pu-well-hover);
+      }
+    }
+
+    &:active:not([aria-disabled], :disabled) {
+      background: var(--pu-press);
+      scale: var(--pu-press-scale);
+    }
+  }
+
+  .pu-toolrail__icon {
+    display: grid;
+    flex: none;
+    color: var(--pu-ink-2);
+
+    & > svg {
+      inline-size: var(--pu-toolrail-icon);
+      block-size: var(--pu-toolrail-icon);
+    }
+  }
+
+  /* It holds more tools: a sign after its word, and no target. */
+  .pu-toolrail__more {
+    flex: none;
+    inline-size: var(--pu-toolrail-more);
+    block-size: var(--pu-toolrail-more);
+    background: var(--pu-ink-3);
+  }
+
+  .pu-toolrail__chip[data-chosen] > .pu-toolrail__icon {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-toolrail__chip[data-tone="key"] > .pu-toolrail__icon {
+    color: var(--pu-key);
+  }
+
+  .pu-toolrail__chip[data-tone="danger"],
+  .pu-toolrail__chip[data-tone="danger"] > .pu-toolrail__icon {
+    color: var(--pu-danger);
+  }
+
+  .pu-toolrail__chip[data-chosen],
+  .pu-toolrail__chip[data-chosen]:hover:not([aria-disabled], :disabled) {
+    background: color-mix(in srgb, var(--pu-accent) var(--pu-toolrail-chosen), transparent);
+  }
+
+  .pu-toolrail__chip:is([aria-disabled], :disabled),
+  .pu-toolrail__chip:is([aria-disabled], :disabled) > .pu-toolrail__icon {
+    color: var(--pu-ink-off);
+  }
+
+  /* ----------------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-toolrail::after,
+    .pu-toolrail__line {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-toolrail__where,
+    .pu-toolrail__back,
+    .pu-toolrail__chip {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-toolrail__chip > .pu-toolrail__icon,
+    .pu-toolrail__chip {
+      color: ButtonText;
+    }
+
+    .pu-toolrail__more {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+
+    .pu-toolrail__chip:is([aria-disabled], :disabled) {
+      border-color: GrayText;
+    }
+
+    .pu-toolrail__chip:is([aria-disabled], :disabled),
+    .pu-toolrail__chip:is([aria-disabled], :disabled) > .pu-toolrail__icon {
+      color: GrayText;
+    }
+
+    .pu-toolrail__chip[data-chosen],
+    .pu-toolrail__chip[data-chosen]:hover:not([aria-disabled], :disabled) {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-toolrail__chip[data-chosen] > .pu-toolrail__icon {
+      color: HighlightText;
+    }
+
+    .pu-toolrail__chip[data-chosen]:focus-visible {
+      outline-color: HighlightText;
+    }
+  }
+}

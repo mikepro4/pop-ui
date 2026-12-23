@@ -12,7 +12,7 @@
 //
 // Nothing under the picture moves as the spring changes: each thing in the line has the room of its widest, whatever it
 // says (data-room, laid out unseen), and the button to settle on the key has a line of its own, kept while there is a key.
-import { createElement as h, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { createElement as h, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { kindOf } from '../time/ease.ts';
 import { springFacts } from '../time/felt.ts';
 import { spellSpring } from '../time/spring.ts';
@@ -457,10 +457,5 @@ function Controls(props: ControlsProps): JSX.Element {
     };
     return touch ? h(DialBase, { ...shared, letGo: letGo[which], onMenu: held }) : h(ValueRow, { ...shared, look: 'track' });
   };
-  // A press on one dial stops the other's scale still running, as a press on the picture does.
-  const stopOther = (event: ReactPointerEvent<HTMLElement>): void => {
-    const going = event.currentTarget.querySelector('.pu-dial[data-running]');
-    if (going && !going.contains(event.target as Node)) run.settle();
-  };
-  return h('div', { ref: box, className: 'pu-springpad__controls', 'data-form': touch ? 'dials' : 'rows', onPointerDownCapture: stopOther }, control('felt'), control('bounce'));
+  return h('div', { ref: box, className: 'pu-springpad__controls', 'data-form': touch ? 'dials' : 'rows' }, control('felt'), control('bounce'));
 }
