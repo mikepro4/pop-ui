@@ -1068,6 +1068,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const itemId = tile?.getAttribute('data-item');
     const item = itemId ? itemOf(itemId) : undefined;
     if (!item || !tile) return;
+    // A button of the tile's own lets ↵ and Space go on with ⌘ or ⌃ held: they are a command's, and not the tile's.
+    if (mod && (event.key === 'Enter' || event.key === ' ') && (event.target as Element).closest('.pu-librarybrowser__acts')) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       // Held, it adds once.

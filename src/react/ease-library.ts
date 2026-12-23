@@ -252,7 +252,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     else if (tiles && event.key === 'ArrowRight') go(at + 1);
     else if (tiles && event.key === 'ArrowLeft') go(at - 1);
     else if ((event.key === 'Home' || event.key === 'End') && (query === '' || event.target !== find.current)) go(event.key === 'Home' ? 0 : flat.length - 1);
-    else if (event.key === 'Enter' && activeItem) {
+    // (With ⌘ or ⌃ held it comes from a button of the library's too, and is a command's.)
+    else if (event.key === 'Enter' && activeItem && !(event.target as Element).closest('button')) {
       event.preventDefault();
       keep(activeItem);
     } else if (event.key === 'Escape' && (previewing.current || active)) {
