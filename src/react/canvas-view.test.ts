@@ -12,6 +12,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { AREA, areaOf, click, composed, down, drag, drawnAt, fingers, FITTED, FRAME, layArea, lookFor, move, press, said, turnWheel, up } from './canvas.test-helper.ts';
 import { loadSheets, selectors } from '../../scripts/styles/css.ts';
+import { keepView, LIMITS } from './canvas-math.ts';
 import { CanvasView, CanvasViewProvider, useCanvasView, type CanvasViewNow, type CanvasViewProps, type HowSeen } from './canvas-view.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { HoldCommits } from './commit-hold.ts';
@@ -347,6 +348,31 @@ test('Space tapped is the application’s, held with a drag it pans, and it choo
   assert.equal(area.getAttribute('data-pu-cursor'), 'arrow');
 });
 
+test('a list that comes at the left of the picture, or a bar over it, while Space and a hand have it: it stands still in the page, and goes on with the hand', async () => {
+  const COMES = { 'a list': { left: 100, width: -100 }, 'a bar': { top: 30, height: -30 } };
+  for (const [what, by] of Object.entries(COMES)) {
+    stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+    const inPage = (): [number, number] => [laid.now.left + drawnAt().x, laid.now.top + drawnAt().y];
+    await act(async () => key(areaOf(), 'keydown', ' '));
+    await down({ x: 500, y: 300 });
+    await move({ x: 520, y: 300 });
+    let [x, y] = inPage();
+    for (const step of [1, 2]) {
+      for (const [side, n] of Object.entries(by)) laid.now[side as 'left'] += n;
+      resize.fire();
+      for (let i = 0; i < 2; i += 1) await frame();
+      assert.ok(near(inPage()[0], x) && near(inPage()[1], y), `${what}, ${step}, the hand still: ${x}, ${y} is ${inPage()}`);
+      await move({ x: 520 + 10 * step, y: 300 - 5 * step });
+      [x, y] = [x + 10, y - 5];
+      assert.ok(near(inPage()[0], x) && near(inPage()[1], y), `${what}, ${step}: ${x}, ${y} is ${inPage()}`);
+    }
+    await up({ x: 540, y: 290 });
+    cleanup();
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+    Object.assign(laid.now, AREA);
+  }
+});
+
 test('a hand that drags the picture past what the view allows has it again on its way back', async () => {
   stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
   const from = drawnAt();
@@ -391,16 +417,20 @@ test('a view given while a hand has the picture: the hand goes on from it, and E
   await act(async () => key(areaOf(), 'keydown', 'Escape'));
   isDrawn(given, 'given back');
   await up({ x: 380, y: 300 });
-  // Of another size in the middle, it is drawn as the application has it, too.
+  // The area has another size by then: as large as it was, and its middle in the middle, as with no hand on it.
+  const { scale } = drawnAt();
+  const narrow = { ...AREA, width: 800 };
   await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
-  Object.assign(laid.now, { width: 800 });
+  Object.assign(laid.now, narrow);
   resize.fire(areaOf());
   await act(async () => key(areaOf(), 'keydown', 'Escape'));
+  assert.ok(near(drawnAt().scale, scale, 1e-6), 'given back while the hand is still down');
   await up({ x: 360, y: 300 });
   await act(async () => key(areaOf(), 'keyup', ' '));
-  isDrawn(given, 'in the area as it is now', FRAME, { ...AREA, width: 800 });
-  assert.ok(near(told.now().scale, drawnAt().scale, 1e-6), 'and read as it is drawn');
-  assert.equal(told.views.length, 1);
+  isDrawn(keepView(given, { frame: FRAME, area: AREA }, { frame: FRAME, area: narrow }, LIMITS), 'in the area as it is now', FRAME, narrow);
+  assert.ok(near(drawnAt().scale, scale, 1e-6) && near(told.now().scale, scale, 1e-6), 'and read as it is drawn');
+  await wait(300);
+  assert.deepEqual(told.views.map(([, how]) => how), ['pan', 'resize'], 'the new size is told, and no pan');
 });
 
 test('a wheel that still runs as a hand takes the picture ends nothing of the hand\'s', async () => {

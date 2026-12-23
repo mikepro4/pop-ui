@@ -89,7 +89,7 @@ export type Surface = {
   /** The view is a hand's, and stands where it is put until `rest`. */
   hold(): void;
   rest(): void;
-  /** Back to the view as the application has it, and nothing told. */
+  /** Back to the view as the application has it, and nothing told of the hand. */
   release(): void;
   /** What still eases is there. */
   land(): void;
@@ -100,6 +100,9 @@ export type Surface = {
    *  page (`scrolled`): it takes the picture along, where anything else that pushes its area does not. */
   pin(drags: () => boolean, scrolled: () => boolean): void;
   unpin(): void;
+  /** How far the picture has been moved in its area, so far, to stand still in the page under a hand. A hand that counts in
+   *  the area's pixels takes it off: that way is not its own. */
+  readonly shifted: Point;
 
   attach(area: HTMLElement, over: HTMLElement): () => void;
   /** What React gives, after each drawing of the view. */
@@ -148,6 +151,7 @@ export function createSurface(first: View = FIT): Surface {
    *  the picture's corner has been moved in the area to stay where it was in the page; and what was given meanwhile, and the
    *  zoom asked for after it. */
   let pinned: { frame: Size; area: Area; drags: () => boolean; scrolled: () => boolean; late: boolean; by: Point; given: View | null; then: (() => void) | null } | null = null;
+  let shifted: Point = { x: 0, y: 0 };
   let frameAsked = 0;
   /** The frame in which the area has been measured, until it is over. */
   let measuredIn = 0;
@@ -239,6 +243,7 @@ export function createSurface(first: View = FIT): Surface {
   const stay = (by: Point): void => {
     pinned!.late = true;
     pinned!.by = { x: pinned!.by.x + by.x, y: pinned!.by.y + by.y };
+    shifted = { x: shifted.x + by.x, y: shifted.y + by.y };
     // The end of a change of size is said once it is seen.
     if (going?.by === 'resize') clearTimeout(going.timer);
     put({ ...look!, x: look!.x + by.x, y: look!.y + by.y });
@@ -319,6 +324,9 @@ export function createSurface(first: View = FIT): Surface {
     },
     get moving() {
       return viewing();
+    },
+    get shifted() {
+      return shifted;
     },
     drawn: () => drawn,
     measured() {
@@ -421,10 +429,13 @@ export function createSurface(first: View = FIT): Surface {
     },
     rest,
     release() {
-      if (!going) return;
+      if (!going || !area) return;
       clearTimeout(going.timer);
       going = hand = null;
-      put(lookOf(view, frame, area!));
+      // It is of the area the hand found, and stands where that stood; what has changed since is counted as the hand lets go.
+      const was = pinned ?? { frame, area, by: { x: 0, y: 0 } };
+      const at = lookOf(view, was.frame, was.area);
+      put({ ...at, x: at.x + was.by.x, y: at.y + was.by.y });
       publish();
     },
     land() {

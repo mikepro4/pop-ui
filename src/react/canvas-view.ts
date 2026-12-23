@@ -176,7 +176,9 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
   /** Space is held: whether the picture was pressed with it, and the way to let it go. */
   const space = useRef<{ used: boolean; stop(): void } | null>(null);
   useEffect(() => {
-    const from: Point = { x: 0, y: 0 };
+    let from: Point = { x: 0, y: 0 };
+    /** Where the pointer is in the area, as that stood when it was pressed. */
+    const held = ({ x, y }: Point): Point => ({ x: x - surface.shifted.x, y: y - surface.shifted.y });
     const hand: Taker = {
       order: ORDER.hand,
       over: (spot) => (spot && space.current ? 'grab' : undefined),
@@ -186,17 +188,16 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
         if (!space.current) return null;
         // Pressed with, it is the hand's, moved or not: it was not a tap of the key.
         space.current.used = true;
+        from = held(at.px);
         return {
           cursor: 'pan',
           // Nor is it chosen.
           tap: () => {},
-          start: () => {
-            Object.assign(from, at.px);
-            surface.hold();
-          },
+          start: () => surface.hold(),
           move({ px }) {
-            const [dx, dy] = [px.x - from.x, px.y - from.y];
-            Object.assign(from, px);
+            const to = held(px);
+            const [dx, dy] = [to.x - from.x, to.y - from.y];
+            from = to;
             if (dx || dy) surface.pan(dx, dy);
           },
           end: () => surface.rest(),

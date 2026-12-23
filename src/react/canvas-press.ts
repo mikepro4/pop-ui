@@ -440,8 +440,7 @@ export function createPresses(surface: Surface): Presses {
       if (press === p) over();
     },
     onCancel(gesture) {
-      // The picture goes where it has been asked to first: a hand that moved it gives it back to that.
-      surface.unpin();
+      // What the hand has moved is given back first, as it found it; then the picture goes where it has been asked to.
       press?.owner?.cancel?.(gesture);
       over();
     },
