@@ -346,13 +346,16 @@ test('inside a provider its lines are its own tier: the registry’s for a turn 
     extend: { turn: ['report'] },
   });
   const t = talk({}, (all) => h(ContextMenuProvider, { registry, children: all }));
+  const called = (): string | null | undefined => menu()?.getAttribute('aria-label');
   assert.equal(rightPress(t.at('.pu-talk__changes li:nth-child(1) button')).defaultPrevented, true);
   assert.deepEqual(lines(), ['Go to it', '-', 'Copy', 'Undo this', '-', 'Report it']);
+  assert.equal(called(), 'Ada said menu');
   press(line('Go to it'));
   assert.deepEqual(t.taken(), ['onGoTo a1 c1']);
   mock.timers.tick(1000);
   rightPress(t.turn(0));
   assert.deepEqual(lines(), ['Copy', 'Back to here', '-', 'Report it'], 'the turn asked now, not the one before');
+  assert.equal(called(), 'You said menu', 'and called after it');
   press(doc.body, { clientX: 700, clientY: 700 });
   rightPress(t.at('.pu-talk__turns'));
   assert.deepEqual(lines(), ['Reset the panels']);
