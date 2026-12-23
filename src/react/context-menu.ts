@@ -64,6 +64,8 @@ export type Command = {
   run(target: MenuTarget): void;
   /** false, or the reason, to show the line off for this target. */
   enabled?(target: MenuTarget): boolean | string;
+  /** More words the command palette finds it by: "settings options" for Preferences. */
+  words?: string;
   checked?(target: MenuTarget): boolean;
 };
 
@@ -300,7 +302,7 @@ type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; la
 type Provider = MenuHost & {
   registry: MenuRegistry;
   close(): void;
-  /** What has the keyboard, as its menu reads it. */
+  /** What the registry's commands are for where an element has the keyboard. */
   read(element: Element): Omit<MenuTarget, 'at' | 'how'>;
   /** What tells of it whoever is told as that menu opens, so that the thing is the selection; null where there is nobody. */
   meet(element: Element): (() => void) | null;
@@ -464,11 +466,22 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     [resolve, registry, own, partOf],
   );
   const close = useCallback(() => setOpened(null), []);
+  // The thing it is, or stands in: the lines of its own that a part has win over that in a menu, where they are what is shown. Where
+  // there is no thing, that part.
+  const read = useCallback(
+    (element: Element): Omit<MenuTarget, 'at' | 'how'> => {
+      const found = resolve(element, 'keyboard')!;
+      const round = found.tier === 'own' ? registry.resolve(element) : found;
+      return round.tier === 'thing' ? round : found;
+    },
+    [resolve, registry],
+  );
   const meet = useCallback(
     (element: Element): (() => void) | null => {
       if (scope?.current && !scope.current.contains(element)) return null;
-      const target: MenuTarget = { ...resolve(element, 'keyboard')!, at: keyboardPoint(element), how: 'keyboard' };
-      const part = partOf(element, target);
+      const asked = { at: keyboardPoint(element), how: 'keyboard' } as const;
+      const target: MenuTarget = { ...read(element), ...asked };
+      const part = partOf(element, { ...resolve(element, 'keyboard')!, ...asked });
       // A menu of the window or of a surface may let go of the selection as it opens. This is none, and leaves it as it is.
       const asks = target.tier === 'thing' || target.tier === 'own' ? latest.current.props.beforeOpen : undefined;
       if (!part && !asks) return null;
@@ -477,7 +490,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         asks?.(target);
       };
     },
-    [scope, resolve, partOf],
+    [scope, resolve, read, partOf],
   );
 
   // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, in the capture phase, for
@@ -629,7 +642,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       own,
       open,
       close,
-      read: (element: Element) => resolve(element, 'keyboard')!,
+      read,
       meet,
       get showing() {
         return showing.current;
@@ -639,7 +652,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         return () => void watchers.delete(listener);
       },
     }),
-    [registry, own, open, close, resolve, meet, watchers],
+    [registry, own, open, close, read, meet, watchers],
   );
 
   const menu = opened

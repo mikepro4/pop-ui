@@ -256,6 +256,13 @@ test('nothing typed: what was run lately, the newest first, in place of the comm
   assert.deepEqual(stood([commands, pages], { recent: ['Lock'], within: 'Commands' }), ['Commands: Duplicate, Group, Lock'], 'and one section alone has no other over it');
 });
 
+test('what stands there is left out below by what it is, and not by its id: a page that is called as a command is stands in its section', () => {
+  const [command, page] = [row('home', { id: 'home' }), row('Home', { id: 'home' })];
+  const parts = [{ id: 'c', title: 'Commands', rows: [command], most: 6, came: 0, commands: true }, { id: 'p', title: 'Pages', rows: [page], most: 4, came: 0 }];
+  const sections = standSections(parts, { typed: '', within: null, recent: ['home'], title: 'Recent' });
+  assert.deepEqual(sections.map(({ title, rows }) => [title, ...rows.map(({ label }) => label)]), [['Recent', 'home'], ['Pages', 'Home']]);
+});
+
 test('what was run lately is held to six, off ones last; and is not moved by a source that comes late', () => {
   const commands = part('Commands', ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'], { commands: true });
   const off = { ...commands, rows: commands.rows!.map((one) => (one.label === 'One' ? { ...one, disabled: true } : one)) };

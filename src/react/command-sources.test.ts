@@ -298,21 +298,23 @@ test('a row that has gone leaves nothing in hand, once it was taken by hand: ↵
   assert.equal(inHand(), 'Two', 'and for a hand that nobody has moved');
 });
 
-test('a row whose own menu is open is in hand: with the row gone its Run is off, and runs nothing that has come in its place', () => {
+test('a row whose own menu is open is in hand: with the row gone both its lines are off, and neither runs nor copies what has come in its place', (t) => {
   let files = ['One', 'Two'];
+  const copied = t.mock.fn(async (_: string) => {});
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
   for (const by of ['keys', 'pointer']) {
     files = ['One', 'Two'];
     const m = mount(h(Page, { sources: () => [quick('files', 'Files', ...files)] }));
     assert.equal(inHand(), 'One');
     if (by === 'keys') type(['⇧', 'F10', 'F10']);
     else rightClick(all('[role="option"]')[0]!);
-    const run = (): HTMLElement => all('[role="menuitem"]')[0]!;
-    assert.match(run().textContent!, /^Run/);
+    const lines = (): HTMLElement[] => all('[role="menuitem"]');
+    assert.deepEqual(lines().map((one) => [one.textContent!.slice(0, 3), one.hasAttribute('aria-disabled')]), [['Run', false], ['Cop', false]]);
     files = ['Two'];
     draw();
-    assert.deepEqual([inHand(), run().getAttribute('aria-disabled')], ['', 'true'], by);
-    press(run());
-    assert.deepEqual(log, [], by);
+    assert.deepEqual([inHand(), ...lines().map((one) => one.getAttribute('aria-disabled'))], ['', 'true', 'true'], by);
+    lines().forEach((one) => press(one));
+    assert.deepEqual([log, copied.mock.callCount()], [[], 0], by);
     m.unmount();
   }
 });
@@ -374,6 +376,31 @@ test('one that fails at once stands after those that answer, however well it had
   await typeInto(field(), 'ti');
   assert.deepEqual(listed(), ['Files: A title', 'Layers: Layers could not be searched']);
   assert.equal(inHand(), 'A title');
+});
+
+test('a source that gives no list at all could not be searched, at once or later, and the page hears whose fault it is', async () => {
+  const none = (id: string, title: string, said: unknown): PaletteSource => ({ id, title, find: () => said as PaletteItem[] });
+  shown(none('a', 'Nothing', undefined), none('b', 'Null', null), none('c', 'Later', Promise.resolve(undefined)), none('d', 'Rows', { rows: [] }), quick('pages', 'Pages', 'Home'));
+  await act(async () => {});
+  assert.deepEqual(listed().sort(), ['Later: Later could not be searched', 'Nothing: Nothing could not be searched', 'Null: Null could not be searched', 'Pages: Home', 'Rows: Rows could not be searched']);
+  assert.equal(told.length, 4);
+  for (const id of 'abcd') assert.ok(told.some((message) => message.includes(`the source "${id}" gave no list of rows`)), id);
+});
+
+test('a row with no name, and one whose id another has already, are left out, and a line of the console says which: the others stand, and each runs itself', async (t) => {
+  const warned = t.mock.method(console, 'error', () => {});
+  const also = t.mock.method(console, 'warn', () => {});
+  const given = [row('Home'), { ...row('x'), label: null }, null, { ...row('Shop'), id: 'Home' }, row('Shop')] as unknown as PaletteItem[];
+  shown({ id: 'pages', title: 'Pages', find: () => given });
+  assert.deepEqual(listed(), ['Pages: Home Shop']);
+  const lines = [...warned.mock.calls, ...also.mock.calls].map(({ arguments: [line] }) => String(line));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /the source "pages".*3 of its 5 rows/);
+  await typeInto(field(), 'ho');
+  assert.deepEqual(listed(), ['Pages: Home Shop']);
+  type(ENTER);
+  assert.deepEqual(log, ['Home']);
+  assert.equal(warned.mock.callCount() + also.mock.callCount(), 1, 'once');
 });
 
 test('that a source failed is said with the count, once typing rests; and it is the row in hand where there is nothing else', async () => {

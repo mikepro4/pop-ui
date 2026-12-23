@@ -125,8 +125,8 @@ function answered<T>(ask: () => T, what: () => string): T | undefined {
   }
 }
 
-/** The registry's commands as rows, each worked out for what `had` the keyboard, as its menu there does. Those of a text only while
- *  one had it. */
+/** The registry's commands as rows, each worked out for the thing that `had` the keyboard, as its menu does. Those of a text only
+ *  while one had it. */
 function commandsOf(registry: MenuRegistry, had: Element, above: MenusAbove, where: CommandPaletteProps['where'], names: Readonly<Record<string, string>>): Line[] {
   const found = answered(() => (above?.registry === registry ? above.read(had) : registry.resolve(had)), () => UNREAD);
   if (!found) return [];
@@ -137,8 +137,10 @@ function commandsOf(registry: MenuRegistry, had: Element, above: MenusAbove, whe
       answered(
         () => {
           const { icon, onSelect, label, ...said } = lineOf(id, command, target);
+          if (typeof label !== 'string') throw new TypeError('it has no name');
           const lives = where?.[id];
-          return { ...said, label: names[id] ?? label, ...(icon ? { icon: icon as ReactElement } : {}), ...(lives ? { where: lives } : {}), run: onSelect, anew };
+          const { words } = command;
+          return { ...said, label: names[id] ?? label, ...(icon ? { icon: icon as ReactElement } : {}), ...(lives ? { where: lives } : {}), ...(words ? { words } : {}), run: onSelect, anew };
         },
         () => `the command "${id}" is not offered for “${target.name || target.menu}”, for its label, enabled or checked threw`,
       );
@@ -326,7 +328,8 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const same = taken.current.asked === asked ? stops.findIndex(({ key }) => key === taken.current.key) : -1;
   const lost = byHand && same < 0;
   const best = stops.findIndex(({ key, line }) => line && !line.disabled && key !== TRAIL);
-  const at = same >= 0 ? same : lost ? -1 : best >= 0 || coming ? best : trail ? stops.length - 1 : stops.length ? 0 : -1;
+  // (With none that is on, one that is off: ↵ says why. The line that is always last is for words that nothing answers.)
+  const at = same >= 0 ? same : lost ? -1 : best >= 0 || coming ? best : found || !trail ? stops.findIndex(({ line }) => line || !found) : stops.length - 1;
   const hand = stops[at];
   useBrowserLayoutEffect(() => {
     if (same >= 0) taken.current.at = at;
@@ -351,7 +354,8 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     setTyped(next);
     ask(next.trim());
   };
-  const press = ({ key, line, failed }: Stop): void => {
+  const press = (stop: Stop, byKeys = false): void => {
+    const { key, line, failed } = stop;
     if (failed !== undefined) {
       // Its rows come where this line stands.
       taken.current = { ...taken.current, byHand: byHand && hand?.key !== key, kept: kept.filter((one) => one.id !== failed) };
@@ -360,17 +364,20 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     const fresh = line!.anew ? line!.anew() : line!;
     if (!fresh) return workOutAnew();
     if (!fresh.disabled) return run(fresh, key !== TRAIL);
-    if (typeof fresh.disabled === 'string') announce(fresh.disabled, page());
+    if (typeof fresh.disabled === 'string') {
+      announce(fresh.disabled, page());
+      if (byKeys) take(stop, true);
+    }
     // Turned off since the palette opened: it is shown so.
     if (!line!.disabled) workOutAnew();
   };
-  const step = (by: 1 | -1, held: boolean): void => {
+  /** So many rows on: from the last round to the first, unless it `stops` at the ends. */
+  const step = (by: number, ends: boolean): void => {
     const { length } = stops;
+    if (!length) return;
     // From the place that one that has gone had: ↓ is what stands there now.
     const from = lost ? Math.min(taken.current.at, length) - (by > 0 ? 1 : 0) : at < 0 && by < 0 ? length : at;
-    let to = from + by;
-    if (!length || (held && (to < 0 || to >= length))) return;
-    to = (to + length) % length;
+    const to = ends ? Math.min(Math.max(from + by, 0), length - 1) : (from + by + length) % length;
     take(stops[to]!, true);
     const row = drawnAt(to);
     const box = list.current!;
@@ -382,6 +389,11 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
       revealIn(box, row, INSET, last.current?.offsetHeight);
     }
     stood.current = box.scrollTop;
+  };
+  /** The rows in sight, less the one that is read on from. */
+  const screen = (): number => {
+    const pitch = drawnAt(Math.max(at, 0))?.offsetHeight;
+    return pitch ? Math.max(1, Math.floor((list.current!.clientHeight - (last.current?.offsetHeight ?? 0)) / pitch) - 1) : 8;
   };
   /** Scrolled by hand, the row goes from beside what the arrows brought to it (its tooltip): that is let go of. */
   const onScroll = ({ currentTarget: box }: ReactUIEvent<HTMLElement>): void => {
@@ -397,7 +409,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     list,
     [
       { id: 'run', label: words.run, keys: '↵', disabled: hand?.line ? (hand.line.disabled ?? false) : true, onSelect: () => hand && press(hand) },
-      { id: 'copy-name', label: words.copyName, onSelect: copy },
+      { id: 'copy-name', label: words.copyName, disabled: !hand?.line, onSelect: copy },
     ],
     'command',
     {
@@ -432,10 +444,12 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
       is('Esc') && typed ? () => type('')
       : is('↓') ? () => step(1, repeat)
       : is('↑') ? () => step(-1, repeat)
+      : is('PgDn') ? () => step(screen(), true)
+      : is('PgUp') ? () => step(-screen(), true)
       : is('⇥') ? () => walk(1)
       : is('⇧ ⇥') ? () => walk(-1)
-      : is('↵') ? () => void (!repeat && hand && press(hand))
-      : is('⌘ ↵') ? () => void (!repeat && trail && press({ key: TRAIL, line: trail }))
+      : is('↵') ? () => void (!repeat && hand && press(hand, true))
+      : is('⌘ ↵') ? () => void (!repeat && trail && press({ key: TRAIL, line: trail }, true))
       : is('⌫') && !typed && within !== null && !repeat ? () => setChosen(null)
       : nth >= 0 ? () => setChosen(choices[nth]!)
       : row ? () => (take(hand!, taken.current.byKeys), menu.show(placeAt(row), row))
@@ -475,7 +489,10 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     surface.style.setProperty('--pu-command-grown', `${widest.current}px`);
   });
   useBrowserLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
+    list.current!.scrollTop = 0;
+    // Where a phone on its side leaves a strip, all of it scrolls (its stylesheet): the rows come up under the field then, and the
+    // sections are over them.
+    all.current!.scrollTop = said ? (list.current!.previousElementSibling as HTMLElement).offsetHeight : 0;
   }, [asked]);
   const failed = sections.filter((one) => one.failed).map((one) => words.notSearched(one.title));
   const count = found ? words.found(found) : coming || failed.length ? '' : said ? words.noneFound(said) : words.found(0);

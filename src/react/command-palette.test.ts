@@ -16,6 +16,7 @@ import { TextIcon } from '../icons/icons.ts';
 import { CommandPalette, type CommandPaletteProps, type PaletteItem } from './command-palette.ts';
 import { ContextMenuProvider, defineMenus, type Command, type MenuDefinition, type MenuTarget } from './context-menu.ts';
 import { Dialog } from './dialog.ts';
+import { IconButton } from './icon-button.ts';
 import { JobRows } from './job-rows.ts';
 import { Layers } from './layer-tree.ts';
 import type { Messages } from './messages.ts';
@@ -284,6 +285,20 @@ async function openedOn(had: HTMLElement): Promise<void> {
   assert.ok(palette() !== null);
 }
 
+test('what is run hears that it was asked for by the keyboard, and where the menu of what had it would have stood', () => {
+  const targets: MenuTarget[] = [];
+  const registry = defineMenus({ commands: { mark: { label: 'Mark it', run: (target) => void targets.push(target) } }, menus: { window: ['mark'], layer: ['mark'] }, rules: [{ match: '.layer', menu: 'layer', name: '' }], window: 'window' });
+  mount(h(Editor, { registry }));
+  const had = q('#Glow');
+  had.getBoundingClientRect = () => ({ left: 100, right: 300, top: 40, bottom: 68, width: 200, height: 28 }) as DOMRect;
+  focusByKeys(had);
+  type(had, K);
+  type(field(), ENTER);
+  const [{ element, ...rest }] = targets as [MenuTarget];
+  assert.ok(element === had && targets.length === 1);
+  assert.deepEqual(rest, { menu: 'layer', tier: 'thing', name: 'Glow', count: 1, at: { x: 116, y: 64 }, how: 'keyboard' });
+});
+
 test('opened on a thing it is as that thing’s own menu: it is chosen first, and what a command says, whether it is on and what it does are of that', async () => {
   mount(h(Chosen, { beforeOpen }));
   for (const [was, now] of [[['Title'], 'Glow'], [[], 'Glow'], [['Title', 'Glow', 'Sky', 'Fog', 'Rain'], 'Title, Glow, Sky, Fog, Rain']] as const) {
@@ -312,6 +327,26 @@ test('opened anywhere else it leaves what is chosen alone: an application that l
     await pass(500);
   }
   assert.deepEqual(chosen.told, []);
+});
+
+test('on a part with a menu of its own inside a thing the commands are the thing’s, and it is the thing that is chosen; where there is none round it, they are the part’s', async () => {
+  const lock = (key: string): ReactNode => h(IconButton, { key, id: key, icon: TextIcon, label: `Lock ${key}`, menu: [{ id: 'own', label: 'Lock for ever', onSelect: () => {} }] });
+  const menus: Partial<MenuDefinition> = { commands: { delete: ofChosen, copy: { label: ({ name }) => `Copy ${name}`, enabled: ({ menu }) => menu === 'layer' || 'Choose a layer', run: ran('copy') }, paste: { label: 'Paste', run: ran('paste') } } };
+  mount(h(Chosen, { beforeOpen, menus: { ...menus, rules: [{ match: '.layer', menu: 'layer', name: '@data-name' }] }, children: [h('div', { key: 'node', className: 'layer', 'data-name': 'Fog' }, lock('in')), h('div', { key: 'bare' }, lock('out'))] }));
+  choose(['Title']);
+  chosen.told.length = 0;
+  await openedOn(q('#in'));
+  await typeInto(field(), 'fog');
+  assert.deepEqual(labels(), ['Copy Fog', 'Delete Fog']);
+  assert.ok(rows().every((row) => !row.hasAttribute('aria-disabled')));
+  assert.deepEqual(chosen.told, ['thing'], 'told once, of the thing');
+  type(field(), ENTER);
+  assert.deepEqual(log, ['copy on Fog, in in hand, closed']);
+  await pass(500);
+  await openedOn(q('#out'));
+  await typeInto(field(), 'copy');
+  assert.deepEqual(labels(), ['Copy Lock out']);
+  assert.deepEqual(chosen.told, ['thing', 'own']);
 });
 
 test('in the layers the row that the keyboard is on is chosen, as its menu does, whatever the registry knows of layers; its name is the commands’', async () => {
@@ -429,6 +464,22 @@ test('with nothing in hand it is the window’s; a text’s four lines are there
   type(field(), ENTER);
   assert.equal(clip, 'Word');
   assert.ok(isOn(text));
+});
+
+test('a command is found by the words it is given too, as a row of the application’s is; its menu says nothing of them', async () => {
+  const registry = defineMenus({
+    commands: { prefer: { label: 'Preferences', words: 'settings options', run: ran('prefer') }, full: { label: 'Full screen', words: 'fullscreen', run: ran('full') } },
+    menus: { window: ['prefer', 'full'] },
+    window: 'window',
+  });
+  opened({ registry });
+  for (const [words, label] of [['settings', 'Preferences'], ['fullscreen', 'Full screen']] as const) {
+    await typeInto(field(), words);
+    assert.deepEqual(labels(), [label]);
+  }
+  type(field(), ENTER);
+  assert.deepEqual(log, ['full on window, Title in hand, closed']);
+  assert.ok(!JSON.stringify(registry.lines({ ...registry.resolve(doc.body), at: { x: 0, y: 0 }, how: 'pointer' })).includes('settings'));
 });
 
 test('its commands are the provider’s, or those it is given, or none', () => {
@@ -771,14 +822,23 @@ test('the line that is always last: while words are typed, run by ⌘ ↵ from a
   assert.deepEqual(log, ['ask ali', 'ask zz']);
 });
 
-test('a row that is off is in hand only where nothing else is: before it come the rows of another section, and the line that is always last', async () => {
+test('a row that is off is in hand only where no other row answers; ↵ then says why, and shows it: it does not go to the line that is always last', async () => {
   const pages = { id: 'pages', title: 'Pages', find: () => [{ id: 'gone', label: 'Deleted pages', run: () => {} }] };
-  const trailing = (words: string): PaletteItem => ({ id: 'ask', label: `Search for ${words}`, run: () => {} });
-  for (const [props, inhand] of [[{}, 'Delete it'], [{ trailing }, 'Search for del'], [{ sources: [pages], trailing }, 'Deleted pages']] as const) {
+  const trailing = (words: string): PaletteItem => ({ id: 'ask', label: `Search for ${words}`, run: () => log.push('ask') });
+  for (const [props, inhand] of [[{}, 'Delete it'], [{ trailing }, 'Delete it'], [{ sources: [pages], trailing }, 'Deleted pages']] as const) {
     opened(props, 'opener');
     await typeInto(field(), 'del');
     assert.ok(labels().includes('Delete it'));
     assert.equal(inHand(), inhand);
+    if (inhand === 'Delete it') {
+      await pass(1000);
+      assert.equal(doc.querySelector('.pu-tooltip')?.textContent ?? '', '', 'in hand by itself, it says nothing yet');
+      type(field(), ENTER);
+      await settle();
+      assert.ok(palette() !== null && log.length === 0);
+      assert.equal(said(), 'Choose a layer first');
+      assert.equal(q('.pu-tooltip').textContent, 'Choose a layer first');
+    }
     afresh();
     await pass(1000);
   }
@@ -805,6 +865,20 @@ test('↑ and ↓ go through every row and round; held, they stop at the ends; t
   type(field(), DOWN, every.length + 3);
   assert.equal(active(), every.at(-1), 'held');
   assert.ok(isOn(field()));
+});
+
+test('Page Down and Page Up go by the rows that are in sight, less one, and stop at the ends', async () => {
+  opened({ sources: SOURCES });
+  const every = labels();
+  assert.ok(every.length > 9);
+  const page = (name: 'PageDown' | 'PageUp', held = 0): string => (type(field(), ['', name, name], held), inHand());
+  assert.deepEqual([page('PageDown'), page('PageUp')], [every[8], every[0]], 'where nothing is measured, by eight');
+  const box = q('[role="listbox"]');
+  Object.defineProperty(box, 'clientHeight', { value: 170 });
+  for (const row of rows()) Object.defineProperty(row, 'offsetHeight', { value: 34 });
+  assert.deepEqual([page('PageDown'), page('PageDown'), page('PageUp')], [every[4], every[8], every[4]]);
+  assert.deepEqual([page('PageUp'), page('PageUp')], [every[0], every[0]]);
+  assert.deepEqual([page('PageDown', every.length), page('PageDown')], [every.at(-1), every.at(-1)]);
 });
 
 test('the list follows the row in hand, with the room round the rows, and the first of a section with its title; new words are read from the top', async () => {
@@ -1012,6 +1086,18 @@ test('each option has an id of its own, that is no other’s and holds whatever 
   const ids = rows().map((row) => row.id);
   assert.equal(new Set(ids).size, 6);
   assert.ok(ids.every((id) => !/\s/.test(id)));
+});
+
+test('with an icon in any row the names stand clear of it in every row, and do not move as the last of the icons goes; none has any, and they stand at the start', async () => {
+  const kept = (): boolean => q('.pu-command__all').hasAttribute('data-icons');
+  opened({ sources: [{ id: 'pages', title: 'Pages', find: () => [{ id: 'home', label: 'Home', icon: TextIcon, run: () => {} }] }] });
+  assert.ok(kept());
+  await typeInto(field(), 'align');
+  assert.ok(labels().length > 0 && all('.pu-command__icon').length === 0 && kept());
+  afresh();
+  await pass(1000);
+  opened();
+  assert.ok(!kept());
 });
 
 test('it never grows narrower while it is open', async () => {

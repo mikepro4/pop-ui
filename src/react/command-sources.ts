@@ -4,10 +4,12 @@
 import { useMemo, useReducer, useRef, type ReactNode } from 'react';
 import type { Part } from './command-find.ts';
 import type { KindHue } from './layer-tree-model.ts';
-import { useBrowserLayoutEffect, type IconLike } from './parts.ts';
+import { useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
 import { tellError } from './tell-error.ts';
 
 export type PaletteItem = {
+  /** Its own among the rows of its source; and among the commands and the other sources' rows too, for `recent` names a row by it
+   *  alone. */
   id: string;
   label: string;
   /** Where it lives, or what it is, quiet at the row's end: "Arrange", "Text layer". */
@@ -43,6 +45,16 @@ export type PaletteSource = {
 };
 
 const MOST = 4;
+
+/** What a source gave, as far as it can be drawn: a row with no name could not be, and of two with one id only one could be meant. */
+function soundOf(source: PaletteSource, given: readonly PaletteItem[]): readonly PaletteItem[] {
+  if (!Array.isArray(given)) throw new TypeError(`CommandPalette: the source "${source.id}" gave no list of rows`);
+  const ids = new Set<string>();
+  const sound = given.filter((row: PaletteItem | null) => typeof row?.label === 'string' && ids.size < ids.add(row.id).size);
+  if (sound.length === given.length) return given;
+  if (process.env.NODE_ENV !== 'production') warnOnce(`CommandPalette: the source "${source.id}" has left out ${given.length - sound.length} of its ${given.length} rows: each needs a label, and an id that no other has`);
+  return sound;
+}
 
 /** What a source has said, as a section is made of it. */
 type Answer = Pick<Part<PaletteItem>, 'rows' | 'before' | 'failed' | 'came'> & {
@@ -87,13 +99,15 @@ export function useSources(sources: readonly PaletteSource[], view: () => Window
     };
     try {
       const said = source.find(asked.words);
-      if ('then' in said) {
+      if (said && 'then' in said) {
         mine.later = true;
-        said.then(
-          (rows) => came(() => (mine.rows = rows)),
-          (error) => came(() => failed(error)),
-        );
-      } else Object.assign(mine, { rows: said, came: 0 });
+        said
+          .then((rows) => soundOf(source, rows))
+          .then(
+            (rows) => came(() => (mine.rows = rows)),
+            (error) => came(() => failed(error)),
+          );
+      } else Object.assign(mine, { rows: soundOf(source, said), came: 0 });
     } catch (error) {
       failed(error);
       mine.came = 0;

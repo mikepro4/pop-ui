@@ -262,7 +262,7 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     for (const { rows, came } of given) if (!came) for (const row of rows ?? []) if (recent.includes(row.id) && !at.has(row.id)) at.set(row.id, row);
     const rows = recent.flatMap((id) => at.get(id) ?? []);
     lately.push(...rankRows(rows, '', [], LATELY));
-    if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => !at.has(row.id)) ?? null }));
+    if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => at.get(row.id) !== row) ?? null }));
   }
   /** What of its rows is shown for some words; those that come ranked are known to answer the words that they came for. */
   const shownOf = ({ most, ranked }: Part<T>, rows: readonly T[], said: Asked, came: boolean): readonly T[] => {
