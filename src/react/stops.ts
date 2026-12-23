@@ -695,7 +695,12 @@ export function Stops(props: StopsProps): JSX.Element {
     accept: (at) => pressed.current.stop >= 0 && (at.pointerType !== 'touch' || Math.abs(at.dx) >= Math.abs(at.dy) || (at.dy > 0 && drawn().length > 2)),
     onStart: (at): boolean => {
       if (!grip.current) grasp();
-      return grip.current !== null && run.begin(at.gesture, words.moveStop, grip.current.index, { letGo: laneDrag.cancel }) !== null;
+      const hold = grip.current;
+      // The list may have changed since a mouse's press took hold: its stop is carried from where it now stands, unless it is gone.
+      const near = stopPressed();
+      if (!hold || near < 0) return false;
+      [hold.index, hold.at] = [near, orderStops(standing())[near]![0]];
+      return run.begin(at.gesture, words.moveStop, near, { letGo: laneDrag.cancel }) !== null;
     },
     onMove: (at) => carry(at, at.y),
     onEnd: (at, moved) => {
