@@ -243,3 +243,34 @@ test('a fallback side in place of the side facing the one asked for', () => {
   restore();
   n.unmount();
 });
+
+test('what comes under a pointer that has only pressed says nothing; pointed at, it does', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const m = row();
+    const [one, two] = [m.find('#one')!, m.find('#two')!];
+    // As the browser tells it: a thing that moves under a pointer at rest is told of at the pointer's place.
+    const told = (el: Element, type: string, clientX: number): void => {
+      const event = new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, clientX, clientY: 20, relatedTarget: type === 'pointerout' ? dom.document.body : null });
+      Object.defineProperty(event, 'isTrusted', { value: true });
+      fire(el, event);
+    };
+    told(one, 'pointerover', 30);
+    act(() => mock.timers.tick(30));
+    assert.ok(tip(), 'it shows, so that the next would without a wait');
+    told(one, 'pointerdown', 40);
+    // A window opens there: the one pressed has gone from under the pointer, and another is where it was.
+    told(one, 'pointerout', 40);
+    told(two, 'pointerover', 40);
+    same(tip(), null);
+    act(() => mock.timers.tick(1000));
+    same(tip(), null, 'nor after a rest');
+    told(two, 'pointerout', 60);
+    told(two, 'pointerover', 40);
+    act(() => mock.timers.tick(30));
+    assert.equal(tip()?.textContent, 'Delete', 'left and come back to, wherever that is');
+    m.unmount();
+  } finally {
+    mock.timers.reset();
+  }
+});
