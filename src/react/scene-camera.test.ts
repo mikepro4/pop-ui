@@ -137,15 +137,15 @@ test('a cut held: the scene before it longer by what the one after it loses, and
   camera.hold(10, FILM[10]!.seconds + 0.5, FILM[11]!.seconds - 0.5);
   near(camera.places.x[11]! - were.x[11]!, 0.5 * were.pps, 1e-6);
   near(camera.places.total, were.total, 1e-6);
-  for (let i = 0; i < 43; i += 1) if (i !== 11) near(camera.places.x[i]!, were.x[i]!, 1e-6);
+  for (let i = 0; i < FILM.length; i += 1) if (i !== 11) near(camera.places.x[i]!, were.x[i]!, 1e-6);
   near(camera.axis.length, FILM.reduce((sum, scene) => sum + scene.seconds, 0), 1e-9);
   assert.deepEqual([camera.given === FILM, camera.drawn === FILM], [true, false], 'as they were given is known all the while');
   camera.hold(10, null);
   assert.deepEqual([camera.given === FILM, camera.drawn === FILM], [true, true]);
   camera.places.x.forEach((x, i) => near(x, were.x[i]!, 1e-6));
   // The last scene has nothing after it to hold.
-  camera.hold(42, 5, 1);
-  assert.equal(camera.drawn.length, 43);
+  camera.hold(FILM.length - 1, 5, 1);
+  assert.equal(camera.drawn.length, FILM.length);
 });
 
 test('other scenes keep the pixels a second when drawn near; the whole film goes on filling the view', () => {
