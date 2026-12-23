@@ -17,6 +17,10 @@ export type ComposerHousing = {
   over?: boolean;
   /** Where the field puts what takes them; null while it takes none. */
   files?: RefObject<((files: readonly File[]) => void) | null>;
+  /** What the window is drawn as, a window or a sheet: each is another object, and the field in it is made anew. */
+  form?: object;
+  /** What was last typed, and in which of those: the field that is made in the place of another goes on with it. */
+  typed?: { current: { form: object | undefined; name: string | undefined; text: string } | null };
 };
 
 export const ComposerHousingContext = createContext<ComposerHousing | null>(null);

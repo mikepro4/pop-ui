@@ -226,8 +226,13 @@ export function Chat(props: ChatProps): JSX.Element {
   const latest = useLatest({ open, talk });
   /** How tall the field was pulled, in pixels; 0, it is as tall as its text. */
   const least = useRef(0);
+  // A keyboard put to a tablet, or taken from it, makes the sheet a window or the window a sheet, with a field of its own.
+  const form = useMemo(() => ({}), [touch]);
+  const typed = useRef<NonNullable<ComposerHousing['typed']>['current']>(null);
   const composerHousing = useMemo<ComposerHousing>(
     () => ({
+      form,
+      typed,
       folded: low,
       over,
       files,
@@ -235,7 +240,7 @@ export function Chat(props: ChatProps): JSX.Element {
       onOpen: () => latest.current.open('press'),
       talk: () => latest.current.talk(),
     }),
-    [low, over, touch, words],
+    [form, low, over, touch, words],
   );
 
   // The window outlives what it is drawn as: a chat that was a sheet for a while is where it was.

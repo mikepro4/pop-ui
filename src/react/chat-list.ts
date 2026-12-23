@@ -220,7 +220,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
     else if (inHand && isMenuKey(event)) {
       const row = rowEl(inHand);
       if (row) takes(() => menus.get(inHand.key)?.(placeAt(row), row));
-    } else if (inHand && onDelete && matchKeys(native, '⌘ ⌫', page)) takes(() => onDelete(inHand.chat.id));
+    } else if (inHand && onDelete && !(inField && query) && matchKeys(native, '⌘ ⌫', page)) takes(() => onDelete(inHand.chat.id));
     else if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
       // Whatever else is held beside a key, it is the text's or the application's.
     } else if (key === 'ArrowDown' || (key === 'ArrowUp' && inHand)) {

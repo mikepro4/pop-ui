@@ -73,6 +73,16 @@ function drag(window: ChatWindow, grip: Grip, dx: number, dy: number, { steps = 
 }
 const PLACE = { x: 300, y: 100, w: 400, h: 500 };
 
+it('its room gone in the middle of a drag, there is nothing in the hand any more, and it stands where it is told once there is room', () => {
+  const { window, stand, again, told, seen } = open({ place: PLACE });
+  drag(window, 'move', 40, 20, { held: true });
+  stand.size(0, 0);
+  again({ place: { ...PLACE, x: 320 } });
+  stand.size(1200, 800);
+  assert.equal(seen().x, 320);
+  assert.deepEqual(told.filter(([what]) => what === 'place'), []);
+});
+
 describe('where a chat’s window stands', () => {
   it('opens in the corner at the end of the foot, and is written from there', () => {
     const { seen, style, told } = open();

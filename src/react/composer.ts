@@ -172,6 +172,14 @@ export function Composer(props: ComposerProps): JSX.Element {
   const message = useMessageText(props, field);
   const list = useSlash({ entries: slash ? addMenu : NOTHING, message, field, box, label: words.add });
   const { text } = message;
+  // Made in the place of another field of the same window: it goes on with what was typed there, if nobody else holds it.
+  useBrowserLayoutEffect(() => {
+    const was = housing?.typed?.current;
+    if (was?.text && was.form !== housing!.form && was.name === props.draftKey && props.value === undefined) message.put(was.text);
+  }, []);
+  useBrowserLayoutEffect(() => {
+    if (housing?.typed) housing.typed.current = { form: housing.form, name: props.draftKey, text: message.next };
+  });
 
   // ------------------------------------------------------------------------------------------- Send and Stop
   const is = working && onStop !== undefined && !message.next.trim() ? 'stop' : 'send';

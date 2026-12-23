@@ -706,6 +706,15 @@ describe('a chat pinned, or taken away', () => {
     assert.deepEqual(told(), ['open 2']);
   });
 
+  it('with words in the search, ⌘ ⌫ is the text’s, whatever is in hand', async () => {
+    show();
+    go();
+    await typeInto(field(), 'cut');
+    keys('↓');
+    assert.equal(keys('⌘ ⌫').defaultPrevented, false);
+    assert.deepEqual(told(), []);
+  });
+
   it('with none in hand, ⌘ ⌫ is the text’s', async () => {
     show();
     go();

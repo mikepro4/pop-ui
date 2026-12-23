@@ -323,6 +323,8 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
     if (!parts) return;
     const [before, was] = [ground, room];
     measure();
+    // Its room is gone in the middle of a drag (its panel was hidden): there is nowhere to hold it.
+    if (!ground && hand && hand.grip !== 'dock') letGo();
     // (An observer tells of a thing once as it begins to watch it.)
     if (!ground || (before && room.w === was.w && room.h === was.h && room.top === was.top)) return;
     hear();

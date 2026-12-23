@@ -136,6 +136,18 @@ test('it is the same elements in every housing, with the text, its caret, the fi
   }
 });
 
+test('a keyboard put to a tablet, or taken from it, makes it another thing, and what is typed goes on in its field', () => {
+  // A field that holds its own text: nobody else could give it back.
+  draw({ composerProps: { value: undefined, onChange: undefined } as unknown as Partial<ComposerProps> });
+  const hand = handIn(field);
+  act(() => field().focus());
+  hand.type('half a line');
+  set({ density: 'touch' });
+  assert.equal(field().value, 'half a line', 'in the sheet');
+  set({ density: 'compact' });
+  assert.equal(field().value, 'half a line', 'and in the window again');
+});
+
 test('nothing is lost by it in a strict tree either, and a place given to it is in the first drawing', () => {
   stand = standIn({ drawn: true });
   const m = mount(h(StrictMode, null, h('div', { className: 'holder', style: { position: 'relative' } }, h(Chat, { housing: 'floating', title: 'Opening', children: null, composer: null, place: PLACE }))));
