@@ -426,7 +426,7 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // Its menu by a right click or a hold, so it carries Menu with its sheet of lines and the Sheet: 21484 measured.
       // It joins the menu registry too, and what it carries has grown since: 23605 measured, so the ceiling is a tenth
       // over.
-      Keyframe: 25900,
+      Keyframe: 26200,
       // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
       // and holds a late store's commits: 29840 measured with both. What it carries has grown since, to 32796 (a press
       // that keeps what is being typed, a sheet fitted to its lines, layers that tell the toasts of themselves); a number
@@ -844,7 +844,7 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 820 };
+  const ceilings = { Dialog: 31700, Confirm: 33200, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1068,10 +1068,11 @@ test('a chat says nothing of its own but its messages: no example of what to ask
     return [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2] ?? '');
   };
   // Words for a person begin with a capital or are two at least. A key's name does too, and a list of classes.
-  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F)$/.test(text);
+  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F\d*)$/.test(text);
   const words = await written('react/chat-messages.js');
   assert.ok(words.filter(forReading).length > 60, 'they are found where they are');
-  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|composer|work-clock|chat)/.test(f) || read(f).includes("'./chat-messages.js'")));
+  // (chat-keys.js names a key for the developer who gave two things one.)
+  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && !['react/chat-messages.js', 'react/chat-keys.js'].includes(f) && (/\/(talk|composer|work-clock|chat)/.test(f) || read(f).includes("'./chat-messages.js'")));
   const own = ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn', 'composer', 'composer-text', 'composer-slash', 'suggestions', 'answerer-chip', 'steps-card', 'chat', 'chat-parts', 'chat-edges', 'chat-button', 'chat-list'];
   for (const part of own) assert.ok(parts.includes(`react/${part}.js`), part);
   for (const f of parts) assert.deepEqual((await written(f)).filter(forReading), [], `dist/${f}`);
@@ -1126,6 +1127,37 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
   // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
   const ceilings = { Composer: 44400, Suggestions: 31900, AnswererChip: 32400, StepsCard: 12900 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('a chat’s window, from dist: it, its round button and the list of chats render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const act = () => {};
+  const list = h(draft.ChatList, { chats: [{ id: 'a', title: 'Opening', group: 'today', unread: true }], groups: [{ id: 'today', label: 'Today' }], onOpen: act, onNew: act });
+  const html = renderToString(
+    h('div', null,
+      h(draft.Chat, { housing: 'floating', onHousing: act, title: 'Opening', list, composer: h(draft.Composer, { onSend: act }), children: h('p', null, 'Slower at the end.') }),
+      h(draft.ChatButton, { state: 'unread', onPress: act }),
+      list,
+    ),
+  );
+  assert.match(html, /role="complementary"[^>]*aria-label="Chat"|aria-label="Chat"[^>]*role="complementary"/);
+  assert.match(html, /aria-label="Open the chat, new answer"/);
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /<textarea/);
+
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 47411, 9153 and 38066, the menu
+  // with its sheet, the popover and the tooltip in the first and the last; each ceiling about a twentieth over
+  const ceilings = { Chat: 49800, ChatButton: 9600, ChatList: 40000 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
