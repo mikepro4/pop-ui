@@ -16,7 +16,8 @@
  *   focus      from the keyboard: an even ring of 1.5 px, 2 px outside the line. Where a press has brought the keyboard
  *              (data-by-press on the area) there is none until a key is used
  *   moving     data-gesture: move, resize or turn
- *   locked     data-locked: the line in ink 3 and nothing on it
+ *   locked     data-locked: the line in ink 3 with one of the ground round it, for a picture as dark, or as bright, as the
+ *              ink; nothing on it
  *
  * Nothing here takes a press: the picture's area hears them all, and works out by the same numbers whose each is.
  */
@@ -24,7 +25,6 @@
 @layer pop-ui.components {
   .pu-selection,
   .pu-turn {
-    --pu-selection-colour: var(--pu-canvas-select);
     /* How far from the middle of the box its marks stand, at the least. */
     --pu-selection-stand: calc((var(--pu-selection-handle) + var(--pu-selection-free)) / 2);
 
@@ -36,12 +36,14 @@
 
   .pu-selection {
     box-shadow:
-      0 0 0 var(--pu-selection-line) var(--pu-selection-colour),
+      0 0 0 var(--pu-selection-line) var(--pu-canvas-select),
       0 0 0 calc(var(--pu-selection-line) + 0.5px) var(--pu-canvas-halo);
   }
 
   .pu-selection[data-locked] {
-    --pu-selection-colour: var(--pu-ink-3);
+    box-shadow:
+      0 0 0 var(--pu-selection-line) var(--pu-ink-3),
+      0 0 0 calc(var(--pu-selection-line) + 1px) var(--pu-ground);
   }
 
   .pu-selection[hidden],
@@ -123,6 +125,12 @@
   .pu-selection__lines[data-locked] {
     stroke: var(--pu-ink-3);
     stroke-opacity: 1;
+  }
+
+  /* Under those lines, and a pixel out of them. */
+  .pu-selection__ground {
+    stroke: var(--pu-ground);
+    stroke-width: 2px;
   }
 
   /* -------------------------------------------------------------------------------------------- the read-out */
@@ -231,6 +239,10 @@
 
     .pu-selection__lines[data-locked] {
       stroke: GrayText;
+    }
+
+    .pu-selection__ground {
+      stroke: Canvas;
     }
 
     .pu-selection__readout {

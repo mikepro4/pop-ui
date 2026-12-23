@@ -731,7 +731,6 @@ export const TOKENS = [
   '--pu-toolrail-apart',
   '--pu-toolrail-fades',
   '--pu-toolrail-from',
-  '--pu-selection-colour',
   '--pu-selection-stand',
   '--pu-selection-across',
   '--pu-selection-down',

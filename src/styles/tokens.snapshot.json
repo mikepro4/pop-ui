@@ -476,7 +476,6 @@
     "--pu-select-most",
     "--pu-select-pad",
     "--pu-selection-across",
-    "--pu-selection-colour",
     "--pu-selection-down",
     "--pu-selection-free",
     "--pu-selection-handle",

@@ -34,8 +34,9 @@ test('a turned one has no pixel to be on: its line lies half over the edge of th
   assert.deepEqual(drawnBox({ x: 10, y: 10, w: 40, h: 0.6, turn: 30 }, drawn(1, 0, 0), 2), { x: 10.5, y: 10.3, w: 39, h: 0, turn: 30 }, 'and it is never less than nothing');
 });
 
-test('a line round a box lies half a pixel out of it, turned with it', () => {
+test('a line round a box lies wholly out of it, however wide, turned with it', () => {
   assert.equal(lineRound({ x: 10, y: 20, w: 30, h: 40 }), 'M9.5 19.5L40.5 19.5L40.5 60.5L9.5 60.5Z');
+  assert.equal(lineRound({ x: 10, y: 20, w: 30, h: 40 }, 2), 'M9 19L41 19L41 61L9 61Z');
   assert.equal(lineRound({ x: 0, y: 0, w: 10, h: 10, turn: 90 }), 'M10.5 -0.5L10.5 10.5L-0.5 10.5L-0.5 -0.5Z');
 });
 
