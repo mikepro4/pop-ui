@@ -17,7 +17,7 @@ import type { HandleAt } from './canvas-transform.ts';
 import { wasAnswered } from './hold.ts';
 import { pressedAway } from './layers.ts';
 import { guardLift } from './lift-guard.ts';
-import { platformOf } from './match-keys.ts';
+import { hasCommand } from './match-keys.ts';
 import type { MenuPlace } from './part-menu.ts';
 import { leaveTyped } from './typing.ts';
 import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -552,7 +552,7 @@ export function createPresses(surface: Surface): Presses {
     attach(element) {
       const view = element.ownerDocument.defaultView;
       area = element;
-      command = platformOf(element.ownerDocument) === 'mac' ? 'metaKey' : 'ctrlKey';
+      command = hasCommand(element.ownerDocument) ? 'metaKey' : 'ctrlKey';
       const heard: [string, (event: never) => void][] = [
         ['pointerdown', down],
         ['pointermove', hover],

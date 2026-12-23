@@ -33,6 +33,7 @@ import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { densityAt, useTouchScope, type Density } from './density.ts';
 import type { HitTest } from './hit-test.ts';
 import { keySteps } from './key-steps.ts';
+import { isComposed } from './match-keys.ts';
 import { useOwnMenu } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import type { Choice, HowChosen } from './press-rules.ts';
@@ -408,7 +409,7 @@ function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
         ...ownEvents({
           onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
             // An input method's keys are its own, and those of what is drawn on the box are not the box's.
-            if (event.target !== event.currentTarget || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.target !== event.currentTarget || event.defaultPrevented || isComposed(event.nativeEvent)) return;
             if (!own.key(event.nativeEvent)) return owned.handlers.onKeyDown(event);
             event.preventDefault();
             event.stopPropagation();
