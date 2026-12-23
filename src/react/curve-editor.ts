@@ -210,7 +210,6 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const mode = props.mode ?? modeOwn;
   const [selOwn, setSelOwn] = useState<readonly string[]>(props.defaultSelected ?? []);
   const selected = props.selected ?? selOwn;
-  const chosen = useMemo(() => new Set(selected), [selected]);
   const [inHandOwn, setInHand] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(left?.hidden ?? new Set());
   const [overlay, setOverlay] = useState(left?.overlay ?? true);
@@ -254,6 +253,11 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
   const keys = useMemo(() => (track ? ordered(track) : []), [track]);
+  /** What is chosen of this value: a key chosen in another's graph, or in another row of a timeline, is not moved from here. */
+  const chosen = useMemo(() => {
+    const everywhere = new Set(selected);
+    return new Set(keys.map((k) => k.id).filter((id) => everywhere.has(id)));
+  }, [keys, selected]);
   const roundValue = useMemo(() => valueRounder(keys, track?.clip), [keys, track?.clip]);
   const firstChosen = keys.find((k) => chosen.has(k.id))?.id;
   const inHand = keys.some((k) => k.id === inHandOwn) ? inHandOwn! : (firstChosen ?? keys[1]?.id ?? keys[0]?.id ?? null);

@@ -234,6 +234,16 @@ test('the arrow keys move the chosen keys a frame (⇧ ten), one commit a press'
   t.unmount();
 });
 
+test('keys chosen in another value are not this one’s: its commands and the arrows go to its own key in hand', async () => {
+  const t = editor();
+  await act(async () => (t.host.querySelectorAll('.pu-curves__value[role="option"]')[1] as HTMLElement).click());
+  const s2 = t.host.querySelector('.pu-curves__key[data-pu-key="s2"]')!;
+  for (const name of ['F9', 'ArrowDown']) for (const type of ['keydown', 'keyup'] as const) await act(async () => key(s2, type, name));
+  assert.deepEqual(t.log.commits.map((c) => [c.label, c.value.map((m) => m.key)]), [['Easy ease', ['s2']], ['Keyframe value', ['s2']]]);
+  assert.equal(t.log.cancels.length, 0);
+  t.unmount();
+});
+
 test('a press that comes to nothing leaves nothing behind: the graph goes on fitting what the arrows move', async () => {
   const nothing: Record<string, (svg: Element, x: number, y: number) => Promise<void>> = {
     'a mouse drawn over the empty graph': (svg) => drag(svg, [500, 20], [[520, 60], [560, 90]]),
