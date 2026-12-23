@@ -1078,7 +1078,7 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   }
 });
 
-test('the command palette, from dist: how well a row answers is a sum that a server can ask, the palette itself is only its place there, and both are within their ceilings (React outside)', async () => {
+test('the command palette, from dist: how well a row answers is a sum that a server can ask, the palette itself is only its place there and its dialog’s, and both are within their ceilings (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
   const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
@@ -1088,13 +1088,13 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const registry = draft.defineMenus({ commands: { copy: { label: 'Copy', run() {} } }, menus: { window: ['copy'] }, window: 'window' });
   const sources = [{ id: 'pages', title: 'Pages', find: () => [{ id: 'home', label: 'Home', run() {} }] }];
   const html = [false, true].map((open) => renderToString(h(draft.CommandPalette, { open, onOpenChange() {}, registry, sources })));
-  assert.deepEqual(html, Array(2).fill('<span hidden="" data-pu-command-home=""></span>'));
+  assert.deepEqual(html, Array(2).fill('<span hidden="" data-pu-command-home=""></span><span hidden="" data-pu-dialog-home=""></span>'));
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); the first ceiling a tenth over.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     scorePaletteItem: 1510,
-    // Dialog, Chips, the keys and a menu, which are 41113 together, and over them the finding, the sources and the panel: 49683
+    // Dialog, Chips, the keys and a menu, which are 41242 together, and over them the finding, the sources and the panel: 49816
     // measured. Its ceiling is held close over that, not a tenth.
     CommandPalette: 51000,
   };
