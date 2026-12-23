@@ -15,7 +15,7 @@ export type Heard<T> = {
 };
 
 /**
- * A press on a thing plays it, and stops it when it is the one heard. `now` is what is heard or was asked for (null for
+ * A press on a thing plays it, and stops it when it is the one heard, or asked for and not heard yet. `now` is what is heard or was asked for (null for
  * nothing), and `quiet` stops it, not what was asked for since.
  */
 export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; now(): { id: string } | null; quiet(what?: object | null): void } {
@@ -49,5 +49,5 @@ export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(ite
     if (gone || (scope !== before.scope && !(told && sound.id === playing))) quiet();
   }, [scope, items, playing]);
   useBrowserLayoutEffect(() => () => quiet(), []);
-  return { press: (item) => ask(item.id === playing ? null : item), now: () => on.current, quiet };
+  return { press: (item) => ask(item.id === playing || item.id === on.current?.id ? null : item), now: () => on.current, quiet };
 }

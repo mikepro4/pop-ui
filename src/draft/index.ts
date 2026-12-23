@@ -84,7 +84,7 @@ export type { BeforeAfterProps } from '../react/before-after.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
-export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryMoreState, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
+export type { LibraryAnswer, LibraryBrowserProps, LibraryItem, LibraryKind, LibraryMoreState, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
 export type { LibraryControl, LibraryControls, LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';

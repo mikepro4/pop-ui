@@ -481,8 +481,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // 28108, 27789 before; and 40789 with the one matcher of keys. Its ceiling is held close over that, not a tenth. The row
     // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
     // (text-keys.ts): 29160. All three with what a scroll is to a menu and a tooltip: 29829, 41488 and 32267; 29330, 40960
-    // and 31803 before.
-    'draft/index.js': { LayerRow: 31700, Layers: 41800, LayersRail: 33300 },
+    // and 31803 before. With a name that gives way to one given meanwhile, and ⇥ out of it: 41959 for the tree.
+    'draft/index.js': { LayerRow: 31700, Layers: 43500, LayersRail: 33300 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -590,8 +590,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // with one's own things, renamed in their place by the rule a layer's name is kept by, and deleted: 56395. With a sheet
     // fitted to its lines and layers that tell the toasts of themselves, groups under headings and a place come back to:
     // 57330. With its keys told by the one matcher, what the field of a name leaves to the application (text-keys.ts) and
-    // which keys a layer lets through: 59181. Its ceiling is held close over that, not a tenth.
-    LibraryBrowser: 59600,
+    // which keys a layer lets through: 59181. With a name that goes on where its tile is laid anew, a sound still to come as
+    // another falls silent, and a place passed by left as it was: 60511. Its ceiling is held close over that, not a tenth.
+    LibraryBrowser: 60900,
     // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5156 measured.
     BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus

@@ -295,6 +295,17 @@ test('what is typed goes on in a field of the same thing and of no other: taken 
   assert.deepEqual([naming()!.value, told, goesOn.current], ['b', ['a is typed'], null]);
 });
 
+test('one name’s end leaves the other’s field alone: F2 told to another tile while the first is still typed', async () => {
+  const g = got();
+  show(g);
+  focus('f2');
+  typeKey(tile('f2'), 'F2');
+  type(naming()!, 'Harbour');
+  typeKey(tile('f4'), 'F2');
+  await act(async () => {});
+  assert.deepEqual([g.acts, naming()?.value], [['f2 is Harbour'], 'Film 4']);
+});
+
 test('with nothing typed it is left as it is now, whatever name it was given meanwhile; what was typed is its name all the same', () => {
   const others = FILMS.map((film) => (film.id === 'f2' ? { ...film, name: 'Quay' } : film));
   for (const way of ['↵', 'a press elsewhere', 'another tile'] as const) {

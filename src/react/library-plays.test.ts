@@ -9,7 +9,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
-import { LibraryBrowser, type LibraryBrowserProps, type LibraryItem, type LibraryKind } from './library-browser.ts';
+import { LibraryBrowser, type LibraryAnswer, type LibraryBrowserProps, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import { TextField } from './text-field.ts';
 
 afterEach(() => {
@@ -327,7 +327,7 @@ test('added late, what is heard goes on until it was added; what was asked for i
   for (const [steps, asked, answer] of cases) {
     const g = got();
     let give = (_: unknown): void => {};
-    mount(h(Editor, { g, slow: steps.startsWith('slow'), more: { onAdd: () => new Promise((resolve) => (give = resolve)) } }));
+    mount(h(Editor, { g, slow: steps.startsWith('slow'), more: { onAdd: () => new Promise<LibraryAnswer>((resolve) => (give = resolve as typeof give)) } }));
     for (const step of steps.split(' ')) {
       if (step === 'add') press(take('h1')!);
       else if (step === 'starts') g.starts('h1');
@@ -377,6 +377,17 @@ test('the page of one thing has no sound of another: quiet is asked for as it op
   typeKey(dom.document.activeElement!, 'Escape');
   press(tile('h3').querySelector<HTMLElement>('.pu-librarybrowser__name')!);
   assert.deepEqual(g.asked, ['h1', null], 'with nothing heard, nothing is asked for');
+});
+
+test('a second press before the application says that it is heard stops it, a third plays it again: by a mouse and by the space bar', () => {
+  for (const by of ['a mouse', 'Space']) {
+    const g = got();
+    mount(h(Editor, { g, slow: true }));
+    const go = (id: string): void => (by === 'Space' ? keyOn(tile(id), ' ') : press(well(id)));
+    for (const id of ['h1', 'h1', 'h1', 'h2', 'h2']) go(id);
+    assert.deepEqual(g.asked, ['h1', null, 'h1', 'h2', null], by);
+    cleanup();
+  }
 });
 
 test('ended by itself, it asks for nothing; and what the application plays with another kind is for that kind', () => {

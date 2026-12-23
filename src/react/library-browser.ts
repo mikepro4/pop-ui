@@ -83,6 +83,9 @@ export type LibraryMoreState = { live: boolean; touch: boolean };
  *  window form also by a press on the page beside it. */
 type Closed = 'escape' | 'button' | 'outside';
 
+/** What came of an Add (see `onAdd`): nothing to say, `false` where nothing was added, or in your words what was done or why not. */
+export type LibraryAnswer = false | { say?: string | undefined; whyNot?: string | null | undefined } | null | undefined;
+
 export type LibraryBrowserProps<T extends LibraryItem> = {
   open: boolean;
   /** To be closed, and `how` that was asked. (It closes nothing by itself as a thing is added: that is yours, in `onAdd`.)
@@ -143,6 +146,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    * grid scrolls.)
    *
    * @example
+   * const [style, setStyle] = useState<string | null>('words'); // (a Select may have nothing chosen)
+   * const [strength, setStrength] = useState('Default');
    * <LibraryBrowser {...rest}
    *   controls={kind !== 'motion' ? undefined : { label: 'How it plays', items: [
    *     { id: 'style', label: 'Style', control: <Select label="Style" options={STYLES} value={style} onCommit={(c) => setStyle(c.value)} /> },
@@ -193,7 +198,7 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *   return put.done ? { say: `${item.name} put on ${put.count} layers` } : { whyNot: put.reason };
    * }}
    */
-  onAdd(item: T, keepOpen: boolean): void;
+  onAdd(item: T, keepOpen: boolean): LibraryAnswer | void | PromiseLike<LibraryAnswer | void>;
   /**
    * Why a thing cannot be added now, in words ("Choose a layer first"); nothing when it can. Asked of the tiles that are
    * drawn, each time they are, and again at the press, so it follows what is chosen in the application while the browser is
@@ -205,7 +210,7 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   playing?: string | null;
   /**
    * A press on a thing that is heard, or the space bar: play it, and nothing else; or stop, with null. The browser makes no
-   * sound itself. It asks for quiet too as it closes, as another kind, group, filter or search is shown, as the thing heard
+   * sound itself. A press on one you have not said is heard yet asks for quiet as well. It asks for quiet too as it closes, as another kind, group, filter or search is shown, as the thing heard
    * is gone, and as one is added, where something is heard or was asked for. Left out, a kind's `plays` says nothing.
    */
   onPlay?(item: T | null): void;
@@ -215,7 +220,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   onBookmark?(id: string, on: boolean): void;
   /** One of a person's own things (its `own`) is given another name, typed in the place of the old one: F2, its menu's
    *  Rename, a press on its name in the details. ↵, leaving the field or a press elsewhere keeps it, trimmed: one commit. Esc,
-   *  or an empty name, puts the old one back. */
+   *  or an empty name, puts the old one back. (Of a thing that goes while its name is typed you are told it all the same, for an
+   *  id you may no longer have.) */
   onRename?(id: string, commit: Commit<string>): void;
   /**
    * One of a person's own things is to be deleted: ⌘ ⌫, or the last line of its menu. Answer `false` where it is kept, or
@@ -567,7 +573,6 @@ type Shown<T> = { scope: string; query: string; view: LibraryView; at: string; l
  *  grid laid out so (`at`). */
 type Asked = { id: string; scope: string; under: number; at: string };
 /** What the application answers to an Add. */
-type Answer = false | { say?: string; whyNot?: string | null } | null | undefined;
 
 const placeOf = (current: string | LibraryPlace | null | undefined): LibraryPlace | null => (typeof current === 'string' ? { id: current } : (current ?? null));
 
@@ -1051,7 +1056,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const sound = heard.now();
     guardRest(by);
     setNoted(null);
-    const answered = (answer: Answer): void => {
+    const answered = (answer: LibraryAnswer): void => {
       if (answer === false) return;
       if (answer?.whyNot) {
         note(item, answer.whyNot, true);
@@ -1063,7 +1068,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       }
       announce(answer?.say ?? (item.opens ? '' : words.added(item.name)), where);
     };
-    const answer = latest.current.props.onAdd(item, keepOpen) as unknown as Answer & Partial<PromiseLike<Answer>>;
+    const answer = latest.current.props.onAdd(item, keepOpen) as LibraryAnswer & Partial<PromiseLike<LibraryAnswer>>;
     if (answer?.then) void answer.then(answered);
     else answered(answer);
   };
