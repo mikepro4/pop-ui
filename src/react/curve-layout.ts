@@ -94,9 +94,9 @@ export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value
   const first = ks[0]!;
   const last = ks[ks.length - 1]!;
   const y = (v: number): number => yOf(f, r, v);
-  if (only === undefined) {
-    points.push([xOf(f, Math.min(0, first.t)), y(mode === 'value' ? first.v : 0)]);
-  }
+  /** Outside its keys a value stands still: at a key's height, or at a speed of 0. */
+  const still = (t: number, v: number): [number, number] => [xOf(f, t), y(mode === 'value' ? v : 0)];
+  if (only === undefined) points.push(still(Math.min(0, first.t), first.v), still(first.t, first.v));
   for (let i = 1; i < ks.length; i++) {
     if (only !== undefined && i !== only) continue;
     const seg = segmentInto(ks, i)!;
@@ -123,8 +123,7 @@ export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value
       }
     }
   }
-  if (only === undefined) points.push([xOf(f, Math.max(f.length, last.t)), y(mode === 'value' ? last.v : 0)]);
-  if (ks.length === 1 && only === undefined) return polyline([points[0]!, [xOf(f, first.t), y(mode === 'value' ? first.v : 0)], points[points.length - 1]!]);
+  if (only === undefined) points.push(still(last.t, last.v), still(Math.max(f.length, last.t), last.v));
   return polyline(points);
 }
 
