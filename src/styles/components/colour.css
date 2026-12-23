@@ -320,6 +320,11 @@
     }
   }
 
+  /* At a desk a strip is no thicker than it is round: its ends are half circles. */
+  .pu-colourpicker:not([data-touch]) .pu-colourpicker__strip::before {
+    corner-shape: round;
+  }
+
   .pu-colourpicker__hues {
     --pu-colourpicker-sixth: calc((100% - 2 * var(--pu-colourpicker-inset)) / 6);
     --pu-colourpicker-rail: linear-gradient(

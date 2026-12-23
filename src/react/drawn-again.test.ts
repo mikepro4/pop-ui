@@ -13,6 +13,7 @@ import { Badge } from './badge.ts';
 import { Beats } from './beats.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { Button } from './button.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ChoiceTurn } from './choice-turn.ts';
@@ -32,6 +33,7 @@ import { FoldStrip } from './fold-strip.ts';
 import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
+import { createBoxHitTest } from './hit-test.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
 import { InspectorRail } from './inspector-rail.ts';
@@ -56,12 +58,17 @@ import { PanelGroup } from './panel-group.ts';
 import { PictureField } from './picture-field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { Popover } from './popover.ts';
+import { ProgressRing } from './progress-ring.ts';
+import { ReadinessBadge } from './readiness-badge.ts';
+import { ReadinessList } from './readiness-list.ts';
+import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
 import { ScenesView } from './scenes-view.ts';
 import { Scrollbars } from './scrollbars.ts';
 import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
+import { SelectionBox } from './selection-box.ts';
 import { Sheet } from './sheet.ts';
 import { SideNavShell } from './side-nav-shell.ts';
 import { SideNav } from './side-nav.ts';
@@ -74,6 +81,7 @@ import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
 import { Talk } from './talk.ts';
 import { Textarea, TextField } from './text-field.ts';
+import { StyleTiles } from './style-tiles.ts';
 import { Tiles } from './tiles.ts';
 import { Timeline } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
@@ -133,6 +141,8 @@ const LIGHTS = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 1.78, reading: '
 const KINDS = { t: { name: 'Text', icon: Icon, hue: 1 } };
 const NODES = [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }];
 const TABS = [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion' }];
+const NEEDED = createReadiness();
+NEEDED.set({ id: 'f', kind: 'font', name: 'Sans One', state: 'failed', reason: 'The server did not answer' });
 const OPTIONS = [{ id: 'o', name: 'Dusk', why: 'Softer', picture: h('i') }, { id: 'p', name: 'Noon', why: 'Harder', picture: h('i') }];
 
 /** What stands on a timeline's moments, in one. */
@@ -146,6 +156,13 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Beats: (n) => moments(n, h(Beats, { tempo: { bpm: 100 + n, first: 0, perBar: 4 }, cuts: [{ t: n / 24, label: 'cut in' }] } as never)),
   BezierPad: (_, ref) => h(BezierPad, { ...ease, onInput: () => on(), ref } as never),
   Button: (n, ref) => h(Button, { onClick: () => on(), ref, children: `Save ${n}` } as never),
+  CanvasView: (n, ref) =>
+    h(CanvasView, {
+      frame: { width: 1600, height: 900 },
+      label: `Picture ${n}`,
+      ref,
+      children: h(SelectionBox, { hit: createBoxHitTest([{ id: 'a', box: { x: 100 + n, y: 100, w: 400, h: 200 } }]), selected: ['a'], turn: true, onSelect: () => on(), onInput: () => on(), onCommit: () => on() }),
+    } as never),
   Card: (n, ref) => h(Card, { name: `Item ${n}`, picture, ref } as never),
   Checkbox: (n, ref) => h(Checkbox, { label: 'Loop', value: n % 2 === 0, onCommit: () => on(), ref } as never),
   Chips: (n, ref) => h(Chips, { label: 'Kinds', multiple: true, value: [], options: [{ value: 'a', label: 'Text', count: n }, { value: 'b', label: 'Lines' }], onCommit: () => on(), ref } as never),
@@ -197,6 +214,9 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   PictureField: (n, ref) => h(PictureField, { label: 'Photo', value: { name: `boat ${n}.png` }, onChoose: () => on(), ref } as never),
   PlainLights: (n, ref) => h(PlainLights, { value: { ...LIGHTS, turn: n }, ratio: 1.78, ref } as never),
   Popover: (n, ref) => h(Popover, { label: 'Key', open: true, onOpenChange: on, trigger: h('button', { type: 'button' }, 'Key'), children: `words ${n}`, ref } as never),
+  ProgressRing: (n) => h(ProgressRing, { value: n / 40, label: 'Export' } as never),
+  ReadinessBadge: (n) => h(ReadinessBadge, { store: NEEDED, rest: `Saved ${n}`, onOpen: () => on() } as never),
+  ReadinessList: (n) => h(ReadinessList, { store: NEEDED, kinds: { font: { name: 'Font', plural: `Fonts ${n}` } }, anchor: { x: 10, y: 10 }, onPick: () => on(), onRetry: () => on(), onClose: () => on() } as never),
   RestOptions: (n, ref) => h(RestOptions, { label: 'Others', options: [{ id: 'o', name: `Item ${n}`, why: 'Softer', picture: h('i') }], onKeep: () => on(), ref } as never),
   ScenesView: (n, ref) => h(Timeline, { length: 4, fps: 24, time: n / 24, onTime: () => on(), rows: [] } as never, h(ScenesView, { scenes: [{ id: 'a', name: `The harbour ${n}`, seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 0.2 }, { id: 'c', name: 'Home', seconds: 12 }], open: 'a', onOpen: () => on(), onLengthCommit: () => on(), onOrderCommit: () => on(), acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }], ref } as never, h(Minimap))),
   Scrollbars: (n) => h('div', null, h(Scrollbars), h('div', { 'data-wheel': 'x' }, `Strip ${n}`)),
@@ -216,6 +236,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Talk: (n, ref) => h(Talk, { turns: [{ kind: 'said', id: 's', text: 'Make it calmer' }, { kind: 'answer', id: 'a', by: 'Kit', state: 'done', text: `Done ${n}`, undoable: true }], onUndo: () => on(), ref } as never),
   TextField: (n, ref) => h(TextField, { label: 'Name', value: `Frame ${n}`, onCommit: () => on(), ref } as never),
   Textarea: (n, ref) => h(Textarea, { label: 'Caption', value: `Two ${n}`, onCommit: () => on(), ref } as never),
+  StyleTiles: (n, ref) => h(StyleTiles, { label: 'Style', value: 'a', items: [{ id: 'a', name: `Style ${n}`, group: 'x' }, { id: 'b', name: 'Style 2', group: 'y' }], groups: [{ id: 'x', name: 'Big' }, { id: 'y', name: 'Small' }], search: true, more: { count: 9, onOpen: () => on() }, render: (item: { name: string }) => item.name, onCommit: () => on(), ref } as never),
   Tiles: (n, ref) => h(Tiles, { label: 'Colour', value: 'a', items: [{ id: 'a', name: `Item ${n}` }, { id: 'b', name: 'Item 2' }], onCommit: () => on(), ref } as never),
   Timeline: (n, ref) =>
     h(Timeline, { length: 2, fps: 24, time: n / 24, onTime: () => on(), rows: [{ kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0, to: 2 }, { kind: 'track', id: 'o', name: 'Opacity', depth: 1, keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }] }], onKeysCommit: () => on(), ref } as never, h(Timeline.Ruler), h(Timeline.Playhead), h(Timeline.Transport, { playing: false, onPlay: () => on() } as never)),
@@ -229,13 +250,13 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'Scrollbars', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'ProgressRing', 'ReadinessBadge', 'ReadinessList', 'Scrollbars', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 
 /** The part on a page, and what draws the page again. */
 async function drawn(name: string, ref?: Ref<never>): Promise<{ again(): void; unmount(): void }> {
-  undo.push(sizeAll('pu-frame__picture', 400, 225), measure('pu-group', 1440, 800));
+  undo.push(sizeAll('pu-frame__picture', 400, 225), measure('pu-group', 1440, 800), measure('pu-canvas', 800, 450));
   let next: () => void = on;
   function Page(): ReactNode {
     const [n, set] = useState(1);
@@ -248,7 +269,7 @@ async function drawn(name: string, ref?: Ref<never>): Promise<{ again(): void; u
 }
 
 /** An element of the part whose drag is heard on it: what the count has to see, or it says nothing. */
-const DRAGGED: Record<string, string> = { Handle: '.pu-handle', PanelGroup: '.pu-dock__edge', Focus: '.pu-focuspoint__body', Lights: '.pu-lights__ground', Dial: '.pu-dial__ruler' };
+const DRAGGED: Record<string, string> = { CanvasView: '.pu-canvas', Handle: '.pu-handle', PanelGroup: '.pu-dock__edge', Focus: '.pu-focuspoint__body', Lights: '.pu-lights__ground', Dial: '.pu-dial__ruler' };
 
 for (const name of Object.keys(PARTS)) {
   test(`${name}, drawn ${TIMES} times more: every element listens as it did after the first`, async () => {

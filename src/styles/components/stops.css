@@ -24,6 +24,10 @@
     color: var(--pu-ink-1);
     font-family: var(--pu-font-sans);
     font-stretch: var(--pu-width-text);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 
     &[data-touch] {
       gap: 8px;
@@ -43,10 +47,6 @@
     --pu-stops-room: calc(100% - 2 * var(--pu-stops-inset));
     position: relative;
     margin-block-start: max(0px, (var(--pu-iconbutton) - var(--pu-stops-bar)) / 2);
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    -webkit-tap-highlight-color: transparent;
   }
 
   .pu-stops__bar {

@@ -205,6 +205,16 @@
     --pu-cursor-wait: progress;
     --pu-cursor-zoom-in: zoom-in;
     --pu-cursor-zoom-out: zoom-out;
+    /* Turning, at each of the eight ways a corner can face: no system has the arrow, so a part that turns things draws it
+       (turn-cursor.ts) and writes it here. The system's nearest until then. */
+    --pu-cursor-turn-n: alias;
+    --pu-cursor-turn-ne: alias;
+    --pu-cursor-turn-e: alias;
+    --pu-cursor-turn-se: alias;
+    --pu-cursor-turn-s: alias;
+    --pu-cursor-turn-sw: alias;
+    --pu-cursor-turn-w: alias;
+    --pu-cursor-turn-nw: alias;
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
@@ -230,6 +240,15 @@
     --pu-skeleton-last: 60%;
     --pu-spinner-track: 25%;
     --pu-spinner-sweep: 270deg;
+    /* What has come of something, from 0 to 1: a ProgressRing's share, which a store of loading writes on whatever shows
+       it, and the share of one thing in a list of them. The ring's line (2 px at the large size). */
+    --pu-ready-share: 0;
+    --pu-ready-p: 0;
+    --pu-ring-line: 1.5px;
+    /* The list of what a piece needs: how wide it is, how tall at most, and the bar of a thing that is coming. */
+    --pu-ready-list: 480px;
+    --pu-ready-most: 548px;
+    --pu-ready-bar: 32px;
     /* The inspector: the names' column under 252 px of its own width (from 320 it is --pu-row-name-wide), the width of a
        flyout beside its rail, how strongly its subject's tile shows the kind's hue. */
     --pu-inspector-name-least: 64px;
@@ -450,6 +469,45 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-least: 200px;
+    /* What a message is written in: how many lines its field grows to, the most of a chip's label, and the list under a
+       slash (its width, and the most of its height). What changes with density is in scopes.css. */
+    --pu-composer-lines: 6;
+    --pu-composer-chip-label: 168px;
+    --pu-composer-menu: 272px;
+    --pu-composer-menu-most: 420px;
+    /* The fade at the end of a row of next steps that scrolls. */
+    --pu-suggestions-fade: 16px;
+    /* Who answers: the box every sign of a state stands in, and a dot in it. */
+    --pu-answerer-ring: 9px;
+    --pu-answerer-dot: 6px;
+    /* A card of steps: the room round it and between its parts, how much of the colour its light is, and how much of the
+       accent the row of the next step. */
+    --pu-stepscard-pad: 14px;
+    --pu-stepscard-glow: 22%;
+    --pu-stepscard-next: 12%;
+    /* A chat's window. Its width as a column and its size as a window, before a person made them others, and how far it
+       stays from the edges of what it is in (the numbers of chat-place.ts, for what is drawn before it can measure).
+       Between the folded field and the line over it. An edge's target, the line it shows, how far it ends from a corner,
+       and a corner's target. The most of a column of words when it is large, and of the list of its chats. How long it
+       is on its way from one place to another. */
+    --pu-chat-dock: 340px;
+    --pu-chat-float-w: 380px;
+    --pu-chat-float-h: 560px;
+    --pu-chat-margin: 8px;
+    --pu-chat-gap: 6px;
+    --pu-chat-edge: 6px;
+    --pu-chat-edge-line: 2px;
+    --pu-chat-edge-in: 14px;
+    --pu-chat-corner: 16px;
+    --pu-chat-measure: 720px;
+    --pu-chat-list-most: 420px;
+    --pu-chat-move: 360ms;
+    /* The round button that opens a chat: how far inside its edge the ring of work goes round, and the dot of an answer
+       that waits. */
+    --pu-chatbutton-ring-inset: 4px;
+    --pu-chatbutton-dot: 9px;
+    /* In the list of chats, the dot of an answer that waits. */
+    --pu-chatlist-dot: 6px;
     /* The command palette: its least width, how tall it is at most, its corners, how long the line that says where a
        command lives stands there once it has run, and how long a row still to come is no more than its room. How far
        down it stands and the heights of its field and its rows are the scope's (scopes.css), how dim the page is behind
@@ -475,6 +533,20 @@
     --pu-toolrail-chip: 44px;
     --pu-toolrail-fade: 28px;
     --pu-toolrail-slide: 24px;
+    /* The view of a picture: where it is drawn, as the view writes it on its area (the area's pixels one unit of the
+       frame takes, and the frame's corner). */
+    --pu-view-zoom: 1;
+    --pu-view-x: 0px;
+    --pu-view-y: 0px;
+    /* What is chosen on it: the line round it, the least side of a box that has handles on its sides. Turning it: the
+       places just outside its corners and how far out their middles are, the knob a finger has instead and how far above
+       the box it stands. A handle's own sizes are the scope's (scopes.css). */
+    --pu-selection-line: 1px;
+    --pu-selection-least: 24px;
+    --pu-turn-zone: 20px;
+    --pu-turn-out: 15px;
+    --pu-turn-knob: 13px;
+    --pu-turn-stalk: 24px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -498,6 +570,7 @@
       --pu-duration-sheet-close: 0ms;
       --pu-duration-page: 0ms;
       --pu-duration-pulse: 0ms;
+      --pu-chat-move: 0ms;
       --pu-duration-spin: 1600ms;
       --pu-open-scale: 1;
       --pu-close-scale: 1;
@@ -536,6 +609,10 @@
     --pu-scrim: rgb(0 0 0 / 0.5);
     --pu-shadow-float: 0 0 0 1px var(--pu-line), 0 12px 32px rgb(0 0 0 / 0.5);
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
+    /* A chat's window is over the work for as long as a person works: it stands further off it than a menu does. */
+    --pu-chat-shadow: 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.1), 0 4px 12px rgb(0 0 0 / 0.3), 0 24px 64px rgb(0 0 0 / 0.55);
+    /* The round button is lifted by a shadow alone: a line of light round a dark circle is a second circle. */
+    --pu-chatbutton-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
 
     /* Inks: one ink at strengths. Ink 3 is set by the scope (scopes.css); disabled is exempt from contrast. Every
        ink holds 4.5 : 1 on every ground and fill, but one case: on what floats (a menu, a popover) ink 3 is not used
@@ -645,6 +722,9 @@
     --pu-shadow-float: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 2px 6px rgb(var(--pu-ink-rgb) / 0.05),
       0 8px 28px rgb(var(--pu-ink-rgb) / 0.08);
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line-strong), 0 -12px 32px rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-chat-shadow: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 4px 12px rgb(var(--pu-ink-rgb) / 0.06),
+      0 24px 64px rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-chatbutton-shadow: 0 2px 6px rgb(var(--pu-ink-rgb) / 0.12), 0 8px 24px rgb(var(--pu-ink-rgb) / 0.12);
 
     --pu-ink-1: var(--pu-raw-ink);
     --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.72);

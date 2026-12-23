@@ -64,6 +64,8 @@ function createTurn(kit: DragKit, ways: TurnWays): PointerDrag {
         ways.turning(null);
         kit.cancelled(gesture);
       },
+      // A hold that was answered turns nothing.
+      onLapse: () => {},
     }),
     'drag',
     kit.first,

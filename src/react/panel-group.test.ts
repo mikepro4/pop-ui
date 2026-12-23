@@ -5,9 +5,10 @@ import { dom, frame, implicitCapture, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, typeKey, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
-import { afterEach, beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useEffect, useState, type ReactNode } from 'react';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { PanelGroup, STORE_PREFIX, type PanelLayout } from './panel-group.ts';
 import { Panel } from './panel.ts';
 
@@ -542,6 +543,40 @@ test('without a menu provider a right click on an edge or a rail opens nothing, 
   });
   assert.ok(event.defaultPrevented);
   assert.ok(dom.document.querySelector('[role="menu"]') === null);
+});
+
+test('inside a menu provider a finger held on an edge has its menu, and resizes nothing as it goes on or lifts', async () => {
+  undo.push(measure('pu-dock__edge', 6, 500));
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const layouts: PanelLayout[] = [];
+    const registry = defineMenus({ commands: { fit: { label: 'Fit', run() {} } }, menus: { window: ['fit'] }, window: 'window' });
+    undo.push(measure('pu-group', 1440, 800));
+    mount(
+      h(ContextMenuProvider, {
+        registry,
+        children: h(PanelGroup, {
+          label: 'Workspace',
+          onLayout: (layout: PanelLayout) => void layouts.push(layout),
+          children: [h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: null }), h(PanelGroup.Fill, { key: 'f', label: 'Picture', children: null })],
+        }),
+      }),
+    );
+    const edge = edgeOf('layers');
+    const finger = { pointerType: 'touch', pointerId: 5 };
+    await act(async () => pointer(edge, 'pointerdown', 240, finger));
+    await act(async () => mock.timers.tick(460));
+    assert.deepEqual(Array.from(dom.document.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent?.trim()), ['Fold the layers', 'Back to 240 px'], 'its menu');
+    for (const x of [260, 300, 320]) {
+      await act(async () => pointer(edge, 'pointermove', x, finger));
+      await act(async () => frame());
+    }
+    assert.equal(dom.document.querySelectorAll('[data-dragging], [data-pu-gesture]').length, 0);
+    await act(async () => pointer(edge, 'pointerup', 320, finger));
+    assert.deepEqual([sizeOf('layers'), layouts], ['240px', []]);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('a wrapped panel’s kept size comes back after a reload: the restore waits for it to register', async () => {

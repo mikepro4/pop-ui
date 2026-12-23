@@ -29,6 +29,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { Chips, FindBeside } from './chips.ts';
 import { marksBeside, marksIn, standOn, standSections, standTo, type Part, type Run, type Standing } from './command-find.ts';
 import { useCommandMessages, type CommandMessages } from './command-messages.ts';
@@ -548,7 +549,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
       }),
       h(
         'button',
-        { type: 'button', className: 'pu-command__esc', tabIndex: -1, 'aria-label': typed ? words.clearSearch : closeWord, 'aria-keyshortcuts': touch ? undefined : 'Escape', onClick: () => (typed ? type('') : close()) },
+        { type: 'button', className: 'pu-command__esc', ...pressKeys, tabIndex: -1, 'aria-label': typed ? words.clearSearch : closeWord, 'aria-keyshortcuts': touch ? undefined : 'Escape', onClick: () => (typed ? type('') : close()) },
         touch ? h(Glyph, { name: 'cross' }) : h(KeyTiles, { keys: 'Esc', className: 'pu-command__keys' }),
       ),
     ),

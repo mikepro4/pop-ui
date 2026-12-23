@@ -11,6 +11,7 @@ import type { TimeClock } from '../time/types.ts';
 import { useTouchScope } from './density.ts';
 import { aboutWords } from './film-words.ts';
 import { useLanguage } from './language.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { BAND_TALL, bandShapes, ROWS_TALL, threadShapes, type MinimapSpan } from './minimap-draw.ts';
 import { laneSpans, lanesSource, lanesView, MapContext, NONE, ownClock, ownView, type MapSource } from './minimap-source.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -283,7 +284,7 @@ function MapOf({ source, words, alone }: { source: MapSource; words: Words; alon
       // The timeline round it answers a right click here with the menu of its ruler.
       'data-pu-strip': '',
       onKeyDown,
-      onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => alone && event.preventDefault(),
+      onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void (alone && neverTheBrowsers(event, true)),
     },
     h('span', { className: 'pu-minimap__band', 'aria-hidden': true }),
     h(Shapes, { spans: source.spans, open: source.open, dim: source.dim, length, wide: wide * (1 - 2 * view.margin()), joined: touch }),

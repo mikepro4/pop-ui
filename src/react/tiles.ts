@@ -23,6 +23,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
@@ -114,6 +115,13 @@ export function useEscWhileShown(active: boolean, root: { current: Element | nul
   }, [active]);
 }
 
+export type Point = { x: number; y: number };
+
+/** Whether the pointer itself has gone somewhere since it was at `from`: Safari also tells a move of no distance, as
+ *  things move under it. (A browser that does not say how far, an older one of a tablet or a phone, says where.) */
+export const hasMoved = ({ movementX, movementY, clientX, clientY, isTrusted }: PointerEvent, from: Point): boolean =>
+  Boolean(movementX || movementY) || Math.hypot(clientX - from.x, clientY - from.y) >= 1 || !isTrusted;
+
 const isOff = (item: TileItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
 /** How many columns a grid has as laid out: its computed tracks, else the tiles of its first row, else one row. */
@@ -150,6 +158,9 @@ export function Tiles(props: TilesProps): JSX.Element {
   const moving = useRef(false);
   const pointerIn = useRef(false);
   const lastPointer = useRef<string>('mouse');
+  /** The pointer is on a tile, came to it at this place, and has not moved since: a tile that comes under a pointer that
+   *  lies still (the list scrolls, a search takes others away) is not rested on. */
+  const came = useRef<Point | null>(null);
   const latest = useRef({ props, value: given });
   latest.current = { props, value: given };
 
@@ -247,6 +258,10 @@ export function Tiles(props: TilesProps): JSX.Element {
     },
     [],
   );
+  // And so is one whose tile has gone (a search that no longer finds it).
+  useEffect(() => {
+    if (showing.current && !items.some((item) => item.id === showing.current?.shown)) leave();
+  }, [items]);
   // While a preview shows, Esc takes it back wherever focus is, unless a layer above the part answers Esc.
   useEscWhileShown(shown !== null, root, leave);
   // A finger's preview ends with a tap outside the grid.
@@ -335,6 +350,7 @@ export function Tiles(props: TilesProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     steps.heed(event);
+    keepPressKeys(event);
     if (event.key === 'Escape') {
       if (steps.cancel()) {
         event.preventDefault();
@@ -386,6 +402,12 @@ export function Tiles(props: TilesProps): JSX.Element {
         const aboutId = item.about || reason ? `${id}-${item.id}-about` : undefined;
         const state: TileState = { seen: seen.has(item.id), resting: resting === item.id, chosen };
         const picture = typeof item.picture === 'function' ? item.picture(state) : item.picture;
+        const comeTo = ({ nativeEvent }: ReactPointerEvent): void => {
+          if (!came.current || !hasMoved(nativeEvent, came.current)) return;
+          came.current = null;
+          setResting(item.id);
+          rest(item.id);
+        };
         const tile = createElement(
           'button',
           {
@@ -402,10 +424,10 @@ export function Tiles(props: TilesProps): JSX.Element {
               lastPointer.current = event.pointerType;
             },
             onPointerEnter: (event: ReactPointerEvent) => {
-              if (event.pointerType === 'touch') return;
-              setResting(item.id);
-              rest(item.id);
+              came.current = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY };
+              comeTo(event);
             },
+            onPointerMove: comeTo,
             onPointerLeave: () => setResting((now) => (now === item.id ? null : now)),
             onFocus: (event: { currentTarget: Element }) => {
               setResting(item.id);
@@ -472,6 +494,7 @@ export function Tiles(props: TilesProps): JSX.Element {
         onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
           steps.heed(event);
           steps.release(event.key);
+          keepPressKeys(event);
         },
         onBlur: (event: { relatedTarget: EventTarget | null }) => {
           const to = event.relatedTarget as Node | null;

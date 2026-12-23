@@ -39,7 +39,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
-import { Button } from './button.ts';
+import { Button, pressKeys } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
@@ -1340,6 +1340,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const itemId = tile?.getAttribute('data-item');
     const item = itemId ? itemOf(itemId) : undefined;
     if (!item || !tile || ownKey(item, event, is)) return;
+    // A button of the tile's own lets ↵ go on with ⌘ or ⌃ held: it is a command's, and not the tile's.
+    if (likes && (event.target as Element).closest('.pu-librarybrowser__acts, .pu-librarybrowser__take')) return;
     if (enter) {
       event.preventDefault();
       // Held, it adds once.
@@ -1357,6 +1359,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       const to = walk(rows, item.id, event.key, isRtl(tile));
       if (to && to !== item.id) moveTo(to);
     }
+  };
+  /** ↵ on a look chosen in the details adds the thing. Heard on its way down: the looks keep the keys that press them. */
+  const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const on = event.target as Element;
+    if (details && detailsEl.current?.contains(on) && on.getAttribute('role') === 'radio' && askKeys(event.nativeEvent, on.ownerDocument)(ADDS)) onKeyDown(event);
   };
 
   // ---------------------------------------------------------------------------------------------- the parts
@@ -1398,6 +1405,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                   {
                     type: 'button',
                     className: 'pu-librarybrowser__kind',
+                    ...pressKeys,
                     'aria-current': k.id === kind ? 'true' : undefined,
                     'aria-label': k.label,
                     tabIndex: k === (kindNow ?? kinds[0]) ? 0 : -1,
@@ -1461,6 +1469,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
           ? createElement('button', {
               type: 'button',
               className: 'pu-sheet__done',
+              ...pressKeys,
               // As the sheet's own Done: what is being typed is left first, so it is kept.
               onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
                 leaveFocus(event.currentTarget.closest<HTMLElement>('.pu-sheet'));
@@ -1656,7 +1665,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     { most: liveMost },
     createElement(
       'div',
-      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, 'data-low': low || undefined, [ESC_BEFORE_TIPS]: '', ...ownEvents({ onKeyDown, onFocus, onBlur }) },
+      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, 'data-low': low || undefined, [ESC_BEFORE_TIPS]: '', ...ownEvents({ onKeyDownCapture, onKeyDown, onFocus, onBlur }) },
       form === 'window' && !touch ? kindsNav : null,
       createElement(
         'div',

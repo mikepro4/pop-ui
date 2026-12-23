@@ -50,7 +50,7 @@ import type { LinkedColour, PaletteColour, PaletteGroup } from './palette-contex
 import { usePaletteMessages } from './palette-messages.ts';
 import { freeName, moveColour, placeBeside, sectionsOf, type Place } from './palette-model.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RenameField } from './rename-field.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Swatch } from './swatch.ts';
@@ -474,7 +474,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (matchKeys(event.nativeEvent, '⌘ C', keyboardOf(page()))) {
       // Left to the browser, which makes a copy of it; an application's own Copy does not also run.
       if (here === null) return;
-      event.stopPropagation();
+      goesNoFurther(event);
       onClipboardKey(page(), 'copy', (clipboard) => clipboard.setData('text/plain', written(find(here)?.value ?? '')));
       return;
     }
@@ -734,7 +734,7 @@ function Row(props: RowProps): JSX.Element {
   const movable = editable && !compact;
   const hold = useLongPress((at) => own.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => ways.lift(colour.id) } : {}),
-    accept: () => movable || hasMenu,
+    accept: (at) => movable || own.opens('touch', at.target),
   }).handlers;
   useBrowserLayoutEffect(() => {
     if (!hasMenu) return;
@@ -772,9 +772,7 @@ function Row(props: RowProps): JSX.Element {
       'data-over': props.over ?? undefined,
       ...own.attributes,
       ...hold,
-      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-        if (!event.defaultPrevented) hold.onContextMenu(event);
-      },
+      onContextMenu: own.handlers.onContextMenu,
       onPointerEnter: () => {
         const name = row.current?.querySelector('.pu-palette__name');
         setCut(Boolean(name && name.scrollWidth > name.clientWidth));

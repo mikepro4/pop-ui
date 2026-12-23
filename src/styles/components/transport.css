@@ -142,7 +142,8 @@
     background: var(--pu-well-hover);
   }
 
-  .pu-transport__clock[data-scrubbing] {
+  .pu-transport__clock[data-scrubbing],
+  .pu-transport__clock[data-scrubbing] .pu-transport__time {
     user-select: none;
     -webkit-user-select: none;
   }
@@ -161,6 +162,9 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
     cursor: inherit;
+    /* It stays text, in a strip whose words no finger selects. */
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .pu-transport__time:focus {

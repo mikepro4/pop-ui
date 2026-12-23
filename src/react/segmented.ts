@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
@@ -158,7 +159,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       return;
     }
     // ↵ and Space press the segment and go no further: an application's Play on Space does not also run.
-    if (key === ' ' || key === 'Enter') event.stopPropagation();
+    keepPressKeys(event);
     if (off || event.metaKey || event.ctrlKey || event.altKey) return;
     const at = options.findIndex((o) => segments.get(o.value) === event.target);
     if (at < 0) return;
@@ -241,7 +242,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         steps.heed(event);
         steps.release(event.key);
-        if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+        keepPressKeys(event);
       },
       onBlur: (event: { relatedTarget: EventTarget | null; currentTarget: Element }) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) steps.leave();

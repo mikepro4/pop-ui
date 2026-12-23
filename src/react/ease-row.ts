@@ -21,6 +21,7 @@ import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { BezierPad } from './bezier-pad.ts';
+import { keepPressKeys } from './button.ts';
 import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
@@ -42,7 +43,7 @@ import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
-import { useLatest, usePointerDrag } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
 
 export type EaseRowProps = {
@@ -104,6 +105,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const [, setSettled] = useState(0);
   const [ownOpen, setOwnOpen] = useState<'popover' | 'sheet' | null>(null);
   const menu = useMenuPlace();
+  // With none, or none with a line in it, a hold, a right click and the menu keys are for what is round the row.
+  const noMenu = props.menu === false || props.menu?.length === 0;
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
   /** Draws an easing into the picture, the name and the numbers by ref; null draws the props again. */
@@ -124,8 +127,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
   const lift = useRef<LiftGuard | null>(null);
   useEffect(() => () => lift.current?.off(), []);
-  const drag = usePointerDrag<HTMLButtonElement>({
+  const bending: DragEngineOptions = {
     disabled: off || mixed,
+    // A hold that was answered, by its own menu or by what is round it, bends nothing and opens no sheet as it lifts.
+    onLapse: () => {},
     onStart: () => {
       const from = kept.read(latest.current.ease);
       bend.current = { from, back: kept.start(from), start: bendStart(read, from), now: from };
@@ -171,7 +176,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setSettled((n) => n + 1);
       if (b) latest.current.onCancel?.(b.back(), gesture);
     },
-  });
+  };
+  const drag = usePointerDrag<HTMLButtonElement>(bending);
   const buttonRef = useCallback(
     (el: HTMLButtonElement | null) => {
       button.current = el;
@@ -267,8 +273,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
     steps.heed(event);
+    keepPressKeys(event);
     if (isMenuKey(event)) {
-      if (props.menu === false) return;
+      if (noMenu) return;
       event.preventDefault();
       menu.open(placeAt(event.currentTarget));
       return;
@@ -301,14 +308,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   };
 
   // -------------------------------------------------------------------------------------------- the menu
-  const { handlers: hold } = useLongPress(
-    (at) => {
-      if (at.pointerType !== 'mouse') drag.cancel();
-      if (props.menu !== false) menu.open(placeOf(at));
-    },
-    // A menu with no lines is none: a hold is let go by.
-    { accept: () => !props.menu || props.menu.length > 0 },
-  );
+  const { handlers: hold } = useLongPress((at) => {
+    if (at.pointerType !== 'mouse') drag.cancel();
+    menu.open(placeOf(at));
+  });
   const lines: readonly MenuEntry[] =
     props.menu
       ? props.menu
@@ -349,6 +352,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
           steps.heed(event);
           steps.release(event.key);
+          keepPressKeys(event);
         },
         onClick: () => {
           // A drag's release is not a press, and a finger's tap has opened the sheet already.
@@ -434,7 +438,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         'aria-labelledby': nameId,
         'data-state': state,
         // Only its own: a press, a right click or a key inside what it opened (drawn elsewhere) is not the row's.
-        ...(props.menu === false ? {} : ownEvents(hold)),
+        ...(noMenu ? {} : ownEvents(hold)),
       } as Record<string, unknown>,
       h('span', { id: nameId, className: 'pu-easerow__label' }, label),
       control,

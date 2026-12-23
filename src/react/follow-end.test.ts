@@ -1065,20 +1065,28 @@ test('what is read is folded into something and stands nowhere: nothing is scrol
   assert.equal(next.getBoundingClientRect().top, stood);
 });
 
-test('a wheel that turns down is a hand’s too: what came above in its very first frame is put back, however long its first step', () => {
-  for (const [first, saysEnd] of [[12, true], [80, true], [300, false]] as const) {
-    const s = stage(Array.from({ length: 12 }, () => 300), { anchors: false, saysEnd });
-    s.scroll(1600 - s.top());
-    s.frame(2);
-    if (saysEnd) s.scrollEnd();
-    mock.timers.tick(400);
-    const read = s.content.children[5]!;
-    const stood = read.getBoundingClientRect().top;
-    older(s, 5);
-    wheel(s.content, { deltaY: first });
-    s.scroll(first);
-    s.frame(2);
-    assert.equal(read.getBoundingClientRect().top, stood - first, `${first} px`);
+test('a wheel that turns down, a press on the bar, a key that scrolls down: what came above in the very first frame of it is put back, however long that step', () => {
+  const ways: [string, (s: Stage, by: number) => void, ...number[]][] = [
+    ['the wheel', (s, by) => void wheel(s.content, { deltaY: by })],
+    // (The bar is the scroller itself. A press on it beside the thumb goes a page at once, up as well as down.)
+    ['the bar', (s) => pointer(s.scroller, 'pointerdown', 295), 450, -450],
+    ...['ArrowDown', 'PageDown', 'End', ' '].map((name): [string, (s: Stage) => void] => [name, (s) => key(s.scroller, 'keydown', name)]),
+  ];
+  for (const [how, begin, ...pages] of ways) {
+    for (const [first, saysEnd] of [[12, true], [80, true], [300, false], ...pages.map((page) => [page, false] as const)] as const) {
+      const s = stage(Array.from({ length: 12 }, () => 300), { anchors: false, saysEnd });
+      s.scroll(1600 - s.top());
+      s.frame(2);
+      if (saysEnd) s.scrollEnd();
+      mock.timers.tick(400);
+      const read = s.content.children[5]!;
+      const stood = read.getBoundingClientRect().top;
+      older(s, 5);
+      begin(s, first);
+      s.scroll(first);
+      s.frame(2);
+      assert.equal(read.getBoundingClientRect().top, stood - first, `${how}, ${first} px`);
+    }
   }
 });
 

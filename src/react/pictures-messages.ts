@@ -1,5 +1,5 @@
 'use client';
-// The words of PictureField, Focus and FontPicker, kept in a module of their own and read only by those parts. A
+// The words of PictureField, Focus, FontPicker and StyleTiles, kept in a module of their own and read only by those parts. A
 // consumer replaces any of them through MessagesProvider's `pictures`. (The controls drawn on a picture, the Frame's and
 // the lights', have theirs in picture-messages.ts.)
 import { useMemo } from 'react';
@@ -90,6 +90,16 @@ export type PicturesMessages = {
   copyFamilyName: string;
   /** Said after a commit: "Font: Space Grotesk". */
   fontIs: (label: string, family: string) => string;
+  // -------------------------------------------------------------------------------------------------- StyleTiles
+  findStyle: string;
+  /** The chips' name for a reader, and the first of them. */
+  kindsOfStyle: string;
+  allStyles: string;
+  /** Said as the search or the group changes. */
+  styles: (count: number) => string;
+  noStyle: (query: string) => string;
+  /** The button that opens them all. */
+  moreStyles: (count: number) => string;
 };
 
 export const PICTURES_MESSAGES: PicturesMessages = {
@@ -144,6 +154,12 @@ export const PICTURES_MESSAGES: PicturesMessages = {
   uploadFont: 'Upload a font',
   copyFamilyName: 'Copy the family’s name',
   fontIs: (label, family) => `${label}: ${family}`,
+  findStyle: 'Search styles',
+  kindsOfStyle: 'Kind of style',
+  allStyles: 'All',
+  styles: (count) => (count === 1 ? '1 style' : `${count.toLocaleString('en')} styles`),
+  noStyle: (query) => (query ? `No style called “${query}”` : 'No styles here'),
+  moreStyles: (count) => `All ${count.toLocaleString('en')}`,
 };
 
 /** The words in force where a part is drawn: POP UI's, with the consumer's `pictures` over them. */

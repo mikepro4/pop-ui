@@ -31,6 +31,9 @@ export type VirtualRowsOptions = {
   pinned?: readonly number[];
   /** For a tree: the index of the row to keep stuck at the top when the window starts at first (its nearest group above), or null. */
   stickyFor?: (first: number) => number | null;
+  /** One of several lists in a scroller: what stands over it there (how many rows, say). With another answer the list is
+   *  somewhere else, though nothing of its own has changed, and its window is read again. */
+  above?: number | string;
 };
 
 export type VirtualRows = {
@@ -75,7 +78,7 @@ export function seenRows(top: number, height: number, count: number, pitch: numb
 }
 
 export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
-  const { count, rowHeight, gap = 0, pad = 0, overscan = 6, threshold = 40, pinned } = options;
+  const { count, rowHeight, gap = 0, pad = 0, overscan = 6, threshold = 40, pinned, above } = options;
   const virtual = count > threshold;
   const latest = useRef(options);
   latest.current = options;
@@ -100,10 +103,12 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     const list = listOf();
     const { pitch: p, pad: top, overscan: more, count: n, virtual: on } = now.current;
     if (!sc || !list || !on || p <= 0) return;
-    const { offset } = geometry(sc, list);
-    const [seenFirst, seenLast] = seenRows(sc.scrollTop - offset, sc.clientHeight, n, p, top);
-    const first = Math.max(0, seenFirst - more);
-    const last = Math.min(n - 1, seenLast + more);
+    const y = sc.scrollTop - geometry(sc, list).offset;
+    const [seenFirst, seenLast] = seenRows(y, sc.clientHeight, n, p, top);
+    // One of several lists in a scroller may be out of sight, its margin too: it has the one row that is measured.
+    const either = y + sc.clientHeight < -more * p || y > (n + more) * p ? 0 : more;
+    const first = Math.max(0, seenFirst - either);
+    const last = Math.min(n - 1, seenLast + either);
     const sticky = latest.current.stickyFor?.(seenFirst) ?? null;
     const was = spanNow.current;
     if (was.first === first && was.last === last && was.sticky === sticky) return;
@@ -156,7 +161,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
   useBrowserLayoutEffect(() => {
     measure();
   });
-  useBrowserLayoutEffect(read, [read, pitch, pad, overscan, count, virtual, scrollEl]);
+  useBrowserLayoutEffect(read, [read, pitch, pad, overscan, count, virtual, scrollEl, above]);
 
   // The scroller's scroll, joined to a frame, and its size.
   useEffect(() => {

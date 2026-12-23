@@ -17,6 +17,7 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
@@ -916,10 +917,9 @@ export function Layers(props: LayersProps): JSX.Element {
       menu: linesFor(id),
       onMenu: () => rowMenuOpens(id),
     };
-    // A row that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
-    if (props.onMove || (rowProps.menu && rowProps.menu.length))
+    // A hold lifts a row where the rows are carried. Where they are not it is the menu's at once, and goes by with no menu.
+    if (props.onMove)
       rowProps.onLift = () => {
-        if (!latest.current.onMove) return;
         setLifting(id);
         onceLifted(root.current?.ownerDocument.defaultView, () => {
           if (!dragNow.current) setLifting(null);
@@ -1090,7 +1090,7 @@ function FindBar(props: FindBarProps): JSX.Element {
       }),
       h(
         'button',
-        { type: 'button', className: 'pu-layers__all', disabled: !hits || hits.length === 0, onClick: props.onAll },
+        { type: 'button', className: 'pu-layers__all', ...pressKeys, disabled: !hits || hits.length === 0, onClick: props.onAll },
         words.selectFound,
       ),
     ),
@@ -1127,6 +1127,7 @@ function PathFoot(props: PathFootProps): JSX.Element {
           {
             type: 'button',
             className: 'pu-layers__crumb',
+            ...pressKeys,
             'data-last': i === shown.length - 1 || undefined,
             'aria-current': i === shown.length - 1 ? 'location' : undefined,
             'aria-label': id === null ? chain.slice(0, -2).map(nameOf).join(', ') : undefined,

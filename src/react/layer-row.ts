@@ -15,6 +15,7 @@ import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs } from './parts.ts';
+import { ProgressRing } from './progress-ring.ts';
 import { RenameField } from './rename-field.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
@@ -113,12 +114,6 @@ function marked(name: string, query: string | undefined): ReactNode {
   return out;
 }
 
-/** A layer's share loaded: a whole ring filling clockwise (inside the package until ProgressRing is exported). */
-function Ring(props: { share: number }): JSX.Element {
-  const share = Math.min(1, Math.max(0, props.share));
-  return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
-}
-
 export function LayerRow(props: LayerRowProps): JSX.Element {
   const {
     node,
@@ -163,11 +158,10 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   latest.current = props;
   const lines = menu === undefined ? false : menu;
   const owned = useOwnMenu(self, lines, 'layer', { name: node.name, before: () => latest.current.onMenu?.() });
-  const hasMenu = lines !== false && lines.length > 0;
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     ...(onLift ? { onLift: () => latest.current.onLift?.() } : {}),
-    // A hold is the row's when it has a menu, a provider answers for it, or it lifts the row for a carry.
-    accept: () => hasMenu || owned.joined || Boolean(latest.current.onLift),
+    // A hold is the row's when it lifts the row for a carry, or a menu opens by it: its own, or a provider's for it.
+    accept: (at) => Boolean(latest.current.onLift) || owned.opens('touch', at.target),
   });
 
   const m = node.marks ?? {};
@@ -199,7 +193,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     ...tags,
     m.keyed ? h('span', { className: 'pu-layerrow__keyed' }, h(DiamondFilledIcon, { size: 'sm' })) : null,
     m.moves && !m.keyed ? h('span', { className: 'pu-layerrow__moves', 'data-pu-round': '' }) : null,
-    m.loading === 'waiting' ? h('span', { className: 'pu-layerrow__waiting' }, h(Spinner, { size: 'sm' })) : m.loading !== undefined ? h(Ring, { share: m.loading }) : null,
+    m.loading !== undefined ? h('span', { className: 'pu-layerrow__waiting' }, m.loading === 'waiting' ? h(Spinner, { size: 'sm' }) : h(ProgressRing, { value: m.loading, size: 'sm' })) : null,
     m.failed !== undefined ? h(Tooltip, { label: words.couldNotDraw(m.failed), kind: 'label', children: h('span', { className: 'pu-layerrow__failed', 'data-pu-round': '' }) }) : null,
   );
 
@@ -273,11 +267,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       onPointerUp: hold.handlers.onPointerUp,
       onPointerCancel: hold.handlers.onPointerCancel,
       onPointerLeave: hold.handlers.onPointerLeave,
-      onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-        // Text being typed in its name is the field's.
-        if (event.defaultPrevented || (event.target as Element).closest('input')) return;
-        hold.handlers.onContextMenu(event);
-      },
+      onContextMenu: owned.handlers.onContextMenu,
       onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         onKeyDown?.(event);
         if (!event.defaultPrevented) owned.handlers.onKeyDown(event);

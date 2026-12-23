@@ -114,19 +114,20 @@ const tapKey = (name: string, more: KeyboardEventInit = {}): void => {
 };
 const focus = (el: HTMLElement) => act(async () => el.focus());
 /** A press on the bar or the lane at a share of the lane, then moves to others (with how far under the lane's top). A finger's
- *  first move comes at one go with its press: a machine kept busy between the two would make it a hold. */
+ *  first move comes at one go with its press: a machine kept busy between the two would make it a hold. `down`: the press is
+ *  made already. */
 type Point = readonly [at: number, y?: number];
-async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonly Point[], end: 'up' | 'esc' | 'none' = 'up', more: { pointerType?: string; pointerId?: number } = {}): Promise<void> {
+async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonly Point[], end: 'up' | 'esc' | 'none' = 'up', more: { pointerType?: string; pointerId?: number } = {}, down = false): Promise<void> {
   const element = at(where);
   const xy = ([share, y = 9]: Point) => [100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }] as const;
   for (const [i, point] of points.entries()) {
     const [x, rest] = xy(point);
-    if (i === 0 && points.length > 1 && more.pointerType === 'touch') {
+    if (i === 0 && !down && points.length > 1 && more.pointerType === 'touch') {
       act(() => pointer(element, 'pointerdown', x, rest));
       continue;
     }
-    await act(async () => pointer(element, i ? 'pointermove' : 'pointerdown', x, rest));
-    if (i === 0) await act(async () => void element.dispatchEvent(new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    await act(async () => pointer(element, i || down ? 'pointermove' : 'pointerdown', x, rest));
+    if (i === 0 && !down) await act(async () => void element.dispatchEvent(new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true })));
     await frame();
   }
   if (end === 'esc') key('Escape');
@@ -608,6 +609,26 @@ test('a stop is chosen on the press, and dragged between its neighbours past the
   await drag('.pu-stops__lane', [[0.52], [0.62], [4]]);
   assert.deepEqual([to.inputs.map((v) => v[1]![0]), to.commits.length], [[0.6, 0.999], 1]);
   assert.deepEqual([to.commits[0]!.label, said()], ['Move colour', 'Move colour, 2 of 3 at 99.9%']);
+});
+
+test('changed elsewhere between a press and the first of its drag, the stop pressed is the one carried, from where it then stands; taken away there, none is', async () => {
+  const [first, middle, last] = THREE as [ColourStop, ColourStop, ColourStop];
+  for (const by of ['mouse', 'touch', 'pen']) {
+    /** A press on the stop in the middle, the list changed under it, and the drag of 20 px that follows. */
+    const pressedAs = async (now: Sequence): Promise<void> => {
+      show();
+      act(() => pointer(at('.pu-stops__lane'), 'pointerdown', 200, { y: 129, pointerType: by }));
+      act(() => setValue(now));
+      await drag('.pu-stops__lane', [[0.6]], 'up', { pointerType: by }, true);
+    };
+    await pressedAs([first, [0.25, '#3cb4c8'], [0.6, middle[1]], last]);
+    assert.deepEqual(to.commits.map((c) => c.value.map(([place, colour]) => `${place} ${colour}`)), [['0 #101418', '0.25 #3cb4c8', '0.7 #d2467a', '1 #f0c04a']], by);
+    assert.equal(chosen(), 2, by);
+    cleanup();
+    await pressedAs([first, [0.25, '#3cb4c8'], [0.8, '#5a9d6e'], last]);
+    assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, places()], [0, 0, 0, [0, 0.25, 0.8, 1]], `${by}: the one pressed is gone`);
+    cleanup();
+  }
 });
 
 test('the ends stay; a press takes hold of the stop nearest to it within 12 px, a finger’s within 22, and past that of none', async () => {
@@ -1626,6 +1647,29 @@ test('a finger’s hold on another stop chooses it as the menu opens, what is ty
   await focus(stop(0));
   fire(at('.pu-stops__head'), new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, ...touch, button: 0, clientX: 330, clientY: 110 }));
   assert.deepEqual([menuLines().length > 0, to.chosen], [true, [2, 0]]);
+});
+
+test('its menu is the whole part’s, by a hold as by a right click: beside the bar too, alone and inside a provider, and of no stop pressed before', async () => {
+  const registry = defineMenus({ commands: { keep: { label: 'Keep as a preset', run() {} } }, menus: { window: ['keep'] }, window: 'window', extend: { stops: ['keep'] } });
+  for (const provided of [false, true])
+    for (const density of ['compact', 'touch'])
+      for (const how of ['hold', 'right click']) {
+        to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+        mount(provided ? h(ContextMenuProvider, { registry, children: h(One) }) : h(One), (host) => host.setAttribute('data-density', density));
+        lay();
+        const head = at('.pu-stops__head');
+        await act(async () => pointer(stop(1), 'pointerdown', 200, { ...touch, y: 129 }));
+        await act(async () => pointer(stop(1), 'pointerup', 200, { ...touch, y: 129 }));
+        if (how === 'right click') rightClick(head);
+        else {
+          await act(async () => pointer(head, 'pointerdown', 330, { ...touch, y: 110 }));
+          await wait(480);
+          await act(async () => pointer(head, 'pointerup', 330, { ...touch, y: 110 }));
+        }
+        assert.deepEqual([dom.document.querySelectorAll('[role="menu"]').length, line('Add') !== undefined, line('Keep') !== undefined, to.chosen], [1, true, provided, []], `${how}, ${density}${provided ? ', in a provider' : ''}`);
+        cleanup();
+        await wait(100);
+      }
 });
 
 test('a mouse’s press on another stop, with either button, keeps what is typed at once and then chooses; beside the stops it is nobody’s: kept as it lifts, and the field has the keyboard still', async () => {

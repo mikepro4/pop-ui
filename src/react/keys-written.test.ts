@@ -9,10 +9,14 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { Chat } from './chat.ts';
+import { ChatList } from './chat-list.ts';
+import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { Confirm } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
@@ -37,6 +41,7 @@ import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
@@ -64,6 +69,8 @@ const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } },
 const marked = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' }), h(Markers, { key: 'm', markers: [{ id: 'm', t: 1.5, name: 'Lands' }], onMarkersCommit: noop, workArea: { from: 0.5, to: 1 }, onWorkAreaCommit: noop })] } as never);
 const FILM = { scenes: ['a', 'b', 'c'].map((id, i) => ({ id, name: `Scene ${id}`, seconds: 2 + i })), open: 'b', acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }], onOpen: noop, onAdd: noop, onRename: noop, onDuplicate: noop, onRemove: noop, onSplit: noop, onLengthCommit: noop, onOrderCommit: noop };
+const CHATS = { chats: [{ id: 'a', title: 'Opening', group: 'today' }, { id: 'b', title: 'Ending', group: 'today' }], groups: [], onOpen: noop, onNew: noop, onRename: noop, onDelete: noop, onPin: noop };
+const chat = (more: object = {}): ReactNode => h(Chat, { title: 'Opening', housing: 'floating', onHousing: noop, onLarge: noop, onPlace: noop, composer: h(Composer, { onSend: noop }), children: null, ...more } as never);
 
 type Stage = {
   part: string;
@@ -81,6 +88,8 @@ type Stage = {
   within?: string;
   /** After it is mounted, each time. */
   ready?: () => void;
+  /** Opens its menu, where a press does and no right click. */
+  open?: () => void;
 };
 const STAGES: Stage[] = [
   { part: 'EaseRow', files: ['ease-menu.ts'], at: '.pu-easerow__glyph', tree: () => h(EaseRow, { ease: 'out', onCommit: noop }) },
@@ -117,7 +126,26 @@ const STAGES: Stage[] = [
   { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
+  { part: 'Chat', files: ['chat.ts', 'chat-parts.ts'], at: '.pu-chat .pu-composer__input', menu: '.pu-chat__head', tree: () => chat() },
+  { part: 'Chat, folded', files: ['chat.ts', 'chat-parts.ts'], at: '.pu-chat .pu-composer__input', menu: 'none', tree: () => chat({ housing: 'folded', last: 'Done.' }) },
+  { part: 'Chat, folded to its button', files: ['chat-button.ts'], at: '.pu-chatbutton', menu: '.pu-chatbutton', tree: () => chat({ housing: 'folded', foldTo: 'button' }) },
+  {
+    part: 'ChatList',
+    files: ['chat-list.ts'],
+    at: '.pu-chatlist__field',
+    menu: '.pu-chatlist__row',
+    tree: () => h(ChatList, CHATS),
+    ready: () => {
+      const field = dom.document.querySelector<HTMLElement>('.pu-chatlist__field')!;
+      act(() => field.focus());
+      act(() => void field.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' })));
+    },
+  },
+  { part: 'Composer', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { defaultValue: 'words', onSend: noop }) },
+  { part: 'Composer, while an answer is made', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { working: true, onStop: noop, onSend: noop }) },
+  { part: 'Suggestions', files: ['suggestions.ts'], at: '.pu-suggestions__chip', tree: () => h(Suggestions, { items: [{ id: 'a', text: 'Do it' }], onPick: noop, onDraft: noop, onDismiss: noop }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
+  { part: 'CanvasView, its zoom', files: ['canvas-zoom.ts'], at: '.pu-canvas', open: () => act(() => dom.document.querySelector<HTMLElement>('.pu-zoom')!.click()), tree: () => h(CanvasView, { frame: { width: 100, height: 100 }, selection: { x: 0, y: 0, w: 10, h: 10 }, children: h(CanvasView.Zoom) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
   { part: 'CommandPalette', files: ['command-palette.ts'], at: '.pu-command__field', within: '.pu-command', menu: '.pu-command__row', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(CommandPalette, { open: true, onOpenChange: noop }) }) },
@@ -154,7 +182,8 @@ function read(stage: Stage): Written[] {
   }
   if (stage.menu === 'none') return out;
   const on = dom.document.querySelector<HTMLElement>(stage.menu ?? stage.at)!;
-  if (stage.keyboard) {
+  if (stage.open) stage.open();
+  else if (stage.keyboard) {
     act(() => on.focus());
     answered(on, 'Shift+F10');
   } else act(() => void contextMenu(on));

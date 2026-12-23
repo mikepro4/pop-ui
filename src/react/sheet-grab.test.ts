@@ -2,21 +2,26 @@
 // (the contextmenu is prevented) and nothing of ours, inside a ContextMenuProvider (whose rule leaves a control with no
 // menu to the phone) and outside one. For the Sheet itself, a Panel as a sheet, the Menu's sheet of lines and the
 // LibraryBrowser's sheet. The holds run on the test's own timers.
-import { dom, pointer } from './dom.test-helper.ts';
+import { dom, frame, pointer } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
-import { afterEach, mock, test } from 'node:test';
+import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { IconButton } from './icon-button.ts';
 import { LibraryBrowser, type LibraryItem } from './library-browser.ts';
 import { Menu } from './menu.ts';
 import { Panel } from './panel.ts';
 import { Sheet } from './sheet.ts';
 
+// One run of the timers for the whole file: a timer set before a reset and cleared after it takes a new one with it, and a
+// hold is then never reached.
+before(() => mock.timers.enable({ apis: ['setTimeout'] }));
 afterEach(() => {
   cleanup();
-  mock.timers.reset();
+  act(() => mock.timers.tick(5000));
 });
+after(() => mock.timers.reset());
 
 const registry = () =>
   defineMenus({
@@ -68,7 +73,6 @@ for (const kind of Object.keys(KINDS) as Kind[])
   for (const provided of [false, true]) {
     const where = provided ? 'inside' : 'outside';
     test(`${KINDS[kind]}, ${where} a provider: a finger’s or a pen’s hold on its grabber or its scrim opens no menu, the phone’s or ours`, async () => {
-      mock.timers.enable({ apis: ['setTimeout'] });
       for (const pointerType of ['touch', 'pen'] as const)
         for (const place of ['grabber', 'scrim'] as const) {
           const at = open(kind, provided);
@@ -90,7 +94,6 @@ for (const kind of Object.keys(KINDS) as Kind[])
         }
     });
     test(`${KINDS[kind]}, ${where} a provider: a mouse’s right click on its grabber or its scrim is as it was (${provided ? 'the provider’s rule' : 'the browser’s menu'}), named a mouse’s or not`, () => {
-      mock.timers.enable({ apis: ['setTimeout'] });
       for (const by of ['mouse', null] as const)
         for (const place of ['grabber', 'scrim'] as const) {
           const at = open(kind, provided);
@@ -119,3 +122,30 @@ for (const kind of Object.keys(KINDS) as Kind[])
         }
     });
   }
+
+test('a finger held on a part inside a sheet has that part’s menu, and the sheet stays where it is as the finger goes on and lifts', async () => {
+  const told: string[] = [];
+  const more = h(IconButton, { icon: () => h('svg'), label: 'More', menu: [{ id: 'own', label: 'Its own' }] });
+  mount(h('div', { 'data-density': 'touch' }, h(Sheet, { modal: true, closable: true, title: 'Glow', defaultDetent: 'half', onDetent: (to) => void told.push(to), children: more })));
+  act(() => mock.timers.tick(400));
+  const sheet = dom.document.querySelector<HTMLElement>('.pu-sheet')!;
+  const button = sheet.querySelector('.pu-iconbutton')!;
+  const stood = sheet.style.cssText;
+  const goes = async (by: number, held: number): Promise<boolean> => {
+    const at = { pointerType: 'touch', pointerId: 31 };
+    let moved = false;
+    await act(async () => pointer(button, 'pointerdown', 100, { ...at, y: 200 }));
+    await act(async () => mock.timers.tick(held));
+    for (const y of [200 + by / 3, 200 + by]) {
+      await act(async () => pointer(button, 'pointermove', 100, { ...at, y }));
+      await act(async () => frame());
+      moved ||= sheet.hasAttribute('data-dragging') || sheet.style.cssText !== stood;
+    }
+    await act(async () => pointer(button, 'pointerup', 100, { ...at, y: 200 + by }));
+    return moved;
+  };
+  assert.deepEqual([await goes(60, 460), words(), told], [false, ['Its own'], []]);
+  await act(async () => void dom.document.activeElement!.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  act(() => mock.timers.tick(1000));
+  assert.equal(await goes(60, 100), true, 'a finger that did not rest there drags the sheet');
+});
