@@ -18,6 +18,8 @@ export type ChatMessages = {
   smaller: string;
   /** The name of an edge that resizes the window; its value is `size`. */
   resize: string;
+  /** The same of the edge that makes the field taller. */
+  resizeField: string;
   /** The tag beside an edge being dragged, "380 × 560"; a width alone is said with its unit, "340 px". */
   size: (width: number, height?: number) => string;
   /** The menu's four corners. `mirrored` is true where the page reads from right to left: there the start is the right. */
@@ -137,10 +139,11 @@ export type ChatMessages = {
   unpin: string;
   noChats: string;
   noneFound: (query: string) => string;
+  clearFind: string;
   /** Said as a search settles: "3 chats". */
   chatsCount: (count: number) => string;
   /** A chat's marks as a screen reader hears them after its name. */
-  chatMarks: Readonly<Record<'current' | 'unread' | 'working', string>>;
+  chatMarks: Readonly<Record<'unread' | 'working', string>>;
 };
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
@@ -152,6 +155,7 @@ export const CHAT_MESSAGES: ChatMessages = {
   larger: 'Larger',
   smaller: 'Smaller',
   resize: 'Resize the chat',
+  resizeField: 'Resize the field',
   size: (width, height) => (height === undefined ? `${width} px` : `${width} × ${height}`),
   snapTo: (corner, mirrored = false) => {
     const left = corner.endsWith('start') !== mirrored;
@@ -231,8 +235,9 @@ export const CHAT_MESSAGES: ChatMessages = {
   unpin: 'Unpin',
   noChats: 'No chats yet',
   noneFound: (query) => `No chat matches “${query}”`,
+  clearFind: 'Clear the search',
   chatsCount: (count) => counted(count, 'chat'),
-  chatMarks: { current: 'current', unread: 'new answer', working: 'working' },
+  chatMarks: { unread: 'new answer', working: 'working' },
 };
 
 /** The records inside the family: a state's word replaced leaves the others of its record as they are. */

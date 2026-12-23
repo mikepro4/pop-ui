@@ -1,0 +1,107 @@
+/*
+ * ChatButton: a true circle that opens a chat, in the page's corner. Where it stands is for whoever draws it.
+ *
+ *   rest       the panel's ground, the icon in the first ink; it is lifted by its shadow alone, with no line of light
+ *   hover      the ground one step up
+ *   pressed    gives twice as far as a square button does, since on a circle less is seen of it
+ *   focus      the accent's ring inside the circle
+ *   working    a whole ring of the accent inside it, even all round
+ *   unread     a dot of the accent at its top end, parted from it by 2 px of its own ground
+ *
+ * Its size is the scope's (scopes.css). What it shows of its state is out of the flow and inside its box.
+ */
+
+@layer pop-ui.components {
+  .pu-chatbutton {
+    --pu-chatbutton-ground: var(--pu-ground-panel);
+    --pu-press-scale: calc(1 - 2 * var(--pu-scope-press-give) * var(--pu-motion));
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--pu-chatbutton-size);
+    height: var(--pu-chatbutton-size);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-chatbutton-ground);
+    box-shadow: var(--pu-chatbutton-shadow);
+    color: var(--pu-ink-1);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-chatbutton:hover {
+    --pu-chatbutton-ground: color-mix(in srgb, var(--pu-ink-1) 8%, var(--pu-ground-panel));
+  }
+
+  .pu-chatbutton:active {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-chatbutton:focus-visible {
+    box-shadow: var(--pu-focus-ring), var(--pu-chatbutton-shadow);
+  }
+
+  .pu-chatbutton__icon {
+    display: block;
+    width: var(--pu-icon-lg);
+    height: var(--pu-icon-lg);
+  }
+
+  .pu-chatbutton__icon > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .pu-chatbutton > .pu-spinner {
+    --pu-spinner-ring: 1.5px;
+    position: absolute;
+    inset: var(--pu-chatbutton-ring-inset);
+    width: auto;
+    height: auto;
+    color: var(--pu-accent);
+  }
+
+  /* As near the circle's edge at every size: 2 px from the sides of a box of 40, 4 px from those of one of 56. */
+  .pu-chatbutton__dot {
+    --pu-chatbutton-dot-in: calc(2px + (var(--pu-chatbutton-size) - 40px) / 8);
+    position: absolute;
+    inset-block-start: var(--pu-chatbutton-dot-in);
+    inset-inline-end: var(--pu-chatbutton-dot-in);
+    width: var(--pu-chatbutton-dot);
+    height: var(--pu-chatbutton-dot);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background-color: var(--pu-accent);
+    box-shadow: 0 0 0 2px var(--pu-chatbutton-ground);
+    transition: box-shadow var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  @media (forced-colors: active) {
+    .pu-chatbutton {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-chatbutton:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .pu-chatbutton__dot {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      box-shadow: 0 0 0 2px ButtonFace;
+    }
+  }
+}

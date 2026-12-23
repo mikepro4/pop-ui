@@ -33,6 +33,8 @@ test('every component sheet is imported by index.css and sits in the components 
 test('every rule is scoped to POP UI’s own classes (or is a step of its own keyframes)', () => {
   for (const b of blocks) {
     if (b.path.some((p) => p.startsWith('@keyframes'))) continue;
+    // What a variable of POP UI's own is: whether it is handed down.
+    if (b.prelude.startsWith('@property --pu-')) continue;
     // A nested rule (&…) belongs to the rule it sits in, which the walk reads as its own block.
     const scoped = b.path.filter((p) => !p.startsWith('@')).some((p) => /\.pu-/.test(p));
     assert.ok(scoped, `${b.file}: ${b.path.join(' > ')}`);

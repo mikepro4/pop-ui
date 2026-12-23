@@ -10,6 +10,7 @@ import { renderToString } from 'react-dom/server';
 import { runFrame, useTestClock } from './clock.test-helper.ts';
 import { pointerOn, pressOn, tidy as unmountAll } from './composer.test-helper.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { fakeResize } from './frame.test-helper.ts';
 import { focusByKeys, mountTree, rightClick } from './render.test-helper.ts';
 import { SECOND_MS } from './second-press.ts';
 import { Suggestions, type SuggestionsProps } from './suggestions.ts';
@@ -534,6 +535,18 @@ test('the row says where there is more of it: over its room, away from its start
   };
   act(() => void dom.dispatchEvent(new dom.Event('resize')));
   assert.deepEqual([scroll(0), scroll(80), scroll(300), scroll(80), scroll(0)], ['over', 'over,begun', 'over,begun,end', 'over,begun', 'over']);
+});
+
+test('a row that was out of sight says that there is more of it as it is shown: a chat that was folded', () => {
+  const resize = fakeResize();
+  next([A, B, C], {}, { density: 'touch' });
+  const row = q('.pu-suggestions')!;
+  assert.deepEqual([row.hasAttribute('data-over'), row.hasAttribute('data-end')], [false, true]);
+  Object.defineProperty(row, 'clientWidth', { value: 200 });
+  Object.defineProperty(row, 'scrollWidth', { value: 500 });
+  resize.fire(row);
+  assert.deepEqual([row.hasAttribute('data-over'), row.hasAttribute('data-end')], [true, false]);
+  resize.undo();
 });
 
 test('a row that scrolled under a finger fades at no end once it is a desk’s, which wraps', async () => {
