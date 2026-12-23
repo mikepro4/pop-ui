@@ -37,6 +37,7 @@ import { holdBackStep } from './back-step.ts';
 import { isDragging } from './hold.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
+import { keepTyped } from './typing.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
 export type Detent = 'peek' | 'half' | 'full' | 'fit';
@@ -300,7 +301,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       () => ({
         axis: 'y',
         slop: 8,
-        onStart: (at: DragAt) => {
+        accept: (at: DragAt) => {
           const p = press.current;
           const l = latest.current;
           if (!p) return false;
@@ -308,8 +309,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           // sheet stays where it is.
           if (isDragging(p.pointerId)) return false;
           // At full or fit the body scrolls: a drag there moves the sheet only down, and only from the top of the list.
-          if (p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || scrolledUnder(p.on, body.current))) return false;
-          return true;
+          return !(p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || scrolledUnder(p.on, body.current)));
         },
         onMove: (at: DragAt) => {
           const p = press.current;
@@ -327,8 +327,9 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           press.current = null;
           if (!p || !l.open) return;
           if (!moved) {
-            // A tap on the grabber goes up one detent, and from the top back to half.
+            // A tap on the grabber goes up one detent, and from the top back to half. What is typed is kept first.
             if (!p.onBar) return;
+            keepTyped(p.on);
             const i = l.places.indexOf(l.detent as Detent);
             const up = l.places[i + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
             if (up) l.go(up);

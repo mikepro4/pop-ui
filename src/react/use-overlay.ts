@@ -5,11 +5,12 @@
 // overlay takes a place on the same stack as the library's own floating parts:
 //
 // - it is live, over what opened it, and it is made inert in its turn by a modal surface opened after it;
-// - Esc closes it alone, first; a press outside it closes it, and is not a press outside what opened it (one that such a
-//   press leaves open, as a palette, says `stays`). A press on its dimmed page, or beside a modal one, does nothing more:
-//   what that uncovers is not pressed. A dimmed page is drawn round the overlay, or the overlay is modal: beside one that
-//   is not, over these surfaces, it is inert as the page is. One that is the overlay itself is the application's to
-//   close: on the click, for closed on `pointerdown` a finger's lift still presses what is uncovered;
+// - Esc closes it alone, first; a press outside it closes it, once what is typed in it is kept, and is not a press
+//   outside what opened it (one that such a press leaves open, as a palette, says `stays`). A press on its dimmed page, or
+//   beside a modal one, does nothing more: what that uncovers is not pressed. A dimmed page is drawn round the overlay, or
+//   the overlay is modal: beside one that is not, over these surfaces, it is inert as the page is. One that is the overlay
+//   itself is the application's to close: on the click, for closed on `pointerdown` a finger's lift still presses what is
+//   uncovered;
 // - as it closes with the focus in it, the focus goes back to what opened it (`opener`, or what had it then), once a
 //   modal one has made the page live again (in `onClose` it is inert still, and takes no focus); one the application has
 //   put elsewhere stays there. After a press outside it stays where the press puts it. Where that is nowhere it goes back
@@ -21,7 +22,7 @@
 // Where it stands, what it draws, and where the focus goes as it opens are the application's.
 import { useEffect, useRef, type RefObject } from 'react';
 import { followScope } from './float.ts';
-import { focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { swallowNextClick } from './hold.ts';
 import { layersOpen, useLayer } from './layers.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
@@ -56,6 +57,8 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
     const el = surface.current;
     const page = el?.ownerDocument;
     const { modal } = latest.current;
+    // What is typed in it is left while it is still there, so it is kept.
+    leaveFocus(el);
     // On its dimmed page, whether drawn round it or beside it, or on what holds a page made inert: with the overlay gone,
     // the end of the press would land on what that uncovers.
     const on = event.target as Node | null;

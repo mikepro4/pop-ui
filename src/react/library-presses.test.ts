@@ -1,6 +1,7 @@
 // LibraryBrowser, what is pressed in it and over it: a tile that opens something, one still coming, an onAdd that answers
 // false; an input method's keys; one add for a double press or a held ↵; Esc with a tooltip showing; lists and overlays
-// opened from its foot, modal or not, and the press that closes them.
+// opened from its foot, modal or not, and the press that closes them: it keeps what is being typed there first, once, and
+// does nothing more.
 import { dom } from './dom.test-helper.ts';
 import { Page, active, all, chips, field, got, item, key, q, quiet, said, tile, type } from './library-page.test-helper.ts';
 import { pressDown, pressWhere } from './press-where.test-helper.ts';
@@ -9,11 +10,12 @@ import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Fragment, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { LibraryItem } from './library-browser.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
 import { TextField } from './text-field.ts';
+import { CLICK_WAIT } from './typing.ts';
 import { useOverlay } from './use-overlay.ts';
 import type { PictureState } from './live-limit.ts';
 
@@ -322,12 +324,13 @@ const OVER = {
   'a tile’s menu': { open: () => void rightClick(tile('boxes-2')), is: () => q('[role="menu"]') !== null },
   'an overlay of the consumer’s': { open: () => press(q('#names')!), is: () => q('#own') !== null },
 } as const;
-/** `late`: the application closes the overlay, and its own Popover, only so many ms after it is told to. */
+/** `late`: the application closes the overlay, and its own Popover, only so many ms after it is told to; 0: it has taken
+ *  it away by the time it answers. */
 function OverFoot({ late, ...props }: OwnProps & { late?: number }): ReactNode {
   const [on, set] = useState(false);
   const [more, setMore] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const shut = (to: (next: boolean) => void) => void (late ? setTimeout(() => to(false), late) : to(false));
+  const shut = (to: (next: boolean) => void) => void (late ? setTimeout(() => to(false), late) : late === 0 ? flushSync(() => to(false)) : to(false));
   return h(
     'div',
     null,
@@ -691,6 +694,54 @@ test('a tooltip that a press sends away is nothing closed: the press acts at onc
     assert.deepEqual([q('.pu-tooltip') === null, g.added], [true, [['boxes-3', false]]]);
   } finally {
     mock.timers.reset();
+  }
+});
+
+/** A name typed in an overlay over the browser, or in the browser's foot. */
+function Name({ told }: { told: string[] }): ReactNode {
+  const [name, setName] = useState('Title');
+  return h(TextField, { label: 'Name', value: name, onCommit: (c) => { told.push(`${c.from} → ${c.value}${q('#own') ? ', over the browser' : ''}`); setName(c.value); } });
+}
+test('a press beside an overlay over the browser keeps what is being typed once, closes the overlay and presses nothing under it, by a mouse and by a finger: typed in the overlay, which has it still as it is kept, or in the foot, with the keyboard still there; the next press acts', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const by of ['mouse', 'touch'] as const)
+      for (const form of ['window', 'popover'] as const)
+        for (const [typedIn, shape] of [
+          ['the overlay', {}],
+          ['the overlay', { modal: true }],
+          ['the overlay', { dim: 'round' }],
+          ['the overlay', { modal: true, dim: 'beside' }],
+          ['the overlay', { late: 0 }],
+          ['the overlay', { late: 150 }],
+          ['the foot', {}],
+          ['the foot', { late: 150 }],
+        ] as const) {
+          const g = got();
+          const told: string[] = [];
+          const where = `${by}, ${form}, typed in ${typedIn}, ${JSON.stringify(shape)}`;
+          const inside = typedIn === 'the overlay';
+          mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, foot: h('div', null, h(OverFoot, shape, inside ? h(Name, { told }) : null), inside ? null : h(Name, { told })) } }));
+          act(() => q('#names')!.focus());
+          press(q('#names')!);
+          const text = q<HTMLInputElement>(`${inside ? '#own' : '.pu-librarybrowser__foot'} .pu-textfield__input`)!;
+          act(() => text.focus());
+          type(text, 'Titles');
+          assert.deepEqual([told, q('#own') !== null], [[], true], where);
+          const acted = () => [g.added.length, all('.pu-librarybrowser__details').length, g.opens.length];
+          const dim = q('#dim');
+          pressWhere(tile('boxes-3'), by, dim && !dim.closest('[inert]') ? dim : undefined);
+          if (inside) assert.deepEqual(told, ['Title → Titles, over the browser'], `${where}: kept as the press goes down`);
+          // A finger's lift is stopped there, so no click tells that its tap is over: what is typed in the foot waits for one.
+          act(() => mock.timers.tick(CLICK_WAIT));
+          assert.deepEqual([told.length, told[0]!.startsWith('Title → Titles'), q('#own') === null, acted()], [1, true, true, [0, 0, 0]], where);
+          pressWhere(tile('boxes-3'), by);
+          act(() => mock.timers.tick(CLICK_WAIT));
+          assert.deepEqual([told.length, acted()], [1, by === 'mouse' ? [1, 0, 0] : [0, 1, 0]], `${where}: the next press`);
+          cleanup();
+        }
+  } finally {
+    clockOff();
   }
 });
 

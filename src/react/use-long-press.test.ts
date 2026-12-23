@@ -181,6 +181,17 @@ test('Android’s contextmenu: after the timer fired it calls nothing more; befo
   }
 });
 
+test('a contextmenu that names no pointer (a plain MouseEvent) is a mouse’s: heard at once and told as one, though no finger’s hold is taken there', () => {
+  const t = mount({ accept: () => false });
+  const plain = contextMenu(t.row, 40, 20);
+  assert.equal('pointerType' in plain, false);
+  assert.deepEqual([plain.defaultPrevented, t.heard.long.map((at) => at.pointerType)], [true, ['mouse']]);
+  const finger = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: -1, pointerType: 'touch', pointerId: 31, clientX: 40, clientY: 20 });
+  act(() => void t.row.dispatchEvent(finger));
+  assert.deepEqual([finger.defaultPrevented, t.heard.long.length], [false, 1], 'a finger’s is asked about, and left to the system');
+  t.unmount();
+});
+
 test('the click after a long press is stopped, wherever it falls; the next real click is not', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

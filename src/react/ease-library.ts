@@ -37,6 +37,7 @@ import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import { Tooltip } from './tooltip.ts';
+import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, type MenuPlace } from './value.ts';
 
@@ -293,10 +294,13 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   // Enter ends the naming and then moves focus, whose blur must not end it twice.
   const namingNow = useRef(naming);
   namingNow.current = naming;
+  // A press elsewhere ends it too, as leaving it does: a name saved once is not the same one to save again.
+  const typing = useTyping({ keep: () => finishNaming(true), holds: (at) => at === nameField.current });
   const finishNaming = (keepIt: boolean): void => {
     const n = namingNow.current;
     if (!n) return;
     namingNow.current = null;
+    typing.end();
     setNaming(null);
     const typed = name.trim();
     if (keepIt && n && typed) {
@@ -394,7 +398,10 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             className: 'pu-easelibrary__naming',
             'aria-label': words.easeName,
             value: name,
-            onChange: (event: ChangeEvent<HTMLInputElement>) => setName(event.target.value),
+            onChange: (event: ChangeEvent<HTMLInputElement>) => {
+              setName(event.target.value);
+              typing.begin(event.target, (event.nativeEvent as InputEvent).isComposing);
+            },
             onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
               if (event.key === 'Enter') {
                 event.preventDefault();

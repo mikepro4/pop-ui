@@ -2,16 +2,18 @@
 // and inside <HoldCommits>: one commit, one step of history, the end the same as under a consumer of commits only, undo
 // back exactly to where it began (both numbers of a pair and of a range); Esc cancels.
 import { dom, key } from './dom.test-helper.ts';
-import { useTestClock, wait } from './clock.test-helper.ts';
-import { cleanup } from './render.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { cleanup, mountTree } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, type ComponentType } from 'react';
+import { act, createElement as h, type ComponentType, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
-import { CONSUMERS, holds, judge, judgeTwo, pageSets, settle, typeInto, within, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { CONSUMERS, holds, inHold, judge, judgeTwo, pageSets, settle, typeInto, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { dialOf, drag, escape, laneOf, mountPart, press, round, twice, type Point, type Tree } from './numbers.test-helper.ts';
 import { Pair } from './pair.ts';
 import type { Two } from './two-numbers.ts';
+import type { Commit } from './types.ts';
+import { Value } from './value.ts';
 import { ValueRange } from './value-range.ts';
 
 useTestClock();
@@ -254,4 +256,121 @@ test('one gesture, one end: a drag that comes back where it began is a cancel, a
   await act(async () => key(end(range.t, 0), 'keyup', 'ArrowLeft'));
   assert.deepEqual([angle.probe.commits.length, angle.probe.cancels.length], [0, 1]);
   assert.deepEqual([range.probe.commits.length, range.probe.cancels.length], [1, 2]);
+});
+
+// --------------------------------------------------------------------------- a commit refused, the next gesture begun
+
+const VALUE: Part = {
+  name: 'Value',
+  part: Value as ComponentType<never>,
+  start: 4,
+  spec: { label: 'Width', prefix: 'W', step: 1, resetValue: 0, min: 0, max: 999 },
+  fresh: 77,
+  drawn: (t) => input(t).value,
+  expected: /^77$/,
+  reset: (t) => letter(t, 0),
+};
+const LOOSE: Part = { ...PAIR, name: 'Pair, not linked', spec: { ...PAIR.spec, linked: false } };
+const held = (el: Element, name: string): Promise<void> => press(el, name, 2, {}, false);
+const stepped = async (t: Tree, i = 0): Promise<void> => {
+  await act(async () => input(t, i).focus());
+  await held(input(t, i), 'ArrowUp');
+};
+/** ↑ until the application has drawn it, then as many ↓ while it has not. */
+const upAndDown = async (t: Tree, tick: () => void): Promise<void> => {
+  await held(dialOf(t), 'ArrowUp');
+  for (let i = 0; i < 2; i += 1) await act(async () => tick());
+  await held(dialOf(t), 'ArrowDown');
+};
+const typedIn = async (t: Tree, text: string): Promise<void> => {
+  await act(async () => input(t).focus());
+  await typeInto(input(t), text);
+};
+type Handover = { of: Part; what: string; first: (t: Tree, tick: () => void) => Promise<void>; second: (t: Tree, tick: () => void) => Promise<void>; /** The first is over with no commit. */ cancelled?: true };
+const scrubbed = (i: number) => (t: Tree, tick: () => void): Promise<void> => drag(letter(t, i), across(500, 440), { pointerId: 2, tick });
+const dragged = (i: number) => (t: Tree, tick: () => void): Promise<void> => drag(end(t, i), across(100, 60), { pointerId: 2, tick });
+const HANDOVERS: Handover[] = [
+  ...[PAIR, LOOSE].flatMap((of): Handover[] => [
+    { of, what: '↑ held on the width, then the height scrubbed', first: (t) => stepped(t), second: scrubbed(1) },
+    { of, what: '↑ held on the height, then the width scrubbed', first: (t) => stepped(t, 1), second: scrubbed(0) },
+    { of, what: 'the width typed, then the height scrubbed', first: (t) => typedIn(t, '/2'), second: scrubbed(1) },
+    { of, what: '↑ held on the width, then its own letter scrubbed', first: (t) => stepped(t), second: scrubbed(0) },
+    { of, what: 'the width scrubbed by one pointer, the height by another', first: (t) => drag(letter(t, 0), across(500, 540), { release: false }), second: scrubbed(1), cancelled: true },
+  ]),
+  { of: RANGE, what: '→ held on to, then from dragged', first: (t) => held(end(t, 1), 'ArrowRight'), second: dragged(0) },
+  { of: RANGE, what: '→ held on from, then to dragged', first: (t) => held(end(t, 0), 'ArrowRight'), second: dragged(1) },
+  { of: RANGE, what: '→ held on to, then the span dragged', first: (t) => held(end(t, 1), 'ArrowRight'), second: (t, tick) => drag(span(t), across(100, 120), { pointerId: 2, tick }) },
+  { of: RANGE, what: '→ held on to, then to dragged', first: (t) => held(end(t, 1), 'ArrowRight'), second: dragged(1) },
+  { of: RANGE, what: 'from dragged by one pointer, to by another', first: (t) => drag(end(t, 0), across(100, 120), { release: false }), second: dragged(1), cancelled: true },
+  { of: ANGLE, what: '↑ held on the dial, then the dial turned', first: (t) => held(dialOf(t), 'ArrowUp'), second: (t, tick) => drag(dialOf(t), circle(0, 90), { pointerId: 2, tick }) },
+  { of: ANGLE, what: '↑ and ↓ held on the dial, back where they began, then the dial turned', first: upAndDown, second: (t, tick) => drag(dialOf(t), circle(0, 90), { pointerId: 2, tick }), cancelled: true },
+  { of: ANGLE, what: 'typed, then the dial turned', first: (t) => typedIn(t, '55'), second: (t, tick) => drag(dialOf(t), circle(0, 90), { pointerId: 2, tick }) },
+  { of: VALUE, what: '↑ held, then its letter scrubbed', first: (t) => stepped(t), second: (t, tick) => drag(letter(t, 0), across(500, 540), { pointerId: 2, tick }) },
+  { of: VALUE, what: 'typed, then its letter scrubbed', first: (t) => typedIn(t, '55'), second: (t, tick) => drag(letter(t, 0), across(500, 540), { pointerId: 2, tick }) },
+  { of: VALUE, what: 'typed, ↵, then ↑', first: async (t) => (await typedIn(t, '55'), press(input(t), 'Enter')), second: async (t) => (await stepped(t), act(async () => input(t).blur())) },
+];
+/** The part in an application that answers `false` to the first commit, and puts back what its inputs had drawn. */
+function refusing(of: Part): { part: Part; refused: Commit<Start>[] } {
+  const refused: Commit<Start>[] = [];
+  type Events = { onInput(v: Start, gesture: string): void; onCommit(c: Commit<Start>): unknown };
+  const part = (props: Events): ReactNode => {
+    const onCommit = (c: Commit<Start>): unknown => {
+      if (refused.length) return props.onCommit(c);
+      refused.push(c);
+      props.onInput(c.from, c.gesture);
+      return false;
+    };
+    return h(of.part, { ...props, onCommit } as never);
+  };
+  return { part: { ...of, part: part as unknown as ComponentType<never> }, refused };
+}
+
+for (const inside of [false, true])
+  for (const { of, what, first, second, cancelled } of HANDOVERS)
+    test(`${of.name}, ${what}: refused, the first is not carried on: the second begins where the value stands, and is undone exactly${inside ? ', inside <HoldCommits>' : ''}`, async () => {
+      within.held = inside;
+      // What the second does by itself.
+      const alone = mount(of, 'C');
+      await second(alone.t, () => {});
+      const end = alone.probe.commits[0]!.value;
+      cleanup();
+      for (const consumer of [...CONSUMERS, ...(inside ? (['CL'] as const) : [])]) {
+        const { part, refused } = refusing(of);
+        const { probe, t } = mount(part, consumer);
+        await first(t, () => probe.tick());
+        // Refused by the second's first act; one that a drag cancels is refused nothing.
+        if (cancelled) refused.push({} as never);
+        await second(t, () => probe.tick());
+        await settle(probe);
+        if (!cancelled) assert.deepEqual([refused.length, refused[0]!.from], [1, of.start], consumer);
+        assert.equal(JSON.stringify(probe.commits.map((c) => [c.from, c.value])), JSON.stringify([[of.start, end]]), consumer);
+        holds(await judge(probe, { reference: end }), consumer);
+        cleanup();
+      }
+    });
+
+test('a number the part keeps itself has moved, whatever the application answers: the next gesture begins where it stands', async () => {
+  for (const inside of [false, true])
+    for (const { of, what, first, second, cancelled } of HANDOVERS) {
+      if (cancelled) continue;
+      within.held = inside;
+      const commits: Commit<Start>[] = [];
+      const t = mountTree(inHold(h(of.part, { ...of.spec, defaultValue: of.start, onCommit: (c: Commit<Start>) => (commits.push(c), false) } as never)));
+      await first(t, () => {});
+      await second(t, () => {});
+      assert.deepEqual([commits.length, commits[0]!.from, commits[1]!.from], [2, of.start, commits[0]!.value], `${of.name}, ${what}`);
+      cleanup();
+    }
+});
+
+test('a linked number that followed is said once it has moved, and not when the application refused it', async () => {
+  const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+  for (const consumer of ['R0', 'C'] as const) {
+    const { t } = mount(PAIR, consumer);
+    await typedIn(t, '/2');
+    await press(input(t), 'Enter');
+    await frame();
+    assert.equal(/675/.test(said()), consumer === 'C', `${consumer}: ${said()}`);
+    cleanup();
+  }
 });

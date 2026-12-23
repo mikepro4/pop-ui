@@ -17,6 +17,7 @@ import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
+import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 
 export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onToggle'> & {
@@ -34,7 +35,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   holdsSelected?: boolean;
   focused?: boolean;
   /** Its name is a field. Set to false, or the row taken away, while a name is being typed: what was typed is kept, as
-   *  leaving the field keeps it, and onRenameEnd is told. Only Esc puts the name back. */
+   *  leaving the field or a press elsewhere keeps it, and onRenameEnd is told. Only Esc puts the name back. */
   renaming?: boolean;
   /** What a name emptied in the field is: put back (default), or the name "" (onRenameEnd('')). */
   emptyName?: 'cancel' | 'commit';
@@ -55,8 +56,10 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   nameCut?: 'middle' | 'end';
   onToggle?(all: boolean): void;
   /** The typed name, or null when put back ("" only with emptyName="commit"): at ↵, at Esc, on leaving the field, and
-   *  when the field is taken away while a name is typed (`renaming` set to false, the row unmounted). */
-  onRenameEnd?(name: string | null): void;
+   *  when the field is taken away while a name is typed (`renaming` set to false, the row unmounted). `held`: a press
+   *  elsewhere kept it and left the keyboard in the field (a finger's, a toolbar's), so `renaming` may stay as it is:
+   *  what is typed next ends again, and with nothing more typed the field's leaving gives null. */
+  onRenameEnd?(name: string | null, held?: boolean): void;
   onEye?(solo: boolean): void;
   onLock?(): void;
   /** The row's own menu lines. Left out or false: inside a context-menu provider, the registry's menu for a layer. */
@@ -116,20 +119,29 @@ function Ring(props: { share: number }): JSX.Element {
   return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
 }
 
-/** The rename field: the name in place, chosen whole; ↵ or leaving keeps it, Esc puts it back, and so does an empty
- *  name unless an empty one is a name too. */
-function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null): void }): JSX.Element {
+/** The rename field: the name in place, chosen whole; ↵, leaving or a press elsewhere keeps it, Esc puts it back, and so
+ *  does an empty name unless an empty one is a name too. */
+function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const ended = useRef(false);
+  /** Told by a press elsewhere, with nothing typed since: all that is left to tell is that the field was left. */
+  const held = useRef(false);
   const end = (name: string | null): void => {
     if (ended.current) return;
     ended.current = true;
-    props.onEnd(name);
+    listed.end();
+    props.onEnd(held.current ? null : name);
   };
-  const keep = (el: HTMLInputElement): void => {
-    const typed = el.value.trim();
-    end(typed || (props.empty === 'commit' ? '' : null));
-  };
+  const typed = (el: HTMLInputElement): string | null => el.value.trim() || (props.empty === 'commit' ? '' : null);
+  const keep = (el: HTMLInputElement): void => end(typed(el));
+  const listed = useTyping({
+    keep: () => {
+      listed.end();
+      held.current = true;
+      props.onEnd(typed(input.current!), true);
+    },
+    holds: (at) => at === input.current,
+  });
   useEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -144,7 +156,7 @@ function RenameField(props: { name: string; label: string; empty: 'cancel' | 'co
     () => {
       const el = input.current;
       return () => {
-        if (el && !ended.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
+        if (el && !ended.current && !held.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
       };
     },
     [],
@@ -158,7 +170,10 @@ function RenameField(props: { name: string; label: string; empty: 'cancel' | 'co
     spellCheck: false,
     autoComplete: 'off',
     // Still here after its end (whoever asked for the rename has not let it go): typed in again, it can end again.
-    onInput: () => void (ended.current = false),
+    onInput: (event: { currentTarget: HTMLInputElement; nativeEvent: Event }) => {
+      ended.current = held.current = false;
+      listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing);
+    },
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types.
       event.stopPropagation();
@@ -234,7 +249,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
-    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name) => latest.current.onRenameEnd?.(name) })
+    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name, held) => latest.current.onRenameEnd?.(name, held) })
     : h(
         'span',
         // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.

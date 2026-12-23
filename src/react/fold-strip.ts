@@ -8,6 +8,7 @@ import { useTimelineWords } from './timeline-messages.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { clamp, onFrame, seconds } from './timeline-math.ts';
 import { useTimeline } from './timeline-context.ts';
+import { keepTyped } from './typing.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
 export type StripSpan = { id: string; name: string; from: number; to: number };
@@ -101,6 +102,8 @@ export function FoldStrip(props: FoldStripProps): JSX.Element {
         setScrubbing(false);
         if (!g) return;
         if (!moved) {
+          // A tap acts as it lifts: what is typed is kept first.
+          keepTyped(strip.current);
           live(g.t);
           tell(g.t, 'jump');
           return;

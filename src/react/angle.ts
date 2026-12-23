@@ -84,8 +84,11 @@ export function Angle(props: AngleProps): JSX.Element {
     events: {
       onInput: (at, gesture) => latest.current.onInput?.(at, gesture),
       onCommit: (commit) => {
-        if (latest.current.value === undefined) setOwn(commit.value);
-        return latest.current.onCommit(commit);
+        const p = latest.current;
+        if (p.value === undefined) setOwn(commit.value);
+        const answer = p.onCommit(commit);
+        // A number it keeps itself has moved, whatever the application answers.
+        return p.value === undefined ? undefined : answer;
       },
       onCancel: (from, gesture) => latest.current.onCancel?.(from, gesture),
     },
