@@ -98,6 +98,24 @@ test('scrolled up, 50 words move nothing; Latest shows, goes down, and gives the
   assert.equal(s.left(), 0);
 });
 
+test('pressed twice, Latest is pressed once: what comes up under the pointer as the list goes down is not', () => {
+  const went: string[] = [];
+  const s = stage(HISTORY, { onGoTo: (_id, change) => void went.push(change.id) });
+  act(() => s.scroll(-200));
+  s.run(2);
+  s.give([...HISTORY, answer('a3', 'Done.', { changes: [{ id: 'c1', label: 'Slower title' }] })]);
+  s.run(2);
+  const at = { clientX: 200, clientY: 380 };
+  press(s.latest()!, at);
+  assert.ok(!s.latest());
+  const change = s.host.querySelector<HTMLElement>('.pu-talk__change')!;
+  press(change, at);
+  assert.deepEqual(went, []);
+  act(() => mock.timers.tick(600));
+  press(change, at);
+  assert.deepEqual(went, ['c1']);
+});
+
 test('away from the end with nothing new there is no Latest; it goes when the person comes down by themselves', () => {
   const s = stage(HISTORY);
   act(() => s.scroll(-200));

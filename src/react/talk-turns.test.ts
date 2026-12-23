@@ -141,6 +141,22 @@ test('↵ held on a button of a turn presses it once', () => {
   act(() => key(button, 'keyup', 'Enter'));
 });
 
+test('↵ and Space on a change or a reply are that button’s, and no shortcut of the page as well', (c) => {
+  const t = talk([answer({ changes: CHANGES }), { kind: 'question', id: 'q1', by: 'Ada', text: 'Which?', replies: ['The title', 'The light'] }]);
+  const page: string[] = [];
+  const hear = (event: Event): void => void page.push(`${event.type} ${(event as KeyboardEvent).key}`);
+  for (const type of ['keydown', 'keyup']) dom.addEventListener(type, hear);
+  c.after(() => ['keydown', 'keyup'].forEach((type) => dom.removeEventListener(type, hear)));
+  const both = (button: Element, name: string): void => {
+    typeKey(button, name);
+    act(() => key(button, 'keyup', name));
+  };
+  for (const at of ['.pu-talk__change', '.pu-talk__reply']) for (const name of [' ', 'Enter']) both(t.find(at)!, name);
+  assert.deepEqual(page, []);
+  both(t.find('.pu-talk__change')!, 'k');
+  assert.deepEqual(page, ['keydown k', 'keyup k']);
+});
+
 test('failed or stopped, an answer ends in its place: why, the way on, and what was done taken back', () => {
   const t = talk([
     answer({ state: 'failed', reason: 'The picture was too large. What was done stays.', undoable: true, changes: CHANGES }),
@@ -340,7 +356,10 @@ for (const [how, clip] of [
     assert.equal(announced(), CHAT_MESSAGES.copyFailed);
     assert.deepEqual(t.taken(), [], 'onCopy is told of a copy, and there was none');
     assert.equal(dom.document.getSelection()!.toString(), answer().text);
-    act(() => mock.timers.tick(4001));
+    // It is a sentence to be read, and stands longer than a tick.
+    act(() => mock.timers.tick(3999));
+    assert.equal(button.dataset['went'], 'refused');
+    act(() => mock.timers.tick(2));
     assert.equal(button.getAttribute('aria-label'), 'Copy');
   });
 }
