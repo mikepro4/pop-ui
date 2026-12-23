@@ -255,6 +255,44 @@ test('the keyboard finds the first; ↑ ↓ go through every group and stop at t
   assert.equal(app.commits.length, 0, 'choosing changes nothing');
 });
 
+test('⌫ straight after letters that seek a name takes back the last of them and never the colour, however often; a moment later it is the colour’s', async () => {
+  for (const layout of ['list', 'compact'] as const) {
+    const start = ['Sand', 'Slate', 'Sky'].map((name, i) => ({ id: name, name, value: COLOURS[i]!.value }));
+    const m = show({ layout }, { start });
+    toList();
+    for (const letter of 'sl') hit(letter);
+    assert.equal(inHand(), 'Slate');
+    assert.ok(hit('Backspace').defaultPrevented);
+    assert.equal(inHand(), 'Slate', 'what is left of them is its own too');
+    hit('k');
+    assert.equal(inHand(), 'Sky');
+    // All of them taken back, and the key pressed on: a hand going fast, or held on it.
+    for (let i = 0; i < 6; i += 1) {
+      await pass(80);
+      assert.ok(hit('Backspace', { repeat: i > 3 }).defaultPrevented);
+    }
+    assert.deepEqual([names(), app.commits.length], ['Sand Slate Sky', 0]);
+    // The time is the last letter's, and not made longer by a key pressed on after it: 620 ms since that one went.
+    await pass(300);
+    hit('Backspace');
+    assert.deepEqual([names(), app.commits.length], ['Sand Slate', 1]);
+    m.unmount();
+  }
+  // ⌦ takes no letter back, and a space alone seeks nothing.
+  show();
+  toList();
+  for (const letter of 'nav') hit(letter);
+  hit('Delete');
+  assert.equal(names(), 'Sky Wheat Brick');
+  await pass(600);
+  hit(' ');
+  assert.ok(there('.pu-popover'));
+  hit('Escape');
+  same(active(), list());
+  hit('Backspace');
+  assert.equal(names(), 'Sky Wheat');
+});
+
 test('focused by a press on none of them the list has nothing in hand, and an arrow takes the nearest end', () => {
   for (const [key, name] of [['ArrowDown', 'Sky'], ['ArrowUp', 'Brick']] as const) {
     const m = show();

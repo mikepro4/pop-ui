@@ -480,6 +480,8 @@ export function Palette(props: PaletteProps): JSX.Element {
       stop();
       go(order.at(key === 'Home' ? 0 : -1));
     } else {
+      // ⌫ straight after letters that seek a name takes back the last of them, never the colour.
+      if (key === 'Backspace' && seek.back()) return stop();
       // A letter seeks a name; so does a space straight after some, where a name goes on with it ("Colour 7").
       const found = key.length === 1 ? seek(key, drawn.map((colour) => colour.name), from) : -1;
       if (found >= 0) {
