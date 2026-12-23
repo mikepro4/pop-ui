@@ -24,6 +24,7 @@ import { createPortal } from 'react-dom';
 import { ExpandIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { useChatMessages } from './chat-messages.ts';
+import { keepFit } from './choice-fit.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, watchSize } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
@@ -67,7 +68,8 @@ export type ChoiceTurnProps = {
   defaultFull?: boolean;
   onFull?(full: boolean): void;
   label?: string;
-  /** Options still being made: drawn as that many still ones, in place of `options`. */
+  /** Options still being made: drawn as that many still ones, in place of `options`. Best kept until all are here: one
+   *  that comes later goes under those that stand, and moves none of them. */
   loading?: number;
 };
 
@@ -214,11 +216,12 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
   ];
 
   // What had the keyboard is gone (Undo this, as nothing is kept any more; an option, as others are made in its place):
-  // the options have it, and rest on none. While none of them is here yet it is on their group, which says that.
+  // the options have it, and rest on none. While none of them is here yet it is on their group, which says that; and
+  // with none to come, on the sentence. (In a talk that is not here, and the turn has it.)
   const place = useKeyboardPlace(root, ['turn'], (part) => {
-    const group = part.querySelector<HTMLElement>('.pu-restoptions');
-    const to = group?.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]') ?? group;
-    if (to && to === group) to.tabIndex = -1;
+    const option = part.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]');
+    const to = option ?? part.querySelector<HTMLElement>('.pu-restoptions') ?? part.querySelector<HTMLElement>('.pu-choice__text');
+    if (to && to !== option) to.tabIndex = -1;
     withoutRest(() => to?.focus({ preventScroll: true }));
     return to;
   });
@@ -260,6 +263,9 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
     if (byKeys.current) give();
     else withoutRest(give);
   };
+  /** What the sheet holds while it goes down: what it held. */
+  const lastThere = useRef<ReactNode>(null);
+  lastThere.current = there ?? lastThere.current;
   /** The sheet opens on its name (an option with the focus would be shown, and a first tap on it would keep it), with the
    *  option in hand in view. */
   const page = useRef<Document | null>(null);
@@ -327,21 +333,38 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
             },
             closable: true,
             modal: true,
-            title: name || words.fullScreen,
+            title: h(Head, { name: name || words.fullScreen, note }),
+            label: name || words.fullScreen,
             className: 'pu-choice__sheet',
-            children: h('div', { className: 'pu-choice__room', [ESC_WITH_PREVIEW]: '', ...pressed }, there),
+            children: h('div', { className: 'pu-choice__room', [ESC_WITH_PREVIEW]: '', ...pressed }, lastThere.current),
           }),
         )
       : full
-        ? h(Full, { home: root, name: name || words.fullScreen, note, close: () => turn(false), goBack, land, children: h('div', { className: 'pu-choice__room', ...pressed }, there) })
+        ? h(Full, {
+            home: root,
+            name: name || words.fullScreen,
+            note,
+            count: options.length,
+            ratio: ratio || undefined,
+            close: () => turn(false),
+            goBack,
+            land,
+            children: h('div', { className: 'pu-choice__room', ...pressed }, there),
+          })
         : null,
   );
 }
+
+/** What stands over the pictures there: the sentence, whole, and the note after it. */
+const Head = ({ name, note }: { name: string; note: string | undefined }): JSX.Element =>
+  h(Fragment, null, h('span', { className: 'pu-choice__name', dir: 'auto' }, name), note ? h('span', { className: 'pu-choice__note', dir: 'auto' }, note) : null);
 
 type FullProps = {
   home: RefObject<HTMLElement | null>;
   name: string;
   note: string | undefined;
+  count: number;
+  ratio: number | undefined;
   close(): void;
   goBack(doc: Document): void;
   land(surface: HTMLElement): void;
@@ -350,7 +373,7 @@ type FullProps = {
 
 /** The window over the page: the page waits under it, ⇥ goes round inside it, and Esc, its Close and a press on the dim
  *  round it close it. That press has begun there and ended there as it does, so that nothing of it is the page's. */
-function Full({ home, name, note, close, goBack, land, children }: FullProps): JSX.Element {
+function Full({ home, name, note, count, ratio, close, goBack, land, children }: FullProps): JSX.Element {
   const messages = useMessages();
   const layer = useRef<HTMLDivElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
@@ -363,6 +386,7 @@ function Full({ home, name, note, close, goBack, land, children }: FullProps): J
     escape: close,
   });
   useBrowserLayoutEffect(() => followScope(() => home.current, layer.current!), []);
+  useBrowserLayoutEffect(() => keepFit(surface.current!, count, ratio), [count, ratio]);
   useBrowserLayoutEffect(() => land(surface.current!), []);
   useEffect(() => {
     const el = surface.current!;
@@ -418,7 +442,7 @@ function Full({ home, name, note, close, goBack, land, children }: FullProps): J
         h(
           'div',
           { className: 'pu-choice__head', [ESC_BEFORE_TIPS]: '', [ESC_WITH_PREVIEW]: '' },
-          h('div', { className: 'pu-choice__title' }, h('p', { className: 'pu-choice__name', dir: 'auto' }, name), note ? h('p', { className: 'pu-choice__note', dir: 'auto' }, note) : null),
+          h('div', { className: 'pu-choice__title' }, h(Head, { name, note })),
           h(IconButton, { className: 'pu-choice__close', icon: h(Glyph, { name: 'cross' }), label: messages.close, keys: 'Esc', side: 'bottom', onClick: shut }),
         ),
         children,

@@ -151,6 +151,91 @@ test('two a row under 560 px of the turn itself, one row from there on; folded a
   }
 });
 
+/** Lays the window's words out as a browser would: its room is what the window leaves under a line, or two, of the
+ *  sentence, and the words of an option take a line for every `letters` of a picture's width. */
+function layOut(t: TestContext, page: { width: number; height: number }): { passes(): number; resize(to: { width: number; height: number }): void; watched(): number } {
+  const win = (): HTMLElement => over()!;
+  const px = (name: string): number => parseFloat(win().style.getPropertyValue(name)) || 0;
+  const head = (): number => (page.width - px('--pu-choice-from') < 700 ? 90 : 60);
+  let read = 0;
+  const lines = (el: HTMLElement): number => {
+    read += 1;
+    const wide = px('--pu-choice-picture') || page.width;
+    return Math.ceil((el.lastElementChild!.textContent!.length * 6) / wide);
+  };
+  const undo = [
+    sizing('clientWidth', (el) => (el === win() || el.classList.contains('pu-choice__room') ? page.width : 0)),
+    sizing('clientHeight', (el) => (el === win() ? page.height : el.classList.contains('pu-choice__room') ? page.height - head() : 0)),
+    sizing('offsetHeight', (el) => (el.classList.contains('pu-restoptions__text') ? 18 + 15 * lines(el) : 0)),
+  ];
+  const real = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
+  const all = new Set<() => void>();
+  Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: class {
+    call: () => void;
+    constructor(call: () => void) {
+      this.call = call;
+    }
+    observe(el: Element): void {
+      if (el.classList.contains('pu-choice__room')) all.add(this.call);
+    }
+    disconnect(): void {
+      all.delete(this.call);
+    }
+  } });
+  t.after(() => {
+    for (const fn of undo) fn();
+    Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: real });
+  });
+  return {
+    passes: () => read,
+    watched: () => all.size,
+    resize(to) {
+      Object.assign(page, to);
+      for (const call of all) act(call);
+    },
+  };
+}
+const written = (): string => ['--pu-choice-columns', '--pu-choice-picture', '--pu-choice-from'].map((name) => over()!.style.getPropertyValue(name)).join(' ');
+const many = (count: number, why = 'One soft light'): RestOption[] => Array.from({ length: count }, (_, i) => ({ id: `o${i}`, name: `Way ${i + 1}`, why, picture: h('i') }));
+
+test('Full screen gives every option whole, with the largest pictures there is room for, and follows the window', (t) => {
+  const page = layOut(t, { width: 1344, height: 860 });
+  const m = mount(h(Grounds, { options: many(5) }));
+  press(fullscreen(), { clientX: 200, clientY: 200 });
+  assert.equal(written(), '3 432px 0px', 'three and two');
+  page.resize({ width: 604, height: 720 });
+  assert.equal(written(), '2 271px 19px', 'two, two and one, as large as its height allows');
+  page.resize({ width: 1344, height: 860 });
+  assert.equal(written(), '3 432px 0px', 'and back again: nothing is left of the narrow one');
+  // One more, and pictures of another shape, are reckoned with at once.
+  m.render(h(Grounds, { options: many(4) }));
+  assert.equal(written(), '2 615px 45px', 'what is said over them begins where they do');
+  m.render(h(Grounds, { options: many(4), ratio: 1 }));
+  assert.equal(written(), '4 318px 0px');
+  typeKey(over()!, 'Escape');
+  assert.equal(page.watched(), 0);
+});
+
+test('words that take more lines under narrower pictures, and a sentence that takes two, come to rest', (t) => {
+  const page = layOut(t, { width: 1000, height: 500 });
+  for (const count of [2, 3, 4, 7])
+    for (const letters of [10, 60, 90, 150, 400]) {
+      const m = mount(h(Grounds, { options: many(count, 'w'.repeat(letters)) }));
+      press(fullscreen(), { clientX: 200, clientY: 200 });
+      const at = written();
+      for (const size of [{ width: 1000, height: 500 }, { width: 1000, height: 500 }]) page.resize(size);
+      assert.equal(written(), at, `${count} of ${letters}`);
+      // It is no larger than there is room for, words and all, or as small as it may be.
+      const [columns, picture] = at.split(' ').map(parseFloat) as [number, number];
+      const rows = Math.ceil(count / columns);
+      const words = 18 + 15 * Math.ceil((letters * 6) / picture);
+      const room = page.passes() && 500 - (1000 - parseFloat(over()!.style.getPropertyValue('--pu-choice-from')) < 700 ? 90 : 60);
+      assert.ok(picture <= Math.ceil((1000 - (columns - 1) * 24) / columns) && (picture <= 201 || columns === 4 || rows * ((picture * 9) / 16 + 6 + words) + (rows - 1) * 24 + 4 <= room), `${count} of ${letters}: ${at}`);
+      m.unmount();
+      act(() => mock.timers.tick(600));
+    }
+});
+
 test('F opens Full screen on the option in hand; the arrows show, ↵ keeps and closes, and the keyboard is on the one kept', () => {
   mount(h(Grounds, { onFull: (full: boolean) => void heard.push(`full ${full}`) }));
   focusByKeys(option('a'));
@@ -544,14 +629,19 @@ test('under a finger Full screen is a sheet: it opens on its name, a tap shows, 
   assert.ok(sheet());
   assert.equal(on().className, 'pu-sheet__title');
   assert.equal(on().textContent, TEXT);
+  assert.equal(sheet()!.getAttribute('aria-label'), TEXT);
   assert.deepEqual(heard, []);
   mock.timers.tick(600);
   press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
   assert.deepEqual(heard, ['show b']);
   press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
   assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
+  // It goes down with its pictures in it, and says nothing more as it leaves.
+  assert.ok(sheet()!.hasAttribute('data-closing'));
+  assert.equal(sheet()!.querySelectorAll('.pu-restoptions__option').length, 3);
   act(() => mock.timers.tick(600));
   assert.ok(!sheet());
+  assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
   // The one that is kept: its first tap shows it there, its second closes.
   press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
   mock.timers.tick(600);
@@ -562,6 +652,33 @@ test('under a finger Full screen is a sheet: it opens on its name, a tap shows, 
   press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
   assert.equal(turn().hasAttribute('data-full'), false);
   assert.deepEqual(heard, ['show b', 'back to b']);
+});
+
+test('over the page the sentence stands whole, with its note: in the window and in the sheet', () => {
+  for (const density of ['compact', 'touch']) {
+    const m = mount(h('div', { 'data-density': density }, h(Grounds, { note: '8 made, 5 thrown away' })));
+    press(fullscreen(), { clientX: 60, clientY: 500 });
+    const head = doc.querySelector('.pu-choice__title, .pu-choice__sheet .pu-sheet__title')!;
+    assert.deepEqual(Array.from(head.querySelectorAll('span')).map((el) => [el.className, el.textContent, el.getAttribute('dir')]), [['pu-choice__name', TEXT, 'auto'], ['pu-choice__note', '8 made, 5 thrown away', 'auto']], density);
+    assert.equal(doc.querySelector('[role="dialog"]')!.getAttribute('aria-label'), TEXT);
+    m.unmount();
+    act(() => mock.timers.tick(600));
+  }
+});
+
+test('no option is left while it is open: the keyboard is on the sentence, which says what it was about', () => {
+  const m = mount(h(Grounds, {}));
+  focusByKeys(option('b'));
+  typeKey(option('b'), 'f');
+  m.render(h(Grounds, { options: [] }));
+  assert.ok(!over());
+  assert.ok(on() === turn().querySelector('.pu-choice__text'));
+  m.unmount();
+  // Where the options themselves had it, it goes there as well.
+  const n = mount(h(Grounds, {}));
+  focusByKeys(option('b'));
+  n.render(h(Grounds, { options: [] }));
+  assert.ok(on() === turn().querySelector('.pu-choice__text'));
 });
 
 test('a turn taken away while its sheet is open takes the sheet with it, and its preview', () => {

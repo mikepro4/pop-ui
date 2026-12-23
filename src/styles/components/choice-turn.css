@@ -1,13 +1,14 @@
 /*
  * ChoiceTurn: a sentence, a RestOptions (rest-options.css lays it out) and, over the page, the same set again, larger.
+ * In all of them the sentence, the note, the pictures and the names begin on one line.
  *
- * In the talk (.pu-choice) the sentence is set as any answer's is, with the note after it small and faint. What stands
- * in the foot of the options keeps to the far end, whether there are words before it or not.
+ * In the talk (.pu-choice) the sentence is set as any answer's is, with the note after it small and faint. The foot has
+ * one line: words that give way, then the buttons, whose last word ends where the pictures do. Under a finger, in a
+ * column, the words have a line and the buttons have the next one, whatever they say: nothing moves as one is kept.
  *
  * Over the page at a desk (.pu-choice__window) it is a panel with some of the scrim left round it, which opens from a
- * little under its size. Below a head with the words and Close, all the rest is the room of the pictures. How large
- * they can be is worked out from that room, across and down, with the words under each counted in: three in a row at
- * the most, four as two and two, and in a narrow room one under another.
+ * little under its size. Below a head with the words and Close, all the rest is the room of the pictures, in the middle
+ * of it. How many stand side by side there, and how large, is worked out from that room (choice-fit.ts).
  *
  * Over the page under a finger (.pu-choice__sheet) it is a whole sheet. Its pictures are a strip in the middle that is
  * moved sideways, and each is a little narrower than the sheet: the edge of the next one says that there is more.
@@ -48,18 +49,50 @@
     margin-block-start: -4px;
   }
 
-  /* On the words' own line or on the next one. */
-  .pu-choice .pu-restoptions__foot {
+  /* An option has 2 px of its own on every side, for its rings: the set stands out by them. */
+  .pu-choice .pu-restoptions__list {
+    margin-inline: -2px;
+  }
+
+  :is(.pu-choice, .pu-choice__layer, .pu-choice__sheet) .pu-restoptions__text {
+    padding-inline: 0;
+  }
+
+  /* The words begin where the ring of the focus would stand: it goes round all of the option, 2 px away. */
+  :is(.pu-choice, .pu-choice__window) .pu-restoptions__option:focus-visible {
+    box-shadow: none;
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: var(--pu-focus-gap);
+  }
+
+  /* One by itself is as wide as one of two: when a second comes, the first stays as it is. */
+  .pu-choice .pu-restoptions[data-layout="row"] .pu-restoptions__list[data-count="1"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The words take what the buttons leave them. Where that is too little, the buttons go to a line of their own. */
+  :is(.pu-choice, .pu-choice__sheet) :is(.pu-restoptions__hint, .pu-restoptions__kept) {
+    flex: 1 1 0;
+    min-inline-size: min(100%, 120px);
+  }
+
+  .pu-choice .pu-restoptions[data-touch][data-layout="lead"] :is(.pu-restoptions__hint, .pu-restoptions__kept) {
+    flex-basis: 100%;
+  }
+
+  :is(.pu-choice, .pu-choice__sheet) .pu-restoptions__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
     justify-content: flex-end;
+    margin-inline-start: auto;
   }
 
-  .pu-choice :is(.pu-restoptions__hint, .pu-restoptions__kept) {
-    margin-inline-end: auto;
-  }
-
-  /* Its word ends where the pictures do, and it stands no farther out than a talk's own edge. */
-  .pu-choice__fullscreen:last-child {
-    margin-inline-end: max(-12px, 2px - var(--pu-button-pad));
+  /* Full screen at the end, Done, or a quiet button of the consumer's: its word ends where the pictures do, and its box
+     no farther out than a talk's own edge. */
+  .pu-choice .pu-restoptions__acts:has(.pu-choice__fullscreen:last-child, > .pu-button:last-child, > .pu-restoptions__extra > .pu-button[data-tone="quiet"]:last-child) {
+    margin-inline-end: max(-12px, -1 * var(--pu-button-pad));
   }
 
   /* --------------------------------------------------------------------------------------------- Full screen */
@@ -85,6 +118,11 @@
   }
 
   .pu-choice__window {
+    /* Written by the window as it is measured. */
+    --pu-choice-columns: 1;
+    --pu-choice-picture: 100%;
+    --pu-choice-from: 0px;
+
     position: relative;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
@@ -112,14 +150,15 @@
     padding: 16px 24px 8px;
   }
 
+  /* It begins where the pictures do. */
   .pu-choice__title {
     display: grid;
     gap: 4px;
     min-inline-size: 0;
+    margin-inline-start: var(--pu-choice-from);
   }
 
   .pu-choice__name {
-    margin: 0;
     font: var(--pu-weight-title) var(--pu-talk-type) / 1.4 var(--pu-font-sans);
     overflow-wrap: anywhere;
   }
@@ -140,77 +179,67 @@
     padding: 8px 24px 24px;
     overflow: auto;
     overscroll-behavior: contain;
-    container-type: size;
   }
 
-  .pu-choice__window .pu-restoptions__list {
-    --pu-choice-columns: 3;
-    --pu-choice-rows: 1;
-
-    &[data-count="1"] {
-      --pu-choice-columns: 1;
-    }
-
-    &[data-count="2"] {
-      --pu-choice-columns: 2;
-    }
-
-    &[data-count="4"] {
-      --pu-choice-columns: 2;
-      --pu-choice-rows: 2;
-    }
-  }
-
-  /* What is left of the room for a picture: across, its share of the width; down, its share of the height less the words
-     under it, by its ratio. The smaller of the two is as large as it can be. (More particular than the set's own rules
-     for one, for two and for four.) */
+  /* (More particular than the set's own rules for one, for two and for four.) From picture to picture it is the whole
+     gap: an option's own 2 px are a part of it. */
   .pu-choice__window .pu-restoptions[data-layout] > .pu-restoptions__list[data-count] {
-    grid-template-columns: repeat(
-      var(--pu-choice-columns),
-      min(
-        (100cqw - (var(--pu-choice-columns) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-columns),
-        ((100cqh - (var(--pu-choice-rows) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-rows) - var(--pu-choice-words)) * var(--pu-restoptions-ratio)
-      )
-    );
-    gap: var(--pu-choice-full-gap);
-    justify-content: center;
-  }
-
-  @container (width < 640px) {
-    .pu-choice__window .pu-restoptions__list[data-count] {
-      --pu-choice-columns: 1;
-      --pu-choice-rows: 1;
-    }
+    grid-template-columns: repeat(var(--pu-choice-columns), calc(var(--pu-choice-picture) + 4px));
+    gap: calc(var(--pu-choice-full-gap) - 4px);
+    margin-inline: calc(var(--pu-choice-from) - 2px) -2px;
   }
 
   /* ------------------------------------------------------------------------------------------ under a finger */
+
+  /* Its words whole, however many, beside Done, which keeps to the first line of them. */
+  .pu-choice__sheet > .pu-sheet__head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    padding-inline-start: var(--pu-edge);
+
+    & > .pu-sheet__spacer {
+      display: none;
+    }
+
+    & > .pu-sheet__title {
+      display: grid;
+      gap: 4px;
+      padding-block: calc((44px - 1.4 * var(--pu-talk-type)) / 2) 4px;
+      text-align: start;
+      white-space: normal;
+    }
+  }
 
   /* In the middle of the sheet, as in the middle of the window: a thumb is nearer to it there. */
   .pu-choice__sheet > .pu-sheet__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: safe center;
+    container-type: size;
   }
 
   .pu-choice__sheet .pu-restoptions[data-layout] > .pu-restoptions__list[data-count] {
+    /* What stands under a picture: its name, two lines of why, the foot, and the room between them. */
+    --pu-choice-under: calc(1.3 * var(--pu-type) + 2.8 * var(--pu-type-sm) + var(--pu-button-h) + 26px);
+
     grid-template-columns: none;
-    grid-auto-columns: min(100% - 40px, (var(--pu-viewport-h) - 220px) * var(--pu-restoptions-ratio));
+    grid-auto-columns: min(100% - 40px, max(var(--pu-choice-least), (100cqh - var(--pu-choice-under)) * var(--pu-restoptions-ratio)));
     grid-auto-flow: column;
     gap: 12px;
     /* To the sheet's own edges, and at rest in line with its words. */
     margin-inline: calc(-1 * var(--pu-edge));
-    padding-inline: var(--pu-edge);
+    padding-inline: calc(var(--pu-edge) - 2px);
     /* The ring of an option in hand stands past its picture. */
     padding-block: 2px;
     overflow: auto hidden;
     overscroll-behavior-x: contain;
-    scroll-padding-inline: var(--pu-edge);
+    scroll-padding-inline: calc(var(--pu-edge) - 2px);
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
     touch-action: pan-x pan-y;
 
     &[data-count="1"] {
-      grid-auto-columns: min(100%, (var(--pu-viewport-h) - 220px) * var(--pu-restoptions-ratio));
+      grid-auto-columns: min(100%, max(var(--pu-choice-least), (100cqh - var(--pu-choice-under)) * var(--pu-restoptions-ratio)));
     }
 
     & > * {
@@ -218,9 +247,28 @@
     }
   }
 
+  /* As tall with words alone in it as with Done after them. */
+  .pu-choice__sheet .pu-restoptions__foot {
+    min-block-size: var(--pu-button-h);
+  }
+
+  .pu-choice__sheet .pu-restoptions__acts {
+    margin-inline-end: calc(-1 * var(--pu-button-pad));
+  }
+
   @media (forced-colors: active) {
     .pu-choice__window {
       border: 1px solid CanvasText;
+    }
+
+    :is(.pu-choice, .pu-choice__window) .pu-restoptions__option:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    /* A quiet button has a box as well here, and that ends where the pictures do. */
+    .pu-choice .pu-restoptions__acts:has(.pu-choice__fullscreen:last-child, > .pu-button:last-child, > .pu-restoptions__extra > .pu-button[data-tone="quiet"]:last-child),
+    .pu-choice__sheet .pu-restoptions__acts {
+      margin-inline-end: 0;
     }
   }
 }

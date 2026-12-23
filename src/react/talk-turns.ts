@@ -286,7 +286,7 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
           { key: 'foot', className: 'pu-talk__foot', 'data-open': open || undefined },
           says(turn.text) ? h(CopyButton, { turn, words, talk }) : null,
           steps.length ? h(Steps, { steps, over: state, onOpenChange: setOpen }) : null,
-          turn.took || turn.foot ? h('span', { className: 'pu-talk__meta' }, turn.took ? h('span', null, turn.took) : null, turn.foot ? h('span', { dir: 'auto' }, turn.foot) : null) : null,
+          turn.took || turn.foot ? h('span', { className: 'pu-talk__meta' }, turn.took ? h('span', { className: 'pu-talk__took' }, turn.took) : null, turn.foot ? h('span', { dir: 'auto' }, turn.foot) : null) : null,
         )
       : null,
   ].filter((part) => part !== null);

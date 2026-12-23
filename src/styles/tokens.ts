@@ -238,7 +238,7 @@ export const TOKENS = [
   '--pu-jobs-progress',
   '--pu-choice-wide',
   '--pu-choice-full-gap',
-  '--pu-choice-words',
+  '--pu-choice-least',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
@@ -580,7 +580,9 @@ export const TOKENS = [
   '--pu-fontpicker-most',
   '--pu-fontpicker-settle',
   '--pu-choice-columns',
-  '--pu-choice-rows',
+  '--pu-choice-picture',
+  '--pu-choice-from',
+  '--pu-choice-under',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

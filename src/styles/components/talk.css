@@ -56,6 +56,11 @@
     -webkit-touch-callout: none;
   }
 
+  /* A finger held on a link has the phone's own menu of it, as a right click has the browser's. */
+  .pu-talk__log a[href] {
+    -webkit-touch-callout: default;
+  }
+
   /* The list's ring stands over what is said, and does not scroll with it: under it, a picture that has come up to the
      edge would hide it. */
   .pu-talk__log:focus-visible {
@@ -624,7 +629,7 @@
 
   /* -------------------------------------------------------------------------------------------- an answer's foot */
 
-  /* The picture of its first button begins where the text does. It keeps its room while it is not seen. */
+  /* It keeps its room while it is not seen. */
   .pu-talk__foot {
     display: flex;
     flex-wrap: wrap;
@@ -632,7 +637,6 @@
     align-items: center;
     min-block-size: var(--pu-iconbutton);
     margin-block-start: -4px;
-    margin-inline: calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2) 0;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
     opacity: var(--pu-talk-acts);
@@ -651,7 +655,17 @@
       flex: 0 0 100%;
       order: 1;
       box-sizing: border-box;
-      padding-inline-start: calc((var(--pu-iconbutton) - var(--pu-icon-md)) / 2);
+      padding-inline-start: 0;
+    }
+
+    /* What a button begins with, a picture or a word, stands where the text begins. (The button gives up the room before
+       it, and not the foot: a line of words may begin there too.) */
+    & > .pu-talk__copy {
+      margin-inline-start: calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2);
+    }
+
+    & > .pu-steps:first-child > .pu-steps__fold {
+      margin-inline-start: -6px;
     }
   }
 
@@ -675,6 +689,11 @@
     margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+  }
+
+  .pu-talk__took {
+    flex: none;
+    white-space: nowrap;
   }
 
   /* ------------------------------------------------------------------------------------------------- the latest */
@@ -731,6 +750,10 @@
       & > .pu-button[data-tone="quiet"] {
         margin-inline-start: 0;
       }
+    }
+
+    .pu-talk__more {
+      margin-inline-start: 0;
     }
 
     .pu-talk__reply {
