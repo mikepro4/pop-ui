@@ -269,23 +269,119 @@ test('a press that comes to nothing leaves nothing behind: the graph goes on fit
     assert.ok(Math.abs(at(s2)[1] - y) < 0.01, `${what}: the highest key at ${at(s2)[1]} for ${y}`);
     t.unmount();
   }
-  // Nor is a key that was pressed taken along by a mouse drawn over the graph once its values are gone.
+});
+
+test('what was pressed may be gone before the hand moves: nothing is dragged, and nothing told', async () => {
   const told: string[] = [];
-  let empty!: () => void;
-  function Emptied() {
+  let give!: (tracks: readonly CurveTrack[]) => void;
+  function Given() {
     const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
-    empty = () => setTracks([]);
-    return h(CurveEditor, { tracks, length: 2.4, fps: 24, library: false, onInput: () => void told.push('input'), onCommit: () => void told.push('commit'), onCancel: () => void told.push('cancel') });
+    give = setTracks;
+    return h(CurveEditor, { tracks, length: 2.4, fps: 24, defaultSelected: ['b'], library: false, onInput: () => void told.push('input'), onCommit: () => void told.push('commit'), onCancel: () => void told.push('cancel') });
   }
-  const t = mountTree(h(Emptied));
-  const svg = t.q('.pu-curves__svg');
-  drawAt(svg as HTMLElement, 1, 640, 240);
-  const b = at('.pu-curves__key[data-pu-key="b"]');
-  for (const what of ['pointerdown', 'pointerup']) await act(async () => pointer(svg, what, b[0], { y: b[1] }));
-  await act(async () => empty());
-  await drag(svg, [500, 20], [[520, 60], [560, 90]]);
-  assert.deepEqual(told, []);
+  const [opacity, scale] = START as [CurveTrack, CurveTrack];
+  const only = (...ids: string[]): readonly CurveTrack[] => [{ ...opacity, keys: opacity.keys.filter((k) => ids.includes(k.id)) }, scale];
+  const key$ = '.pu-curves__key[data-pu-key="b"]';
+  for (const [pressed, then] of [[key$, []], [key$, only('a', 'c')], ['[data-pu-handle="1"]', only('b')]] as const) {
+    const t = mountTree(h(Given));
+    const svg = t.q('.pu-curves__svg');
+    drawAt(svg as HTMLElement, 1, 640, 240);
+    const [x, y] = at(pressed);
+    await act(async () => pointer(svg, 'pointerdown', x, { y }));
+    await act(async () => give(then));
+    for (const dx of [20, 60])
+      await act(async () => {
+        pointer(svg, 'pointermove', x + dx, { y });
+        await frame();
+      });
+    await act(async () => pointer(svg, 'pointerup', x + 60, { y }));
+    assert.deepEqual(told, []);
+    assert.ok(!t.q('.pu-curves').hasAttribute('data-dragging'));
+    t.unmount();
+  }
+});
+
+test('while the hand has a key the keys wait; an arrow held as a drag begins ends first, and the drag goes on from where it left the key', async () => {
+  const t = editor();
+  const b = '.pu-curves__key[data-pu-key="b"]';
+  const hit = (type: 'keydown' | 'keyup', name: string, more = {}): Promise<void> => act(async () => key(t.host.querySelector(b)!, type, name, more));
+  const pull = (type: 'pointerdown' | 'pointermove' | 'pointerup', dx = 0): Promise<void> =>
+    act(async () => {
+      pointer(t.svg, type, x + dx, { y });
+      await frame();
+    });
+  let [x, y] = at(b);
+  await pull('pointerdown');
+  await pull('pointermove', 40);
+  const inputs = t.log.inputs.length;
+  for (const name of ['ArrowRight', 'ArrowUp', 'F9', 'h', ']', '.', 'e', 'ContextMenu']) for (const type of ['keydown', 'keyup'] as const) await hit(type, name);
+  assert.deepEqual([t.log.inputs.length, t.log.commits.length, t.root.hasAttribute('data-library')], [inputs, 0, true]);
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
+  await pull('pointerup', 40);
+  assert.deepEqual(t.log.commits.map((c) => c.gesture.split(':')[0]), ['drag']);
+
+  // Held down as the hand comes, then with the button down before the hand has moved.
+  for (const held of [true, false]) {
+    t.log.commits.length = 0;
+    if (held) await hit('keydown', 'ArrowRight');
+    [x, y] = at(b);
+    await pull('pointerdown');
+    if (!held) for (const type of ['keydown', 'keyup'] as const) await hit(type, 'ArrowRight');
+    const left = keyOf(t.log.tracks(), 'b').t;
+    await pull('pointermove', 60);
+    if (held) await hit('keydown', 'ArrowRight', { repeat: true });
+    await pull('pointerup', 60);
+    if (held) await hit('keydown', 'ArrowRight', { repeat: true });
+    await hit('keyup', 'ArrowRight');
+    assert.deepEqual(t.log.commits.map((c) => c.gesture.split(':')[0]), ['key', 'drag'], `held: ${held}`);
+    assert.ok(Math.abs(t.log.commits[1]!.from[0]!.t - left) < 1e-6, `held: ${held}, ${t.log.commits[1]!.from[0]!.t} for ${left}`);
+  }
+  assert.equal(t.log.cancels.length, 0);
   t.unmount();
+});
+
+test('another value in the graph gives up the drag of the one before, and ends an arrow held over it', async () => {
+  let give!: (to: Partial<CurveEditorProps>) => void;
+  const told: string[] = [];
+  const tell = (what: string) => (moves: readonly KeyMove[]) => void told.push(`${what} ${moves.map((m) => m.key).join(' ')}`);
+  function Given() {
+    const [props, setProps] = useState<Partial<CurveEditorProps>>({ tracks: [START[1]!, START[0]!] });
+    give = (to) => setProps((had) => ({ ...had, ...to }));
+    return h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['s2'], library: false, onInput: tell('input'), onCommit: (c: Commit<readonly KeyMove[]>) => tell('commit')(c.value), onCancel: tell('back'), ...props });
+  }
+  const s2 = '.pu-curves__key[data-pu-key="s2"]';
+  const fresh = editor({ library: false });
+  const there = at('.pu-curves__key[data-pu-key="b"]');
+  fresh.unmount();
+  for (const to of [{ tracks: START }, { active: 'opacity' }] as Partial<CurveEditorProps>[]) {
+    for (const by of ['drag', 'arrow']) {
+      const t = mountTree(h(Given));
+      const svg = t.q('.pu-curves__svg');
+      drawAt(svg as HTMLElement, 1, 640, 240);
+      const [x, y] = at(s2);
+      const pull = (type: 'pointerdown' | 'pointermove' | 'pointerup', dx: number): Promise<void> =>
+        act(async () => {
+          pointer(svg, type, x + dx, { y });
+          await frame();
+        });
+      const hold = (type: 'keydown' | 'keyup', more = {}): Promise<void> => act(async () => key(t.host.querySelector('.pu-curves__key')!, type, 'ArrowUp', more));
+      if (by === 'drag') for (const [type, dx] of [['pointerdown', 0], ['pointermove', 30]] as const) await pull(type, dx);
+      else await hold('keydown');
+      assert.deepEqual(told.splice(0), ['input s2']);
+      await act(async () => give(to));
+      const what = `${Object.keys(to)[0]}, ${by}`;
+      assert.deepEqual(told.splice(0), [by === 'drag' ? 'back s2' : 'commit s2'], what);
+      const now = at('.pu-curves__key[data-pu-key="b"]');
+      assert.ok(Math.abs(now[0] - there[0]) < 0.01 && Math.abs(now[1] - there[1]) < 0.01, `${what}: drawn at ${now} for ${there}`);
+      if (by === 'drag') for (const [type, dx] of [['pointermove', 60], ['pointerup', 60]] as const) await pull(type, dx);
+      else {
+        await hold('keydown', { repeat: true });
+        await hold('keyup');
+      }
+      assert.deepEqual(told, [], what);
+      t.unmount();
+    }
+  }
 });
 
 test('a preset rested on in the docked library is drawn with the curve before it dashed; leaving restores; a press commits every chosen key', async () => {

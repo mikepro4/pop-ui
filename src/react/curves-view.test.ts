@@ -419,6 +419,27 @@ test('a key in hand stands at its moment as the lanes are zoomed under it, and g
   assert.equal(log.commits.length, 1);
 });
 
+test('while the hand has a key no key does anything, neither the view’s own nor the timeline’s', async () => {
+  open({ timeline: { time: 0.5 } });
+  const svg = $('.pu-curves__svg')!;
+  const [x, y] = markAt(mark('b'));
+  const near = pps();
+  await act(async () => (mark('b') as unknown as HTMLElement).focus());
+  await act(async () => pointer(svg, 'pointerdown', x, { y }));
+  await act(async () => {
+    pointer(svg, 'pointermove', x + 60, { y });
+    await frame();
+  });
+  const [inputs, keys] = [log.inputs.length, all('.pu-curves__key[data-pu-key]').length];
+  for (const name of ['k', 'Backspace', 'ArrowLeft', 'Home', '+', 'Escape'] as const) {
+    if (name === 'Escape') assert.deepEqual([log.inputs.length, log.commits.length, log.times.length, all('.pu-curves__key[data-pu-key]').length, pps()], [inputs, 0, 0, keys, near]);
+    for (const type of ['keydown', 'keyup'] as const) await act(async () => key(mark('b'), type, name));
+  }
+  assert.equal(log.cancels, 1, 'Esc is the hand’s own');
+  await act(async () => pointer(svg, 'pointerup', x + 60, { y }));
+  assert.equal(log.commits.length, 0);
+});
+
 test('a change of the tracks given while two fingers are on the trackpad is drawn at the scale they are at', async () => {
   open({ timeline: { defaultZoom: 2 } });
   const at = pps();

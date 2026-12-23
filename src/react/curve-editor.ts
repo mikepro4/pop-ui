@@ -477,8 +477,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return best;
   };
   const live = useRef<Live | null>(null);
-  /** What was pressed, until a drag begins from it: a press that comes to nothing leaves the graph as it was. */
-  const pressed = useRef<Live | null>(null);
+  /** What was pressed. A drag takes the rest as it begins: a press that comes to nothing leaves the graph as it was. */
+  const pressed = useRef<{ hit: Hit; alt: boolean } | null>(null);
 
   /** Snapping a key's time: onto frames, and onto other values' keys within 6 px. Returns the time and the line, if held. */
   const snapTime = (t: number, f: Frame, free: boolean, skip: ReadonlySet<string>): { t: number; x?: number } => {
@@ -577,20 +577,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       unjoined.current = [];
       const hit = hitAt(at.x, at.y);
       // What is typed is kept first: a number of its own is the key in hand's, and the press may take another in hand.
-      // What was pressed is then taken from where that leaves it.
       keepTyped(svg.current);
-      const base = baseNow();
-      const now = ordered(base.find((t) => t.id === track.id) ?? track);
-      const standing = base === tracks ? range : rangeOf(now, mode, props.model, wear);
-      const f = frameNow();
-      const key = hit.what === 'key' ? now.find((k) => k.id === hit.id) : undefined;
-      const start = key ? { t: key.t, v: key.v } : { t: tOf(f, at.x), v: vOf(f, standing, at.y) };
-      if (hit.what === 'handle' && seg) {
-        const hs = placeHandles(now, segIndex, f, standing, mode);
-        const p = hs?.[hit.which];
-        if (p) Object.assign(start, { t: tOf(f, p.x), v: vOf(f, standing, p.y) });
-      }
-      pressed.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
+      pressed.current = { hit, alt: at.altKey };
       if (hit.what === 'key') {
         setInHand(hit.id);
         if (at.altKey) return;
@@ -600,27 +588,41 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       }
     },
     onStart: (at) => {
-      const l = pressed.current;
-      if (!l) return false;
-      if (l.hit.what === 'graph' && at.pointerType !== 'touch') return false;
-      l.frame = frameNow();
-      live.current = l;
-      frozen.current = l.range;
-      if (l.hit.what !== 'graph') setDragging(l.hit.what);
+      if (!pressed.current || !track) return false;
+      const { hit, alt } = pressed.current;
+      if (hit.what === 'graph' && at.pointerType !== 'touch') return false;
+      // An arrow still held ends as the hand takes over. What is dragged is taken from where that leaves it.
+      if (keyRun.current) {
+        escaped.escaped();
+        settleKeys();
+      }
+      const base = baseNow();
+      const now = ordered(base.find((t) => t.id === track.id) ?? track);
+      const standing = base === tracks ? range : rangeOf(now, mode, props.model, wear);
+      const f = frameNow();
+      const key = hit.what === 'key' ? now.find((k) => k.id === hit.id) : undefined;
+      const handle = hit.what === 'handle' && seg ? placeHandles(now, segIndex, f, standing, mode)?.[hit.which] : undefined;
+      if (hit.what !== 'graph' && !key && !handle) return false;
+      const start = handle ? { t: tOf(f, handle.x), v: vOf(f, standing, handle.y) } : { t: key?.t ?? 0, v: key?.v ?? 0 };
+      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, alt, scroll: scroller.current?.scrollLeft ?? 0 };
+      frozen.current = standing;
+      if (hit.what !== 'graph') setDragging(hit.what);
       return true;
     },
     onMove: dragMove,
     onEnd: (at, moved) => {
-      const l = live.current ?? pressed.current;
-      if (!l) return;
+      const l = live.current;
+      const hit = pressed.current?.hit;
+      if (!hit) return;
       endDrag();
       if (!moved) {
-        if (l.hit.what === 'key' && at.altKey) {
-          const k = keys.find((x) => x.id === (l.hit as { id: string }).id);
+        if (hit.what === 'key' && at.altKey) {
+          const k = keys.find((x) => x.id === hit.id);
           if (k) toggleJoinOf(k, 'set');
-        } else if (l.hit.what === 'graph') choose([]);
+        } else if (hit.what === 'graph') choose([]);
         return;
       }
+      if (!l) return;
       const c = commitMoves(l.base, l.moves);
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
       if (l.moves.length === 0 || c.value.length === 0) {
@@ -842,6 +844,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return true;
   };
 
+  // Another value stands in the graph now (the application chose it, or gives its tracks in another order): a drag of the
+  // one before is given up, and an arrow held over it has come as far as it goes.
+  useBrowserLayoutEffect(() => {
+    drag.cancel();
+    if (keyRun.current) escaped.escaped();
+    settleKeys();
+  }, [row]);
+
   // The editor going (another view chosen by a key while a drag or an arrow is held) ends what was going on in it: told
   // as a cancel, as Esc would tell it, so an application that applies inputs is not left with half a gesture.
   useEffect(
@@ -864,6 +874,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     heedKeys(event);
     if (isTyping(event.target)) return;
+    // While the hand has a key or a handle the keys wait. Esc, which the hand hears first, has ended that by now.
+    if (live.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Escape') {
       if (cancelKeys()) {
         event.preventDefault();
