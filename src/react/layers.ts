@@ -371,17 +371,15 @@ export function hearKeys(doc: Document, hear: (event: KeyboardEvent) => void): (
 /**
  * Who hears a key pressed at `at`, as far as the layers go: whether what is bound in a place does or, given none, what is bound at
  * the window. A layer that has the keyboard to itself (a modal one, a menu, a list) leaves nothing to what stands under it. And
- * three keys are a layer's own, whatever is bound in it: Esc, of the one that would answer it; ⇥, of the one it is pressed in; and
- * ↵, which presses what has the keyboard, of one that has it to itself.
+ * two keys are a layer's own, whatever is bound in it: Esc, of the one that would answer it; and ⇥, of the one it is pressed in.
  */
-export function heardIn(doc: Document, { key, ctrlKey, metaKey }: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>, at: Element | null): (place?: Element) => boolean {
+export function heardIn(doc: Document, { key }: Pick<KeyboardEvent, 'key'>, at: Element | null): (place?: Element) => boolean {
   const entries = stacks.get(doc)?.entries ?? [];
   const layers = entries.map(({ read }) => read());
   const from = entries.findLastIndex(hasKeys);
   const own =
     (key === 'Escape' && layers.findLast((layer) => layer.escape || layer.modal)?.escape) ||
-    (key === 'Tab' && (from >= 0 || (at && layers.some((layer) => !layer.passive && layer.surface()?.contains(at))))) ||
-    (key === 'Enter' && !ctrlKey && !metaKey && from >= 0);
+    (key === 'Tab' && (from >= 0 || (at && layers.some((layer) => !layer.passive && layer.surface()?.contains(at)))));
   return (place) => !own && (from < 0 || (!!place && layers.slice(from).some((layer) => layer.surface()?.contains(place))));
 }
 

@@ -50,7 +50,7 @@ export type KeyBinding = (
 export type UseKeysOptions = {
   /** The window (default), or a panel: its keys answer while the keyboard is inside it, or, with the keyboard on the page
    *  itself, while the last press was. While a modal layer, a menu or a list is open, only the panels inside it hear keys;
-   *  and Esc, ⇥ and ↵ stay that layer's own. */
+   *  and Esc and ⇥ stay that layer's own. */
   place?: 'window' | RefObject<HTMLElement | null>;
   /** Heard before the page's own listeners, on the way down. Default false. */
   capture?: boolean;
