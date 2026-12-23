@@ -335,8 +335,8 @@ export function Talk(props: TalkProps): JSX.Element {
       const at = event.target as Element;
       if (event.defaultPrevented || typedFieldAt(at)) return;
       if (isMenuKey(event)) {
-        // (Where a registry answers the page's keys, it answers this one on a link too.)
-        if (!owned.joined && linkAt(at)) return;
+        // The browser's own here too. (Inside a registry, which answers the page's keys, it is the turn's.)
+        if (linkAt(at)) return;
         if (!note(at, 'keyboard')) return leave(event);
         event.preventDefault();
         event.stopPropagation();

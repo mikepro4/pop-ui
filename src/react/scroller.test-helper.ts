@@ -124,10 +124,11 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       return out;
     };
     const scale = options.drawnAt ?? 1;
-    /** What stands `below` px under the view's top, `tall` px of the scroller's own, as it is seen in the window. */
+    /** What stands `below` px under the view's top, `tall` px of the scroller's own, as it is seen in the window. With no
+     *  view it is not drawn (something round it is folded away), and stands nowhere. */
     const rect = (below: number, tall: number): DOMRect => {
-      const [y, height] = [100 + below * scale, tall * scale];
-      return { left: 0, right: 300, width: 300, x: 0, y, top: y, height, bottom: y + height, toJSON() {} } as DOMRect;
+      const [y, height, width] = page.view ? [100 + below * scale, tall * scale, 300] : [0, 0, 0];
+      return { left: 0, right: width, width, x: 0, y, top: y, height, bottom: y + height, toJSON() {} } as DOMRect;
     };
     const define = (element: Element, name: string, get: () => unknown, set?: (value: never) => void): void => {
       Object.defineProperty(element, name, { configurable: true, get, ...(set ? { set } : {}) });

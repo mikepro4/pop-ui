@@ -64,6 +64,10 @@ test('a turn that has left is known if it comes back: not heard again, and not t
   assert.equal(now(all[0]!, all[1]!, said('s2'), answer('a2')), 'more');
   // One that left while it went on, and has ended meanwhile.
   assert.equal(now(all[0]!, all[1]!, said('s2'), answer('a2'), answer('w', 'Done.')), 'more w');
+  // So it is with one whose words were all there as it left.
+  const whole = talk(said('s1'), going('a1', 'It is slower now.'));
+  assert.equal(whole(said('s1')), 'nothing');
+  assert.equal(whole(said('s1'), answer('a1', 'It is slower now.')), 'more a1');
 });
 
 test('its id given to other words is another turn, which is heard; and so is another palette by the name of one that left', () => {

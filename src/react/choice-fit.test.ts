@@ -27,6 +27,11 @@ test('five are three and two, four are two and two, and three keep to one row wh
   assert.equal(fit(3, { width: 928, height: 288 }), '3 of 293');
 });
 
+test('of two forms with pictures as large, it is the one with the fuller last row', () => {
+  // Six side by side would stand as well: six and three.
+  assert.equal(fit(9, { width: 2400, height: 546, words: 50 }), '5 of 375');
+});
+
 test('the taller the words, the smaller the pictures, down to what is asked of them', () => {
   assert.equal(fit(4, { words: 80 }), '2 of 519');
   assert.equal(fit(1, { width: 604, height: 200, words: 100 }), '1 of 200');

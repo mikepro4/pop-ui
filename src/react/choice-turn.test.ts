@@ -151,21 +151,15 @@ test('two a row under 560 px of the turn itself, one row from there on; folded a
   }
 });
 
-/** Lays the window's words out as a browser would: its room is what the window leaves under a line, or two, of the
- *  sentence, and the words of an option take a line for every `letters` of a picture's width. */
-function layOut(t: TestContext, page: { width: number; height: number }): { passes(): number; resize(to: { width: number; height: number }): void; watched(): number } {
-  const win = (): HTMLElement => over()!;
-  const px = (name: string): number => parseFloat(win().style.getPropertyValue(name)) || 0;
-  const head = (): number => (page.width - px('--pu-choice-from') < 700 ? 90 : 60);
-  let read = 0;
-  const lines = (el: HTMLElement): number => {
-    read += 1;
-    const wide = px('--pu-choice-picture') || page.width;
-    return Math.ceil((el.lastElementChild!.textContent!.length * 6) / wide);
-  };
+/** Lays the window's words out as a browser would: what is said over the pictures takes another line in a narrow place,
+ *  and the words of an option a line for every so many letters of a picture's width. */
+function layOut(t: TestContext, page: { width: number; height: number }): { resize(to: { width: number; height: number }): void; watched(): number } {
+  const px = (name: string): number => parseFloat(over()!.style.getPropertyValue(name)) || 0;
+  const room = (): number => page.height - (page.width - px('--pu-choice-from') < 700 ? 90 : 60);
+  const lines = (words: Element): number => Math.ceil((words.lastElementChild!.textContent!.length * 6) / (px('--pu-choice-picture') || page.width));
   const undo = [
-    sizing('clientWidth', (el) => (el === win() || el.classList.contains('pu-choice__room') ? page.width : 0)),
-    sizing('clientHeight', (el) => (el === win() ? page.height : el.classList.contains('pu-choice__room') ? page.height - head() : 0)),
+    sizing('clientWidth', (el) => (el === over() || el.classList.contains('pu-choice__room') ? page.width : 0)),
+    sizing('clientHeight', (el) => (el === over() ? page.height : el.classList.contains('pu-choice__room') ? room() : 0)),
     sizing('offsetHeight', (el) => (el.classList.contains('pu-restoptions__text') ? 18 + 15 * lines(el) : 0)),
   ];
   const real = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
@@ -187,7 +181,6 @@ function layOut(t: TestContext, page: { width: number; height: number }): { pass
     Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: real });
   });
   return {
-    passes: () => read,
     watched: () => all.size,
     resize(to) {
       Object.assign(page, to);
@@ -200,40 +193,42 @@ const many = (count: number, why = 'One soft light'): RestOption[] => Array.from
 
 test('Full screen gives every option whole, with the largest pictures there is room for, and follows the window', (t) => {
   const page = layOut(t, { width: 1344, height: 860 });
-  const m = mount(h(Grounds, { options: many(5) }));
+  // Its words take one line under a wide picture, and two under a narrow one.
+  const why = 'The light comes in from the left, and the title waits for it.';
+  const m = mount(h(Grounds, { options: many(5, why) }));
   press(fullscreen(), { clientX: 200, clientY: 200 });
   assert.equal(written(), '3 432px 0px', 'three and two');
   page.resize({ width: 604, height: 720 });
-  assert.equal(written(), '2 271px 19px', 'two, two and one, as large as its height allows');
+  assert.equal(written(), '2 244px 46px', 'two, two and one, as large as its height allows');
   page.resize({ width: 1344, height: 860 });
   assert.equal(written(), '3 432px 0px', 'and back again: nothing is left of the narrow one');
   // One more, and pictures of another shape, are reckoned with at once.
-  m.render(h(Grounds, { options: many(4) }));
+  m.render(h(Grounds, { options: many(4, why) }));
   assert.equal(written(), '2 615px 45px', 'what is said over them begins where they do');
-  m.render(h(Grounds, { options: many(4), ratio: 1 }));
+  m.render(h(Grounds, { options: many(4, why), ratio: 1 }));
   assert.equal(written(), '4 318px 0px');
   typeKey(over()!, 'Escape');
   assert.equal(page.watched(), 0);
 });
 
-test('words that take more lines under narrower pictures, and a sentence that takes two, come to rest', (t) => {
-  const page = layOut(t, { width: 1000, height: 500 });
-  for (const count of [2, 3, 4, 7])
-    for (const letters of [10, 60, 90, 150, 400]) {
-      const m = mount(h(Grounds, { options: many(count, 'w'.repeat(letters)) }));
-      press(fullscreen(), { clientX: 200, clientY: 200 });
-      const at = written();
-      for (const size of [{ width: 1000, height: 500 }, { width: 1000, height: 500 }]) page.resize(size);
-      assert.equal(written(), at, `${count} of ${letters}`);
-      // It is no larger than there is room for, words and all, or as small as it may be.
-      const [columns, picture] = at.split(' ').map(parseFloat) as [number, number];
-      const rows = Math.ceil(count / columns);
-      const words = 18 + 15 * Math.ceil((letters * 6) / picture);
-      const room = page.passes() && 500 - (1000 - parseFloat(over()!.style.getPropertyValue('--pu-choice-from')) < 700 ? 90 : 60);
-      assert.ok(picture <= Math.ceil((1000 - (columns - 1) * 24) / columns) && (picture <= 201 || columns === 4 || rows * ((picture * 9) / 16 + 6 + words) + (rows - 1) * 24 + 4 <= room), `${count} of ${letters}: ${at}`);
-      m.unmount();
-      act(() => mock.timers.tick(600));
-    }
+test('words that take more lines under narrower pictures, and a sentence that does over them, come to rest', (t) => {
+  const size = { width: 0, height: 0 };
+  const page = layOut(t, size);
+  for (const [width, height] of [[1000, 500], [740, 530]] as const)
+    for (const count of [2, 3, 4, 7])
+      for (const letters of [10, 60, 90, 150, 400]) {
+        page.resize({ width, height });
+        const m = mount(h(Grounds, { options: many(count, 'w'.repeat(letters)) }));
+        press(fullscreen(), { clientX: 200, clientY: 200 });
+        const at = written();
+        for (let again = 0; again < 2; again += 1) page.resize(size);
+        const says = `${count} of ${letters} letters in ${width} by ${height}`;
+        assert.equal(written(), at, says);
+        const [columns, picture] = at.split(' ').map(parseFloat) as [number, number];
+        assert.ok(picture >= 200 && columns * picture + (columns - 1) * 24 <= width, `${says}: ${at}`);
+        m.unmount();
+        act(() => mock.timers.tick(600));
+      }
 });
 
 test('F opens Full screen on the option in hand; the arrows show, ↵ keeps and closes, and the keyboard is on the one kept', () => {

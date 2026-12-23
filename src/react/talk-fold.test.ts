@@ -202,12 +202,15 @@ test('a scroll that takes it out of view is not written into: it folds when that
   assert.equal(fold(s.turn(1)), 'open');
   assert.deepEqual(s.written(), []);
   // The hand goes back up before it has ended.
+  const rest = (): void => {
+    for (let i = 0; i < 5; i += 1) act(() => mock.timers.tick(160));
+  };
   down(-90);
-  act(() => mock.timers.tick(500));
+  rest();
   assert.equal(fold(s.turn(1)), 'open');
   down(90);
   const at = s.y(s.turn(3));
-  act(() => mock.timers.tick(500));
+  rest();
   s.run(2);
   assert.equal(fold(s.turn(1)), 'folded');
   assert.equal(s.y(s.turn(3)), at);
@@ -371,14 +374,15 @@ test('done far below what is being read, it folds, and nothing moves', () => {
   assert.equal(s.top(), 0);
 });
 
-test('done while words of it are selected, it keeps them', () => {
-  const s = stage([SHORT, answer('a1', 30, 'arriving')]);
+test('done out of view while words of it are selected, it keeps them', () => {
+  const s = stage([SHORT, answer('a1', 30, 'arriving'), answer('a2', 12), answer('a3', 12)]);
+  assert.ok(s.y(s.turn(2)) < 100);
   const word = text(s.turn(1)).querySelector('span')!.firstChild!;
   const range = dom.document.createRange();
   range.setStart(word, 0);
   range.setEnd(word, 40);
   dom.document.getSelection()!.addRange(range);
-  s.give([SHORT, answer('a1', 30)]);
+  s.give([SHORT, answer('a1', 30), answer('a2', 12), answer('a3', 12)]);
   assert.equal(fold(s.turn(1)), 'open');
 });
 
