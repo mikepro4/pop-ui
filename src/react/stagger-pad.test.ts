@@ -4,7 +4,7 @@ import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
 import { easeAt } from '../time/ease.ts';
 import { PRESETS } from '../time/presets.ts';
 import { staggerPlan, staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
@@ -15,6 +15,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { GAP } from './stagger-draw.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
 import { holdsWait, mountStagger, PLACES, readBars, readTicks } from './motion.test-helper.ts';
+import { Value } from './value.ts';
 
 useTestClock();
 afterEach(() => {
@@ -645,6 +646,34 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   assert.equal(s.probe.commits.length, 1);
   assert.equal(s.bars().tabIndex, -1, 'with nothing to choose in them the bars are no stop of the keyboard’s');
   assert.equal(mountStagger('C', START).t.host.querySelectorAll('.pu-staggerpad__mixed').length, 0, 'one alone has no such word');
+});
+
+test('a gap still being typed is kept once, before the bars tell anything: as a tick is pulled, which then begins from it, and by a press on one; not by a finger’s drag that takes no tick', async (t) => {
+  holdsWait(t);
+  const s = mountStagger('C', { ...START, gap: 0.01, pace: 'linear' }, { count: 60, each: 0.6 });
+  await act(async () => s.gap().focus());
+  await typeInto(s.gap(), '0.02');
+  // Past the last start there is no tick in reach.
+  const finger = { pointerType: 'touch', pointerId: 2 };
+  await drag(s.bars(), [[290, 40], [270, 40], [240, 40]], { ...finger, release: false });
+  await act(async () => pointer(s.bars(), 'pointercancel', 240, { y: 40, ...finger }));
+  assert.deepEqual([s.probe.commits.length, s.gap().value], [0, '0.02'], 'the letters are still in hand');
+  await drag(s.bars(), [[70, 40], [76, 40]]);
+  assert.deepEqual(s.probe.commits.map((c) => [c.value.gap, c.value.pace === 'linear', c.from.gap]), [[0.02, true, 0.01], [0.02, false, 0.02]]);
+  await typeInto(s.gap(), '0.03');
+  await drag(s.bars(), [[70, 40]]);
+  assert.deepEqual(s.probe.commits.slice(2).map((c) => [c.value.gap, c.value.pace === c.from.pace]), [[0.03, true]], 'a press that pulls nothing keeps it too');
+});
+
+test('a number still being typed elsewhere is kept once as a bar is pulled, before the pad tells anything', async () => {
+  const kept: [number, number][] = [];
+  const beside = (page: ReactNode): ReactNode => h('div', null, h(Value, { label: 'Width', value: 10, step: 1, resetValue: 10, onCommit: (c) => void kept.push([c.value, s.probe.inputs.length]) }), page);
+  const s = mountStagger('C', START, { round: beside });
+  const field = s.t.q<HTMLInputElement>('.pu-value__input');
+  await act(async () => field.focus());
+  await typeInto(field, '24');
+  await drag(s.bars(), [[100, 15], [110, 15], [118, 15]]);
+  assert.deepEqual([kept, s.probe.commits.length, s.probe.inputs.length > 0], [[[24, 0]], 1, true]);
 });
 
 test('several staggers at once: a gap typed or put back sets them all, also to the one the given one has', async () => {

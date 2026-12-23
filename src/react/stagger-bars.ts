@@ -162,6 +162,8 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
     onPress: () => {
       pressed.current = under.current;
     },
+    // Pressed near no tick, a drag is nobody's: it keeps nothing still being typed.
+    accept: () => pressed.current !== null,
     onStart: (at) => {
       const piece = pressed.current;
       const from = piece === null ? null : run.take(at.gesture);

@@ -178,9 +178,9 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     touchAction: 'pan-y',
     // A press stops what still runs (a dial let go with speed): it ends there, as its own gesture.
     onPress: () => run.settle(),
+    // A thumb that scrolls the page sets nothing, and keeps nothing still being typed: more down than across is the page's.
+    accept: (at) => at.pointerType !== 'touch' || Math.abs(at.dy) <= Math.abs(at.dx),
     onStart: (at) => {
-      // A thumb that scrolls the page sets nothing: more down than across is the page's.
-      if (at.pointerType === 'touch' && Math.abs(at.dy) > Math.abs(at.dx)) return false;
       const from = run.take(at.gesture);
       if (from === null) return false;
       grip.current = { from: standOn(from, latest.current.key), x: 0, y: 0, dx: 0, dy: 0, now: from };

@@ -4,11 +4,12 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
 import { easeAt, kindOf } from '../time/ease.ts';
 import { feltOf, springByFeel, springFacts } from '../time/felt.ts';
 import { springOf } from '../time/spring.ts';
 import type { Ease, Spring } from '../time/types.ts';
+import { typeInto } from './consumers.test-helper.ts';
 import { drag, escape, press, twice } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, mountTree, rightClick } from './render.test-helper.ts';
@@ -16,6 +17,7 @@ import { MessagesProvider } from './messages-provider.ts';
 import { writeSeconds } from './motion-messages.ts';
 import { between, holdsWait, lessMotion, mountSpring, PLACES, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
+import { Value } from './value.ts';
 
 useTestClock();
 afterEach(() => {
@@ -835,6 +837,37 @@ test('a press on the picture, or on the other dial, stops a flick still running 
     assert.equal(s.probe.commits[1]!.from, reached, on);
     cleanup();
   }
+});
+
+test('a number still being typed beside the pad is kept once, before the pad tells anything: by a drag of the picture and by a press on it, not by a thumb that scrolls over it', async (t) => {
+  holdsWait(t);
+  /** What was kept, and how many inputs the pad had told by then. */
+  const kept: [number, number][] = [];
+  const beside = (page: ReactNode): ReactNode => h('div', null, h(Value, { label: 'Width', value: 10, step: 1, resetValue: 10, onCommit: (c) => void kept.push([c.value, s.probe.inputs.length]) }), page);
+  const s = mountSpring('C', HALF, { round: beside });
+  const field = s.t.q<HTMLInputElement>('.pu-value__input');
+  await act(async () => field.focus());
+  await typeInto(field, '24');
+  await down(s.graph(), 200, 60, FINGER);
+  for (const y of [70, 90, 120]) await move(s.graph(), 204, y, FINGER);
+  assert.deepEqual([kept, s.probe.inputs.length], [[], 0], 'the page scrolls: the letters are still in hand');
+  await act(async () => pointer(s.graph(), 'pointercancel', 204, { y: 120, ...FINGER }));
+  await down(s.graph(), 200, 60, FINGER);
+  await move(s.graph(), 215, 62, FINGER);
+  assert.deepEqual(kept, [[24, 0]]);
+  assert.ok(s.probe.inputs.length > 0);
+  await up(s.graph(), 215, 62, FINGER);
+  assert.deepEqual([kept.length, s.probe.commits.length], [1, 1]);
+  const told = s.probe.inputs.length;
+  await typeInto(field, '30');
+  await down(s.graph(), 200, 60);
+  await up(s.graph(), 200, 60);
+  assert.deepEqual([kept.slice(1), s.probe.inputs.length, s.probe.commits.length], [[[30, told]], told, 1], 'a press that goes nowhere keeps it too');
+  await typeInto(field, '36');
+  await down(s.graph(), 200, 60);
+  await move(s.graph(), 206, 60);
+  await up(s.graph(), 206, 60);
+  assert.deepEqual([kept.slice(2), s.probe.commits.length], [[[36, told]], 2]);
 });
 
 test('Esc while a flick runs takes it back: one cancel, and the picture where it began', async () => {
