@@ -34,12 +34,18 @@ const wordsOf = (el: Element): string => `${el.getAttribute('aria-label') ?? ''}
 export function stopMovedClick(view: Window, press: PointerEvent): void {
   const on = press.composedPath()[0] as Element;
   if ((press.pointerType !== 'touch' && press.pointerType !== 'pen') || !on.closest) return;
-  const { clientX, clientY, pointerId } = press;
   const control = pressedAt(on);
   const pressed = control ?? on;
   const place = pressed.getBoundingClientRect();
+  let { clientX: x, clientY: y } = press;
+  if (standsAt(view, x, y) !== on) {
+    // A finger just beside a control: the browser has given it the press, and the click will come just inside of it.
+    const near = on.getBoundingClientRect();
+    x = Math.max(near.left, Math.min(x, near.right - 1));
+    y = Math.max(near.top, Math.min(y, near.bottom - 1));
+  }
   const moved = (): boolean => {
-    const there = standsAt(view, clientX, clientY);
+    const there = standsAt(view, x, y);
     if (!there) return false;
     const other = pressedAt(there);
     const now = other ?? there;
@@ -51,5 +57,5 @@ export function stopMovedClick(view: Window, press: PointerEvent): void {
     // What has left the page still has its words.
     return anew && (!wordsOf(now) || wordsOf(now) !== wordsOf(pressed));
   };
-  swallowNextClick(view, pointerId, { when: moved, on });
+  swallowNextClick(view, press.pointerId, { when: moved, on });
 }

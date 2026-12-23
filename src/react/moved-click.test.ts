@@ -3,7 +3,7 @@
 // next tap's, not another finger's, not a mouse's.
 //
 // The page here is laid out by hand, a thing's place in its data-at ("left top width height"), so that a point has
-// something under it, as in a browser.
+// something under it, as in a browser; and its own box in data-box, where a finger has room round it.
 import { dom } from './dom.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { stopMovedClick } from './moved-click.ts';
@@ -11,7 +11,7 @@ import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const doc = dom.document;
-const placeOf = (el: Element): number[] => (el.getAttribute('data-at') ?? '0 0 390 844').split(' ').map(Number);
+const placeOf = (el: Element, box?: string | null): number[] => (box ?? el.getAttribute('data-at') ?? '0 0 390 844').split(' ').map(Number);
 /** What is drawn last at a point, in `root`. */
 const at = (root: Document | ShadowRoot, x: number, y: number): Element | null => {
   const inside = [...root.querySelectorAll('[data-at]')].filter((el) => {
@@ -25,7 +25,7 @@ before(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
   doc.elementFromPoint = (x: number, y: number) => at(doc, x, y);
   dom.Element.prototype.getBoundingClientRect = function (this: Element) {
-    const [left, top, width, height] = placeOf(this) as [number, number, number, number];
+    const [left, top, width, height] = placeOf(this, this.getAttribute('data-box')) as [number, number, number, number];
     return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height } as DOMRect;
   };
 });
@@ -86,6 +86,8 @@ const CASES: Readonly<Record<string, { was: string; draws(): void; heard: boolea
   'a row, and its picture has come': { was: '<ul><li><span data-at="60 80 80 44">Glow</span><img data-at="0 80 60 44"></li></ul>', draws: () => (doc.querySelector('span')!.setAttribute('data-at', '140 100 80 44'), doc.querySelector('img')!.setAttribute('data-at', '80 100 60 44')), heard: true },
   'a row, and the next has come': { was: '<ul><li><span data-at="60 80 80 44">Glow</span></li><li><span data-at="60 124 80 44">Blur</span></li></ul>', draws: () => doc.querySelectorAll('span').forEach((el, i) => el.setAttribute('data-at', `60 ${40 + 44 * i} 80 44`)), heard: false },
   'its button has moved off the finger, by a few pixels, and the page is there': { was: '<button data-at="96 80 80 44">Delete</button>', draws: () => doc.querySelector('button')!.setAttribute('data-at', '106 80 80 44'), heard: false },
+  'the room round a small button, and it stays': { was: '<button data-box="104 86 28 28" data-at="96 78 44 44">Delete</button>', draws: () => {}, heard: true },
+  'the room round a small button, and another comes there beside it': { was: '<button data-box="104 86 28 28" data-at="96 78 44 44">Delete</button>', draws: () => doc.body.insertAdjacentHTML('beforeend', '<button data-box="68 86 28 28" data-at="60 78 44 44">Undo</button>'), heard: false },
   'its button has gone, and the page is there': { was: DELETE, draws: () => doc.querySelector('button')!.remove(), heard: false },
   'the bare page, and a button comes': { was: '', draws: () => void (doc.body.innerHTML = UNDO), heard: false },
   'the bare page, and it stays bare': { was: '', draws: () => void (doc.body.innerHTML = DELETE.replace('60 80', '200 400')), heard: true },
@@ -101,6 +103,30 @@ test('a click goes on where what was pressed is still under the finger, and is s
       const press = land();
       draws();
       assert.equal(press.lifts(cancelable) !== null, heard, `${what}, ${cancelable ? 'at the lift' : 'at the click'}`);
+    }
+});
+
+test('a finger just beside a control, which the browser gives to it: heard where that still is, stopped where another has come', () => {
+  // As Chrome tells it: the press is the control's, at the finger's own place, and the click comes just inside the control.
+  const LABEL = '<label data-at="60 80 80 44">On <input type="checkbox" data-at="240 80 44 44"></label>';
+  const beside = [
+    ['above a button', DELETE, 100, 72, 100, 83],
+    ['below it', DELETE, 100, 131, 100, 121],
+    ['to its left', DELETE, 52, 100, 63, 100],
+    ['to its right', DELETE, 148, 100, 137, 100],
+    ['above the words of a label', LABEL, 100, 72, 100, 83],
+  ] as const;
+  for (const [where, was, clientX, clientY, x, y] of beside)
+    for (const comes of [false, true]) {
+      doc.body.innerHTML = was;
+      const given = doc.body.firstElementChild!;
+      const by = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, clientX, clientY };
+      given.addEventListener('pointerdown', (event) => stopMovedClick(dom as unknown as Window, event as PointerEvent), { once: true });
+      given.dispatchEvent(new dom.PointerEvent('pointerdown', by));
+      if (comes) doc.body.insertAdjacentHTML('beforeend', UNDO);
+      given.dispatchEvent(new dom.PointerEvent('pointerup', by));
+      const heard = given.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: true })) && at(doc, x, y)!.dispatchEvent(new dom.PointerEvent('click', { ...by, detail: 1 }));
+      assert.equal(heard, !comes, `${where}, ${comes ? 'another has come' : 'nothing moves'}`);
     }
 });
 
