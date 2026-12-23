@@ -1,0 +1,185 @@
+// What a palette finds for the words typed in it, and in what order: a row by the start of its label, a word's, inside it, its
+// initials, then by what stands beside it; and the sections by the best row in each, what comes late under what was there.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { INITIALS, INSIDE, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
+
+const row = (label: string, more: Partial<Findable> = {}): Findable => ({ id: label, label, ...more });
+const LABELS = ['Bring forward', 'Bring to the front', 'Align left', 'Align right', 'Distribute evenly', 'Italic', 'Duplicate', 'Flip', 'Trim the bar', 'Lock', 'Half'];
+const all = LABELS.map((label) => row(label));
+const found = (typed: string, items: readonly Findable[] = all, recent?: readonly string[], most?: number): string[] => rankRows(items, typed, recent, most).map(({ label }) => label);
+
+test('a row answers by its start, by a word’s, inside, by its initials, then by the words beside it; and not at all', () => {
+  const align = row('Align left', { words: 'to the edge 12', where: 'Arrange' });
+  const said: Record<string, number> = { align: STARTS, 'align l': STARTS, left: WORD, lig: INSIDE, al: STARTS, 'al ': STARTS, eft: INSIDE, arr: WORDS, '12': WORDS, z: 0, '': 0, ' ': 0, 'a z': 0 };
+  for (const [words, score] of Object.entries(said)) assert.equal(scorePaletteItem(align, words), score, `“${words}”`);
+  assert.equal(scorePaletteItem(row('Bring forward'), 'bf'), INITIALS);
+  assert.equal(scorePaletteItem(row('Bring to the front'), 'btt'), INITIALS);
+  assert.equal(scorePaletteItem(row('Bring to the front'), 'tf'), 0, 'its initials from the first');
+  assert.ok(STARTS > WORD && WORD > INSIDE && INSIDE > INITIALS && INITIALS > WORDS && WORDS > 0);
+});
+
+test('“ali” puts Align left first, “bf” Bring forward', () => {
+  assert.equal(found('ali')[0], 'Align left');
+  assert.deepEqual(found('bf'), ['Bring forward']);
+});
+
+test('by its key, as a Mac writes it and as the others do, whatever stands between its tiles', () => {
+  const double = row('Duplicate', { keys: '⌘ D' });
+  for (const typed of ['⌘D', '⌘ d', 'ctrl+d', 'Ctrl D', 'ctrld']) assert.equal(scorePaletteItem(double, typed), WORD, typed);
+  assert.equal(scorePaletteItem(row('Zoom in', { keys: '⌘ +' }), '⌘+'), WORD);
+  assert.equal(scorePaletteItem(row('Zoom in', { keys: '⌘ +' }), 'ctrl++'), WORD);
+  assert.equal(scorePaletteItem(row('Copy the look', { keys: '⌃ ⌘ C', otherKeys: 'Ctrl Alt C' }), 'ctrl+alt+c'), WORD);
+  assert.equal(scorePaletteItem(row('Go to the start', { keys: 'Home' }), 'home'), WORD);
+  assert.equal(found('home', [row('Go to the start', { keys: 'Home' }), row('Home')])[0], 'Home', 'what is called so is before what it presses');
+  // One letter is asked of the labels: it is the key of too many things to say anything.
+  assert.equal(scorePaletteItem(row('Add a keyframe', { keys: 'K' }), 'k'), WORD, 'a word’s start');
+  assert.equal(scorePaletteItem(double, 'd'), STARTS);
+  assert.equal(scorePaletteItem(row('Show the grid', { keys: 'Q' }), 'q'), 0);
+  assert.equal(scorePaletteItem(double, '⌘'), 0);
+});
+
+test('several words answer in any order, in the label or beside it, as well as the worst of them', () => {
+  const align = row('Align left', { words: 'arrange' });
+  assert.equal(scorePaletteItem(align, 'left align'), WORD);
+  assert.equal(scorePaletteItem(align, 'left arrange'), WORDS);
+  assert.equal(scorePaletteItem(align, 'left up'), 0);
+});
+
+test('case and accents are nothing: Écru by ecru, IBM and Işık by ibm and isik', () => {
+  for (const [label, words] of [['Écru', 'ecru'], ['Ecru', 'ÉCRU'], ['IBM Plex', 'ibm'], ['Işık', 'ışık'], ['Işık', 'isik']] as const) assert.equal(scorePaletteItem(row(label), words), STARTS, label);
+});
+
+test('within a score what was run lately is first, the newest before the rest, then the shorter label, then the order given', () => {
+  assert.deepEqual(found('align'), ['Align left', 'Align right']);
+  assert.deepEqual(found('align', all, ['Align right']), ['Align right', 'Align left']);
+  assert.deepEqual(found('bring', all, ['Bring to the front', 'Bring forward']), ['Bring to the front', 'Bring forward']);
+  assert.deepEqual(found('l', [row('Lock the bar'), row('Lock'), row('Loop')]), ['Lock', 'Loop', 'Lock the bar']);
+  assert.deepEqual(found('left', all, ['Lock']), ['Align left'], 'and lately alone finds nothing');
+  assert.equal(found('l', all, ['Align left'])[0], 'Lock', 'a better answer is before a later one');
+});
+
+test('what is off comes last, however well it answers', () => {
+  const items = [row('Paste', { disabled: 'Nothing was copied' }), row('Paste the look'), row('Repaste')];
+  assert.deepEqual(found('paste', items), ['Paste the look', 'Repaste', 'Paste']);
+  assert.deepEqual(found('', items), ['Paste the look', 'Repaste', 'Paste']);
+  assert.deepEqual(found('paste', items, [], 2), ['Paste the look', 'Repaste']);
+});
+
+test('nothing typed: every row, as they were given, whatever was run lately; and never more than were asked for', () => {
+  assert.deepEqual(found('', all, ['Lock']), LABELS);
+  assert.deepEqual(found(' ', all, ['Lock'], 3), LABELS.slice(0, 3));
+  assert.deepEqual(found('l', all, [], 2), found('l').slice(0, 2));
+});
+
+test('the letters typed are marked where they answered, in the label as it is written', () => {
+  const marked = (label: string, typed: string): string => {
+    let out = '';
+    let at = 0;
+    for (const [from, to] of marksIn(label, typed)) (out += `${label.slice(at, from)}[${label.slice(from, to)}]`), (at = to);
+    return out + label.slice(at);
+  };
+  const said: readonly (readonly [string, string, string])[] = [
+    ['Align left', 'ali', '[Ali]gn left'],
+    ['Align left', 'left', 'Align [left]'],
+    ['Align left', 'eft', 'Align l[eft]'],
+    ['Bring forward', 'bf', '[B]ring [f]orward'],
+    ['Bring to the front', 'front bring', '[Bring] to the [front]'],
+    ['A bar, a bark', 'bark', 'A bar, a [bark]'],
+    ['Half a loaf', 'loaf half', '[Half] a [loaf]'],
+    ['Écru', 'e', '[É]cru'],
+    ['E\u0301cru', 'ecr', '[E\u0301cr]u'],
+    ['Straße', 'ra', 'St[ra]ße'],
+    ['Align left', 'arrange', 'Align left'],
+    ['Align left', '', 'Align left'],
+    ['Align left', 'left arrange', 'Align [left]'],
+    ['Abcde', 'bcd ab', '[Abcd]e'],
+  ];
+  for (const [label, typed, is] of said) assert.equal(marked(label, typed), is, `${label}, “${typed}”`);
+});
+
+test('ten thousand rows are read once: each letter after the first asks what was read, and holds no more than it shows', () => {
+  const many = Array.from({ length: 10_000 }, (_, i) => row(`${LABELS[i % LABELS.length]} ${i}`, { words: `layer ${i}`, keys: '⌘ D' }));
+  const { normalize } = String.prototype;
+  let folded = 0;
+  String.prototype.normalize = function (this: string, ...form: [string?]) {
+    folded += 1;
+    return normalize.apply(this, form);
+  };
+  try {
+    assert.equal(rankRows(many, 'l', [], 12).length, 12);
+    assert.ok(folded >= 10_000);
+    folded = 0;
+    assert.deepEqual(rankRows(many, 'lo', [], 3).map(({ label }) => label), ['Lock 9', 'Lock 20', 'Lock 31']);
+    assert.equal(folded, 1, 'the words alone');
+  } finally {
+    String.prototype.normalize = normalize;
+  }
+});
+
+// ------------------------------------------------------------------------------------------------- the sections
+
+const part = (id: string, labels: readonly string[] | null, more: Partial<Part<Findable>> = {}): Part<Findable> => ({ id, title: id, most: 4, rows: labels?.map((label) => row(label)) ?? null, came: 0, ...more });
+type Asked = { typed?: string; within?: string | null; recent?: readonly string[] };
+const stood = (parts: readonly Part<Findable>[], { typed = '', within = null, recent = [] }: Asked = {}): string[] =>
+  standSections(parts, { typed, within, recent, title: 'Recent' }).map((one) => `${one.title}: ${one.coming ? 'coming' : one.failed ? 'failed' : one.rows.map(({ label }) => label).join(', ')}`);
+
+test('each section shows its most, and its own alone twelve of it, or more where it says more', () => {
+  const pages = part('Pages', Array.from({ length: 30 }, (_, i) => `Page ${i + 10}`));
+  const layers = part('Layers', ['Paper', 'Sky'], { most: 20 });
+  const [first] = stood([pages, layers], { typed: 'page' });
+  assert.equal(first!.split(',').length, 4);
+  const shown = (within: string, most: number): number => standSections([{ ...pages, most }, layers], { typed: 'page', within, recent: [], title: '' })[0]?.rows.length ?? 0;
+  assert.equal(shown('Pages', 4), 12);
+  assert.equal(shown('Pages', 20), 20);
+  assert.equal(shown('Layers', 4), 0, 'and no other is there');
+});
+
+test('the section with the best row stands first, a row that is off aside; ties stand as they were given', () => {
+  const commands = part('Commands', ['Go home', 'Show the heroes']);
+  const pages = part('Pages', ['Home', 'About']);
+  assert.deepEqual(stood([commands, pages], { typed: 'home' }), ['Pages: Home', 'Commands: Go home']);
+  assert.deepEqual(stood([commands, pages], { typed: 'o' }), ['Commands: Go home, Show the heroes', 'Pages: Home, About']);
+  const off = { ...pages, rows: [row('Home', { disabled: true })] };
+  assert.deepEqual(stood([commands, off], { typed: 'home' }), ['Commands: Go home', 'Pages: Home']);
+});
+
+test('a section that comes ranked keeps its order, whatever our own would be; and is held to its most', () => {
+  const pages = part('Pages', ['About home', 'Nothing like it', 'Home'], { ranked: true });
+  assert.deepEqual(stood([pages], { typed: 'home' }), ['Pages: About home, Nothing like it, Home']);
+  assert.deepEqual(stood([{ ...pages, most: 2 }], { typed: 'home' }), ['Pages: About home, Nothing like it']);
+});
+
+test('what comes late stands under what was there, in the order it came, however well it answers; what is still coming, last', () => {
+  const now = part('Commands', ['Go home']);
+  const second = part('Pages', ['Home'], { came: 2 });
+  const first = part('Layers', ['A home'], { came: 1 });
+  const failed = part('Files', [], { failed: true, came: 3 });
+  const coming = part('People', null);
+  assert.deepEqual(stood([coming, failed, second, first, now], { typed: 'home' }), ['Commands: Go home', 'Layers: A home', 'Pages: Home', 'Files: failed', 'People: coming']);
+});
+
+test('nothing typed: what was run lately, the newest first, in place of the commands; then each source, without what stands above', () => {
+  const commands = part('Commands', ['Duplicate', 'Group', 'Lock'], { commands: true });
+  const pages = part('Pages', ['Home', 'About', 'Contact']);
+  assert.deepEqual(stood([commands, pages], { recent: ['About', 'gone', 'Lock'] }), ['Recent: About, Lock', 'Pages: Home, Contact']);
+  assert.deepEqual(stood([commands, pages]), ['Commands: Duplicate, Group, Lock', 'Pages: Home, About, Contact'], 'with nothing lately, the first commands');
+  assert.deepEqual(stood([commands, pages], { recent: ['gone'] }), ['Commands: Duplicate, Group, Lock', 'Pages: Home, About, Contact']);
+  assert.deepEqual(stood([commands, pages], { recent: ['Lock'], typed: 'lock' }), ['Commands: Lock'], 'words are asked of every row');
+  assert.deepEqual(stood([commands, pages], { recent: ['Lock'], within: 'Commands' }), ['Commands: Duplicate, Group, Lock'], 'and one section alone has no other over it');
+});
+
+test('what was run lately is held to six, off ones last; and is not moved by a source that comes late', () => {
+  const commands = part('Commands', ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'], { commands: true });
+  const off = { ...commands, rows: commands.rows!.map((one) => (one.label === 'One' ? { ...one, disabled: true } : one)) };
+  const recent = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+  assert.deepEqual(stood([off], { recent }), ['Recent: Two, Three, Four, Five, Six, Seven']);
+  assert.deepEqual(stood([off], { recent: ['One', 'Two'] }), ['Recent: Two, One']);
+  const late = part('Pages', ['Home'], { came: 1 });
+  assert.deepEqual(stood([commands, late], { recent: ['Home', 'Two'] }), ['Recent: Two', 'Pages: Home']);
+});
+
+test('a section with nothing in it is not there', () => {
+  assert.deepEqual(stood([part('Commands', ['Lock']), part('Pages', ['Home'])], { typed: 'zz' }), []);
+  assert.deepEqual(stood([part('Pages', [])]), []);
+});
