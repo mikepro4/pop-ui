@@ -168,14 +168,16 @@ test('a test process that grows past the cap is killed, the run exits 1 and says
 });
 
 /**
- * A `ps` put before the real one on the path: it writes down what it was asked and passes it on; one that does not know
- * `-g` refuses it, as the small `ps` of some Linux systems does.
+ * A `ps` put before the real one on the path: it writes down what it was asked and passes it on, with a line of a process
+ * that is none of the run's and holds far more than any cap. It knows `-g`, or refuses it, or knows it `once`: from then on
+ * it names nobody, as when the group has gone.
  */
-function withPs(/** @type {boolean} */ knowsGroups, /** @type {(env: Record<string, string>) => void} */ work) {
+function withPs(/** @type {boolean | 'once'} */ knowsGroups, /** @type {(env: Record<string, string>) => void} */ work) {
   const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-ps-'));
   const asked = path.join(dir, 'asked.txt');
   const real = spawnSync('sh', ['-c', 'command -v ps'], { encoding: 'utf8' }).stdout.trim();
-  writeFileSync(path.join(dir, 'ps'), `#!/bin/sh\necho "$1" >> '${asked}'\n${knowsGroups ? '' : 'if [ "$1" = -g ]; then exit 1; fi\n'}exec ${real} "$@"\n`);
+  const refuses = knowsGroups === true ? '' : `if [ "$1" = -g ]${knowsGroups === 'once' ? ` && [ "$(grep -c -e -g '${asked}')" -gt 1 ]` : ''}; then exit 1; fi\n`;
+  writeFileSync(path.join(dir, 'ps'), `#!/bin/sh\necho "$1" >> '${asked}'\n${refuses}if [ "$1" != -ww ]; then echo '1 1 99999999 node other.test.mjs'; fi\nexec ${real} "$@"\n`);
   chmodSync(path.join(dir, 'ps'), 0o755);
   try {
     work({ PATH: `${dir}${path.delimiter}${process.env['PATH'] ?? ''}` });
@@ -189,7 +191,7 @@ test('ps is asked for the test group alone, never for every process on the machi
   const asked = withPs(true, (env) => {
     const out = runFixture(MARK + GROWS, { ...env, POP_UI_TEST_MEMORY_MB: '300' });
     assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
-    assert.match(out.stderr, /over the cap of 300 MB for one process/);
+    assert.match(out.stderr, /The test process of .*fixture\.test\.mjs held [\d,]+ MB, over the cap of 300 MB for one process/);
   });
   assert.ok(asked.includes('-g'), asked.join(' '));
   assert.ok(!asked.includes('-A'), asked.join(' '));
@@ -199,9 +201,18 @@ test('where ps does not know a group, every process is read, and the cap holds a
   const asked = withPs(false, (env) => {
     const out = runFixture(MARK + GROWS, { ...env, POP_UI_TEST_MEMORY_MB: '300' });
     assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
-    assert.match(out.stderr, /over the cap of 300 MB for one process/);
+    assert.match(out.stderr, /The test process of .*fixture\.test\.mjs held [\d,]+ MB, over the cap of 300 MB for one process/);
   });
   assert.ok(asked.includes('-A'), asked.join(' '));
+});
+
+test('a group that has gone while it was read is not looked for among every process', { skip: !watched && 'no ps here' }, () => {
+  const asked = withPs('once', (env) => {
+    const out = runFixture(PASSES.replace('() => {', 'async () => { await new Promise((done) => setTimeout(done, 1500));'), env);
+    assert.equal(out.code, 0, `${out.stdout}${out.stderr}`);
+  });
+  assert.ok(asked.filter((which) => which === '-g').length > 1, asked.join(' '));
+  assert.ok(!asked.includes('-A'), asked.join(' '));
 });
 
 test('processes that together pass the total cap are killed, each under the cap of one, and the run says which cap', { skip: !watched && 'no ps here' }, () => {

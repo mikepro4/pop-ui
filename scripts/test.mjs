@@ -255,16 +255,21 @@ function readPs(/** @type {string[]} */ which) {
   );
 }
 
+/** `ps` has named the test group once: it knows the option. */
+let knowsGroups = false;
+
 /**
  * The processes of the test group. `ps` is asked for that group alone: a reading of every process on a busy machine
  * takes it ten times as long, and every run that is going takes four a second. To `ps`, `-g` is a process group on
  * macOS and a session on Linux; the process the runner starts leads both. A `ps` that does not know the option says
- * nothing of the group, and then every process is read, as it always works.
+ * nothing of the group, and then every process is read, as it always works. One that has named the group knows it: when
+ * it then names nobody, the group has gone (a run ends while it is being read).
  */
 async function readGroup(/** @type {number} */ pgid) {
   const own = (/** @type {Row[]} */ rows) => rows.filter((row) => row.pgid === pgid);
   const asked = own(await readPs(['-g', String(pgid)]));
-  return asked.length > 0 ? asked : own(await readPs(['-A']));
+  knowsGroups ||= asked.length > 0;
+  return knowsGroups ? asked : own(await readPs(['-A']));
 }
 
 /** Sends a signal to a whole process group; a group that is already gone is not an error. */
