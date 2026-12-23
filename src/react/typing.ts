@@ -206,6 +206,15 @@ export function useTyping(typing: Typing): { begin(field: Element | null, buildi
   return kit;
 }
 
+/**
+ * The press that is down does nothing after all (a finger that finds nothing to drag, two that move a view): like a scroll,
+ * it leaves what is typed as it is. For a part that keeps its touches from the browser, which then cancels no pointer.
+ */
+export function leaveTyped(view: Window): void {
+  const page = pages.get(view);
+  if (page) page.press = null;
+}
+
 /** A drag of ours has heard the press: it asks for what is typed as it begins, else the press's own end keeps it. */
 export function dragHasPress(view: Window): void {
   const press = pages.get(view)?.press;
