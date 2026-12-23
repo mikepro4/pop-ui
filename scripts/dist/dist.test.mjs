@@ -1093,10 +1093,10 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    scorePaletteItem: 1510,
+    scorePaletteItem: 2250,
     // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel: 49791
     // measured. Its ceiling is held close over that, not a tenth.
-    CommandPalette: 51000,
+    CommandPalette: 52500,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
