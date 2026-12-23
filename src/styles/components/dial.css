@@ -8,7 +8,7 @@
  *   rest       the figure, the needle in ink 1 over the ruler, the dot at the reset value
  *   pressed    the figure, minus and plus take the press fill at once; nothing scales under a thumb
  *   dragging   the ruler follows the finger; while fine, the chip beside plus (nothing moves)
- *   disabled   at 40%, no gesture; the reason under the head
+ *   disabled   at 40%, no gesture; the reason under the head; Reset alone in the off ink, with nothing to go back to
  *   mixed      the figure says Mixed; the needle stands over no number
  *   keyed      the needle and the name in the key colour; the slot filled
  *   between    the name in the key colour; the slot with its dot
@@ -340,6 +340,11 @@
     }
   }
 
+  /* Nothing to go back to: off by itself, where a dial that is off is dimmed whole. */
+  .pu-dial:not([data-disabled]) .pu-dial__reset:disabled {
+    color: var(--pu-ink-off);
+  }
+
   .pu-dial[data-fine] .pu-dial__reset {
     margin-inline-start: 0;
   }
@@ -466,6 +471,11 @@
     .pu-pad__key {
       border: 1px solid ButtonText;
       color: ButtonText;
+    }
+
+    .pu-dial:not([data-disabled]) .pu-dial__reset:disabled {
+      border-color: GrayText;
+      color: GrayText;
     }
 
     .pu-pad__key[data-done] {

@@ -58,7 +58,7 @@ What is not there yet: the parts are not at the definition of done (no page of d
 ## What is coming
 
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
-- Time in full: scenes and markers, a minimap, a spring pad and a stagger pad.
+- Time in full: scenes and markers, a minimap (a spring pad and a stagger pad are here already, as drafts).
 - The canvas: selection by a marquee, turning, snapping and guides, rulers.
 - Structure: dialogs and toasts with Undo; colour, pictures and type (the layers and the controls of an inspector's rows are in the prerelease above, as drafts).
 - Demos, and materials that make the system easy for coding agents to use.

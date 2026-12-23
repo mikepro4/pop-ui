@@ -13,6 +13,7 @@ import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
+import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
@@ -92,6 +93,8 @@ export type Messages = {
   colour?: Partial<ColourMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
+  /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
+  motion?: Partial<MotionMessages>;
   /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
   overlays?: Partial<OverlaysMessages>;
 };

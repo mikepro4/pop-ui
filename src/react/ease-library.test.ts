@@ -8,7 +8,7 @@ import { act, createElement as h, useState } from 'react';
 import { toCSS } from '../time/css.ts';
 import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
-import { EaseLibrary, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
+import { EaseLibrary, openAll, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
 import { hover, leave, mountTree, rightClick } from './render.test-helper.ts';
 
 /** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
@@ -219,6 +219,95 @@ test('the strip: a toolbar of the starred then the recent, and the whole library
   assert.ok(dom.document.querySelector('.pu-popover') === null);
 });
 
+test('the strip leads with what it is given, under those names; then the starred and the recent, six in all', () => {
+  const first = [{ name: 'Even', ease: 'linear' }, { name: 'Slowing', ease: 'in' }];
+  const names = () => [...dom.document.querySelectorAll('.pu-easelibrary__pick')].map((p) => p.getAttribute('aria-label'));
+  const t = library({ layout: 'strip', first, defaultStarred: ['in', 'snap'], recent: ['spring(0.3, 0)', 'linear', 'out', 'in-out', 'hold'] });
+  // The one starred that is among the first keeps the first's name and place.
+  assert.deepEqual(names(), ['Even', 'Slowing', 'Snap', 'Spring, calm', 'Ease out', 'Ease in and out']);
+  act(() => t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')[1]!.click());
+  assert.deepEqual(t.heard.pick, ['in']);
+  assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Easing: Slowing');
+  t.unmount();
+});
+
+test('a pick the consumer did not take leaves nothing: not said, and not one of the recent', () => {
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  let takes = false;
+  const picks = (): string[] => [...dom.document.querySelectorAll('.pu-easelibrary__pick')].map((p) => p.getAttribute('aria-label')!);
+  const t = library({ layout: 'strip', first: [{ name: 'Even', ease: 'linear' }], defaultStarred: ['in', 'out'], onPick: () => takes });
+  const before = picks();
+  act(() => t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')[2]!.click());
+  assert.deepEqual([picks(), dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? ''], [before, '']);
+  takes = true;
+  act(() => t.q('.pu-easelibrary__all').click());
+  const row = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].find((el) => el.textContent!.includes('Spring, calm'))!;
+  act(() => row.click());
+  assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Easing: Spring, calm');
+  t.unmount();
+});
+
+test('the strip puts back what was as the keyboard leaves it, not from one pick to the next', () => {
+  const t = library({ layout: 'strip', recent: ['in', 'out'] });
+  const [one, two] = [...t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')];
+  act(() => one!.focus());
+  act(() => two!.focus());
+  assert.deepEqual(t.heard.preview, ['in', 'out']);
+  act(() => two!.blur());
+  assert.deepEqual(t.heard.preview, ['in', 'out', null]);
+  assert.equal(t.heard.pick.length, 0);
+  t.unmount();
+});
+
+test('a finger that lands on a pick and slides away (a scroll) wears nothing; a mouse at rest on it does', () => {
+  const t = library({ layout: 'strip', recent: ['in'] });
+  const pick = t.q('.pu-easelibrary__pick');
+  const enter = (pointerType: string) => act(() => void pick.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 5 })));
+  enter('touch');
+  assert.deepEqual(t.heard.preview, []);
+  enter('mouse');
+  assert.deepEqual(t.heard.preview, ['in']);
+  t.unmount();
+});
+
+test('the whole library opens from the strip with its find field in hand, also inside a part that keeps a ref on it', () => {
+  for (const ref of [undefined, () => {}]) {
+    const t = library({ layout: 'strip', ...(ref ? { ref } : {}) });
+    act(() => t.q('.pu-easelibrary__all').click());
+    const find = dom.document.querySelector('.pu-popover .pu-easelibrary__find');
+    assert.ok(find !== null && dom.document.activeElement === find, 'typed in at once');
+    t.unmount();
+  }
+});
+
+test('under a finger the whole library opens from the strip as a sheet with no field in hand, which would raise the keyboard', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  try {
+    const t = library({ layout: 'strip' });
+    await act(async () => t.q('.pu-easelibrary__all').click());
+    const sheet = dom.document.querySelector('.pu-sheet');
+    assert.ok(sheet?.querySelector('.pu-easelibrary__find'), 'the library is there');
+    assert.ok(sheet!.contains(dom.document.activeElement), 'and the focus in it');
+    assert.notEqual(dom.document.activeElement!.tagName, 'INPUT');
+    t.unmount();
+  } finally {
+    dom.document.documentElement.removeAttribute('data-density');
+  }
+});
+
+test('openAll opens a strip’s whole library as its last button does, once; where there is no strip it says so', () => {
+  const t = library({ layout: 'strip' });
+  let opened = false;
+  act(() => void (opened = openAll(t.host)));
+  assert.equal(opened, true);
+  assert.equal(t.q('.pu-easelibrary__all').getAttribute('aria-expanded'), 'true');
+  act(() => void (opened = openAll(t.host)));
+  assert.equal(opened, false, 'open already: it is not closed');
+  assert.equal(t.q('.pu-easelibrary__all').getAttribute('aria-expanded'), 'true');
+  assert.equal(openAll(null), false);
+  t.unmount();
+});
+
 test('loading: the own shelf shows three skeleton rows', () => {
   const t = library({ loading: true });
   act(() => [...t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__shelf')].find((b) => b.textContent === 'Yours')!.click());
@@ -262,5 +351,5 @@ test('a contrast theme: every tile keeps an edge, the tile shown has the stronge
   assert.match(rule('.pu-easelibrary__keep'), /border: 1px solid ButtonText/);
   assert.match(rule('.pu-easelibrary__keep:disabled'), /GrayText/);
   assert.match(rule('.pu-easelibrary__find'), /border: 1px solid CanvasText/);
-  assert.match(rule('.pu-easelibrary__chip'), /border: 1px solid ButtonText/);
+  for (const well of ['.pu-easelibrary__chip', '.pu-easelibrary__pick', '.pu-easelibrary__all']) assert.match(rule(well), /border: 1px solid ButtonText/, well);
 });

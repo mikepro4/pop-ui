@@ -44,7 +44,8 @@ export type ValueSpec = {
   label: string;
   value: number;
   step: number;
-  /** What a double-click on the name, Reset and the menu return to. Not defaultValue. */
+  /** What a double-click on the name, Reset and the menu return to. Not defaultValue. NaN: there is nothing to go back to,
+   *  and Reset is off. */
   resetValue: number;
   min?: number;
   max?: number;
@@ -68,6 +69,8 @@ export type PointerHandlers = {
 export type UseValueOptions = ValueSpec &
   ValueEvents<number> & {
     disabled?: boolean;
+    /** Several numbers at once, `value` one of them. A number typed, a reset or a paste sets them all, also when it is the
+     *  one `value` has. */
     mixed?: boolean;
     /** Pixels of scrub for one step. Default 2. */
     pixelsPerStep?: number;

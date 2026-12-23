@@ -418,8 +418,11 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // over.
       Keyframe: 25900,
       // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
-      // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
-      Value: 32900,
+      // and holds a late store's commits: 29840 measured with both. What it carries has grown since, to 32796 (a press
+      // that keeps what is being typed, a sheet fitted to its lines, layers that tell the toasts of themselves); a number
+      // set for several at once, and a reset with nothing to go back to, make it 32935. Its ceiling is held close over
+      // that, not a tenth.
+      Value: 33300,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
@@ -813,6 +816,49 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 660 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('how things move, from dist: the pads render on a server, what they are worked out with needs neither, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const onCommit = () => {};
+  const stagger = { gap: 0.05, order: 'middle', pace: 'linear' };
+  const html = renderToString(
+    h('div', null,
+      h(draft.SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit }),
+      h(draft.StaggerPad, { value: stagger, count: 5, onCommit }),
+      h(draft.StaggerPad, { value: stagger, count: 400, onCommit }),
+    ),
+  );
+  assert.match(html, /role="img" aria-label="Spring: feels 0\.36 seconds, bounce 0\.3"/);
+  assert.match(html, /<code class="pu-springpad__spelling">spring\(0\.6, 0\.3\)<\/code>/);
+  assert.match(html, /role="listbox"[^>]*aria-label="When each piece starts"/);
+  assert.match(html, /role="option" aria-label="Piece 1, starts at 0\.10 seconds"/);
+  assert.match(html, /class="pu-staggerpad__says">Spread 0\.10 s · 5 pieces</);
+  assert.match(html, /data-form="ticks"/, 'four hundred pieces are ticks on one line');
+  assert.deepEqual(draft.staggerStarts(stagger, 5), [0.1, 0.05, 0, 0.05, 0.1]);
+  assert.equal(draft.springFacts(0.3).feltShare, draft.feltOf({ duration: 1, bounce: 0.3 }));
+  assert.deepEqual(draft.springByFeel(0.3643, 0.3), { duration: 0.6, bounce: 0.3 });
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Its two ValueRows, the Dial they are under a finger, the buttons and their menus: 43195 by themselves; 55809
+    // measured with the pad, the easings' words and the model.
+    SpringPad: 60900,
+    // BezierPad, EaseLibrary, Segmented, ValueRow and the icon button: 63485 by themselves, 73132 measured with the pad.
+    StaggerPad: 79900,
+    // What a spring of a bounce does, and when each piece starts (with the easings it reads): 671 and 2066 measured.
+    springFacts: 740,
+    staggerStarts: 2270,
+  };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

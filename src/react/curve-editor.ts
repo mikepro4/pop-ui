@@ -1191,7 +1191,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           segHandles
             ? h(
                 'div',
-                { ref: footNumbers, className: 'pu-curves__numbers' },
+                // Left to right in any page, and told so, as the speeds are: a field puts its letter, its unit and its room
+                // where the page's direction says.
+                { ref: footNumbers, className: 'pu-curves__numbers', dir: 'ltr' },
                 (['x1', 'y1', 'x2', 'y2'] as const).map((prefix, i) =>
                   numberField(prefix, {
                     label: `${words.curve} ${prefix}`,
@@ -1215,7 +1217,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           sp
             ? h(
                 'div',
-                { className: 'pu-curves__speeds' },
+                { className: 'pu-curves__speeds', dir: 'ltr' },
                 h('span', { className: 'pu-curves__speeds-word' }, words.out),
                 numberField('oi', { label: `${words.out} ${words.influence}`, unit: '%', value: Math.round(sp.outInfluence * 1000) / 10, min: 0.1, max: 100, step: 1, precision: 1, reset: 100 / 3, moved: 'out', make: (hh, v, s) => withSpeed(s, hh, 'out', v / 100, speedsOf(s, hh).outSpeed) }),
                 numberField('os', { label: `${words.out} ${words.speed}`, unit: perSecond, value: Number.isFinite(sp.outSpeed) ? sp.outSpeed : 0, step: 1, reset: 0, moved: 'out', off: seg.dv === 0, make: (hh, v, s) => withSpeed(s, hh, 'out', hh[0], v) }),

@@ -175,6 +175,15 @@ test('a handle dragged across a joined key moves the neighbour’s handle; ⌥ b
   t.unmount();
 });
 
+test('the numbers and the speeds under it read left to right in any page by the page’s own attribute, which the fields in them go by', () => {
+  const rows = { value: '.pu-curves__numbers', speed: '.pu-curves__speeds' } as const;
+  for (const [mode, row] of Object.entries(rows)) {
+    const t = editor({ defaultMode: mode as keyof typeof rows });
+    assert.equal(t.q(row).getAttribute('dir'), 'ltr', mode);
+    t.unmount();
+  }
+});
+
 test('the speed graph: dragging the leaving handle up raises the speed there; the spelling stays a cubic-bezier', async () => {
   const t = editor({ defaultMode: 'speed' });
   assert.equal(t.root.getAttribute('data-mode'), 'speed');

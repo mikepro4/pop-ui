@@ -540,6 +540,9 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
     ];
   }
   const before = numbersOf(opened.reading);
+  /** What a number goes back to: what it was as the panel opened. Of several colours that is the first one's own, and while
+   *  that is the number shown there is nothing to go back to. */
+  const backTo = (was: number, now: number): number => (mixed && now === was ? NaN : was);
   const numbers = touch
     ? null
     : h(
@@ -551,7 +554,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
             label: n.label,
             prefix: n.prefix,
             value: n.value,
-            resetValue: before[i]!.value,
+            resetValue: backTo(before[i]!.value, n.value),
             step: n.step,
             min: 0,
             max: n.most,
@@ -581,6 +584,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           const [hue, strength, light] = places(base).map((v, k) => (k === i ? n : v)) as [number, number, number];
           return atShare(hue, strength / 100, light / 100, base.a, base);
         };
+        const value = rounded(places(dialed)[i]!, 1);
         return h(DialBase, {
           key: which,
           letGo: dialled[i]!,
@@ -588,8 +592,8 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           ...(which === 'hue' ? { bring: roundHue, most: HUE_SPAN } : {}),
           compact: true,
           label: words[which],
-          value: rounded(places(dialed)[i]!, 1),
-          resetValue: rounded(places(opened.reading)[i]!, 1),
+          value,
+          resetValue: backTo(rounded(places(opened.reading)[i]!, 1), value),
           step: 1,
           min: 0,
           max: which === 'hue' ? 360 : 100,
