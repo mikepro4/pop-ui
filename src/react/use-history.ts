@@ -6,7 +6,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { announce } from './announce.ts';
 import { textUndoOf } from './fields.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { coveredSince, hearKeys, nextTurn } from './layers.ts';
+import { isHushed } from './quiet-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
 import { newsOf } from './undo-step.ts';
@@ -44,11 +46,14 @@ export type History = {
 export type HistoryOptions = {
   /** The most steps kept; the oldest are dropped. Default 100. */
   limit?: number;
-  /** Bind the undo keys: on the whole document (true) or while focus is inside the element. */
+  /** Bind the undo keys: on the whole document (true) or while focus is inside the element. In a modal layer (a Dialog, a
+   *  modal Sheet) the document's take back what was done since it opened, and nothing that waits under it. */
   keys?: boolean | RefObject<HTMLElement | null>;
 };
 
 type Store = { steps: readonly Step[]; index: number; applying: boolean };
+/** When a step was done, as nextTurn counts. */
+const doneAt = new WeakMap<Step, number>();
 
 /** What an undo given out stands for: its step now (a commit of the same gesture moves it on), and who waits to hear
  *  that it is undone (true), or that nothing is done over it any more (false). */
@@ -102,6 +107,7 @@ export function useHistory(options: HistoryOptions = {}): History {
       }
       kept.push(mark.step);
       marks.set(mark.step, mark);
+      doneAt.set(mark.step, nextTurn());
       const over = kept.length - Math.max(1, latest.current.limit);
       now.steps = over > 0 ? kept.slice(over) : kept;
       now.index = now.steps.length;
@@ -167,19 +173,23 @@ export function useHistory(options: HistoryOptions = {}): History {
     const doc = 'documentElement' in target ? target : target.ownerDocument;
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing) return;
-      const platform = platformOf(doc);
+      const platform = keyboardOf(doc);
       const undo = matchKeys(event, '⌘ Z', platform);
       const redo = !undo && (matchKeys(event, '⇧ ⌘ Z', platform) || (platform !== 'mac' && matchKeys(event, '⌘ Y', platform)));
       if (!undo && !redo) return;
       // Editable text keeps its own undo, unless it is a POP UI field with nothing uncommitted.
       if (textUndoOf(event.target instanceof Element ? event.target : null) === 'own') return;
+      // Under a surface with keys of its own (useQuietKeys) the document's are deaf.
+      if (keys === true && isHushed(doc, undo ? '⌘ Z' : '⇧ ⌘ Z')) return;
       const now = store.current;
-      // Nothing to undo or redo: the key goes on.
-      if (undo ? now.index === 0 : now.index >= now.steps.length) return;
+      const step = now.steps[undo ? now.index - 1 : now.index];
+      // Nothing to undo or redo, or only what waits under a layer: the key goes on.
+      if (!step || (keys === true && doneAt.get(step)! < coveredSince(doc))) return;
       event.preventDefault();
       if (undo) act.undo();
       else act.redo();
     };
+    if (keys === true) return hearKeys(doc, onKey);
     target.addEventListener('keydown', onKey as EventListener);
     return () => target.removeEventListener('keydown', onKey as EventListener);
   }, [keys, act]);

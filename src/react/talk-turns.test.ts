@@ -445,6 +445,35 @@ test('and by the keyboard: Space held over the change, or pressed a moment after
   assert.deepEqual(t.taken(), ['onUndo a1']);
 });
 
+test('where Stop was, a drag of the page’s own is let go of as anywhere; and with the whole talk gone the place is the page’s at once', () => {
+  const work: Turn = { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads the scene', state: 'now' }] };
+  const page = dom.document.createElement('button');
+  dom.document.body.append(page);
+  const heard: string[] = [];
+  for (const type of ['pointerdown', 'pointerup', 'click']) page.addEventListener(type, () => heard.push(type));
+  try {
+    const t = talk([work]);
+    const at = { clientX: 70, clientY: 214 };
+    placeAt(t.button('Stop'), { left: 40, top: 200, width: 60, height: 28 });
+    pointer(page, 'pointerdown', 400, { y: 300 });
+    t.give([answer()]);
+    pointer(page, 'pointerup', at.clientX, { y: at.clientY });
+    assert.deepEqual(heard, ['pointerdown', 'pointerup']);
+    // A press that begins there is none, down and up.
+    press(page, at);
+    assert.deepEqual(heard, ['pointerdown', 'pointerup']);
+
+    mock.timers.tick(1000);
+    t.give([work]);
+    placeAt(t.button('Stop'), { left: 40, top: 200, width: 60, height: 28 });
+    t.render(null as unknown as JSX.Element);
+    press(page, at);
+    assert.equal(heard.filter((type) => type === 'click').length, 1);
+  } finally {
+    page.remove();
+  }
+});
+
 test('an answer begins again by itself: a press on its way to Try again is not one on what comes up there', () => {
   const failed = answer({ state: 'failed', reason: 'The picture was too large.' });
   const after = answer({ id: 'a2', changes: CHANGES, undoable: true });

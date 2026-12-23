@@ -388,6 +388,13 @@
     /* An empty place's sentence and its picture, at their widest. */
     --pu-empty-text: 44ch;
     --pu-empty-picture: 560px;
+    /* The sheet of keys: its height, the least width of a column and the room between two, a row, the keyboard beside them.
+       (The ground under the keyboard is the theme's.) */
+    --pu-keyssheet-h: 392px;
+    --pu-keyssheet-column: 248px;
+    --pu-keyssheet-gap: 18px;
+    --pu-keyssheet-row: 24px;
+    --pu-keyssheet-keyboard: 470px;
     /* A talk: the leading of its words, the room between two turns and round them all, the most of its width that what
        the person said takes, the lines a long answer is held at (written by the talk), and how near its end counts as
        being at it. Its size, its lines and how its quiet buttons show change with density (scopes.css). */
@@ -553,6 +560,9 @@
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+
+    /* Under the keyboard of the sheet of keys. */
+    --pu-keyssheet-ground: rgb(0 0 0 / 0.25);
   }
 
   /* --------------------------------------------------------------------------------- tier 2: the light theme */
@@ -639,5 +649,7 @@
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+
+    --pu-keyssheet-ground: var(--pu-ground-sunken);
   }
 }

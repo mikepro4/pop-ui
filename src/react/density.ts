@@ -11,7 +11,8 @@ import { useBrowserLayoutEffect } from './parts.ts';
 
 export type Density = 'compact' | 'comfortable' | 'touch';
 
-const COARSE = '(pointer: coarse)';
+/** The first pointer is a finger: a phone, a tablet. */
+export const COARSE = '(pointer: coarse)';
 
 /** The density in force at `element` (or at the document's root when there is none). */
 export function densityAt(element: Element | null, doc?: Document): Density {

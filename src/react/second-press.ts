@@ -60,21 +60,28 @@ export function guardSecondPress(first: MouseEvent): void {
  * on its way to it is not one on what stands in its place then, so that place takes none for half a second. With `stays`
  * the button is still there, and a press of it by a key or by a screen reader was meant for what it was, too.
  *
+ * What began elsewhere hears that it is let go of there (a drag of the page's own). With the whole talk gone the place is
+ * another, and nobody was on the way to Stop in it.
+ *
  * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
  */
 export function guardPlace(button: Element, stays = false): void {
   const view = button.ownerDocument.defaultView;
   const box = button.getBoundingClientRect();
   if (!view || !box.width) return;
+  const talk = button.closest('.pu-talk');
+  /** Whether the press that goes on began there. */
+  let began = false;
   const heard = (event: Event): void => {
     const at = event as MouseEvent;
     // (Said to go, it is here still: React tries its refs so while an application is developed.)
-    if (at.button > 0 || (!stays && button.isConnected)) return;
+    if (at.button > 0 || (!stays && button.isConnected) || talk?.isConnected === false) return;
     const there =
       event.type === 'click' && !byPointer(at)
         ? button.contains(event.target as Node)
         : at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
-    if (there) quiet(event);
+    if (event.type === 'pointerdown') began = there;
+    if (there && (began || !event.type.endsWith('up'))) quiet(event);
   };
   for (const type of STOPPED) view.addEventListener(type, heard, true);
   setTimeout(() => {

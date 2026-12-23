@@ -45,6 +45,7 @@ import {
   type TreeRow,
 } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
+import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -698,35 +699,35 @@ export function Layers(props: LayersProps): JSX.Element {
     if (event.defaultPrevented || target.closest('input') || !target.closest('.pu-layerrow[role="treeitem"]')) return;
     const at = focusIndex;
     const row = rows[at];
+    const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
     const meta = event.metaKey || event.ctrlKey;
-    const code = event.code;
     const stop = (): void => {
       event.preventDefault();
       event.stopPropagation();
     };
-    if (meta && code === 'KeyF' && !event.shiftKey && !event.altKey) {
+    if (is('⌘ F')) {
       stop();
       // Open already: only the keyboard goes to it. Opening, it takes the keyboard by itself (above).
       if (finding) findField.current?.focus();
       else setFinding(true);
       return;
     }
-    if (meta && code === 'KeyA' && !event.shiftKey && !event.altKey) {
+    if (is('⌘ A')) {
       stop();
       select(rows.map((r) => r.node.id), 'replace');
       return;
     }
-    if (meta && event.shiftKey && code === 'KeyH') {
+    if (is('⇧ ⌘ H')) {
       stop();
       hideAll(ordered);
       return;
     }
-    if (meta && event.shiftKey && code === 'KeyL') {
+    if (is('⇧ ⌘ L')) {
       stop();
       lockAll(ordered);
       return;
     }
-    if (event.altKey && !meta && code === 'KeyL') {
+    if (is('⌥ L') || is('⌥ ⇧ L')) {
       stop();
       if (event.shiftKey) openToSelection();
       else foldEvery();

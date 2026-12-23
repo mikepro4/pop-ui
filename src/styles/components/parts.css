@@ -100,16 +100,17 @@
 
   /* A key, as a tile: in a tooltip, and in a KeyHint. */
   .pu-key-tile {
-    display: inline-grid;
-    place-items: center;
+    display: inline-block;
     min-width: var(--pu-key-tile);
     height: var(--pu-key-tile);
     padding: 0 3px;
     border-radius: var(--pu-radius-sm);
     background: var(--pu-fill-3);
     color: var(--pu-ink-2);
-    font: var(--pu-weight-label) var(--pu-key-tile-type) / 1 var(--pu-font-sans);
+    /* Its line is as tall as itself, which puts the letter in its middle to the pixel. */
+    font: var(--pu-weight-label) var(--pu-key-tile-type) / var(--pu-key-tile) var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
+    text-align: center;
   }
 
   /* Floating parts open on the strong out curve from a little smaller, and only once placed. */

@@ -36,6 +36,8 @@ async function wait(ms: number): Promise<void> {
 }
 
 let undo: (() => void)[] = [];
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => {
   cleanup();
   for (const fn of undo) fn();

@@ -8,7 +8,7 @@ const MessagesContext = createContext<Messages>(MESSAGES);
 
 /** A platform's names are joined, not replaced as a whole: a consumer renames one key and keeps the rest. */
 function joinKeys(above: Messages['keys'], given: Messages['keys']): NonNullable<Messages['keys']> {
-  const out: { [platform in keyof NonNullable<Messages['keys']>]: Record<string, string> } = {};
+  const out: NonNullable<Messages['keys']> = { ...above, ...given };
   for (const platform of ['mac', 'windows', 'linux'] as const) out[platform] = { ...above?.[platform], ...given?.[platform] };
   return out;
 }

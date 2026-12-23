@@ -1,7 +1,7 @@
 // The tooltip: after a rest, at once from the keyboard, never on a touch; one wait along a row; Esc closes it and
 // nothing else; placed and flipped by the window; label or description; the scope of where it was opened.
 import { dom, hearEsc } from './dom.test-helper.ts';
-import { fire, focusByKeys, hover, leave, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
+import { fingerScreen, fire, focusByKeys, hover, leave, mount, placeAt, press, sizeAll, sizeWindow, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
@@ -154,7 +154,7 @@ test('it takes the theme, density, direction and language of the place its contr
   n.unmount();
 });
 
-test('disabled never opens; open forces it; a scroll closes it', async () => {
+test('disabled never opens; open forces it; a scroll that moves its control closes it, one elsewhere does not', async () => {
   const m = mount(h(Tooltip, { label: 'Off', disabled: true, children: h('button', { type: 'button', id: 'b' }) }));
   focusByKeys(m.find('#b')!);
   same(tip(), null);
@@ -162,11 +162,40 @@ test('disabled never opens; open forces it; a scroll closes it', async () => {
   assert.equal(tip()?.textContent, 'On');
   m.unmount();
   const n = row();
+  placeAt(n.find('#one')!, { left: 100, top: 300, width: 24, height: 24 });
   focusByKeys(n.find('#one')!);
-  assert.ok(tip());
+  tip()!.style.left = '5px';
+  for (const what of [n.host, dom.document, dom]) fire(what, new dom.Event('scroll'));
+  assert.equal(tip()?.style.left, '5px', 'nothing moved: it stays, and is not placed again');
+  placeAt(n.find('#one')!, { left: 100, top: 298, width: 24, height: 24 });
   fire(dom, new dom.Event('scroll'));
   same(tip(), null);
   n.unmount();
+});
+
+test('a change of the window’s size closes it; on a phone the browser’s bar or its keyboard takes it along with its control', () => {
+  const m = row();
+  focusByKeys(m.find('#one')!);
+  assert.ok(tip());
+  sizeWindow(dom.innerWidth, dom.innerHeight);
+  same(tip(), null);
+  m.unmount();
+  const off = fingerScreen();
+  const sized = sizeAll('pu-tooltip', 120, 23);
+  try {
+    const n = row();
+    const one = n.find('#one')!;
+    placeAt(one, { left: 100, top: 300, width: 24, height: 24 });
+    focusByKeys(one);
+    assert.equal(tip()!.style.top, `${300 - 8 - 23}px`);
+    placeAt(one, { left: 100, top: 180, width: 24, height: 24 });
+    sizeWindow(dom.innerWidth, dom.innerHeight - 300);
+    assert.equal(tip()?.style.top, `${180 - 8 - 23}px`);
+    n.unmount();
+  } finally {
+    sized();
+    off();
+  }
 });
 
 test('the child keeps its own handlers and ref', () => {

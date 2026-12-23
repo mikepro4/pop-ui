@@ -48,7 +48,7 @@ import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { keySteps } from './key-steps.ts';
 import { byPointer } from './lift-guard.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
@@ -839,7 +839,7 @@ export function Stops(props: StopsProps): JSX.Element {
       return;
     }
     if (event.altKey) return;
-    const picks = matchKeys(event.nativeEvent, 'I', platformOf(event.currentTarget.ownerDocument));
+    const picks = matchKeys(event.nativeEvent, 'I', keyboardOf(event.currentTarget.ownerDocument));
     const takes = takesAway(event);
     if (!takes && !picks && key !== 'Enter') return;
     mine();

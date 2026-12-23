@@ -48,9 +48,12 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
 };
 
 
-/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
+/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut, nor where React's
+ *  root is the document itself, on which the application listens too. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
-  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+  if (event.key !== ' ' && event.key !== 'Enter') return;
+  event.stopPropagation();
+  event.nativeEvent.stopImmediatePropagation();
 }
 
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */

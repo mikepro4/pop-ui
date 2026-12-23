@@ -51,7 +51,7 @@ export type { KeyHintProps } from '../react/key-tiles.ts';
 export { usePlatform } from '../react/key-hint.ts';
 export { formatKeys, saidKeys } from '../react/key-format.ts';
 export type { Platform } from '../react/key-format.ts';
-export { KEYS_MESSAGES } from '../react/keys-messages.ts';
+export { KEYS_MESSAGES } from '../react/keys-sheet-messages.ts';
 export type { KeyMessages } from '../react/keys-messages.ts';
 // The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
 // MessagesProvider's `layers`.
@@ -203,3 +203,16 @@ export type { PaletteProps } from '../react/palette.ts';
 export type { PaletteGroup } from '../react/palette-context.ts';
 export { PALETTE_MESSAGES } from '../react/palette-messages.ts';
 export type { PaletteMessages } from '../react/palette-messages.ts';
+// Keys: the one place a key is bound, by what it types on the keyboard in hand; the table of an application's keys, checked as it
+// is defined, and the provider that gives it to every binding and to the button beside one; and the sheet that shows them all.
+// Its words are KEYS_MESSAGES too.
+export { useKeys, useQuietKeys } from '../react/use-keys.ts';
+export type { KeyBinding, KeyHandler, UseKeysOptions } from '../react/use-keys.ts';
+export { matchKeys } from '../react/match-keys.ts';
+export type { KeyFacts, KeyPress } from '../react/match-keys.ts';
+export { defineKeys, keyClashes } from '../react/key-table.ts';
+export type { KeyClash, KeyRow, KeySettled, KeyTable, KeyTableDefinition } from '../react/key-table.ts';
+export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider.ts';
+export type { KeysProviderProps } from '../react/keys-provider.ts';
+export { KeysSheet } from '../react/keys-sheet.ts';
+export type { KeysSheetProps } from '../react/keys-sheet.ts';

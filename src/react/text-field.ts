@@ -35,7 +35,7 @@ import { useFrameMessages } from './frame-messages.ts';
 import { growField, growsItself } from './grow-field.ts';
 import { IconButton } from './icon-button.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { controlAt, MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
@@ -241,7 +241,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       return;
     }
     const { nativeEvent: press } = event;
-    const os = platformOf(element.ownerDocument);
+    const os = keyboardOf(element.ownerDocument);
     const redo = matchKeys(press, '⇧ ⌘ Z', os) || (os !== 'mac' && matchKeys(press, '⌘ Y', os));
     if (redo || matchKeys(press, '⌘ Z', os)) {
       // The browser undoes the typing first; with nothing typed the key is the application's.

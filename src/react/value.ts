@@ -18,6 +18,7 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
+import { askKeys } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
@@ -348,7 +349,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
       if (wiring.onMenuKey?.(event.currentTarget)) event.preventDefault();
       return;
     }
-    if (look === 'track' && wiring.onKey && (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !props.disabled) {
+    if (look === 'track' && wiring.onKey && !event.repeat && !props.disabled && askKeys(event.nativeEvent, event.currentTarget.ownerDocument)('K')) {
       event.preventDefault();
       wiring.onKey();
       return;

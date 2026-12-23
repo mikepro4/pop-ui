@@ -60,6 +60,7 @@ import {
   type Stage,
 } from './lights-edit.ts';
 import { createLive, LiveLightsContext, type LiveStore } from './lights-live.ts';
+import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
@@ -1751,11 +1752,12 @@ export function Lights(props: LightsProps): JSX.Element {
     const target = event.target as Element;
     if (!root.current?.contains(target) || isTyping(target) || target.closest('[role="menu"]')) return;
     const command = event.metaKey || event.ctrlKey;
+    const is = askKeys(event.nativeEvent, target.ownerDocument);
     const lightId = target.getAttribute('data-light');
-    if (command && !event.shiftKey && !event.altKey && (event.key === 'a' || event.key === 'A')) {
+    if (is('⌘ A')) {
       event.preventDefault();
       control.choose(idsNow());
-    } else if (command && !event.shiftKey && !event.altKey && (event.key === 'd' || event.key === 'D')) {
+    } else if (is('⌘ D')) {
       event.preventDefault();
       duplicate(targets(lightId ?? undefined));
     } else if ((event.key === 'Backspace' || event.key === 'Delete') && !command && !event.defaultPrevented) {

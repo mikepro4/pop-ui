@@ -2,7 +2,7 @@
 // given back before a line runs; submenus; a press outside; a right click on a line; placement; the scope it was
 // opened in; a scroll or a resize; its place on the layer stack; its states.
 import { dom, hearEsc } from './dom.test-helper.ts';
-import { fire, hover, mount, placeAt, press, rightClick, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
+import { fingerScreen, fire, hover, mount, placeAt, press, rightClick, sizeAll, sizeWindow, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
@@ -435,16 +435,160 @@ test('placed by its laid-out size, not by the size its opening scale draws it at
   m.unmount();
 });
 
-test('a scroll outside it or a change of the window’s size closes it and gives focus back; its own scroll does not', () => {
+test('a scroll that moves what it stands at, or a change of the window’s size, closes it and gives focus back; its own scroll does not', () => {
   for (const close of ['scroll', 'resize']) {
     const m = withTrigger([]);
-    typeKey(m.find('#trigger')!, 'ArrowDown');
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+    typeKey(trigger, 'ArrowDown');
     fire(panel()!, new dom.Event('scroll'));
     assert.ok(panel(), 'a long menu scrolling its own lines stays open');
+    if (close === 'scroll') placeAt(trigger, { left: 100, top: 298, width: 80, height: 24 });
     fire(close === 'scroll' ? dom.document.body : dom, new dom.Event(close, { bubbles: close === 'scroll' }));
     same(panel(), null, close);
-    same(active(), m.find('#trigger'), close);
+    same(active(), trigger, close);
     m.unmount();
+  }
+});
+
+test('what scrolls elsewhere is nothing to it, by whatever hand: open it stays, and where it is', () => {
+  const m = withTrigger([]);
+  const trigger = m.find('#trigger')!;
+  placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+  typeKey(trigger, 'ArrowDown');
+  panel()!.style.left = '5px';
+  // A list that keeps to its own end, a panel gone to its top; and what holds the trigger, heard late, with nothing moved.
+  for (const what of [m.find('#elsewhere')!, m.host, dom.document, dom]) {
+    for (let i = 0; i < 3; i += 1) fire(what, new dom.Event('scroll'));
+    assert.ok(panel());
+  }
+  same(active(), line('reset'), 'the keyboard is in it still');
+  assert.equal(panel()!.style.left, '5px', 'and it is not placed again');
+  // Half a pixel is a browser's rounding. Across counts as well as up.
+  placeAt(trigger, { left: 100, top: 299.5, width: 80, height: 24 });
+  fire(dom.document, new dom.Event('scroll'));
+  assert.ok(panel());
+  placeAt(trigger, { left: 98, top: 300, width: 80, height: 24 });
+  fire(dom.document, new dom.Event('scroll'));
+  same(panel(), null);
+  m.unmount();
+});
+
+test('what it stands at may be moved along by a script a moment after the scroll: it closes in that frame, and asks no more once closed', () => {
+  const frames: FrameRequestCallback[] = [];
+  const { requestAnimationFrame, cancelAnimationFrame } = dom;
+  dom.requestAnimationFrame = (run) => frames.push(run);
+  dom.cancelAnimationFrame = (id) => void (id && delete frames[id - 1]);
+  try {
+    const m = withTrigger([]);
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+    typeKey(trigger, 'ArrowDown');
+    fire(dom.document, new dom.Event('scroll'));
+    fire(m.find('#elsewhere')!, new dom.Event('scroll'));
+    assert.equal(frames.length, 1, 'asked once a frame, however much scrolls');
+    act(() => frames.pop()!(0));
+    assert.ok(panel(), 'nothing has moved');
+    fire(dom.document, new dom.Event('scroll'));
+    placeAt(trigger, { left: 100, top: 240, width: 80, height: 24 });
+    assert.ok(panel());
+    act(() => frames.pop()!(0));
+    same(panel(), null);
+    // Closed by another way with a question still open: it is taken back.
+    typeKey(trigger, 'ArrowDown');
+    fire(dom.document, new dom.Event('scroll'));
+    typeKey(active()!, 'Escape');
+    assert.equal(frames.filter(Boolean).length, 0);
+    m.unmount();
+  } finally {
+    Object.assign(dom, { requestAnimationFrame, cancelAnimationFrame });
+  }
+});
+
+test('opened at a point, it closes when what the point was over goes from under it: moved, or scrolled inside there', () => {
+  const at = { x: 140, y: 310 };
+  let shown = true;
+  const page = (from: boolean) =>
+    h(
+      'div',
+      null,
+      h('div', { id: 'list' }),
+      h('div', { id: 'row' }, h('div', { id: 'code' }), h('div', { id: 'strip' })),
+      h(Menu, { label: 'Row', items: lines([]), open: shown, anchor: { ...at, ...(from ? { from: dom.document.getElementById('row') } : {}) }, onOpenChange: (open: boolean) => void (shown = open) }),
+    );
+  const found = Object.getOwnPropertyDescriptor(dom.document, 'elementFromPoint');
+  for (const from of [true, false]) {
+    for (const [what, closes] of [['row', true], ['code', true], ['strip', false], ['list', false], ['late', false]] as const) {
+      shown = false;
+      const m = mount(page(from));
+      const row = m.find('#row')!;
+      placeAt(row, { left: 100, top: 300, width: 400, height: 80 });
+      placeAt(m.find('#code')!, { left: 120, top: 304, width: 200, height: 40 });
+      placeAt(m.find('#strip')!, { left: 340, top: 304, width: 100, height: 40 });
+      // The row stays over a list that scrolls under it, and is no part of it (a bar over a grid).
+      placeAt(m.find('#list')!, { left: 0, top: 0, width: 800, height: 700 });
+      // With nothing named, what the point was over is asked of the page.
+      dom.document.elementFromPoint = () => (from ? null : row);
+      shown = true;
+      m.render(page(from));
+      assert.ok(panel());
+      if (what === 'row') placeAt(row, { left: 100, top: 280, width: 400, height: 80 });
+      fire(what === 'row' || what === 'late' ? dom.document : m.find(`#${what}`)!, new dom.Event('scroll'));
+      assert.equal(shown, !closes, `${what}, ${from ? 'from it' : 'a bare point'}`);
+      m.unmount();
+    }
+  }
+  if (found) Object.defineProperty(dom.document, 'elementFromPoint', found);
+  else delete (dom.document as unknown as Record<string, unknown>)['elementFromPoint'];
+  // Over nothing the page can name, any scroll closes it but its own.
+  shown = true;
+  const bare = mount(h(Menu, { label: 'Page', items: lines([]), open: true, anchor: at, onOpenChange: (open: boolean) => void (shown = open) }));
+  fire(panel()!, new dom.Event('scroll'));
+  assert.ok(shown);
+  fire(dom.document.body, new dom.Event('scroll'));
+  assert.ok(!shown);
+  bare.unmount();
+});
+
+test('on a phone the page moved a little by the browser’s bar or its keyboard takes the menu along; out of sight, turned, or a list scrolled closes it', () => {
+  const off = fingerScreen();
+  const { innerWidth, innerHeight } = dom;
+  const sized = sizeAll('pu-menu', 220, 120);
+  const open = () => {
+    const m = withTrigger([]);
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+    typeKey(trigger, 'ArrowDown');
+    assert.equal(panel()!.style.top, '330px');
+    return { m, trigger, to: (top: number) => placeAt(trigger, { left: 100, top, width: 80, height: 24 }) };
+  };
+  try {
+    const { m, to } = open();
+    to(250);
+    fire(dom.document, new dom.Event('scroll'));
+    assert.equal(panel()?.style.top, '280px', 'the bar: with its trigger, 50 px higher');
+    to(240);
+    sizeWindow(innerWidth, innerHeight - 300);
+    assert.equal(panel()?.style.top, '270px', 'the keyboard');
+    same(active(), line('reset'), 'and its line keeps the keyboard');
+    to(-60);
+    fire(dom.document, new dom.Event('scroll'));
+    same(panel(), null, 'its trigger is out of sight');
+    m.unmount();
+
+    const turned = open();
+    sizeWindow(innerHeight, innerWidth);
+    same(panel(), null, 'turned');
+    turned.m.unmount();
+
+    const list = open();
+    list.to(280);
+    fire(list.m.host, new dom.Event('scroll'));
+    same(panel(), null, 'its row went with the list that a finger scrolled');
+    list.m.unmount();
+  } finally {
+    sized();
+    off();
   }
 });
 
@@ -666,5 +810,59 @@ test('a second line that arrives or changes while the menu is open is drawn', ()
   assert.equal(dom.document.querySelector('.pu-menu__more')?.textContent, 'From this device');
   m.render(menu('From this computer'));
   assert.equal(dom.document.querySelector('.pu-menu__more')?.textContent, 'From this computer');
+  m.unmount();
+});
+
+test('on a phone what the browser moves a script may move on in that frame: the menu goes along still; and below the window its trigger is out of sight too', () => {
+  const off = fingerScreen();
+  const sized = sizeAll('pu-menu', 220, 120);
+  const frames: FrameRequestCallback[] = [];
+  const { requestAnimationFrame, cancelAnimationFrame, innerHeight } = dom;
+  dom.requestAnimationFrame = (run) => frames.push(run);
+  dom.cancelAnimationFrame = () => {};
+  try {
+    const m = withTrigger([]);
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+    typeKey(trigger, 'ArrowDown');
+    fire(dom.document, new dom.Event('scroll'));
+    placeAt(trigger, { left: 100, top: 250, width: 80, height: 24 });
+    act(() => frames.pop()!(0));
+    assert.equal(panel()?.style.top, '280px');
+    placeAt(trigger, { left: 100, top: innerHeight + 10, width: 80, height: 24 });
+    fire(dom.document, new dom.Event('scroll'));
+    same(panel(), null);
+    m.unmount();
+  } finally {
+    Object.assign(dom, { requestAnimationFrame, cancelAnimationFrame });
+    sized();
+    off();
+  }
+});
+
+test('open at one point and then at another: it closes with what is under the second, and not with what was under the first', () => {
+  let shown = false;
+  const page = (at: string | null) =>
+    h(
+      'div',
+      null,
+      h('div', { id: 'one' }),
+      h('div', { id: 'two' }),
+      h(Menu, { label: 'Row', items: lines([]), open: shown, anchor: { x: 140, y: at === 'two' ? 410 : 310, from: at ? dom.document.getElementById(at) : null }, onOpenChange: (open: boolean) => void (shown = open) }),
+    );
+  const m = mount(page(null));
+  const to = (id: string, top: number): void => placeAt(m.find(`#${id}`)!, { left: 100, top, width: 400, height: 80 });
+  to('one', 300);
+  to('two', 400);
+  shown = true;
+  m.render(page('one'));
+  m.render(page('two'));
+  assert.ok(panel());
+  to('one', 280);
+  fire(dom.document, new dom.Event('scroll'));
+  assert.ok(shown);
+  to('two', 380);
+  fire(dom.document, new dom.Event('scroll'));
+  assert.ok(!shown);
   m.unmount();
 });
