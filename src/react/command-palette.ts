@@ -55,7 +55,6 @@ import { useLatest } from './use-pointer-drag.ts';
 import { goBack, wayBack } from './way-back.ts';
 
 export type { PaletteItem, PaletteSource } from './command-sources.ts';
-export { scorePaletteItem } from './command-find.ts';
 
 export type CommandPaletteProps = {
   open: boolean;

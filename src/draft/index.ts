@@ -215,3 +215,11 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// The command palette: one field over the window for doing and going, over the commands of the menus' registry and whatever else the
+// application lists. Its words are COMMAND_MESSAGES, replaced through MessagesProvider's `overlays` with the other surfaces'. With it,
+// how well a row answers what is typed, a sum with nothing in it of React or of a page.
+export { CommandPalette } from '../react/command-palette.ts';
+export type { CommandPaletteProps, PaletteItem, PaletteSource } from '../react/command-palette.ts';
+export { scorePaletteItem } from '../react/command-find.ts';
+export { COMMAND_MESSAGES } from '../react/command-messages.ts';
+export type { CommandMessages } from '../react/command-messages.ts';

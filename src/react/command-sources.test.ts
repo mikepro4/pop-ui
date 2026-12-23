@@ -121,6 +121,28 @@ test('what it said of the words before stands meanwhile, as far as it answers th
   assert.deepEqual(log, ['Hotel'], 'and is run as any other');
 });
 
+test('a source that had nothing does not come and go as it is asked again, and that there is nothing is said only once each has answered', async () => {
+  const pages = slow('pages', 'Pages');
+  shown(quick('files', 'Files', 'A title'), pages.source);
+  await pages.asked[0]!.give();
+  assert.deepEqual(listed(), ['Files: A title']);
+  await typeInto(field(), 'ti');
+  assert.deepEqual(listed(), ['Files: A title']);
+  const list = q('[role="listbox"]');
+  assert.equal(list.getAttribute('aria-busy'), 'true', 'a reader can ask whether that is all');
+  await typeInto(field(), 'tim');
+  assert.deepEqual(listed(), ['Pages: ·']);
+  await pass(1000);
+  assert.ok(q('.pu-command__none') === null && said() === '');
+  await pages.asked[2]!.give();
+  assert.deepEqual(listed(), []);
+  assert.ok(!list.hasAttribute('aria-busy'));
+  const none = q('.pu-command__none').textContent!;
+  assert.match(none, /tim/);
+  await pass(300);
+  assert.equal(said(), none);
+});
+
 test('nothing that comes late moves the row in hand, nor what stands before it; the best row is taken by the next letter', async () => {
   const pages = slow('pages', 'Pages');
   const layers = slow('layers', 'Layers');
