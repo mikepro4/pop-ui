@@ -212,6 +212,32 @@ test('the page scrolled under a drag: the area is measured once, and the thing i
   await up({ x: 342, y: 300 });
 });
 
+test('an area that is pushed aside under a press, as large as it was: what is dragged goes as far as the hand, whoever asks where it stands', async () => {
+  const list = dom.document.body.appendChild(dom.document.createElement('div'));
+  const ASKS: Record<string, (s: Stage) => void> = {
+    'the application asks where the pointer is': (s) => void s.kit.surface.toFrame({ x: 300, y: 300 }),
+    'a list beside it goes to what was chosen': () => void list.dispatchEvent(new dom.Event('scroll')),
+  };
+  for (const [who, ask] of Object.entries(ASKS)) {
+    const s = stage();
+    s.take({ press: () => noted(s, 'thing', { begin: () => void ((laid.now.left -= 150), (laid.now.top += 48)) }) });
+    const [was, from] = [drawnAt(), { x: 300, y: 300 }];
+    const at = onUnits(from, was);
+    await down(from);
+    for (const by of [4, 60]) {
+      await act(async () => ask(s));
+      await move({ x: from.x + by, y: from.y });
+      assert.ok(near(s.spots.at(-1)!.at.x, at.x + by) && near(s.spots.at(-1)!.at.y, at.y), `${who}, ${by}`);
+    }
+    await up({ x: 360, y: 300 });
+    await wait(300);
+    assert.deepEqual([drawnAt(), s.views.length], [was, 0], 'and it stands in its area as it did');
+    cleanup();
+    Object.assign(laid.now, AREA);
+  }
+  list.remove();
+});
+
 test('Esc, a lost pointer and a window that is left cancel; what is left of the press says nothing', async () => {
   const s = stage();
   s.take({ press: () => noted(s, 'thing', { cursor: 'arrow' }) });

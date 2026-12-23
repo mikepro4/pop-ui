@@ -96,8 +96,9 @@ export type Surface = {
   /** A hand is on the picture: until `unpin`, only that hand moves it. What the press chose may open a panel beside the
    *  picture, or a sheet under it: the picture stays where it is in the page, under the hand, and is fitted to its new area
    *  as the hand lets go. A zoom that is asked for waits as long; a view that is given, until something is dragged
-   *  (`drags`): from then on the application may scroll the picture, and what is dragged stays under the hand. */
-  pin(drags: () => boolean): void;
+   *  (`drags`): from then on the application may scroll the picture, and what is dragged stays under the hand. So may the
+   *  page (`scrolled`): it takes the picture along, where anything else that pushes its area does not. */
+  pin(drags: () => boolean, scrolled: () => boolean): void;
   unpin(): void;
 
   attach(area: HTMLElement, over: HTMLElement): () => void;
@@ -146,7 +147,7 @@ export function createSurface(first: View = FIT): Surface {
   /** While a hand is on the picture: the frame and the area it was pinned in, whether either has another size by now, how far
    *  the picture's corner has been moved in the area to stay where it was in the page; and what was given meanwhile, and the
    *  zoom asked for after it. */
-  let pinned: { frame: Size; area: Area; drags: () => boolean; late: boolean; by: Point; given: View | null; then: (() => void) | null } | null = null;
+  let pinned: { frame: Size; area: Area; drags: () => boolean; scrolled: () => boolean; late: boolean; by: Point; given: View | null; then: (() => void) | null } | null = null;
   let frameAsked = 0;
   /** The frame in which the area has been measured, until it is over. */
   let measuredIn = 0;
@@ -226,10 +227,13 @@ export function createSurface(first: View = FIT): Surface {
       look = lookOf(view, frame, area);
       paintNow();
       publish();
-    } else if (before.width !== next.width || before.height !== next.height) {
-      if (pinned) stay({ x: (before.left - next.left) / next.scaleX, y: (before.top - next.top) / next.scaleY });
-      else refit({ frame, area: before });
-    } else if (drawn) drawn = { ...drawn, area };
+      return;
+    }
+    const sized = before.width !== next.width || before.height !== next.height;
+    const pushed = sized || ((before.left !== next.left || before.top !== next.top) && !pinned?.scrolled());
+    if (pinned && pushed) stay({ x: (before.left - next.left) / next.scaleX, y: (before.top - next.top) / next.scaleY });
+    else if (sized) refit({ frame, area: before });
+    else if (drawn) drawn = { ...drawn, area };
   };
   /** Under a hand the picture is where it was in the page, though the area's corner is not. */
   const stay = (by: Point): void => {
@@ -429,8 +433,8 @@ export function createSurface(first: View = FIT): Surface {
       glide = null;
       paintNow();
     },
-    pin(drags) {
-      if (area) pinned = { frame, area, drags, late: false, by: { x: 0, y: 0 }, given: null, then: null };
+    pin(drags, scrolled) {
+      if (area) pinned = { frame, area, drags, scrolled, late: false, by: { x: 0, y: 0 }, given: null, then: null };
     },
     unpin() {
       const was = pinned;
@@ -489,7 +493,7 @@ export function createSurface(first: View = FIT): Surface {
         return;
       }
       // It is meant for the area as it is by now.
-      if (pinned) surface.pin(pinned.drags);
+      if (pinned) surface.pin(pinned.drags, pinned.scrolled);
       view = next;
       if (!area) return;
       put(lookOf(view, frame, area));

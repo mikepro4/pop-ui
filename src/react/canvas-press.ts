@@ -344,7 +344,8 @@ export function createPresses(surface: Surface): Presses {
           if (press === p && p.frame && !p.waiting) move(p);
         });
       };
-      const scrolled = (): void => void (p.scrolled = true);
+      // A list beside the picture that goes to what was chosen on it takes the picture nowhere.
+      const scrolled = ({ target }: Event): void => void (p.scrolled ||= (target as Partial<Node>).contains?.(area) ?? true);
       // Heard after the engine, whose own listeners are on the window already: it has said what it had to. What it has
       // nothing to say of (a press that had not travelled) is over all the same.
       const lifted = (e: PointerEvent): void => {
@@ -371,7 +372,7 @@ export function createPresses(surface: Surface): Presses {
         view.removeEventListener('blur', lost);
       };
       press = p;
-      surface.pin(() => p.owner !== null);
+      surface.pin(() => p.owner !== null, () => p.scrolled);
       rests = touch ? null : { page: { x: event.clientX, y: event.clientY }, keys: at };
       for (const taker of [...takers]) {
         const grab = taker.press?.(from);
