@@ -54,6 +54,10 @@ import { PanelGroup } from './panel-group.ts';
 import { PictureField } from './picture-field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { Popover } from './popover.ts';
+import { ProgressRing } from './progress-ring.ts';
+import { ReadinessBadge } from './readiness-badge.ts';
+import { ReadinessList } from './readiness-list.ts';
+import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
 import { ScenesView } from './scenes-view.ts';
 import { Scrollbars } from './scrollbars.ts';
@@ -132,6 +136,8 @@ const LIGHTS = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 1.78, reading: '
 const KINDS = { t: { name: 'Text', icon: Icon, hue: 1 } };
 const NODES = [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }];
 const TABS = [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion' }];
+const NEEDED = createReadiness();
+NEEDED.set({ id: 'f', kind: 'font', name: 'Sans One', state: 'failed', reason: 'The server did not answer' });
 const OPTIONS = [{ id: 'o', name: 'Dusk', why: 'Softer', picture: h('i') }, { id: 'p', name: 'Noon', why: 'Harder', picture: h('i') }];
 
 /** What stands on a timeline's moments, in one. */
@@ -201,6 +207,9 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   PictureField: (n, ref) => h(PictureField, { label: 'Photo', value: { name: `boat ${n}.png` }, onChoose: () => on(), ref } as never),
   PlainLights: (n, ref) => h(PlainLights, { value: { ...LIGHTS, turn: n }, ratio: 1.78, ref } as never),
   Popover: (n, ref) => h(Popover, { label: 'Key', open: true, onOpenChange: on, trigger: h('button', { type: 'button' }, 'Key'), children: `words ${n}`, ref } as never),
+  ProgressRing: (n) => h(ProgressRing, { value: n / 40, label: 'Export' } as never),
+  ReadinessBadge: (n) => h(ReadinessBadge, { store: NEEDED, rest: `Saved ${n}`, onOpen: () => on() } as never),
+  ReadinessList: (n) => h(ReadinessList, { store: NEEDED, kinds: { font: { name: 'Font', plural: `Fonts ${n}` } }, anchor: { x: 10, y: 10 }, onPick: () => on(), onRetry: () => on(), onClose: () => on() } as never),
   RestOptions: (n, ref) => h(RestOptions, { label: 'Others', options: [{ id: 'o', name: `Item ${n}`, why: 'Softer', picture: h('i') }], onKeep: () => on(), ref } as never),
   ScenesView: (n, ref) => h(Timeline, { length: 4, fps: 24, time: n / 24, onTime: () => on(), rows: [] } as never, h(ScenesView, { scenes: [{ id: 'a', name: `The harbour ${n}`, seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 0.2 }, { id: 'c', name: 'Home', seconds: 12 }], open: 'a', onOpen: () => on(), onLengthCommit: () => on(), onOrderCommit: () => on(), acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }], ref } as never, h(Minimap))),
   Scrollbars: (n) => h('div', null, h(Scrollbars), h('div', { 'data-wheel': 'x' }, `Strip ${n}`)),
@@ -233,7 +242,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'Scrollbars', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'ProgressRing', 'ReadinessBadge', 'ReadinessList', 'Scrollbars', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 

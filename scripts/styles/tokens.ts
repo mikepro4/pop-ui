@@ -8,8 +8,10 @@ import { STYLES_DIR, declared, loadSheets, readRanges } from './css.ts';
 
 export const TOKENS_FILE = STYLES_DIR + 'tokens.ts';
 
-/** Properties that only feed the rules that make roles (tokens.css says which): not for a consumer to read or set. */
+/** Properties that only feed the rules that make roles (tokens.css says which): not for a consumer to read or set. (The
+ *  share of a load is no such share: it is written for whoever draws it.) */
 export function isInternal(name: string): boolean {
+  if (name === '--pu-ready-share') return false;
   return name.startsWith('--pu-scope-') || name.endsWith('-lift') || name.endsWith('-share') || name === '--pu-cursor-now';
 }
 

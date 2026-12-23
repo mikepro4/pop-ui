@@ -995,6 +995,40 @@ test('keys, from dist: a table is data, what binds it and shows it renders on a 
   }
 });
 
+test('what a piece waits for, from dist: the store needs no page, the badge is at rest on a server, a ring is drawn at its share, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['createReadiness', 'useReadiness', 'ReadinessBadge', 'ReadinessList', 'ProgressRing']) assert.equal(typeof draft[name], 'function', name);
+  const store = draft.createReadiness();
+  store.set({ id: 'a', name: 'Harbour.jpg', kind: 'picture', state: 'loading', bytes: 9_000_000, got: 4_500_000 });
+  store.set({ id: 'b', name: 'Chorus.wav', kind: 'sound', state: 'ready', bytes: 1_000_000 });
+  assert.equal(Number(store.get().share.toFixed(6)), 0.55);
+  assert.deepEqual([store.get().total, store.get().ready, store.get().shown], [2, 1, false]);
+  const html = renderToString(
+    h('div', null,
+      h(draft.ReadinessBadge, { store, rest: h('i', null, 'Saved'), onOpen() {} }),
+      h(draft.ReadinessList, { store, kinds: {}, open: false }),
+      h(draft.ProgressRing, { value: 0.4, label: 'Export' }),
+    ),
+  );
+  assert.match(html, /<span class="pu-readybadge"><i>Saved<\/i><\/span>/);
+  assert.match(html, /role="progressbar" aria-label="Export"[^>]*aria-valuenow="40"/);
+  for (const f of ['react/readiness-store.js', 'react/readiness-model.js']) assert.ok(!/\bdocument\b|\bwindow\b|from ['"]react/.test(read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/${f} needs a page`);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): the store 2059, the ring 291, the
+  // badge with its tooltip 9493, the list with the popover, its sheet, the menu, the button and the choice 36958, all of
+  // them 39924; each ceiling a tenth over the first measure. Beside parts that have those already they add 8.3 kB.
+  const ceilings = { createReadiness: 2270, ProgressRing: 330, ReadinessBadge: 10290, ReadinessList: 40100, 'createReadiness, ReadinessBadge, ReadinessList, ProgressRing': 43400 };
+  for (const [names, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+  }
+});
+
 test('what is said, from dist: a talk with every kind of turn, its steps, its jobs and its choices render on a server, and each is within its ceiling (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

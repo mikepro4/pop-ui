@@ -239,6 +239,20 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// What a large piece still waits for: a store that every loader tells, the badge and the list that read it, and the ring
+// for any part that knows its share. The store needs neither React nor a page. Their words are FEEDBACK_MESSAGES,
+// replaced through MessagesProvider's `feedback`.
+export { createReadiness } from '../react/readiness-store.ts';
+export type { Need, NeedState, Readiness, ReadinessOptions, ReadinessSnapshot } from '../react/readiness-store.ts';
+export { useReadiness } from '../react/use-readiness.ts';
+export { ReadinessBadge } from '../react/readiness-badge.ts';
+export type { ReadinessBadgeProps } from '../react/readiness-badge.ts';
+export { ReadinessList } from '../react/readiness-list.ts';
+export type { ReadinessKind, ReadinessListProps } from '../react/readiness-list.ts';
+export { ProgressRing } from '../react/progress-ring.ts';
+export type { ProgressRingProps } from '../react/progress-ring.ts';
+export { FEEDBACK_MESSAGES } from '../react/feedback-messages.ts';
+export type { FeedbackMessages } from '../react/feedback-messages.ts';
 // The command palette: one field over the window for doing and going, over the commands of the menus' registry and whatever else the
 // application lists. Its words are COMMAND_MESSAGES, replaced through MessagesProvider's `overlays` with the other surfaces'. With it,
 // how well a row answers what is typed, a sum with nothing in it of React or of a page.

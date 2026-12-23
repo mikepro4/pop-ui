@@ -43,6 +43,8 @@ import { Pair } from './pair.ts';
 import { Palette } from './palette.ts';
 import { PanelGroup } from './panel-group.ts';
 import { Panel } from './panel.ts';
+import { ReadinessBadge } from './readiness-badge.ts';
+import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
 import { ScenesView } from './scenes-view.ts';
 import { Section } from './section.ts';
@@ -95,6 +97,8 @@ const library = (more = {}): ReactNode => h(LibraryBrowser, { open: true, onOpen
 const eases = (layout: 'dock' | 'sheet' | 'strip'): ReactNode => h(EaseLibrary, { layout, value: 'out', first: [{ name: 'Slowing', ease: 'out' }], onPick: tell, onSave: tell });
 const places = [{ id: 'a', label: 'Start', icon: LockIcon }, { id: 'b', label: 'Drafts', icon: LockIcon, href: '#drafts' }];
 const chat = (housing: 'floating' | 'folded'): ReactNode => h(Chat, { housing, onHousing: tell, title: 'The harbour', list: 'The others', last: 'It is wider now', composer: h(Composer, { onSend: tell }), children: 'What is said' });
+const waits = createReadiness({ showAfter: 0 });
+waits.set({ id: 'a', kind: 'k', name: 'Night harbour', state: 'failed' });
 const film = h(ScenesView, { scenes: [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Home', seconds: 8 }], open: 'a', onOpen: tell, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] });
 const menu = h(Menu, { label: 'Layer', anchor: { x: 9, y: 9 }, open: true, items: [{ id: 'a', label: 'Rename', onSelect: tell }] });
 
@@ -166,6 +170,7 @@ const LINES: readonly Line[] = [
   { of: 'composer', at: '.pu-composer__send', part: h(Composer, { onSend: tell }) },
   { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
   { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
+  { of: 'readiness-badge', at: '.pu-readybadge__button', part: h(ReadinessBadge, { store: waits, onOpen: tell }) },
   { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, form: 'phone' }) },
   { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: tell }, groups: [{ id: 'g', items: places }] }) },

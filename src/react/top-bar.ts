@@ -476,14 +476,21 @@ export function TopBar(props: TopBarProps): JSX.Element {
       items: mainLines,
       trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
     });
-    // The title and its state under it are one target (a press renames), 44 px tall.
+    // The title and its state under it are one target (a press renames), 44 px tall. The state is drawn over that button
+    // and not in it: a control of its own there (a badge that opens a list) takes its own presses.
     const under = visiting ? words.notSaved : status;
     const underNode = under !== undefined && under !== null ? h('span', { className: 'pu-topbar__under' }, under) : null;
+    const line = h('span', { className: 'pu-topbar__line' }, title);
     const name =
       titleField ??
-      (onRename
-        ? h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, h('span', { className: 'pu-topbar__line' }, title), underNode)
-        : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, h('span', { className: 'pu-topbar__line' }, title), underNode));
+      h(
+        'div',
+        { className: 'pu-topbar__named', 'data-under': underNode ? '' : undefined },
+        onRename
+          ? h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, line)
+          : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, line),
+        underNode,
+      );
     return h(
       'div',
       { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, 'data-menu': 'bar', 'data-menu-name': barLabel },

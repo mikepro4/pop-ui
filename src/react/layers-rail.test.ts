@@ -187,6 +187,21 @@ test('in a docked panel’s rail one button opens the layers, the dock’s own; 
   assert.equal(outside.all('.pu-layersrail__tools, .pu-layersrail__rule').length, 0);
 });
 
+test('what a layer loads goes round its picture: a spinner in the middle while nobody knows how much, then the ring of its share', () => {
+  layout();
+  const g = got();
+  const nodes: LayerNode[] = [
+    { id: 'w', kind: 'text', name: 'Waits', marks: { loading: 'waiting' } },
+    { id: 's', kind: 'text', name: 'Comes', marks: { loading: 0.4 } },
+    { id: 'n', kind: 'text', name: 'Here' },
+  ];
+  mount(h(Rail, { got: g, nodes }));
+  const at = (id: string): HTMLElement | null => tile(id).querySelector<HTMLElement>('.pu-layersrail__waiting');
+  assert.deepEqual([at('w')!.children.length, at('w')!.querySelector('.pu-spinner') !== null], [1, true]);
+  assert.deepEqual([at('s')!.children.length, at('s')!.querySelector<HTMLElement>('.pu-ring')!.style.getPropertyValue('--pu-ready-share')], [1, '0.4']);
+  assert.ok(at('n') === null);
+});
+
 test('a press chooses (replace), ⇧ adds, the command key toggles; a group is chosen when a layer inside it is, and says its count', () => {
   layout();
   const g = got();
