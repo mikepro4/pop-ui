@@ -220,5 +220,10 @@ export type { TurnHandleProps } from '../react/turn-handle.ts';
 export { invertTransform, transformBox } from '../react/canvas-transform.ts';
 export type { HandleAt, Transform } from '../react/canvas-transform.ts';
 export type { HowChosen } from '../react/press-rules.ts';
+// What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
+// offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
+export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';
+export type { Cursor, Grab, Spot, Taker } from '../react/canvas-press.ts';
+export type { MenuPlace } from '../react/part-menu.ts';
 export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
 export type { CanvasMessages } from '../react/canvas-messages.ts';
