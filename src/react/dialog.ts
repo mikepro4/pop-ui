@@ -7,8 +7,8 @@
 // under the touch scope it is a Sheet, with the sheet's drag, its Back and its keyboard; where the keyboard goes back
 // to is way-back.ts's. What is here is the window, and what a question needs that a panel does not:
 //
-//   - What was under way as it opened does not answer it (↵ held from the press that opened it, the second press of a
-//     double click, a finger already down as it came), and what closes it does not press what was under it.
+//   - What was under way as it opened does not answer it (the ↵ that opened it, held or not, the second press of a double
+//     click, a finger already down as it came), and what closes it does not press what was under it.
 //   - The page waits whole. It does not scroll under it, and a key pressed in it is not the application's too: ⌫ over
 //     "Delete 3 layers?" does not ask to delete them again. Nor is what draws it pressed with it, a row that opens at a
 //     press and asks its question in itself.
@@ -48,8 +48,8 @@ import { useMessages } from './messages-provider.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
-import { guardHeldKey, guardSecondPress, SECOND_MS } from './second-press.ts';
-import { CLOSE_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
+import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
+import { CLOSE_MS, DIM_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { goBack, keepWay, take, wayBack, type WayBack } from './way-back.ts';
 
@@ -96,9 +96,9 @@ export type DialogWays = {
   onGone?(): void;
 };
 
-/** How long a closing window stays drawn, in ms (--pu-duration-close). */
-const WINDOW_CLOSE_MS = 100;
 const FIT: readonly Detent[] = ['fit'];
+/** What a browser lights up as a finger comes down on it. */
+const LIGHTS = 'a, button, input, label, select, summary, textarea';
 
 /**
  * An event that goes no further up React's tree, which hands on what happens in the dialog, drawn at the end of the body,
@@ -122,21 +122,31 @@ const scroller = (surface: Element): HTMLElement | null => surface.querySelector
 /** The scrims of what is going, and of what is there. */
 const GOING = '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim, .pu-sheet-layer[data-closing] > .pu-sheet__scrim';
 const THERE = '.pu-dialog-layer[data-state="open"] > .pu-dialog__scrim, .pu-sheet-layer:not([data-closing]) > .pu-sheet__scrim';
-/** The pages a dialog has just left as dim as they were, for another that comes at once, and for how long (ms). */
-const leftDim = new WeakSet<Document>();
+const scrimOf = (surface: Element): Element | null => surface.parentElement?.querySelector('.pu-dialog__scrim, .pu-sheet__scrim') ?? null;
+/** How dim it is now, from 0 to 1. */
+const dimOf = (scrim: Element | null): number => Number((scrim && scrim.ownerDocument.defaultView?.getComputedStyle(scrim).opacity) || 1);
+/** Where it is still on its way, a scrim is at its end at once; and whether it was. */
+function endAtOnce(scrim: Element): boolean {
+  const coming = scrim.getAnimations?.() ?? [];
+  for (const move of coming) move.finish();
+  return coming.length > 0;
+}
+
+/** The pages a dialog has just left dim, and how dim, for another that comes at once; and for how long (ms). */
+const leftDim = new WeakMap<Document, number>();
 const LEFT_MS = 50;
 
-function leaveDim(doc: Document): void {
-  leftDim.add(doc);
+function leaveDim(doc: Document, dim = 1): void {
+  leftDim.set(doc, dim);
   setTimeout(() => leftDim.delete(doc), LEFT_MS);
 }
 
 /** How dim the page is as a dialog comes, from 0 to 1. One that goes as it comes hands that over: its own scrim is seen no
  *  more, and the new one's begins there, so the page does not blink between them. */
 function takeDim(doc: Document): number {
-  let dim = leftDim.has(doc) ? 1 : 0;
+  let dim = leftDim.get(doc) ?? 0;
   for (const scrim of doc.querySelectorAll(GOING)) {
-    dim = Math.max(dim, Number(doc.defaultView?.getComputedStyle(scrim).opacity || 1));
+    dim = Math.max(dim, dimOf(scrim));
     scrim.setAttribute('data-given', '');
   }
   return dim;
@@ -146,9 +156,7 @@ function takeDim(doc: Document): number {
  *  still on its way: that one is at its end at once. */
 function giveDim(el: Element): void {
   for (const scrim of el.ownerDocument.querySelectorAll(THERE)) {
-    const coming = scrim.getAnimations?.() ?? [];
-    for (const move of coming) move.finish();
-    if (coming.length) el.parentElement?.querySelector('.pu-dialog__scrim, .pu-sheet__scrim')?.setAttribute('data-given', '');
+    if (endAtOnce(scrim)) scrimOf(el)?.setAttribute('data-given', '');
   }
 }
 
@@ -157,13 +165,20 @@ type Turn = {
   /** Where the keyboard goes after it, and what had it last in the dialog. */
   way: WayBack;
   at: Element | null;
-  /** The keys that went down in it. */
+  /** When it was opened, as events are timed; and the keys that went down in it. */
+  since: number;
   keys: Map<string, KeyboardEvent>;
-  /** The last press anywhere in the page, and whether it began in the dialog or on its scrim; and the last click a
-   *  pointer made in it. */
+  /** The last press anywhere in the page, and whether it was one on the dialog or its scrim: not a finger's that was on
+   *  its way as the dialog came; and the last click a pointer made in it. */
   press: { event: PointerEvent; here: boolean } | null;
   click: { event: MouseEvent; at: number } | null;
+  /** Whether a finger's tap has answered nothing in it: the next is one of its own, as quickly as it comes, though a
+   *  browser counts it as the second of two. */
+  tapped: boolean;
 };
+
+/** By a finger, or a pen. */
+const byFinger = (press: PointerEvent | undefined): boolean => press?.pointerType === 'touch' || press?.pointerType === 'pen';
 
 export function Dialog(props: DialogProps): JSX.Element {
   return createElement(DialogBase, props);
@@ -189,8 +204,17 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const drawn = useRef(false);
   const turn = useRef<Turn | null>(null);
   if (open && !drawn.current && typeof document !== 'undefined') {
-    const had = (home.current?.ownerDocument ?? document).activeElement;
-    turn.current = { way: wayBack(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null), at: null, keys: new Map(), press: null, click: null };
+    const doc = home.current?.ownerDocument ?? document;
+    const had = doc.activeElement;
+    turn.current = {
+      way: wayBack(had instanceof HTMLElement && had !== doc.body ? had : null),
+      at: null,
+      since: doc.defaultView?.performance.now() ?? 0,
+      keys: new Map(),
+      press: null,
+      click: null,
+      tapped: false,
+    };
   }
 
   const asked = useCallback((why: Why): void => {
@@ -206,12 +230,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   /** Whether it is on the dialog or its scrim, and not on what was opened from it. */
   const isHere = (target: EventTarget | null): boolean => Boolean(surface.current?.parentElement?.contains(target as Node));
 
-  /** Focus goes back, and what closed it goes no further: a key held on, a second press of a double click. */
+  /** Focus goes back, and what closed it goes no further: a key held on, or that closed it at its keydown and presses what
+   *  has the focus next; a second press of a double click. */
   const leave = (el: HTMLElement): void => {
     const mine = turn.current;
     if (!mine) return;
     const doc = el.ownerDocument;
-    for (const key of mine.keys.values()) guardHeldKey(key);
+    for (const key of mine.keys.values()) guardHeldKey(key, true);
     if (mine.click && Date.now() - mine.click.at < SECOND_MS) guardSecondPress(mine.click.event);
     const at = doc.activeElement;
     if (focusIsIn(doc, el) || (at && openedFrom(el, at))) goBack(doc, mine.way);
@@ -232,8 +257,14 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const dim = useRef(0);
   useBrowserLayoutEffect(() => {
     drawn.current = open;
-    if (!open) return;
-    if (!form && home.current) dim.current = takeDim(home.current.ownerDocument);
+    if (!open || !home.current) return;
+    const before = takeDim(home.current.ownerDocument);
+    const mine = form && surface.current && scrimOf(surface.current);
+    if (mine) {
+      // Opened again before it had gone: its own scrim is seen again, at its end at once where it takes another's place.
+      mine.removeAttribute('data-given');
+      if (before) endAtOnce(mine);
+    } else dim.current = before;
     setForm(densityAt(home.current) === 'touch' ? 'sheet' : 'window');
   }, [open]);
   useBrowserLayoutEffect(
@@ -259,16 +290,42 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
     const box = scroller(el);
     if (box && box !== doc.activeElement && box.contains(doc.activeElement)) revealIn(box, doc.activeElement as HTMLElement);
+    // From the first frame that shows it to when the finger went down: a busy page draws late, and hears late what was
+    // pressed before there was anything to see.
+    const view = doc.defaultView!;
+    let seen = Infinity;
+    const onItsWay = (event: Event): boolean => event.timeStamp - seen < IN_FLIGHT_MS;
     // A press beside something opened from it (a list, a popover) closes that, and no more: its click is stopped below.
     // What had the keyboard went with it.
     const pressed = (event: PointerEvent): void => {
-      if (turn.current) turn.current.press = { event, here: isHere(event.target) };
+      const mine = turn.current;
+      const here = isHere(event.target);
+      const early = here && byFinger(event) && onItsWay(event);
+      if (mine) {
+        mine.press = { event, here: here && !early };
+        mine.tapped ||= early;
+      }
       setTimeout(stay, 0);
     };
+    // Nor does one that answers nothing look taken: no button lights up under it. Anywhere else it scrolls, and pulls the
+    // sheet down, as ever.
+    const touched = (event: TouchEvent): void => {
+      if (event.cancelable && onItsWay(event) && isHere(event.target) && (event.target as Element).closest(LIGHTS)) event.preventDefault();
+    };
+    const deaf = (): void => doc.removeEventListener('touchstart', touched, true);
     doc.addEventListener('pointerdown', pressed, true);
+    doc.addEventListener('touchstart', touched, { capture: true, passive: false });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = view.requestAnimationFrame(() => {
+      seen = view.performance.now();
+      timer = setTimeout(deaf, IN_FLIGHT_MS);
+    });
     const stop = holdWheel(doc);
     return () => {
       doc.removeEventListener('pointerdown', pressed, true);
+      view.cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      deaf();
       stop();
     };
   }, [open, form]);
@@ -285,11 +342,11 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   useEffect(() => {
     if (open || !form) return;
     const gone = (): void => {
-      if (now.current.next && last.current) leaveDim(last.current.ownerDocument);
+      if (now.current.next && last.current) leaveDim(last.current.ownerDocument, dimOf(scrimOf(last.current)));
       setForm(null);
       now.current.onGone?.();
     };
-    const timer = setTimeout(gone, lessMotion(home.current?.ownerDocument.defaultView) ? 0 : form === 'sheet' ? CLOSE_MS : WINDOW_CLOSE_MS);
+    const timer = setTimeout(gone, lessMotion(home.current?.ownerDocument.defaultView) ? DIM_MS : CLOSE_MS);
     return () => clearTimeout(timer);
   }, [open, form]);
 
@@ -334,6 +391,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     accepts: (_, how) => how !== 'touch',
   });
 
+  /** A key that would scroll the page scrolls the dialog, or nothing. What is opened from it answers for its own. */
+  const holdScroll = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const el = surface.current;
+    if (el?.contains(event.target as Node)) holdScrollKey(event.nativeEvent, [scroller(el), el]);
+  };
+
   // Every key and press made in it, and in what is opened from it, on the way in and on the way out.
   const heard = {
     ...ITS_OWN,
@@ -352,12 +415,19 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       if (!event.repeat) keys?.set(code, event.nativeEvent);
       now.current.onKey?.(event);
     },
+    onKeyPressCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
+      // Opened at a keydown (a row's ↵), the rest of that press lands in it: it types nothing there, and answers nothing.
+      const mine = turn.current;
+      if (!mine || mine.keys.has(event.nativeEvent.code || event.key) || event.timeStamp > mine.since) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
     onKeyUpCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
       turn.current?.keys.delete(event.nativeEvent.code || event.key);
     },
     onMouseDownCapture: (event: ReactMouseEvent<HTMLElement>): void => {
-      // Of a finger that went down elsewhere the browser makes one up as it lifts, on what is there by then: the focus
-      // stays where it is, on the answer that changes nothing.
+      // Of a finger that went down elsewhere, or too early, the browser makes one up as it lifts, on what is there by
+      // then: the focus stays where it is, on the answer that changes nothing.
       if (isHere(event.target) && !turn.current?.press?.here) event.preventDefault();
     },
     onClickCapture: (event: ReactMouseEvent<HTMLElement>): void => {
@@ -369,8 +439,9 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       // kept it from every press, or on the page before the dialog came. That one names its pointer and no press of it
       // was heard here; a reader's names none.
       const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
-      // The first press of these two opened it; or this one began elsewhere, or closed what stood over it.
-      if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
+      // The first press of these two opened it; or this one began elsewhere or too early, or closed what stood over it.
+      if ((!mine.click && !mine.tapped && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
+        mine.tapped ||= byFinger(press ? press.event : (event.nativeEvent as PointerEvent));
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -378,13 +449,15 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       mine.click = { event: event.nativeEvent, at: Date.now() };
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>): void => {
-      const el = surface.current;
-      const here = el?.contains(event.target as Node) ? el : null;
-      if (here && form === 'window') holdTab(event, here);
+      if (form === 'window' && surface.current?.contains(event.target as Node)) holdTab(event, surface.current);
       endKey(event);
-      // Nothing bound in it took it (a panel's Space, its arrows). React's event was made before, and does not say so.
-      if (here) holdScrollKey(event.nativeEvent, [scroller(here), here]);
+      // A panel's arrows are the panel's: it scrolls by what nothing bound in it took.
+      holdScroll(event);
       endHere(event);
+    },
+    onKeyPress: (event: ReactKeyboardEvent<HTMLElement>): void => {
+      holdScroll(event);
+      event.stopPropagation();
     },
     onContextMenu: (event: ReactMouseEvent<HTMLElement>): void => {
       if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);

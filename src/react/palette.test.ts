@@ -296,6 +296,17 @@ test('⌫ straight after letters that seek a name takes back the last of them an
   assert.equal(names(), 'Sky Wheat');
 });
 
+test('each letter taken back begins the wait anew: a hand that takes a word back slowly never deletes the colour', async () => {
+  show({}, { start: ['Sand', 'Slate', 'Sky'].map((name, i) => ({ id: name, name, value: COLOURS[i]!.value })) });
+  toList();
+  for (const letter of 'sla') hit(letter);
+  for (let i = 0; i < 3; i += 1) {
+    await pass(400);
+    assert.ok(hit('Backspace').defaultPrevented);
+  }
+  assert.deepEqual([names(), app.commits.length], ['Sand Slate Sky', 0]);
+});
+
 test('focused by a press on none of them the list has nothing in hand, and an arrow takes the nearest end', () => {
   for (const [key, name] of [['ArrowDown', 'Sky'], ['ArrowUp', 'Brick']] as const) {
     const m = show();

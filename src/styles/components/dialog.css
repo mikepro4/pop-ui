@@ -4,7 +4,8 @@
  * its head, its words and its buttons.
  *
  *   open       the scrim comes in as the window grows from 0.97, in 200 ms
- *   closing    100 ms, to 0.99; the page is live again from its first moment
+ *   closing    100 ms, to 0.99, and light again after 160: the scrim waits 80 for another that comes at once. The page
+ *              is live from the first moment
  *   focus      none of its own: it takes the focus only to hold it
  *   scrolls    taller than the window less 96, what stands between its title and its buttons scrolls, with a hairline
  *              where there is more behind them; in a window too low for that, all of it does
@@ -59,7 +60,6 @@
 
     & > .pu-dialog__scrim {
       opacity: 0;
-      transition-duration: var(--pu-duration-close);
     }
 
     /* The page stays as dim as it is until the next one comes; which has a scrim of its own from then. */
@@ -70,6 +70,12 @@
     & > .pu-dialog__scrim[data-given] {
       visibility: hidden;
     }
+  }
+
+  /* As one closes, under a finger too, the page stays as dim as it is for 80 ms (DIM_MS), for another that comes at once. */
+  .pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim,
+  .pu-sheet-layer[data-closing] > .pu-sheet__scrim:has(+ .pu-dialog-sheet) {
+    transition: opacity calc(var(--pu-duration-sheet-close) / 2) var(--pu-ease-colour) 80ms;
   }
 
   .pu-dialog {
@@ -85,6 +91,8 @@
     min-height: 0;
     margin-top: calc(-1 * var(--pu-dialog-why));
     overflow: hidden;
+    /* A key with nowhere to go in it stops here, in a frame too: the page under it holds still. */
+    overscroll-behavior: contain;
     border-radius: var(--pu-radius-xl);
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
@@ -250,7 +258,6 @@
   @container (height < 320px) {
     .pu-dialog {
       overflow-y: auto;
-      overscroll-behavior: contain;
       touch-action: pan-y;
     }
 
