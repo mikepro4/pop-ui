@@ -27,8 +27,9 @@ import { useChatMessages } from './chat-messages.ts';
 import { keepFit } from './choice-fit.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, watchSize } from './float.ts';
-import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, holdTab, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
+import { holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
 import { ESC_BEFORE_TIPS, pressedAway, useLayer } from './layers.ts';
@@ -371,8 +372,9 @@ type FullProps = {
   children: ReactNode;
 };
 
-/** The window over the page: the page waits under it, ⇥ goes round inside it, and Esc, its Close and a press on the dim
- *  round it close it. That press has begun there and ended there as it does, so that nothing of it is the page's. */
+/** The window over the page: the page waits under it and does not scroll, ⇥ goes round inside it, and Esc, its Close and
+ *  a press on the dim round it close it. That press has begun there and ended there as it does, so that nothing of it is
+ *  the page's. */
 function Full({ home, name, note, count, ratio, close, goBack, land, children }: FullProps): JSX.Element {
   const messages = useMessages();
   const layer = useRef<HTMLDivElement | null>(null);
@@ -391,24 +393,17 @@ function Full({ home, name, note, count, ratio, close, goBack, land, children }:
   useEffect(() => {
     const el = surface.current!;
     const doc = el.ownerDocument;
+    const letGo = holdWheel(doc);
     return () => {
+      letGo();
       if (focusIsIn(doc, el)) goBack(doc);
     };
   }, []);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    const el = surface.current!;
     // What is pressed here is not the page's too, which waits. (Esc goes on to the stack of layers.)
     if (event.key !== 'Escape') event.stopPropagation();
-    const at = el.ownerDocument.activeElement;
-    if (event.key !== 'Tab' || !at) return;
-    const stops = focusables(el);
-    const { DOCUMENT_POSITION_PRECEDING: before, DOCUMENT_POSITION_FOLLOWING: after } = at;
-    // While there is a stop on that side of what has the focus (an option reached by the arrows is none itself), ⇥ is
-    // the browser's own.
-    if (stops.some((stop) => at.compareDocumentPosition(stop) & (event.shiftKey ? before : after))) return;
-    event.preventDefault();
-    stops.at(event.shiftKey ? -1 : 0)?.focus();
+    holdTab(event, surface.current!);
   };
 
   /** A press that is the dim's: what stood over the window (an option's menu) is closed by one, and no more. */

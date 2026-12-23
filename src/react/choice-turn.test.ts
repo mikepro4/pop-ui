@@ -1,6 +1,6 @@
 // ChoiceTurn: the options of RestOptions with their sentence; two a row in a column, one row where there is room; and
 // Full screen, where the same options speak in the place of those under it: a preview told once and taken back once.
-import { dom } from './dom.test-helper.ts';
+import { dom, wheel } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, hover, mount, moveOnto, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -594,6 +594,23 @@ test('⇥ goes round inside the window, from an option reached by the arrows too
   typeKey(on(), 'f');
   dom.removeEventListener('keydown', listen as never);
   assert.deepEqual(page, []);
+});
+
+test('the page under the window does not scroll: not by a wheel beside it, nor by one over pictures that have room', () => {
+  mount(h(Grounds, {}));
+  const kept = (at: Element): boolean => wheel(at, { deltaY: 40 }).defaultPrevented;
+  assert.equal(kept(turn()), false);
+  act(() => option('a').focus());
+  typeKey(on(), 'f');
+  const room = over()!.querySelector<HTMLElement>('.pu-choice__room')!;
+  assert.deepEqual([kept(doc.querySelector('.pu-choice__layer')!), kept(option('a', room))], [true, true]);
+  // Pictures that do not fit scroll by it.
+  room.style.overflowY = 'auto';
+  Object.defineProperties(room, { scrollHeight: { value: 900 }, clientHeight: { value: 500 } });
+  assert.equal(kept(option('a', room)), false);
+  typeKey(on(), 'Escape');
+  assert.ok(!over());
+  assert.equal(kept(turn()), false, 'and it is the page’s again');
 });
 
 test('F typed in a field, held with ⌘ or going on from another press is not Full screen', () => {
