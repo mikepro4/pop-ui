@@ -779,6 +779,11 @@ test('files let go anywhere on it, or pasted, are given once, all together', () 
   give(c.field(), 'dragover', { ...data([folder, file('c.png')]), items: [item] });
   give(c.field(), 'drop', { ...data([folder, file('c.png')]), items: [item] });
   assert.deepEqual(got.slice(5), [['c.png']]);
+  // A program may give a file's path with it: over the field it is a file all the same, and no words of the field's.
+  const named = (): Data => data([file('d.png')], { 'text/plain': '/shots/d.png' });
+  assert.ok(give(c.field(), 'dragover', named()).defaultPrevented);
+  assert.ok(give(c.field(), 'drop', named()).defaultPrevented);
+  assert.deepEqual([got.slice(6), c.text()], [[['d.png']], 'kept']);
 });
 
 test('a picture copied with its text, from an office program or a page, is a text; words and nothing else are the field’s', () => {
@@ -822,7 +827,10 @@ test('a link or words let go beside the field, on the composer, go after what is
   c.set({ value: 'And at ' });
   give(q('.pu-composer__chips')!, 'drop', data([], { 'text/plain': 'this' }));
   assert.equal(c.text(), 'And at this', 'with one space between');
-  // On the field itself the browser puts them where they were let go.
+  // On the field itself the browser shows where they would go, and puts them where they are let go.
+  const held = data([], { 'text/plain': 'x' });
+  assert.ok(!give(c.field(), 'dragover', held).defaultPrevented);
+  assert.equal(held.dropEffect, '', 'nor are they refused');
   assert.ok(!give(c.field(), 'drop', data([], { 'text/plain': 'x' })).defaultPrevented);
   // Words of the field's own, taken up in it and let go beside it, are not put in a second time.
   const chips = q('.pu-composer__chips')!;
