@@ -183,6 +183,28 @@ test('what comes late is waited for: it stands there as it comes, unless a perso
   }
 });
 
+test('come back to and passed by before its things have come, it is left as it was the last time, whoever goes on', () => {
+  for (const who of ['the application', 'a person']) {
+    const g = hand();
+    mount(h(Two, { g, late: true }));
+    const go = (k: number): void => (who === 'a person' ? press(all('.pu-librarybrowser__kind')[k]!) : g.kind(['boxes', 'rings'][k]!));
+    g.come();
+    act(() => tile('boxes-1').focus());
+    scrollTo(2600);
+    act(() => tile('boxes-43').focus());
+    go(1);
+    for (let i = 0; i < 2; i += 1) {
+      go(0);
+      assert.equal(all('[data-item]').length, 0);
+      go(1);
+    }
+    go(0);
+    g.come();
+    assert.deepEqual([scroller().scrollTop, stop()], [2600, 'boxes-43'], who);
+    cleanup();
+  }
+});
+
 test('the grid that is scrolled by the browser itself, as less is there, lets go of no place; one left at its top shows what is new there', () => {
   const g = hand();
   mount(h(Two, { g, late: true }));

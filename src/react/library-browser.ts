@@ -652,18 +652,23 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (props.group === undefined) setOwn((was) => ({ ...was, group: new Map(was.group).set(inKind, next) }));
     props.onGroup?.(next);
   };
+  /** A place is chosen by a person: the thing that was on as the browser opened is let go. (Where the last one is left is written
+   *  as the other is drawn.) */
+  const choosing = (): void => {
+    if (kept.current?.opening) kept.current = null;
+  };
   const acts = useRef({ kind: (_: string) => {}, group: (_: string) => {}, filter: (_: string, _to: string) => {}, view: (_: LibraryView) => {} });
   acts.current = {
     kind: (next) => {
-      kept.current = null;
+      choosing();
       props.onKind(next);
     },
     group: (next) => {
-      kept.current = null;
+      choosing();
       openGroup(next);
     },
     filter: (filter, option) => {
-      kept.current = null;
+      choosing();
       if (props.filterBy === undefined) setOwn((was) => ({ ...was, filters: new Map(was.filters).set(kind, { ...was.filters.get(kind), [filter]: option }) }));
       props.onFilterBy?.(filter, option);
     },
@@ -922,12 +927,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const top = now - (was?.lead ?? 0);
     const tall = sight.height();
     if (another) {
-      // Where the last one is left: the grid stands behind its details where it stood.
+      // Where the last one is left: the grid stands behind its details where it stood. One come back to and passed by before
+      // what was seen of it had come is left as it was the last time.
+      const passed = kept.current?.into !== undefined && rowOf(was.rows, kept.current.id) < 0;
       const stood = was.details ? (was.offsets[rowOf(was.rows, was.details.id)] ?? 0) - was.details.under : top;
       const r = rowAt(was.offsets, stood);
       const from = was.rows[r]?.kind === 'head' ? r + 1 : r;
       const row = was.rows[from];
-      left.set(was.scope, { id: stood > 0 && row?.kind === 'items' ? row.items[0]!.id : null, into: stood - (was.offsets[from] ?? 0), hand: inHand?.scope === was.scope ? inHand.id : null });
+      if (!passed) left.set(was.scope, { id: stood > 0 && row?.kind === 'items' ? row.items[0]!.id : null, into: stood - (was.offsets[from] ?? 0), hand: inHand?.scope === was.scope ? inHand.id : null });
       if (!kept.current?.opening) kept.current = place?.id ? { id: place.id, into: place.into } : null;
       toTop();
     } else if (details) {
@@ -1076,7 +1083,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const canRename = (item: T): boolean => Boolean(item.own && props.onRename);
   const canDelete = (item: T): boolean => Boolean(item.own && props.onDelete);
   // (The tile it is asked from is in hand: by its key, by its menu, by its details.)
-  const startNaming = (item: T): void => setNaming(item.id);
+  const startNaming = (item: T): void => {
+    // What is typed is seen: by its picture's menu its name may be under the edge, and by F2 all of it.
+    if (!details) reveal(item.id);
+    setNaming(item.id);
+  };
   const named = (item: T, to: string | null, held = false): void => {
     if (to !== null && to !== item.name) {
       latest.current.props.onRename?.(item.id, { value: to, from: item.name, gesture: nextGesture('type'), label: words.rename });
@@ -1108,6 +1119,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       return;
     }
     guardRest(by);
+    // On the page of one thing no other can be stopped.
+    if (heard.now()?.id !== item.id) heard.quiet();
     setActive(item.id);
     setDetails({ id: item.id, scope, under: (offsets[rowOf(rows, item.id)] ?? 0) - sight.top(), at });
   };
@@ -1416,7 +1429,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         spellCheck: false,
         'aria-controls': `${id}-grid`,
         onChange: (event: { target: HTMLInputElement }) => {
-          kept.current = null;
+          choosing();
           setQuery(event.target.value);
         },
       }),

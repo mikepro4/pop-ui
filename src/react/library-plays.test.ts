@@ -365,6 +365,20 @@ test('one asked for while another is heard is still to come as that one falls si
   }
 });
 
+test('the page of one thing has no sound of another: quiet is asked for as it opens, and not for its own', () => {
+  const g = got();
+  mount(h(Editor, { g }));
+  press(well('h1'));
+  typeKey(tile('h1'), ' ', { shiftKey: true });
+  assert.deepEqual([g.asked, g.drawn.get('h1, large')], [['h1'], true]);
+  typeKey(dom.document.activeElement!, 'Escape');
+  press(tile('h2').querySelector<HTMLElement>('.pu-librarybrowser__name')!);
+  assert.deepEqual([g.asked, g.drawn.get('h2, large')], [['h1', null], false]);
+  typeKey(dom.document.activeElement!, 'Escape');
+  press(tile('h3').querySelector<HTMLElement>('.pu-librarybrowser__name')!);
+  assert.deepEqual(g.asked, ['h1', null], 'with nothing heard, nothing is asked for');
+});
+
 test('ended by itself, it asks for nothing; and what the application plays with another kind is for that kind', () => {
   const g = got();
   mount(h(Editor, { g }));

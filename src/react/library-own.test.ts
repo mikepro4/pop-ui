@@ -2,7 +2,7 @@
 // name in the details), as a layer is, and deleted (⌘ ⌫, the last line of its menu), asked about first or not. The keyboard
 // never leaves the browser: it goes back to the thing, or to the one in the place of one that is gone.
 import { dom } from './dom.test-helper.ts';
-import { all, q, said, quiet, tile, type } from './library-page.test-helper.ts';
+import { all, inView, q, said, scrollTo, quiet, tile, type } from './library-page.test-helper.ts';
 import { pressWhere } from './press-where.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
@@ -293,6 +293,59 @@ test('what is typed goes on in a field of the same thing and of no other: taken 
   m.render(one('b'));
   await act(async () => {});
   assert.deepEqual([naming()!.value, told, goesOn.current], ['b', ['a is typed'], null]);
+});
+
+test('with nothing typed it is left as it is now, whatever name it was given meanwhile; what was typed is its name all the same', () => {
+  const others = FILMS.map((film) => (film.id === 'f2' ? { ...film, name: 'Quay' } : film));
+  for (const way of ['↵', 'a press elsewhere', 'another tile'] as const) {
+    for (const typed of [false, true]) {
+      const g = got();
+      show(g);
+      focus('f2');
+      typeKey(tile('f2'), 'F2');
+      if (typed) type(naming()!, 'Harbour');
+      g.put(others);
+      if (way === '↵') typeKey(naming()!, 'Enter');
+      else if (way === 'another tile') focus('f4');
+      else pressWhere(q('.pu-librarybrowser__field')!, 'mouse');
+      assert.deepEqual([g.acts, naming() === null], [typed ? ['f2 is Harbour'] : [], true], `${way}, ${typed}`);
+      assert.equal(nameOf('f2'), typed ? 'Harbour' : 'Quay');
+      cleanup();
+    }
+  }
+});
+
+test('⇥ from it keeps it and stays in the browser: with nothing after it, it goes round to the first control', () => {
+  for (const [form, more] of FORMS) {
+    const g = got();
+    show(g, more);
+    focus('f2');
+    typeKey(tile('f2'), 'F2');
+    type(naming()!, 'Harbour');
+    const tab = typeKey(naming()!, 'Tab');
+    assert.deepEqual([tab.defaultPrevented, g.acts], [true, ['f2 is Harbour']], form);
+    assert.ok(active() !== null && q('.pu-librarybrowser__body')!.closest('[role="dialog"]')!.contains(active()), `${form}: the keyboard is in it`);
+    assert.deepEqual(g.opens, [], form);
+    cleanup();
+  }
+});
+
+test('its name is seen as it is typed: a tile under the edge, or scrolled away, is brought into view by F2 and by its menu', () => {
+  const many = Array.from({ length: 90 }, (_, i): LibraryItem => ({ id: `f${i + 1}`, kind: 'films', name: `Film ${i + 1}`, own: true }));
+  for (const way of ['F2', 'its menu']) {
+    const g = got();
+    show(g, { films: many });
+    focus('f1');
+    scrollTo(way === 'F2' ? 900 : 60);
+    assert.equal(inView('f1'), false);
+    if (way === 'F2') typeKey(tile('f1'), 'F2');
+    else {
+      rightClick(tile('f1'));
+      press(line('Rename'));
+    }
+    assert.ok(naming() !== null && inView('f1'), way);
+    cleanup();
+  }
 });
 
 test('a press that began while its name was typed and made no click does not stand in the way of a screen reader’s', () => {

@@ -9,7 +9,7 @@ import { keepsKey } from './text-keys.ts';
 import { useTyping } from './typing.ts';
 
 /** What was being typed in a field as it was taken away: the one drawn in its place, for the same thing, goes on with it. */
-export type Typed = { of: string | undefined; el: HTMLInputElement; text: string; from: number | null; to: number | null };
+export type Typed = { of: string | undefined; el: HTMLInputElement; begun: string; text: string; from: number | null; to: number | null };
 
 export type RenameFieldProps = {
   /** The part's own: it stands in the place of the name, and looks as it does. */
@@ -41,13 +41,22 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
     listed.end();
     props.onEnd(held.current ? null : name);
   };
-  const typed = (el: HTMLInputElement): string | null => el.value.trim() || (props.empty === 'commit' ? '' : null);
+  /** The name as it was when its typing began, or was last kept. */
+  const begun = useRef(props.name);
+  const typed = (el: HTMLInputElement): string | null => {
+    const text = el.value.trim();
+    // Nothing was typed, and it was given another name meanwhile: that one stands.
+    if (text === begun.current && text !== props.name) return null;
+    return text || (props.empty === 'commit' ? '' : null);
+  };
   const keep = (el: HTMLInputElement): void => end(typed(el));
   const listed = useTyping({
     keep: () => {
       listed.end();
       held.current = true;
-      props.onEnd(typed(input.current!), true);
+      const name = typed(input.current!);
+      if (name !== null) begun.current = name;
+      props.onEnd(name, true);
     },
     holds: (at) => at === input.current,
   });
@@ -70,14 +79,15 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
       if (goesOn && was) goesOn.current = null;
       if (el && was && was.el !== el) {
         wentOn.current = true;
+        begun.current = was.begun;
         el.value = was.text;
         el.focus({ preventScroll: true });
         el.setSelectionRange(was.from, was.to);
-        if (was.text !== props.name) listed.begin(el, false);
+        if (was.text !== was.begun) listed.begin(el, false);
       }
       return () => {
         if (!el || ended.current || held.current) return;
-        const typing: Typed = { of, el, text: el.value, from: el.selectionStart, to: el.selectionEnd };
+        const typing: Typed = { of, el, begun: begun.current, text: el.value, from: el.selectionStart, to: el.selectionEnd };
         if (goesOn) goesOn.current = typing;
         queueMicrotask(() => {
           if (el.isConnected || (goesOn && goesOn.current !== typing)) return;
@@ -108,8 +118,8 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
       const composing = press.isComposing || event.keyCode === 229;
       const chord = press.metaKey || press.ctrlKey;
       // The keys of what it stands in are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text
-      // keeps (⌘ S) is the application's, and goes on.
-      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) event.stopPropagation();
+      // keeps (⌘ S) is the application's, and goes on; so does ⇥, which a window holds inside it.
+      if (composing || (key !== 'Tab' && (!chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))))) event.stopPropagation();
       if (composing) return;
       if (key === 'Enter') {
         event.preventDefault();

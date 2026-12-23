@@ -18,7 +18,7 @@ export type Heard<T> = {
  * A press on a thing plays it, and stops it when it is the one heard. `now` is what is heard or was asked for (null for
  * nothing), and `quiet` stops it, not what was asked for since.
  */
-export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; now(): object | null; quiet(what: object | null): void } {
+export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; now(): { id: string } | null; quiet(what?: object | null): void } {
   const { playing, items, scope } = heard;
   const latest = useRef(heard);
   latest.current = heard;
