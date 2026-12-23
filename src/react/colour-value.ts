@@ -31,7 +31,7 @@ import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { followed, resolveColour, usePalette, type LinkedColour } from './palette-context.ts';
 import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
-import { joinRefs } from './parts.ts';
+import { joinRefs, type Anchor } from './parts.ts';
 import { useScreenPick } from './screen-pick.ts';
 import { Swatch } from './swatch.ts';
 import type { GestureKind, ValueEvents } from './types.ts';
@@ -59,6 +59,16 @@ export type ColourValueProps = Controlled<LinkedColour> &
     bare?: boolean;
     ref?: Ref<HTMLDivElement>;
   };
+
+/** What a part that holds the field asks of it from elsewhere (a stop of a gradient, by ↵ and I). Inside POP UI only. */
+export type ColourHandle = {
+  /** Opens the picker beside the field; the focus goes back to what had it. */
+  open(): void;
+  /** Closes the picker, as the colour it was opened for is gone. Whether it was open, and had the focus. */
+  close(): boolean;
+  /** Picks from the screen, or says that it cannot be done here. */
+  pick(): void;
+};
 
 const sameColour = (a: LinkedColour, b: LinkedColour): boolean => a.value === b.value && a.link === b.link;
 
@@ -169,6 +179,14 @@ function Field(given: FieldProps): JSX.Element {
 }
 
 export function ColourValue(props: ColourValueProps): JSX.Element {
+  return h(ColourValueBase, props);
+}
+
+/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, which one it is now, what its picker
+ *  stands beside (that part, so that it covers nothing of it), and its picker's sheet, told as it opens. */
+export function ColourValueBase(
+  props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string; beside?: Anchor; onSheet?: (sheet: HTMLElement) => () => void },
+): JSX.Element {
   const { label, alpha = false, bare = false, resetValue } = props;
   const words = useColourMessages();
   const messages = useMessages();
@@ -248,6 +266,12 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
     if (!open) field.current?.focus({ preventScroll: true });
     setOpen(!open);
   };
+  const close = (): boolean => {
+    const at = home()?.activeElement;
+    setOpen(false);
+    return open && (!at || at === home()?.body || at.closest('.pu-popover, .pu-sheet') !== null);
+  };
+  if (props.handle) props.handle.current = { open: () => setOpen(true), close, pick };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const doc = home();
     if (!doc || off || event.repeat) return;
@@ -287,12 +311,14 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
   const picker = h(PickerView, {
     choice,
     label,
+    subject: props.subject,
+    onSheet: props.onSheet,
     open: open && !off,
     onOpenChange: (next) => {
       if (!next) closedAt.current = performance.now();
       setOpen(next);
     },
-    anchor: field,
+    anchor: props.beside ?? field,
     palette,
     used: props.used,
     recent: props.recent,

@@ -150,3 +150,8 @@ export { JobRows } from '../react/job-rows.ts';
 export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
 export { CHAT_MESSAGES } from '../react/chat-messages.ts';
 export type { ChatMessages } from '../react/chat-messages.ts';
+// A gradient's stops, and their sums, which need neither React nor a page.
+export { Stops } from '../react/stops.ts';
+export type { StopsProps } from '../react/stops.ts';
+export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
+export type { ColourStop } from '../colour/stops.ts';

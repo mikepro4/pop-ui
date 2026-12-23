@@ -416,8 +416,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
       Value: 32900,
     },
-    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured. 38507 with one more word among
-    // those of the parts that show pictures, which it carries whole.
+    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
+    // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553;
+    // 38565 with one more word of the parts that show pictures. Its ceiling is held close over that, not a tenth.
     'react/index.js': { EaseLibrary: 38700 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
@@ -754,6 +755,35 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
   }
 });
 
+test('a gradient’s stops, from dist: the part renders on a server, its sums are alone, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const html = renderToString(h(draft.Stops, { label: 'Colours', value: [[0, '#101418'], [1, '#f0c04a']], onCommit() {} }));
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /aria-label="Colour 2 of 2: #F0C04A, at 100%"/);
+  assert.deepEqual(draft.sampleStops([[0, '#000000'], [1, '#000000']], 2), ['#000000', '#000000']);
+  assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('colour/stops.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/colour/stops.js needs a page');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // With the ColourValue, its picker and the Value it stands on (63700), and CSS's colour names, for a gradient
+    // pasted: 77250 measured. The ceiling was set a tenth over 75450, before a press kept what is typed (typing.ts).
+    Stops: 83000,
+    // The sums that read, order and mix: 3180 measured; the CSS with them, and the fewest stops that tell a renderer's
+    // own reading: 3940.
+    sampleStops: 3490,
+    stopsToCSS: 4330,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('what is said, from dist: a talk with every kind of turn, its steps, its jobs and its choices render on a server, and each is within its ceiling (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
@@ -789,13 +819,13 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its button and its tooltip, the spinner, the family's words: 10049 measured, 1.5 kB of it Steps alone.
+    // Its button and its tooltip, the spinner, the family's words: 10059 measured, 1.5 kB of it Steps alone.
     Steps: 10900,
-    // Its button; the tooltip of a title that is cut, and its menu: 29284 measured, 2.7 kB of it JobRows alone.
+    // Its button; the tooltip of a title that is cut, and its menu: 29281 measured, 2.7 kB of it JobRows alone.
     JobRows: 31600,
-    // RestOptions (28485), and over it the window, the strip under a finger and the words: 34328 measured.
+    // RestOptions (28491), and over it the window, the strip under a finger and the words: 34363 measured.
     ChoiceTurn: 36200,
-    // The three above are kinds of its turns, and it carries them: 46163 measured, 8.3 kB of it the talk alone.
+    // The three above are kinds of its turns, and it carries them: 46201 measured, 8.3 kB of it the talk alone.
     Talk: 47600,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {

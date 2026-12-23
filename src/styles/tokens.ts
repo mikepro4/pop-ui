@@ -399,6 +399,11 @@ export const TOKENS = [
   '--pu-picturefield-acts',
   '--pu-fontpicker-row',
   '--pu-focuspoint-held',
+  '--pu-stops-bar',
+  '--pu-stops-lane',
+  '--pu-stops-stop',
+  '--pu-stops-off',
+  '--pu-stops-place',
   '--pu-talk-type',
   '--pu-talk-change',
   '--pu-talk-reply',
@@ -583,6 +588,12 @@ export const TOKENS = [
   '--pu-choice-picture',
   '--pu-choice-from',
   '--pu-choice-under',
+  '--pu-stops-inset',
+  '--pu-stops-room',
+  '--pu-stops-paint',
+  '--pu-stops-at',
+  '--pu-stops-away',
+  '--pu-stops-hit',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

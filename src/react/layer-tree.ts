@@ -904,14 +904,16 @@ export function Layers(props: LayersProps): JSX.Element {
       onLock: () => lockAll([id]),
       menu: linesFor(id),
       onMenu: () => rowMenuOpens(id),
-      onLift: () => {
+    };
+    // A row that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
+    if (props.onMove || (rowProps.menu && rowProps.menu.length))
+      rowProps.onLift = () => {
         if (!latest.current.onMove) return;
         setLifting(id);
         onceLifted(root.current?.ownerDocument.defaultView, () => {
           if (!dragNow.current) setLifting(null);
         });
-      },
-    };
+      };
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
     if (r.hiddenAbove) rowProps.hiddenByGroup = true;

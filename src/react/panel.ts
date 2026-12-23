@@ -143,6 +143,8 @@ export function Panel(props: PanelProps): JSX.Element {
     from: surface,
   });
   const hasMenu = lines !== null || (owned.joined && menu === false);
+  // For a hold, a menu with no lines is none.
+  const opens = hasMenu && (owned.joined || lines?.length !== 0);
   // A finger or a pen held still on the ground, or a right click where no control answered first: its menu. A hold
   // that a part inside already answered (a dial's own menu) is that part's alone. A hold off its ground is not its
   // own, inside a provider or not: no tick, no swallowed click (the control's press runs), and a provider may answer.
@@ -152,7 +154,7 @@ export function Panel(props: PanelProps): JSX.Element {
       if (at.pointerType !== 'mouse' && !heldOnGround(at.target, surface())) return;
       owned.show(placeOf(at), at.target);
     },
-    { yieldInside: true, accept: (at: LongPressAt) => hasMenu && heldOnGround(at.target, surface()) },
+    { yieldInside: true, accept: (at: LongPressAt) => opens && heldOnGround(at.target, surface()) },
   );
   // Text being typed inside it is a field's, never the panel's (the browser's own menu, or the provider's field menu).
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
