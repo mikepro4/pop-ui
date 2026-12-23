@@ -205,6 +205,9 @@ test('Full screen gives every option whole, with the largest pictures there is r
   // One more, and pictures of another shape, are reckoned with at once.
   m.render(h(Grounds, { options: many(4, why) }));
   assert.equal(written(), '2 615px 45px', 'what is said over them begins where they do');
+  page.resize({ width: 604, height: 720 });
+  page.resize({ width: 1344, height: 860 });
+  assert.equal(written(), '2 615px 45px', 'as large as with words of one line');
   m.render(h(Grounds, { options: many(4, why), ratio: 1 }));
   assert.equal(written(), '4 318px 0px');
   typeKey(over()!, 'Escape');
@@ -221,9 +224,11 @@ test('words that take more lines under narrower pictures, and a sentence that do
         const m = mount(h(Grounds, { options: many(count, 'w'.repeat(letters)) }));
         press(fullscreen(), { clientX: 200, clientY: 200 });
         const at = written();
-        for (let again = 0; again < 2; again += 1) page.resize(size);
         const says = `${count} of ${letters} letters in ${width} by ${height}`;
-        assert.equal(written(), at, says);
+        for (let again = 0; again < 2; again += 1) {
+          page.resize(size);
+          assert.equal(written(), at, says);
+        }
         const [columns, picture] = at.split(' ').map(parseFloat) as [number, number];
         assert.ok(picture >= 200 && columns * picture + (columns - 1) * 24 <= width, `${says}: ${at}`);
         m.unmount();
