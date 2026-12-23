@@ -476,12 +476,14 @@ function Owner(props: MarkersProps): JSX.Element | null {
   };
   const options: DragEngineOptions = {
     // The box the drag is measured in takes no press of its own, and leaves the lanes under it to the browser's scroll:
-    // a finger's drag that begins there is kept from it as it lands.
+    // a finger's drag that begins there is kept from it as it first moves.
     touchAction: 'auto',
-    // What it does not take is the playhead's on the ruler, and over the lanes the browser's scroll.
-    accept() {
+    // What it does not take is the playhead's on the ruler, and over the lanes the browser's scroll. A finger takes
+    // hold of nothing by going up or down: that is a scroll, which would leave the piece some frames aside.
+    accept(at) {
       const press = pressed.current;
-      if (press?.takes && take(press.takes)) return true;
+      const along = at.pointerType !== 'touch' || Math.abs(at.dx) >= Math.abs(at.dy);
+      if (along && press?.takes && take(press.takes)) return true;
       if (press && !press.lane) tl.scrub(press.event);
       return false;
     },
@@ -753,9 +755,13 @@ function Owner(props: MarkersProps): JSX.Element | null {
     moment(t: number): void {
       if (t === tl.time || clear.current.length) stand(t);
     },
+    /** Whether a finger's move is a drag's, not the browser's scroll: once it has taken something, and before that while
+     *  it goes along. (Some browsers settle whose a finger is by its first move, short of a drag's slop.) */
     keeps(event: TouchEvent): boolean {
       const p = pressed.current;
-      return Boolean(p?.touch && p.lane && p.takes && event.cancelable);
+      const finger = event.touches[0];
+      if (!p?.takes || !event.cancelable || !finger) return false;
+      return pulling.current !== null || Math.abs(finger.clientX - p.event.clientX) > Math.abs(finger.clientY - p.event.clientY);
     },
   });
   const [drag] = useState(() => createPointerDrag(() => latest.current.options));
@@ -815,12 +821,13 @@ function Owner(props: MarkersProps): JSX.Element | null {
   useEffect(() => {
     const el = root();
     if (!onRuler || !el) return;
-    // Over a lane the browser scrolls with a finger, unless it is told as the finger lands that it is taken.
+    // Over a lane the browser scrolls with a finger, unless it is told as the finger first moves that it is taken. (The
+    // pointer's move, by which a drag begins, is heard before the touch's.) Told as it lands, no swipe from there scrolled.
     const keep = (event: TouchEvent): void => {
       if (latest.current.keeps(event)) event.preventDefault();
     };
-    el.addEventListener('touchstart', keep, { passive: false });
-    return () => el.removeEventListener('touchstart', keep);
+    el.addEventListener('touchmove', keep, { passive: false });
+    return () => el.removeEventListener('touchmove', keep);
   }, [bus, onRuler]);
   // Taken off the page in the middle of a drag: the Timeline, which stays, is left as it was found.
   useBrowserLayoutEffect(

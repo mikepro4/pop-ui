@@ -33,6 +33,13 @@ const lane = (p: Page): HTMLElement => p.m.find('[data-pu-lane="opacity"]')!;
 const chosen = (p: Page): string[] => p.m.all('.pu-markers__flag[data-chosen], .pu-workarea[data-chosen]').map((el) => el.dataset.puMarker ?? 'loop');
 const sheet = (p: Page): boolean => p.m.find('.pu-sheet .pu-markerpopover') !== null;
 const words = (): string[] => [...dom.document.querySelectorAll('.pu-sheetmenu__word')].map((el) => el.textContent!);
+/** The browser's own touch move, which comes after the pointer's: whether the page is kept from scrolling with it. */
+const kept = (el: Element, x: number, y: number): boolean => {
+  const event = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: [{ clientX: x, clientY: y }] });
+  el.dispatchEvent(event);
+  return event.defaultPrevented;
+};
 const drag = async (el: Element, from: number, to: number, more: object = touch): Promise<void> => {
   await down(el, from, more);
   await move((from + to) / 2, more);
@@ -197,57 +204,99 @@ test('the whole loop goes with a finger once it is chosen: until then a finger i
 
 test('a finger reaches a flag from under the ruler too, over a lane with nothing on it: only then is the page kept from scrolling', async () => {
   const p = await phone({ markers: [mark('a', 2.5), mark('k', 1)], props: { snap: false } });
-  const lands = (el: Element): boolean => {
-    const event = new dom.Event('touchstart', { bubbles: true, cancelable: true });
-    el.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
-  await down(lane(p), xAt(2.5) + 6, UNDER);
-  assert.ok(!lands(lane(p)), 'nothing chosen: a drag there scrolls');
-  await up(xAt(2.5) + 6, UNDER);
+  const x = xAt(2.5) + 6;
+  await down(lane(p), x, UNDER);
+  assert.ok(!kept(lane(p), x + 3, 40), 'nothing chosen: a drag there scrolls, from its first move');
+  await move(x + 20, UNDER);
+  assert.ok(!kept(lane(p), x + 20, 40));
+  await up(x + 20, UNDER);
+  await tap(lane(p), x, UNDER);
   assert.deepEqual(chosen(p), ['a']);
   p.set({ time: 0 });
   await wait(520);
-  await down(lane(p), xAt(2.5) + 6, UNDER);
-  assert.ok(lands(lane(p)), 'a drag there moves it');
+  await down(lane(p), x, UNDER);
+  assert.ok(!kept(lane(p), x, 40), 'which way it goes is not known yet');
+  assert.ok(kept(lane(p), x + 3, 41), 'some browsers settle whose a finger is by its first move, before a drag begins: it goes along');
   await move(xAt(3) + 6, UNDER);
+  assert.ok(kept(lane(p), xAt(3) + 6, 40), 'a drag there moves it');
+  await move(xAt(3) + 6, { ...touch, y: 240 });
+  assert.ok(kept(lane(p), xAt(3) + 6, 240), 'and goes on moving it, wherever the finger strays');
   await up(xAt(3) + 6, UNDER);
   assert.deepEqual(p.told.markers.map((c) => c.value[0]!.t), [3]);
   assert.equal(p.told.times.length, 1);
+  assert.ok(!kept(lane(p), xAt(3) + 60, 40), 'once it is over nothing is kept');
   // One that is not chosen: a finger that sets out from there is the page's, and scrubs nothing.
   await drag(lane(p), xAt(1) + 6, xAt(1.5) + 6, UNDER);
   assert.deepEqual([p.told.times.length, p.told.scrubs.length, p.told.markers.length], [1, 0, 1]);
   // Seventeen pixels under it, and on a key, a finger is the lane's.
+  await tap(p.tab('k'), xAt(1) + 6, touch);
+  p.set({ time: 0 });
+  await wait(520);
   for (const [el, y] of [[lane(p), 45], [p.m.find('[data-pu-key="k"]')!, 40]] as const) {
     await down(el, xAt(1) + 6, { ...touch, y });
-    assert.ok(!lands(el));
-    await up(xAt(1) + 6, { ...touch, y });
-    assert.ok(!chosen(p).includes('k'), `at ${y}`);
+    await move(xAt(1) + 26, { ...touch, y });
+    assert.ok(!kept(el, xAt(1) + 26, y), `at ${y}`);
+    await up(xAt(1) + 26, { ...touch, y });
   }
+  assert.equal(p.told.markers.length, 1);
   // And with a mouse the lane is the lane's.
+  await tap(p.tab('a'), xAt(3) + 6);
   await tap(lane(p), xAt(1) + 6, { y: 34 });
   assert.ok(!chosen(p).includes('k'));
 });
 
+test('a finger that goes up or down takes nothing, wherever it sets out: under the ruler it scrolls the rows, on the ruler it is the playhead’s', async () => {
+  const p = await phone({ markers: [mark('a', 2.5, { long: 0.5 })], area: { from: 0.5, to: 3.5 }, props: { snap: false } });
+  await tap(p.tab('a'), xAt(2.5) + 6, touch);
+  p.set({ time: 0 });
+  await wait(520);
+  const changes = (): number => p.told.markers.length + p.told.inputs.length + p.told.areas.length + p.told.spans.length + p.told.cancels.length;
+  const times = p.told.times.length;
+  for (const [what, x] of [['the flag', xAt(2.5) + 6], ['the end of the long one', xAt(3) + 2], ['the loop’s start', xAt(0.5) - 3], ['the loop’s end', xAt(3.5) + 3]] as const) {
+    for (const way of [-1, 1]) {
+      await down(lane(p), x, UNDER);
+      // It wavers to the side, less than it goes; and once it is the page's it stays the page's.
+      for (const [dx, dy] of [[3, 4], [7, 9], [16, 60], [90, 70]] as const) {
+        await move(x + dx, { ...touch, y: 40 + way * dy });
+        assert.ok(dx > dy || !kept(lane(p), x + dx, 40 + way * dy), `${what}: the page scrolls`);
+      }
+      assert.ok(!kept(lane(p), x + 90, 40 + way * 70), `${what}: and goes on scrolling`);
+      await up(x + 90, { ...touch, y: 40 + way * 70 });
+    }
+    assert.deepEqual([changes(), p.told.times.length, p.told.scrubs.length], [0, times, 0], what);
+  }
+  // From the flag itself, which the browser leaves alone, it scrubs as it does from the ruler beside it.
+  await down(p.tab('a'), xAt(2.5) + 6, touch);
+  await move(xAt(2.5) + 11, { ...touch, y: 40 });
+  await up(xAt(2.5) + 11, { ...touch, y: 40 });
+  assert.deepEqual([changes(), p.told.times.length], [0, times + 1]);
+  // As far along as down it is a drag; and a mouse is not asked, for it scrolls nothing.
+  await down(lane(p), xAt(3.5) + 3, UNDER);
+  await move(xAt(3.5) + 3 - 10, { ...touch, y: 50 });
+  await move(xAt(3) + 3, { ...touch, y: 50 });
+  await up(xAt(3) + 3, { ...touch, y: 50 });
+  assert.deepEqual(p.told.areas.map((c) => c.value), [{ from: 0.5, to: 3 }]);
+  await down(p.loop('to'), xAt(3) + 3);
+  await move(xAt(3) + 4, { y: 30 });
+  await move(xAt(3.5) + 3, { y: 30 });
+  await up(xAt(3.5) + 3, { y: 30 });
+  assert.deepEqual(last(p.told.areas).value, { from: 0.5, to: 3.5 });
+});
+
 test('a finger that came to nothing, taken back or landed at the edge of the screen, keeps the page from no other finger', async () => {
   const p = await phone({ markers: [mark('a', 2.5)] });
-  const kept = (el: Element): boolean => {
-    const event = new dom.Event('touchstart', { bubbles: true, cancelable: true });
-    el.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
   await tap(p.tab('a'), xAt(2.5) + 6, touch);
   p.set({ time: 0 });
   await wait(520);
   await down(lane(p), xAt(2.5) + 6, UNDER);
-  assert.ok(kept(lane(p)));
+  assert.ok(kept(lane(p), xAt(2.5) + 16, 40));
   await act(async () => pointer(dom, 'pointercancel', xAt(2.5) + 6, UNDER));
-  assert.ok(!kept(p.root()), 'a control of the timeline is pressed as any other');
+  assert.ok(!kept(p.root(), xAt(2.5) + 16, 40), 'a control of the timeline is pressed as any other');
   const width = Object.getOwnPropertyDescriptor(dom, 'innerWidth')!;
   Object.defineProperty(dom, 'innerWidth', { configurable: true, value: xAt(2.5) + 12 });
   await down(lane(p), xAt(2.5) + 6, UNDER);
   Object.defineProperty(dom, 'innerWidth', width);
-  assert.ok(!kept(lane(p)), 'nor there, where the system’s swipe begins');
+  assert.ok(!kept(lane(p), xAt(2.5) - 14, 40), 'nor there, where the system’s swipe begins');
   await up(xAt(2.5) + 6, UNDER);
 });
 
