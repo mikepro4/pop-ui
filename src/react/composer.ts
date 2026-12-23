@@ -83,6 +83,10 @@ export type ComposerProps = (Controlled<string> | { value?: undefined; defaultVa
    * seconds of its answer. Until then the message may stand there, but it is not sent again, and it leaves as the next one
    * begins: what is typed after it is a message of its own. Without `value` the field empties itself.
    *
+   * So from the sending until five seconds after the answer an empty `value` is about that message, and what has been typed
+   * since stays. A Clear button of your own takes the words out as the hand does, whatever is on its way, by the field's
+   * `ref`: `field.focus(); field.select(); document.execCommand('delete')`.
+   *
    * A message that was not taken is in the field again, over what was typed since: answer `false`, or give a promise of
    * `false`. (A promise that fails does the same, and the browser reports what it failed with.) What went along with it is
    * the application's to give back.
@@ -124,9 +128,20 @@ export type ComposerProps = (Controlled<string> | { value?: undefined; defaultVa
   /** The most lines the field is tall: a longer text scrolls in it. Default 6. */
   lines?: number;
   /** Keeps what is typed for the session under this name, so that a reload finds it. A page that shows more than one chat
-   *  needs a name for each: another name is another text, and a message that fails goes back to the chat of its name. A new
-   *  chat has none until it has one of its own: what is typed after its first message goes on under that. (A message that was
-   *  on its way as the page was loaded again is no draft: whether it was taken is the application's to ask.) */
+   *  needs a name for each: another name is another text, and a message that fails goes back to the chat of its name. What
+   *  you give in the second after you have opened a chat is taken as that chat's text, and what is typed there meanwhile
+   *  stays.
+   *
+   *  A new chat may go without, until it has a name of its own. Its words are there again when it is shown again (the field
+   *  keeps them: not after a reload, nor in a Composer made anew), and they go along under the name it gets. But a name that
+   *  has a draft already, or that comes with a `value` of yours, is an old chat's, and each keeps its own. An empty `value`
+   *  says that too, until something has been sent in the new chat: from then on an old one with nothing in it cannot be told
+   *  from the name that the new one gets, and takes the words along. Where that matters, and where each chat has a Composer
+   *  made anew, give a new chat a name from the start, one that it keeps. Give an old one's with its first drawing: what is
+   *  typed before that is the new chat's.
+   *
+   *  (A message that was on its way as the page was loaded again is no draft: whether it was taken is the application's to
+   *  ask.) */
   draftKey?: string;
   /** The field's name. Default: "Message". */
   label?: string;

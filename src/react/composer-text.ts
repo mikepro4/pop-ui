@@ -10,7 +10,15 @@
 // value late, or only once its server has answered. As it stands it is not sent again, and it leaves as the hand writes:
 // what the hand puts in is the next message. An application empties its value once for each message, at once or once it is
 // answered: that empty value takes the message out of the field, and never what was typed after it, nor the text of another
-// chat opened meanwhile. When nothing has come of a message for a time, what stands there is a text like any other.
+// chat opened meanwhile. Until the message is answered every empty value is about it, whoever gave it and why. When nothing
+// has come of a message for a time, what stands there is a text like any other.
+//
+// WHOSE. No word typed is erased by a change of `draftKey`. Another name is another chat. So is none: a new chat, whose draft
+// the field keeps itself while another one is in it. A name that comes to a new chat is its own, and its words go with it;
+// but where that name has a draft or a message on its way, or the application gives a text with it (an empty one, too, for a
+// chat that has sent nothing), an old chat was opened: each has its own then. What an application gives in the second after it
+// has opened a chat (it empties its one text for that, or loads a draft of its own) is as if it had come with the name; but
+// what has been typed since stays.
 //
 // NOT TAKEN. A message that the application did not take (ask-once.ts) is in the field again, before anything typed since,
 // and after one sent before it that is back as well: in the field that shows its chat by then, this one or another, and
@@ -37,14 +45,26 @@ const plain = (text: string): string => text.replace(/\r\n?/g, '\n');
 /** How late an application's value may be (ms): so long can a text it was told come back as an echo, and a message it has
  *  answered empty its value. What comes after that is its own word. */
 const LATE_MS = 5000;
+/** How long after a chat has come into the field what the application gives is taken for that chat's text (ms). */
+const OPENS_MS = 1000;
 
 /** Two texts in one field, the later under the earlier; neither twice. ("yes" is not in "yesterday".) */
 const joined = (first: string, then: string): string =>
   !first || then === first || (then.startsWith(first) && /\s/.test(then[first.length]!)) ? then : then ? `${first}\n${then}` : first;
 
-/** The draft, where it has all of what the application gives: more has been typed since, or a message that was not taken
- *  has come back before it while the application knew nothing of it. Else what is given. */
-const whole = (kept: string, given: string): string => (kept.startsWith(given) || kept.endsWith(`\n${given}`) ? kept : given);
+/** A text has these words in it, as words. */
+function holds(text: string, words: string): boolean {
+  const at = text.indexOf(words);
+  return at >= 0 && !/[\p{L}\p{N}]/u.test(`${text[at - 1] ?? ''}${text[at + words.length] ?? ''}`);
+}
+
+/** The draft, where it has all of what the application gives, line for line: more has been typed since, or messages that were
+ *  not taken have come back before it and between its lines, while the application knew nothing of them. Else what is given. */
+function whole(kept: string, given: string): string {
+  const lines = given.split('\n');
+  for (const line of kept.split('\n')) if (lines.length > 1 ? line === lines[0] : line.startsWith(lines[0] ?? '')) lines.shift();
+  return lines.length ? given : kept;
+}
 
 export type TextOptions = {
   value?: string | undefined;
@@ -101,8 +121,12 @@ type Sent = {
   shut: boolean;
   /** It was not taken: an empty value can only be the one it was sent with, which comes before all that was told since. */
   failed: boolean;
-  /** Since it was sent the application's value has been nothing but what it was told: it is still to be emptied for it. */
+  /** Since it was sent the application's value has been nothing but what it was told, and not empty: it is still to be emptied
+   *  for it, however late. */
   waits: boolean;
+  /** It has been emptied since. (Before the answer: that may have been the application's own word, and the one for the message
+   *  is still to come.) */
+  emptied: boolean;
   /** Until when an empty value is the application's answer to it, whatever its value has been. */
   until: number;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -151,9 +175,14 @@ const keep = (chat: string | Shown, all: readonly Sent[]): void => void (all.len
  *  chats empties that, whatever field shows it by then. */
 let left: readonly Sent[] = [];
 
-/** What the application has yet to give back: a text it was told, until when; or, for a message, that it is empty. */
-type Owed = { text: string; until: number; of?: Sent };
+/** What the application has yet to give back: a text it was told, until when; or, for a message, that it is empty. (`before`:
+ *  that was before the chat in the field came, or as it did.) */
+type Owed = { text: string; until: number; of?: Sent; before?: boolean };
 const lasts = ({ until, of }: Owed, at: number): boolean => until > at || (of !== undefined && (of.waits || of.until > at));
+
+/** The chat that has just come into the field: until when that is; what the field showed as it came, and the chat's draft.
+ *  `from`: that name came to a new chat, whose words are shown; whether it had sent a message by which it may have got it. */
+type Came = { until: number; text: string; kept: string; from?: { sent: boolean } | undefined };
 
 export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAreaElement | null>): MessageText {
   const given = options.value === undefined ? undefined : plain(options.value);
@@ -180,6 +209,12 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
   /** Where the selection goes once the text is drawn. */
   const caret = useRef<readonly [number, number] | null>(null);
   const draft = useDraft(field, name !== undefined);
+  /** A new chat, which has no name yet: its draft while another is in the field, and whether it has sent a message. */
+  const nameless = useRef({ draft: '', sent: false });
+  /** The names this field has shown. */
+  const names = useRef(new Set<string>());
+  const came = useRef<Came | null>(null);
+  const heard = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const owe = (one: Owed): void => {
     const at = performance.now();
@@ -302,7 +337,7 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
         const other = elsewhere(mine);
         if (other) other.restore(mine, view);
         else writeDraft(view, of, withBack(mine, readDraft(view, of)));
-      }
+      } else nameless.current.draft = withBack(mine, nameless.current.draft);
     });
   const me = useRef<Shown>({ open, restore });
   useBrowserLayoutEffect(() => {
@@ -335,86 +370,165 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
     return stands && kept ? kept : whole(kept, value);
   };
 
+  const comesNow = (kept: string, from?: { sent: boolean }): void => {
+    came.current = { until: performance.now() + OPENS_MS, text: now.current, kept, from };
+    for (const t of owed.current) t.before = true;
+    // (An effect that gives the value which the application had before takes back what it has just been told, and nothing is
+    // heard of it here.)
+    clearTimeout(heard.current);
+    heard.current = setTimeout(() => {
+      const { value } = latest.current;
+      if (!now.current || value === undefined || plain(value) === now.current || sent.current?.stands) return;
+      tell(now.current);
+      owed.current.at(-1)!.before = true;
+    }, 0);
+  };
+
+  /** A value of the application's own a moment after a chat has come: the chat's text is what it would be had that come with it,
+   *  and what the hand has put in since. */
+  const after = (value: string): void =>
+    betweenWords(() => {
+      const just = came.current;
+      if (!just || latest.current.draftKey !== name) return;
+      const { text: then, kept, from } = just;
+      const all = now.current;
+      const its = from?.sent && !value ? then : comes(value, kept);
+      if (its !== then) {
+        // (An old chat was opened: the words of the new one are that one's.)
+        if (from) nameless.current.draft = then;
+        came.current = { ...just, text: its, kept: whole(kept, value) === kept ? kept : '', from: undefined };
+      }
+      const since = putIn(then, all, {}, field.current?.selectionEnd).trimStart();
+      // (One of the two may have the other in it: the application has put a word to what was typed, or knows only a part.)
+      let next = its === then ? all : !since || holds(its, since) ? its : whole(since, its) === since ? since : joined(its, since);
+      if (since && sent.current?.stands) {
+        gone();
+        next = since;
+      }
+      if (next !== all) set(next, among(next));
+      if (next !== value) tell(next);
+      else if (!sent.current?.stands) agree();
+    });
+
   // What is given, and the name of the draft, as they were at the last drawing.
   const seen = useRef<{ given: string | undefined; name: string | undefined } | null>(null);
   useBrowserLayoutEffect(() => {
     const was = seen.current;
     seen.current = { given, name };
-    const other = was?.name !== undefined && name !== undefined && was.name !== name;
+    const moved = was !== null && was.name !== name;
+    const says = was !== null && given !== undefined && given !== was.given;
+    const kept = was && !moved ? '' : name === undefined ? nameless.current.draft : readDraft(field.current?.ownerDocument.defaultView, name);
+    // Another chat is in the field, unless a new one has only got its name: one that has no draft, was never here before, and
+    // has sent nothing yet. (An empty value that comes with it says so too, where the new one has sent nothing by which it
+    // could get a name.)
+    let other =
+      moved && (was.name !== undefined || kept !== '' || names.current.has(name!) || underWay(name!).length > 0 || (says && !given && !nameless.current.sent));
+    if (name !== undefined) names.current.add(name);
+    /** The chat that has just come, for which this value may be. (One that shows a message is waited for.) */
+    const just = !moved && came.current && performance.now() < came.current.until && !sent.current?.stands ? came.current : null;
     // What a new value is: an echo, the answer to a message, or the application's own. (That of another chat is no answer.)
     let own = false;
     let answers = false;
-    if (was && given !== undefined && given !== was.given) {
+    /** It is the echo that was the next to come. */
+    let due = false;
+    /** It comes before something told since the chat came is back: it is the application's word on that. (It may change what is
+     *  typed: to capitals, say.) */
+    let word = false;
+    /** The message it has been emptied for. */
+    let used: Sent | undefined;
+    if (says) {
       // (A value of its own that waited for a word has been written over there.)
       late.current = null;
       const at = performance.now();
       const all = owed.current.filter((t) => lasts(t, at));
-      const back = all.findIndex((t) => t.text === given && !(other && t.of));
+      const back = all.findIndex((t) => t.text === given && !(t.of && (other || (just && !just.from?.sent) || (moved && t.of.name !== undefined))));
       const echo = all[back];
-      owed.current = all.filter((t, i) => i > back || (i < back && t.of && !t.of.failed));
+      // An echo comes after all that was told before it. What is given for a chat that comes, or has just come, may be before its
+      // time: then the rest is still to come, and so is the echo, but where it was the next.
+      const turn = !moved && (!just || Boolean(given && echo && !echo.before));
+      due = echo !== undefined && !echo.of && back === all.findIndex((t) => !t.of);
+      word = given !== '' && all.some((t) => !t.of && !t.before);
+      owed.current = turn ? all.filter((t, i) => i > back || (i < back && t.of && !t.of.failed)) : all.filter((t, i) => i !== back || !(t.of || due));
       // (Which of the empty values has come cannot be told, where several are to: for a message, or as the person has emptied
       // the field. What may be longest in coming is what is still to come.)
-      let mine = echo?.of;
-      for (const t of owed.current) if (mine && !t.text && !(t.of && t.of.until >= mine.until)) [t.of, mine] = [mine, t.of];
+      used = echo?.of;
+      for (const t of owed.current) if (used && !t.text && !(t.of && t.of.until >= used.until)) [t.of, used] = [used, t.of];
       // (Or it is for one whose field has closed.)
-      if (!echo && !given && !other) [mine] = live(left).toSorted((a, b) => a.until - b.until);
-      left = left.filter((one) => one !== mine);
-      answers = Boolean(echo?.of ?? mine);
+      if (!echo && !given && !moved && !just) [used] = live(left).toSorted((a, b) => a.until - b.until);
+      left = left.filter((one) => one !== used);
+      answers = Boolean(echo?.of ?? used);
       own = !echo && !answers && given !== now.current;
+      if (used) used.emptied = true;
+      // (Until it is answered it may be emptied for it again.)
+      if (echo && used?.until === Number.POSITIVE_INFINITY) owe({ text: '', until: 0, of: used });
     }
-    // The application speaks for itself, or shows another chat: its value says nothing of a message any more.
-    if (own || other) for (const { of } of owed.current) if (of) of.waits = false;
-    const last = sent.current;
-    if (other) {
-      // Another name is another text: what was typed under the one before stays there.
-      late.current = null;
-      const next = comes(own ? given! : '', readDraft(field.current?.ownerDocument.defaultView, name));
-      set(next, [next.length, next.length]);
-      // (One that holds no value has heard nothing of this chat's.)
-      if (given === undefined) tell(next);
-      else if (!own || next !== given) agree();
+    // (A text of the application's own that comes with a name is an old chat's.)
+    other ||= moved && own && given !== '';
+    // The application speaks for itself, shows another chat, or has emptied its value for a message: what else it may have to
+    // empty it for is not waited for without end.
+    if (own || other || used) for (const { of } of owed.current) if (of) of.waits = false;
+    if (just && says && !answers && !due && !word && (own || !given)) {
+      after(given);
       return;
     }
-    // The same text, with the name it had, with one that has just come (a chat may get its own with its first message,
-    // which is gone from the field by then), or with none any more.
-    const named = was !== null && was.name !== name && name !== undefined;
-    if (own) adopt(given!);
-    else if (answers || (named && last?.shut && last.stands)) leave();
-    if (named) {
+    const last = sent.current;
+    if (other) {
+      // What was typed in the chat before stays there.
+      if (was!.name === undefined) nameless.current.draft = nextOf(now.current);
+      late.current = null;
+      const next = comes(own ? given! : '', kept);
+      set(next, [next.length, next.length]);
+      // (One that holds no value has heard nothing of this chat's, and one that has just spoken for itself has forgotten it.)
+      if (given === undefined || (own && next !== given)) tell(next);
+      else if (!sent.current?.stands) agree();
+      if (own && given) came.current = null;
+      else comesNow(kept);
+      return;
+    }
+    // The same text, with the name it had, or with the one a new chat has just got: maybe with its first message, which is
+    // gone from the field by then. Its messages on their way are under that name, too.
+    if (own && !moved) adopt(given!);
+    else if (answers || own || (moved && last?.shut && last.stands)) leave();
+    if (moved && name !== undefined) {
       const before = underWay(me.current);
       for (const one of before) one.name = name;
       keep(me.current, []);
       keep(name, [...underWay(name), ...before]);
+      const { sent: its } = nameless.current;
+      nameless.current = { draft: '', sent: false };
+      note(now.current);
+      comesNow('', { sent: its });
     }
-    if (was && (!named || (own && given))) return;
-    // Its draft. A person may have typed before the name came (while the page was still coming to life, too, where only the
-    // field knows it): that stays, under the draft.
-    const kept = name === undefined ? '' : readDraft(field.current?.ownerDocument.defaultView, name);
-    const typed = was ? now.current : (field.current?.value ?? now.current);
-    const mine = was ? typed !== '' : typed !== now.current;
-    const known = was ? whole(kept, typed) : comes(typed, kept);
+    if (was) return;
+    // Its draft. A person may have typed while the page was still coming to life, where only the field knows it: that stays,
+    // under the draft.
+    const typed = field.current?.value ?? now.current;
+    const mine = typed !== now.current;
+    const known = comes(typed, kept);
     const next = mine ? (kept.startsWith(typed) ? kept : joined(kept, typed)) : given === undefined ? kept || typed : known;
-    if (next === now.current) {
-      if (named && mine) note(next);
-      return;
+    if (next !== now.current) {
+      if (next === typed) {
+        undo.current.typed = true;
+        hold(next);
+      } else {
+        const from = next.length - typed.length;
+        const moved = (place: number | undefined): number => (mine && next.endsWith(typed) ? from + (place ?? typed.length) : next.length);
+        set(next, [moved(field.current?.selectionStart), moved(field.current?.selectionEnd)]);
+      }
+      tell(next);
     }
-    if (next === typed) {
-      undo.current.typed = true;
-      hold(next);
-    } else {
-      const from = next.length - typed.length;
-      const moved = (place: number | undefined): number => (mine && next.endsWith(typed) ? from + (place ?? typed.length) : next.length);
-      set(next, [moved(field.current?.selectionStart), moved(field.current?.selectionEnd)]);
-    }
-    tell(next);
+    // (Where each chat has a field made anew, the value may be the text of the one before yet.)
+    if (kept || sent.current) comesNow(mine ? next : kept);
   }, [given, name]);
 
   useEffect(() => {
     openLater(sent.current);
     return () => {
+      clearTimeout(heard.current);
       // (The next field that shows its chat counts on.)
       clearTimeout(sent.current?.timer);
-      left = live([...new Set([...left, ...owed.current.flatMap(({ of }) => of ?? [])])]);
+      // (An application that holds no value has none to empty.)
+      if (latest.current.value !== undefined) left = live([...new Set([...left, ...owed.current.flatMap(({ of }) => of ?? [])])]);
       keep(me.current, []);
       // (Gone in the middle of a word: what waited for it, or comes yet, is a draft's.)
       composing.current = false;
@@ -461,7 +575,8 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
       stands: true,
       shut: true,
       failed: false,
-      waits: words !== '',
+      waits: words !== '' && Boolean(value),
+      emptied: false,
       until: Number.POSITIVE_INFINITY,
       timer: undefined,
     };
@@ -472,10 +587,11 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
     }
     sent.current = mine;
     keep(chat, [...all, mine]);
+    nameless.current.sent ||= draftKey === undefined;
     owe({ text: '', until: 0, of: mine });
     const back = (): void => {
-      // (An application that emptied its value as it sent the message may give that after this.)
-      Object.assign(mine, { failed: true, waits: false, until: performance.now() + LATE_MS });
+      // (An application that emptied its value as it sent the message may give that after this, where it has not yet.)
+      Object.assign(mine, { failed: true, waits: false, until: performance.now() + (mine.emptied ? 0 : LATE_MS) });
       open(mine);
       restore(mine, view);
     };
@@ -490,6 +606,8 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
       back();
       return;
     }
+    // (Nothing that is given for the chat's coming yet brings that back.)
+    if (came.current) came.current = { until: came.current.until, text: '', kept: '' };
     // Gone from the draft at once, however late the field is emptied.
     note(now.current);
     if (value === undefined) put('');

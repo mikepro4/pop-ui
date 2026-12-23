@@ -8,7 +8,7 @@
 //   own       no `value`: the field keeps its own text
 //   a number  like "late", but by itself, and only what came last in so many ms: a store that draws no oftener
 import { dom } from './dom.test-helper.ts';
-import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
+import { act, createElement as h, StrictMode, useEffect, useState, type ReactNode } from 'react';
 import type { ComposerProps, ComposerSend } from './composer.ts';
 import { Composer } from './composer.ts';
 import { ComposerHousingContext, type ComposerHousing } from './composer-housing.ts';
@@ -228,8 +228,23 @@ export function tidy(): void {
 }
 
 /** A chat's field in a page, and all that the page heard of it. (`strict`: the page is under React's strict mode, which runs
- *  the effects of a part twice only where all that is drawn with it is.) */
-export function chat(props: Given = {}, way: Way | number = 'at once', more: { housing?: ComposerHousing; round?: (node: ReactNode) => ReactNode; beside?: ReactNode; os?: 'mac' | 'windows'; strict?: boolean } = {}) {
+ *  the effects of a part twice only where all that is drawn with it is. `empties`: the application has one text for all its
+ *  chats, and empties it in an effect as another is opened. `loads`: it keeps the text of each chat itself, and gives what
+ *  it had as that was opened so many ms later; 0: in an effect. `makes`: what it makes of a text it is told.) */
+export function chat(
+  props: Given = {},
+  way: Way | number = 'at once',
+  more: {
+    housing?: ComposerHousing;
+    round?: (node: ReactNode) => ReactNode;
+    beside?: ReactNode;
+    os?: 'mac' | 'windows';
+    strict?: boolean;
+    empties?: boolean;
+    loads?: number;
+    makes?: (told: string) => string;
+  } = {},
+) {
   dom.document.documentElement.setAttribute('data-os', more.os ?? 'mac');
   const heard = { sent: [] as ComposerSend[], changes: [] as string[], stops: 0, keys: [] as string[] };
   const late: (() => void)[] = [];
@@ -238,11 +253,26 @@ export function chat(props: Given = {}, way: Way | number = 'at once', more: { h
   let house: (next: ComposerHousing | undefined) => void = () => {};
   let give: (next: string) => void = () => {};
   let value = '';
+  /** What an application that `loads` keeps, by the name of the chat; "" is the new one's. */
+  const keeps: Record<string, string> = {};
+  let opened = props.draftKey ?? '';
   function Page(): ReactNode {
     const [text, setText] = useState(props.value ?? '');
     const [own, setOwn] = useState<Given>(props);
     const [housing, setHousing] = useState(more.housing);
     value = text;
+    const kept = keeps[own.draftKey ?? ''] ?? '';
+    useEffect(() => {
+      const chat = own.draftKey ?? '';
+      if (opened === chat) return;
+      opened = chat;
+      const load = (): void => {
+        if (opened === chat) setText(kept);
+      };
+      if (more.empties) setText('');
+      if (more.loads === 0) load();
+      else if (more.loads) setTimeout(load, more.loads);
+    }, [own.draftKey]);
     set = (next) =>
       act(() => {
         if (next.value !== undefined) setText(next.value);
@@ -250,6 +280,7 @@ export function chat(props: Given = {}, way: Way | number = 'at once', more: { h
       });
     house = (next) => act(() => setHousing(next));
     const answer = (next: string): void => {
+      keeps[own.draftKey ?? ''] = next;
       if (way === 'at once') setText(next);
       else if (way === 'late') late.push(() => setText(next));
       else if (typeof way === 'number') {
@@ -268,7 +299,7 @@ export function chat(props: Given = {}, way: Way | number = 'at once', more: { h
       ...own,
       onChange: (next: string) => {
         heard.changes.push(next);
-        answer(next);
+        answer(more.makes?.(next) ?? next);
         own.onChange?.(next);
       },
       onSend: (message: ComposerSend) => {
@@ -305,6 +336,12 @@ export function chat(props: Given = {}, way: Way | number = 'at once', more: { h
     set: (next: Given) => set(next),
     /** The application gives a value of its own accord, as it gives any: at once, late or never. */
     give: (next: string): void => act(() => give(next)),
+    keeps,
+    /** An application that keeps the text of each chat empties one of them: the one that is shown, or another. */
+    empty(name: string | undefined): void {
+      keeps[name ?? ''] = '';
+      if (opened === (name ?? '')) act(() => give(''));
+    },
     house: (next: ComposerHousing | undefined) => house(next),
     /** What the application still owed is given now: all of it, one after the other, or the first `few`. */
     tick(few = late.length): void {
