@@ -1201,6 +1201,35 @@ test('the card of several keys that differ: a value typed is theirs all, also th
   }
 });
 
+test('the card’s dial, dragged on a page that applies every input: it follows the pointer, step by step', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  try {
+    const told: number[] = [];
+    const rowsOf = (v: number): TimelineRow[] => ROWS.map((r) => (r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'a' ? { ...k, v } : k)) } : r));
+    function Page() {
+      const [v, setV] = useState(20);
+      const onKeysInput = (moves: readonly KeyMove[]): void => {
+        told.push(moves[0]!.v!);
+        setV(moves[0]!.v!);
+      };
+      return h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime() {}, rows: rowsOf(v), selected: ['a'], onSelect() {}, onKeysInput, onKeysCommit() {} }, [h(Timeline.Ruler, { key: 'r' }), h(Timeline.KeyPopover, { key: 'kp', row: 'opacity', keys: ['a'], open: true, onOpenChange() {} })]);
+    }
+    mount(h(Page));
+    await act(async () => dom.document.querySelector<HTMLElement>('.pu-keypopover .pu-value-row__readout')!.click());
+    const ruler = dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+    await act(async () => pointer(ruler, 'pointerdown', 150));
+    for (const x of [142, 134, 126, 118]) {
+      await act(async () => {
+        pointer(ruler, 'pointermove', x);
+        await frame();
+      });
+    }
+    assert.deepEqual(told, [21, 22, 23, 24]);
+  } finally {
+    dom.document.documentElement.removeAttribute('data-density');
+  }
+});
+
 test('a part’s preview and its commit: under one gesture one commit and no cancel; a commit that changes nothing is that gesture’s cancel', async () => {
   let tl: TimelineShared | null = null;
   function Probe() {

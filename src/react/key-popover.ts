@@ -153,7 +153,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
         value: first.v,
         // A keyframe has no value of its own to go back to: of several that differ, a reset to the first one's would make
         // them all the first.
-        resetValue: mixed ? NaN : first.v,
+        resetValue: NaN,
         step: Math.abs(first.v) >= 10 ? 1 : 0.01,
         mixed,
         disabled: readOnly,
