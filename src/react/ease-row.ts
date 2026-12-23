@@ -301,10 +301,14 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   };
 
   // -------------------------------------------------------------------------------------------- the menu
-  const { handlers: hold } = useLongPress((at) => {
-    if (at.pointerType !== 'mouse') drag.cancel();
-    if (props.menu !== false) menu.open(placeOf(at));
-  });
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      if (at.pointerType !== 'mouse') drag.cancel();
+      if (props.menu !== false) menu.open(placeOf(at));
+    },
+    // A menu with no lines is none: a hold is let go by.
+    { accept: () => !props.menu || props.menu.length > 0 },
+  );
   const lines: readonly MenuEntry[] =
     props.menu
       ? props.menu

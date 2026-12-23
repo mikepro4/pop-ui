@@ -136,7 +136,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const [busy, setBusy] = useState(false);
   const [named, setNamed] = useState(false);
   const menuAt = useMenuPlace();
-  const lines = menu ? menu : null;
+  // A list with no lines is no menu.
+  const lines = menu && (typeof menu === 'function' || menu.length > 0) ? menu : null;
   // The lines of the menu now open, built as it opened.
   const built = useRef<readonly MenuEntry[] | null>(null);
   const openMenu = (place: Parameters<typeof menuAt.open>[0]): void => {

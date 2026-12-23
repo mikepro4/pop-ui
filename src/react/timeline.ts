@@ -1620,9 +1620,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
   };
-  const press = useLongPress((at: LongPressAt) => {
-    openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
-  });
+  const press = useLongPress(
+    (at: LongPressAt) => {
+      openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
+    },
+    // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
+    // hold is let go by.
+    { yieldInside: true, accept: (at) => at.target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-lane], [data-pu-ruler]') !== null },
+  );
 
   // ---------------------------------------------------------------------------------------- what the keys do
   const rowsKeys = (rowId: string): string[] => {

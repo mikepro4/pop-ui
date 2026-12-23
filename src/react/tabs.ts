@@ -20,7 +20,7 @@ import { useFrameMessages } from './frame-messages.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { showWhole, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
+import { useLongPress, type LongPressAt } from './use-long-press.ts';
 
 export type Tab<T extends string = string> = {
   id: T;
@@ -155,12 +155,10 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
     choose(next.id);
   };
 
-  const { handlers: hold } = useLongPress((at) => {
-    if (at.pointerType === 'mouse') return;
-    const tab = (at.target as Element).closest('[role="tab"]');
-    const id = tab?.getAttribute('data-tab');
-    if (id) setNamed(id);
-  });
+  // A finger's hold on a tab shows its name. Beside the tabs there is none to show: the hold is let go by, for what is
+  // round the list (a row's menu).
+  const heldTab = (at: LongPressAt): string | null => at.target.closest('[role="tab"]')?.getAttribute('data-tab') ?? null;
+  const { handlers: hold } = useLongPress((at) => setNamed(heldTab(at)), { accept: (at) => heldTab(at) !== null });
 
   const iconForm = fit.form === 'icons';
   // The one tab stop: the chosen tab, or the first that can be chosen.

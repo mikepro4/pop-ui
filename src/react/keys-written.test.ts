@@ -22,6 +22,7 @@ import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { Stops } from './stops.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
@@ -74,6 +75,7 @@ const STAGES: Stage[] = [
   { part: 'ValueRow', files: ['value-row.ts', 'keyframe.ts'], at: '[role="slider"]', menu: '.pu-value-row__name', tree: () => h(ValueRow, { label: 'Glow', look: 'track', value: 1, min: 0, max: 2, step: 1, resetValue: 0, keyed: 'none', onKey: noop, onCommit: noop }) },
   { part: 'TextField', files: [], at: '.pu-textfield__input', menu: 'none', tree: () => h(TextField, { label: 'T', value: 'x', expand: true, onCommit: noop }) },
   { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'Stops', files: ['stops.ts'], at: '.pu-stops__stop[aria-selected="true"]', tree: () => h(Stops, { label: 'Fill', selected: 1, value: [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
@@ -94,13 +96,14 @@ const ELSEWHERE: Record<string, string> = {
   'editor-shell.ts': 'its keys are matched from the same string they are written from',
 };
 
-/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. */
+/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. A list says once the keys
+ *  of whichever of its options has the keyboard. */
 type Written = { what: string; tiles: string[]; aria: string | null; own?: number };
 
 function read(stage: Stage): Written[] {
   const out: Written[] = [];
   if (!stage.menuOnly) for (const [i, el] of Array.from(dom.document.querySelectorAll(`${stage.within ?? ''} [aria-keyshortcuts]`)).entries()) {
-    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' ? {} : { own: i }) });
+    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' || el.getAttribute('role') === 'listbox' ? {} : { own: i }) });
   }
   if (stage.menu === 'none') return out;
   const on = dom.document.querySelector<HTMLElement>(stage.menu ?? stage.at)!;

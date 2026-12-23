@@ -275,11 +275,15 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     }
     return lines;
   };
-  const { handlers: hold } = useLongPress((at) => {
-    const el = (at.target as Element).closest<HTMLElement>('[data-pu-item]');
-    const item = el ? flat.find((x) => x.id === el.dataset.puItem) : undefined;
-    if (item) openMenu(item, el, placeOf(at));
-  });
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      const el = at.target.closest<HTMLElement>('[data-pu-item]');
+      const item = el ? flat.find((x) => x.id === el.dataset.puItem) : undefined;
+      if (item) openMenu(item, el, placeOf(at));
+    },
+    // An easing's menu is all it has: a hold on its head, its shelves or a group's title is let go by.
+    { accept: (at) => at.target.closest('[data-pu-item]') !== null },
+  );
 
   // ------------------------------------------------------------------------------------------ naming
   const startNaming = (what: { what: 'keep' } | { what: 'rename'; own: OwnEase }): void => {

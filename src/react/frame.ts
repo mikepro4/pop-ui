@@ -260,9 +260,13 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
   const lastType = useRef('mouse');
   const empty = (target: EventTarget | null): boolean => !(target instanceof Element && target.closest('.pu-handle'));
 
-  const hold = useLongPress((at) => {
-    if (at.target.closest?.('.pu-handle')) return;
-    if (menu) menuAt.open({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
+  const hold = useLongPress((at) => menuAt.open({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }), {
+    // On a handle, or with no menu, the hold is not the picture's: it is let go by, for the handle or for what is round
+    // the frame. Whoever answers it, a press held this long is no press on the picture as it lifts.
+    accept: (at) => {
+      pressed.current = null;
+      return Boolean(menu && menu.length) && empty(at.target);
+    },
   });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {

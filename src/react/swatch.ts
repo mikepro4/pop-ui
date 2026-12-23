@@ -66,7 +66,7 @@ function oneStop(group: Element): void {
 
 /** A colour as it is drawn: one POP UI reads, as it would be kept (brought in to what a screen shows, where a browser
  *  would clip it to another colour); any other as it is given. With whether what is under it shows, and its opaque self. */
-function lookOf(value: string): { paint: string; clear: boolean; whole: string } {
+export function lookOf(value: string): { paint: string; clear: boolean; whole: string } {
   const read = parseColour(value);
   if (read) return { paint: toHex(read), clear: read.a < 1, whole: toHex({ ...read, a: 1 }) };
   return { paint: value, clear: value.trim().toLowerCase() === 'transparent', whole: value };
