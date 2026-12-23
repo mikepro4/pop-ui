@@ -168,7 +168,7 @@ function Option(props: OptionProps): JSX.Element {
   return createElement(
     'div',
     { className: 'pu-restoptions__cell' },
-    tip ? createElement(Tooltip, { label: option.name, more: tip, kind: 'label', children: button }) : button,
+    createElement(Tooltip, { label: option.name, ...(tip ? { more: tip } : { open: false }), kind: 'label', children: button }),
     owned.menu,
   );
 }
