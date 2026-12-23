@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
 import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { CLOSE_MS, DIM_MS } from '../react/sheet.ts';
 
 const sheets = loadSheets();
 const forced = '@media (forced-colors: active)';
@@ -83,6 +84,10 @@ test('one dialog gives way to another: the scrim that comes begins where the pag
     const first = blocks.filter((b) => b.path.some((p) => p === '@starting-style' || p === '@keyframes pu-sheet-fade') && b.decls.some((d) => d.value === `var(${name})` && d.prop === 'opacity'));
     assert.equal(first.length, 1, file);
     assert.deepEqual([decl(closed, 'opacity'), decl(`${closed}[data-stays]`, 'opacity'), decl(`${closed}[data-given]`, 'visibility')], ['0', '1', 'hidden'], file);
+    // Under both it waits before it goes, and is gone as they are.
+    const waits = reader('dialog').decl(file === 'dialog' ? closed : `${closed}:has(+ .pu-dialog-sheet)`, 'transition');
+    assert.equal(waits, `opacity calc(var(--pu-duration-sheet-close) / 2) var(--pu-ease-colour) ${DIM_MS}ms`, file);
+    assert.equal(DIM_MS, CLOSE_MS / 2);
     // Whatever becomes of its inert mark, what goes takes no press from the page.
     assert.equal(decl(file === 'dialog' ? '.pu-dialog-layer[data-state="closed"]' : closed, 'pointer-events'), 'none', file);
   }

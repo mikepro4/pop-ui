@@ -49,7 +49,7 @@ import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
-import { CLOSE_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
+import { CLOSE_MS, DIM_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { goBack, keepWay, take, wayBack, type WayBack } from './way-back.ts';
 
@@ -96,8 +96,6 @@ export type DialogWays = {
   onGone?(): void;
 };
 
-/** How long a closing window stays drawn, in ms (--pu-duration-close). */
-const WINDOW_CLOSE_MS = 100;
 const FIT: readonly Detent[] = ['fit'];
 
 /**
@@ -122,21 +120,31 @@ const scroller = (surface: Element): HTMLElement | null => surface.querySelector
 /** The scrims of what is going, and of what is there. */
 const GOING = '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim, .pu-sheet-layer[data-closing] > .pu-sheet__scrim';
 const THERE = '.pu-dialog-layer[data-state="open"] > .pu-dialog__scrim, .pu-sheet-layer:not([data-closing]) > .pu-sheet__scrim';
-/** The pages a dialog has just left as dim as they were, for another that comes at once, and for how long (ms). */
-const leftDim = new WeakSet<Document>();
+const scrimOf = (surface: Element): Element | null => surface.parentElement?.querySelector('.pu-dialog__scrim, .pu-sheet__scrim') ?? null;
+/** How dim it is now, from 0 to 1. */
+const dimOf = (scrim: Element | null): number => Number((scrim && scrim.ownerDocument.defaultView?.getComputedStyle(scrim).opacity) || 1);
+/** Where it is still on its way, a scrim is at its end at once; and whether it was. */
+function endAtOnce(scrim: Element): boolean {
+  const coming = scrim.getAnimations?.() ?? [];
+  for (const move of coming) move.finish();
+  return coming.length > 0;
+}
+
+/** The pages a dialog has just left dim, and how dim, for another that comes at once; and for how long (ms). */
+const leftDim = new WeakMap<Document, number>();
 const LEFT_MS = 50;
 
-function leaveDim(doc: Document): void {
-  leftDim.add(doc);
+function leaveDim(doc: Document, dim = 1): void {
+  leftDim.set(doc, dim);
   setTimeout(() => leftDim.delete(doc), LEFT_MS);
 }
 
 /** How dim the page is as a dialog comes, from 0 to 1. One that goes as it comes hands that over: its own scrim is seen no
  *  more, and the new one's begins there, so the page does not blink between them. */
 function takeDim(doc: Document): number {
-  let dim = leftDim.has(doc) ? 1 : 0;
+  let dim = leftDim.get(doc) ?? 0;
   for (const scrim of doc.querySelectorAll(GOING)) {
-    dim = Math.max(dim, Number(doc.defaultView?.getComputedStyle(scrim).opacity || 1));
+    dim = Math.max(dim, dimOf(scrim));
     scrim.setAttribute('data-given', '');
   }
   return dim;
@@ -146,9 +154,7 @@ function takeDim(doc: Document): number {
  *  still on its way: that one is at its end at once. */
 function giveDim(el: Element): void {
   for (const scrim of el.ownerDocument.querySelectorAll(THERE)) {
-    const coming = scrim.getAnimations?.() ?? [];
-    for (const move of coming) move.finish();
-    if (coming.length) el.parentElement?.querySelector('.pu-dialog__scrim, .pu-sheet__scrim')?.setAttribute('data-given', '');
+    if (endAtOnce(scrim)) scrimOf(el)?.setAttribute('data-given', '');
   }
 }
 
@@ -232,8 +238,14 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const dim = useRef(0);
   useBrowserLayoutEffect(() => {
     drawn.current = open;
-    if (!open) return;
-    if (!form && home.current) dim.current = takeDim(home.current.ownerDocument);
+    if (!open || !home.current) return;
+    const before = takeDim(home.current.ownerDocument);
+    const mine = form && surface.current && scrimOf(surface.current);
+    if (mine) {
+      // Opened again before it had gone: its own scrim is seen again, at its end at once where it takes another's place.
+      mine.removeAttribute('data-given');
+      if (before) endAtOnce(mine);
+    } else dim.current = before;
     setForm(densityAt(home.current) === 'touch' ? 'sheet' : 'window');
   }, [open]);
   useBrowserLayoutEffect(
@@ -297,11 +309,11 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   useEffect(() => {
     if (open || !form) return;
     const gone = (): void => {
-      if (now.current.next && last.current) leaveDim(last.current.ownerDocument);
+      if (now.current.next && last.current) leaveDim(last.current.ownerDocument, dimOf(scrimOf(last.current)));
       setForm(null);
       now.current.onGone?.();
     };
-    const timer = setTimeout(gone, lessMotion(home.current?.ownerDocument.defaultView) ? 0 : form === 'sheet' ? CLOSE_MS : WINDOW_CLOSE_MS);
+    const timer = setTimeout(gone, lessMotion(home.current?.ownerDocument.defaultView) ? DIM_MS : CLOSE_MS);
     return () => clearTimeout(timer);
   }, [open, form]);
 

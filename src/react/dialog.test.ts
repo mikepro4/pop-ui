@@ -20,7 +20,7 @@ import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
 import { RowContext, type RowAround } from './row-context.ts';
 import { IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
-import { CLOSE_MS, Sheet } from './sheet.ts';
+import { CLOSE_MS, DIM_MS, Sheet } from './sheet.ts';
 import { TextField } from './text-field.ts';
 
 useTestClock();
@@ -38,7 +38,6 @@ const count = (selector: string): number => dom.document.querySelectorAll(select
 const dialog = () => q('[data-pu-dialog]');
 const active = () => dom.document.activeElement as HTMLElement;
 const pass = (ms: number) => act(async () => mock.timers.tick(ms));
-const WINDOW_MS = 100;
 
 /** How tall things are, by their class: nothing is laid out here. And every size watched, told at once by `changed`. */
 function sizes(tall: Record<string, (el: HTMLElement) => number>): { changed(): void; stop(): void } {
@@ -106,7 +105,7 @@ function opened(props: Parameters<typeof Page>[0] = {}) {
   return m;
 }
 
-test('closed it is one hidden element; open, a modal dialog said by its title and its sentence over an inert page; closed again the page is live at once, and it is gone 100 ms later', async () => {
+test('closed it is one hidden element; open, a modal dialog said by its title and its sentence over an inert page; closed again the page is live at once, and it is gone 160 ms later', async () => {
   const m = mount(h(Page));
   assert.equal(count('[data-pu-dialog]'), 0);
   assert.equal(count('[data-pu-dialog-home]'), 1);
@@ -127,7 +126,7 @@ test('closed it is one hidden element; open, a modal dialog said by its title an
   assert.equal(m.host.hasAttribute('inert'), false, 'live from the first moment');
   assert.equal(dialog().getAttribute('data-state'), 'closed');
   assert.ok(q('.pu-dialog-layer').hasAttribute('inert'), 'and what closes is not');
-  await pass(WINDOW_MS - 1);
+  await pass(CLOSE_MS - 1);
   assert.ok(there('[data-pu-dialog]'), 'drawn while it closes');
   await pass(1);
   assert.equal(count('.pu-dialog-layer'), 0);
@@ -521,7 +520,7 @@ test('one over another: Esc closes the top one alone, and the keyboard goes back
   assert.ok(under.closest('[inert]'), 'the one under it waits');
   press(q('.pu-dialog-layer[data-state="open"]:last-of-type .pu-dialog__scrim'));
   assert.deepEqual(log, ['over scrim'], 'a press over the one on top is not the lower one’s');
-  await pass(WINDOW_MS);
+  await pass(CLOSE_MS);
   assert.equal(active().id, 'ask');
   press(q('#ask'));
   typeKey(active(), 'Escape');
@@ -532,22 +531,25 @@ test('one over another: Esc closes the top one alone, and the keyboard goes back
   assert.equal(log.at(-1), 'esc');
 });
 
+/** Two dialogs, side by side; the scrim of each, where it began, from 0 to 1, and whether it was given to another. */
+function pair(density: string) {
+  const [layer, scrims, name] = density === 'touch' ? ['.pu-sheet-layer', '.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog-layer', '.pu-dialog__scrim', '--pu-dialog-dim'];
+  const two = (a: boolean, b: boolean) =>
+    h('main', { 'data-density': density }, ...(['A', 'B'] as const).map((title) => h(Dialog, { key: title, title, open: title === 'A' ? a : b, onClose() {} })));
+  const scrim = (title: string) => [...dom.document.querySelectorAll(layer)].find((el) => el.querySelector('h2')?.textContent === title)!.querySelector<HTMLElement>(scrims)!;
+  const began = (title: string) => Number(scrim(title).style.getPropertyValue(name));
+  const given = () => ['A', 'B'].map((title) => scrim(title).hasAttribute('data-given'));
+  return { two, scrim, began, given };
+}
+
 for (const density of ['compact', 'touch'] as const)
   test(`one gives way to another (${density}): the page stays as dim as it is, whatever moment that is; one that comes by itself, or over another, dims it as ever`, async () => {
-    const [layer, scrims, name] = density === 'touch' ? ['.pu-sheet-layer', '.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog-layer', '.pu-dialog__scrim', '--pu-dialog-dim'];
-    const two = (a: boolean, b: boolean) =>
-      h('main', { 'data-density': density }, ...(['A', 'B'] as const).map((title) => h(Dialog, { key: title, title, open: title === 'A' ? a : b, onClose() {} })));
-    const scrim = (title: string) => [...dom.document.querySelectorAll(layer)].find((el) => el.querySelector('h2')?.textContent === title)!.querySelector<HTMLElement>(scrims)!;
-    /** Where its scrim began, from 0 to 1. */
-    const began = (title: string) => Number(scrim(title).style.getPropertyValue(name));
+    const { two, scrim, began, given } = pair(density);
     const m = mount(two(true, false));
     assert.equal(began('A'), 0);
     m.render(two(false, true));
     assert.equal(began('B'), 1);
-    assert.deepEqual([scrim('A').hasAttribute('data-given'), scrim('B').hasAttribute('data-given')], [true, false], 'one scrim, not two');
-    m.render(two(true, false));
-    assert.equal(scrim('B').hasAttribute('data-given'), false, 'opened again on its way out, its own scrim comes from where it is: the other’s is seen as it goes');
-    m.render(two(false, true));
+    assert.deepEqual(given(), [true, false], 'one scrim, not two');
     await pass(CLOSE_MS);
     m.render(two(false, false));
     scrim('B').style.opacity = '0.4';
@@ -576,6 +578,64 @@ for (const density of ['compact', 'touch'] as const)
     await pass(CLOSE_MS);
     m.render(one('E'));
     assert.equal(began('E'), 0);
+  });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`opened again before it had gone (${density}), its own scrim is seen again: from where it is, or at its end at once in another’s place; and the next time it goes as ever`, async () => {
+    const { two, scrim, given } = pair(density);
+    // Every scrim is on its way until it is told to be there.
+    const proto = dom.Element.prototype as unknown as { getAnimations?: () => { finish(): void }[] };
+    const there: Element[] = [];
+    proto.getAnimations = function (this: Element) {
+      return there.includes(this) ? [] : [{ finish: () => void there.push(this) }];
+    };
+    try {
+      const m = mount(two(true, false));
+      m.render(two(false, false));
+      await pass(DIM_MS);
+      m.render(two(true, false));
+      assert.equal(there.length, 0, 'by itself it comes as it would');
+      m.render(two(false, true));
+      await pass(DIM_MS / 2);
+      assert.deepEqual(given(), [true, false]);
+      there.length = 0;
+      m.render(two(true, false));
+      assert.deepEqual(given(), [false, true]);
+      assert.ok(there.includes(scrim('A')), 'the page is no lighter meanwhile, nor under two scrims');
+      await pass(CLOSE_MS);
+      m.render(two(false, false));
+      assert.equal(scrim('A').hasAttribute('data-given'), false);
+      // The other had closed already, a moment before.
+      m.render(two(false, true));
+      m.render(two(false, false));
+      await pass(DIM_MS / 2);
+      there.length = 0;
+      m.render(two(true, false));
+      assert.ok(there.includes(scrim('A')));
+    } finally {
+      delete proto.getAnimations;
+    }
+  });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`with less motion asked for (${density}) it goes at once, and the page is as dim for another that comes as it is with all of it`, async () => {
+    const view = dom as unknown as { matchMedia: unknown };
+    const before = view.matchMedia;
+    view.matchMedia = (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const { two, began } = pair(density);
+      const m = mount(two(true, false));
+      m.render(two(false, false));
+      await pass(DIM_MS - 1);
+      assert.equal(count('[data-pu-dialog]'), 1);
+      m.render(two(false, true));
+      assert.equal(began('B'), 1);
+      m.render(two(false, false));
+      await pass(DIM_MS);
+      assert.equal(count('[data-pu-dialog]'), 0);
+    } finally {
+      view.matchMedia = before;
+    }
   });
 
 test('a press beside something opened from it closes that and does nothing more: not to the dialog, nor to what it lands on in it; the keyboard is back where it was', async () => {
@@ -768,12 +828,12 @@ test('it goes on saying what it said while it closes, and opened again meanwhile
   const first = dialog();
   typeKey(first, 'Escape');
   assert.equal(q('.pu-dialog__title').textContent, 'The layer Glow');
-  await pass(WINDOW_MS - 20);
+  await pass(CLOSE_MS - 20);
   press(q('#about'));
   same(dialog(), first);
   assert.equal(q('.pu-dialog-layer').hasAttribute('inert'), false);
   same(active(), first);
-  await pass(WINDOW_MS * 3);
+  await pass(CLOSE_MS * 3);
   assert.ok(there('[data-pu-dialog]'), 'the close that was under way is not finished');
 });
 
@@ -801,7 +861,7 @@ test('nothing listens at rest, before it opened and once it has gone', async () 
   assert.ok(Object.keys(heard.byType()).length > 0);
   typeKey(active(), 'Escape');
   act(() => key(active(), 'keyup', 'Escape'));
-  await pass(WINDOW_MS);
+  await pass(CLOSE_MS);
   assert.deepEqual(heard.byType(), {});
   press(q('#opener'));
   m.unmount();
@@ -1018,7 +1078,7 @@ test('its form is the one it opened in: a scope that changes under it changes no
   m.render(h(Page, { density: 'touch' }));
   assert.ok(there('.pu-dialog-layer') && !there('.pu-sheet'));
   typeKey(active(), 'Escape');
-  await pass(WINDOW_MS);
+  await pass(CLOSE_MS);
   press(q('#opener'));
   assert.ok(there('.pu-sheet') && !there('.pu-dialog-layer'));
 });

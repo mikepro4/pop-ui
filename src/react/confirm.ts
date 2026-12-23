@@ -93,8 +93,8 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
   });
 }
 
-/** One question asked, until it is answered and gone. */
-type Asked = { options: ConfirmOptions; show(): void; answer(yes: boolean): void };
+/** One question asked, until it is answered and gone. `waited`: another one is waiting for it to go. */
+type Asked = { options: ConfirmOptions; show(): void; waited(): void; answer(yes: boolean): void };
 
 /** Every question asked in the page, the one shown first: the next waits until it has gone. */
 const line: Asked[] = [];
@@ -157,10 +157,13 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
               leave(one);
             }, 0);
           },
+          // Asked once it was answered, before it has gone: the page stays as dim as it is until the other comes.
+          waited: () => setShown((now) => now && { ...now, next: true }),
         };
         self.asked.add(one);
         line.push(one);
         if (line[0] === one) one.show();
+        else line[0]?.waited();
       }),
     [self, leave],
   );

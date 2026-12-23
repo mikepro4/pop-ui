@@ -33,11 +33,11 @@ const buttons = () => [...dom.document.querySelectorAll<HTMLButtonElement>('[dat
 const no = () => buttons()[0]!;
 const yes = () => buttons()[1]!;
 const title = () => dom.document.querySelector('[data-pu-dialog][data-state="open"] .pu-dialog__title')?.textContent ?? null;
-/** The question goes: a task after its answer it closes, and 100 ms later the next one's turn comes. */
+/** The question goes: a task after its answer it closes, and 160 ms later the next one's turn comes. */
 const gone = async () => {
   await pass(1);
   assert.equal(title(), null, 'not before this one has gone');
-  await pass(100);
+  await pass(CLOSE_MS);
 };
 
 const registry = defineMenus({ commands: { paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window' });
@@ -234,7 +234,7 @@ test('one question at a time in a page, whoever asks: the next comes when the on
 
 for (const density of ['compact', 'touch'] as const)
   test(`between two questions of a line the page stays as dim as it is (${density}); after the last of them it is as it was`, async () => {
-    const [scrims, name, ms] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim', CLOSE_MS] : ['.pu-dialog__scrim', '--pu-dialog-dim', 100];
+    const [scrims, name] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog__scrim', '--pu-dialog-dim'];
     const a = { ask: null as Ask | null };
     const log: unknown[] = [];
     mount(h('div', { 'data-density': density }, h(Asker, { into: a })));
@@ -244,15 +244,40 @@ for (const density of ['compact', 'touch'] as const)
     await act(async () => press(yes()));
     await pass(1);
     assert.ok(q(scrims).hasAttribute('data-stays'));
-    await pass(ms);
+    await pass(CLOSE_MS);
     assert.equal(title(), 'Two?');
     assert.equal(count(scrims), 1);
     assert.equal(q(scrims).style.getPropertyValue(name), '1');
     await act(async () => press(yes()));
     await pass(1);
     assert.equal(q(scrims).hasAttribute('data-stays'), false);
-    await pass(ms);
+    await pass(CLOSE_MS);
     assert.equal(count(scrims), 0);
+  });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`a question asked a moment after the last answer (${density}): the page stays as dim as it is by then until its turn comes`, async () => {
+    const [scrims, name] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog__scrim', '--pu-dialog-dim'];
+    for (const dim of ['1', '0.4']) {
+      const [a, b] = [{ ask: null as Ask | null }, { ask: null as Ask | null }];
+      const log: unknown[] = [];
+      const m = mount(h('div', { 'data-density': density }, h(Asker, { into: a }), h(Asker, { into: b })));
+      await put(a, 'One', log);
+      await act(async () => press(yes()));
+      await pass(1);
+      await pass(30);
+      assert.equal(q(scrims).hasAttribute('data-stays'), false);
+      await put(b, 'Two', log);
+      assert.ok(q(scrims).hasAttribute('data-stays'));
+      q(scrims).style.opacity = dim;
+      await pass(CLOSE_MS - 31);
+      assert.equal(title(), null);
+      await pass(1);
+      assert.equal(title(), 'Two?');
+      assert.equal(q(scrims).style.getPropertyValue(name), dim);
+      m.unmount();
+      await pass(CLOSE_MS);
+    }
   });
 
 for (const density of ['compact', 'touch'] as const)
