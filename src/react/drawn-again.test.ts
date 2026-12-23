@@ -7,7 +7,7 @@ import { measure } from './frame.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { act, createElement as h, lazy, startTransition, StrictMode, Suspense, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import { Angle } from './angle.ts';
 import { Badge } from './badge.ts';
 import { BezierPad } from './bezier-pad.ts';
@@ -302,7 +302,7 @@ for (const strict of [false, true])
       assert.deepEqual(told.splice(0), ['start', '10', '20', '30', 'end']);
       assert.deepEqual(heard(box), { pointerdown: 1, pointermove: 1, pointerup: 1, pointercancel: 1, lostpointercapture: 1 });
       if (how.includes('forgets')) return;
-      // Gone from the page under the hand, the part that asked still there: nothing hears that hand any more.
+      // Gone from the page under the hand, the part that asked still there: it is told once, and nothing hears that hand more.
       const watched = attachedListeners();
       undo.push(watched.stop);
       await act(async () => pointer(box, 'pointerdown', 10));
@@ -310,4 +310,109 @@ for (const strict of [false, true])
       assert.ok(watched.byType()['window pointermove']);
       await act(async () => show(false));
       assert.deepEqual(watched.byType(), {});
+      assert.deepEqual(told, ['start', '20', 'cancel']);
     });
+
+/** Parts with a drag on an element of their own, by where the hand takes it: each tells how the drag ended, and nothing else. */
+const TAKEN: Record<string, [at: string, part: (end: (how: string) => void, value: unknown, set: (value: never) => void) => ReactElement]> = {
+  'a drag of a page’s own': ['[data-own]', (end) => h(Own, { end })],
+  Handle: ['.pu-handle', (end, v, set) => h(Frame, { title: 'Glow' }, h(Handle, { kind: 'point', label: 'Glow', x: 0.5, y: 0.5, ...(v as object), onInput: set, onCommit: () => end('commit'), onCancel: () => end('cancel') } as never))],
+  Focus: ['.pu-focuspoint__body', (end, v, set) => h(Focus, { picture: null, ratio: 1.6, value: v ?? { x: 0.5, y: 0.5, crop: { left: 0.2, top: 0.2, right: 0.6, bottom: 0.6 } }, onInput: set, onCommit: () => end('commit'), onCancel: () => end('cancel') } as never)],
+  Lights: ['.pu-lights__ground', (end, v, set) => h(Lights, { value: v ?? LIGHTS, selected: ['a'], onSelect: on, onInput: set, onCommit: () => end('commit'), onCancel: () => end('cancel') } as never)],
+  Dial: ['.pu-dial__ruler', (end, v, set) => h(Dial, { label: 'Glow', ...value, value: v ?? 50, onInput: set, onCommit: () => end('commit'), onCancel: () => end('cancel') } as never)],
+  PanelGroup: ['.pu-dock__edge', (end) => h(PanelGroup, { label: 'Workspace', onLayout: () => end('commit'), children: h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'rows' }) } as never)],
+};
+function Own({ end }: { end(how: string): void }): ReactNode {
+  const drag = usePointerDrag<HTMLElement>({ onMove: on, onEnd: (_, moved) => end(moved ? 'commit' : 'press'), onCancel: () => end('cancel') });
+  return h('div', { ref: drag.ref, 'data-own': '', style: { touchAction: 'none' } } as never);
+}
+for (const [name, [at, part]] of Object.entries(TAKEN))
+  test(`${name}, hidden for a moment under the hand by a Suspense fallback: the drag goes on, and ends in one commit`, async () => {
+    undo.push(sizeAll('pu-frame__picture', 400, 225), sizeAll('pu-lights__ground', 400, 225), sizeAll('pu-dial__ruler', 300, 40), measure('pu-group', 1440, 800));
+    const ends: string[] = [];
+    let come: (it: { default: () => ReactNode }) => void = on;
+    // Drawn for the first time in the middle of the drag: the whole of the boundary waits for it.
+    const Late = lazy(() => new Promise<{ default: () => ReactNode }>((done) => (come = done)));
+    let more: (is: boolean) => void = on;
+    function Page(): ReactNode {
+      const [v, set] = useState<unknown>();
+      const [late, setLate] = useState(false);
+      more = setLate;
+      return h(Suspense, { fallback: h('p', { id: 'wait' }) }, part((how) => ends.push(how), v, set as never), late ? h(Late) : null);
+    }
+    const m = mount(h(Page));
+    await act(async () => frame());
+    const box = m.find(at)!;
+    const move = async (x: number): Promise<void> => {
+      await act(async () => {
+        pointer(box, 'pointermove', x);
+        await frame();
+      });
+    };
+    await act(async () => pointer(box, 'pointerdown', 100));
+    await move(120);
+    await act(async () => more(true));
+    assert.ok(m.find('#wait'));
+    await move(130);
+    await act(async () => come({ default: () => null }));
+    assert.ok(m.find('#wait') === null);
+    await move(140);
+    await act(async () => pointer(box, 'pointerup', 140));
+    assert.deepEqual(ends, ['commit']);
+  });
+
+test('one drag on two elements: the one the hand is not on goes from the page, and the drag goes on', async () => {
+  const told: string[] = [];
+  let show: (on: boolean) => void = on;
+  function Two(): ReactNode {
+    const [both, setBoth] = useState(true);
+    show = setBoth;
+    const drag = usePointerDrag<HTMLElement>({ onMove: on, onEnd: () => void told.push('end'), onCancel: () => void told.push('cancel') });
+    const style = { touchAction: 'none' };
+    return [h('div', { key: 'a', ref: drag.ref, id: 'a', style } as never), both ? h('div', { key: 'b', ref: drag.ref, style } as never) : null];
+  }
+  const box = mount(h(Two)).find('#a')!;
+  await act(async () => pointer(box, 'pointerdown', 10));
+  await act(async () => {
+    pointer(box, 'pointermove', 30);
+    await frame();
+  });
+  await act(async () => show(false));
+  assert.deepEqual(told, []);
+  await act(async () => pointer(box, 'pointerup', 30));
+  assert.deepEqual(told, ['end']);
+});
+
+test('gone in a transition with the part that asked, its effects not cleaned up yet: nothing is told, and nothing hears the hand', async () => {
+  const ends: string[] = [];
+  const watched = attachedListeners();
+  undo.push(watched.stop);
+  let leave: () => void = on;
+  function Page(): ReactNode {
+    const [shown, setShown] = useState(true);
+    leave = () => startTransition(() => setShown(false));
+    return shown ? h(Own, { end: (how) => ends.push(how) }) : null;
+  }
+  const box = mount(h(Page)).find('[data-own]')!;
+  await act(async () => pointer(box, 'pointerdown', 10));
+  await act(async () => {
+    pointer(box, 'pointermove', 30);
+    await frame();
+  });
+  // As in a page, where React cleans up after it has drawn: `act` would do it at once.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined };
+  const was = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  undo.push(() => void (env.IS_REACT_ACT_ENVIRONMENT = was));
+  const seen = new Promise<Record<string, number>>((done) => {
+    const { MutationObserver } = dom as unknown as typeof globalThis;
+    const watch = new MutationObserver(() => {
+      watch.disconnect();
+      done(watched.byType());
+    });
+    watch.observe(box.parentElement!, { childList: true });
+  });
+  leave();
+  assert.deepEqual(await seen, {});
+  assert.deepEqual(ends, []);
+});

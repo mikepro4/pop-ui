@@ -90,6 +90,8 @@ export type PointerDrag = {
   /** lostpointercapture */
   lost(event: PointerEvent): void;
   cancel(): void;
+  /** This element has gone from the page: a drag that had hold of it ends as a cancel. One on another element goes on. */
+  gone(element: HTMLElement): void;
   /** Drops a live drag silently (no callback) and removes every listener: for unmounting. */
   dispose(): void;
 };
@@ -439,6 +441,9 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     cancel: () => {
       if (live) sendCancel(live);
     },
+    gone: (element) => {
+      if (live?.element === element) sendCancel(live);
+    },
     dispose: () => {
       if (live) finish(live);
       ignored?.forget();
@@ -463,7 +468,7 @@ export function usePointerDrag<E extends HTMLElement = HTMLElement>(
   options: PointerDragOptions,
 ): { ref: (element: E | null) => void; cancel(): void } {
   const latest = useLatest(options);
-  const [{ drag, hears, held }] = useState(() => {
+  const [{ drag, hears }] = useState(() => {
     const drag = createPointerDrag(() => latest.current);
     // The same functions for as long as the drag is there: an element that takes the ref again without having let go of it
     // (a ref joined with another by hand, at every draw) hears each event once all the same.
@@ -474,24 +479,31 @@ export function usePointerDrag<E extends HTMLElement = HTMLElement>(
       pointercancel: drag.abort,
       lostpointercapture: drag.lost,
     }) as [string, EventListener][];
-    return { drag, hears, held: new WeakSet<E>() };
+    return { drag, hears };
   });
+  // Whether what asked for the drag is on the page: taken away with its element, it is told nothing.
+  const there = useRef(false);
+  useLayoutEffect(() => {
+    there.current = true;
+    return () => void (there.current = false);
+  }, []);
   useEffect(() => () => drag.dispose(), [drag]);
   const ref = useCallback(
     (element: E | null) => {
       if (!element) return;
-      held.add(element);
       for (const [type, hear] of hears) element.addEventListener(type, hear);
       return () => {
-        held.delete(element);
         for (const [type, hear] of hears) element.removeEventListener(type, hear);
-        // Let go of and taken again in one draw, by a ref that is new each time: the hand is still on it, and the drag goes on.
+        // Still on the page, it was taken again in the same draw (a ref that is new each time), or is hidden for a moment
+        // behind a Suspense fallback: the hand has hold of it, the window hears that hand, and the drag goes on.
         queueMicrotask(() => {
-          if (!held.has(element)) drag.dispose();
+          if (element.isConnected) return;
+          if (there.current) drag.gone(element);
+          else drag.dispose();
         });
       };
     },
-    [drag, hears, held],
+    [drag, hears],
   );
   return { ref, cancel: drag.cancel };
 }
