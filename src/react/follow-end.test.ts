@@ -362,6 +362,107 @@ test('a glide under way stops at a press and goes on after it', () => {
   assert.equal(s.left(), 0);
 });
 
+test('held while something is open beside what is said: a glide stops, nothing is written however much comes, and then it is caught up with', () => {
+  const s = stage();
+  const last = s.content.lastElementChild!;
+  s.turn(200);
+  s.talk.toEnd();
+  s.frame(2);
+  const left = s.left();
+  assert.ok(left > 1);
+  s.talk.hold(true);
+  s.written();
+  for (let i = 0; i < 30; i += 1) {
+    word(s);
+    s.frame();
+  }
+  s.view -= 50;
+  s.frame();
+  // A press that comes and goes meanwhile lets go of nothing: it is not all that holds it.
+  pointer(last, 'pointerdown', 10);
+  word(s);
+  s.frame();
+  pointer(last, 'pointerup', 10);
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+  assert.deepEqual(s.talk.now(), { following: true, missed: false }, 'and it is the end that is followed still');
+  // The press that closes it is held a moment longer than it is open.
+  pointer(last, 'pointerdown', 10);
+  s.talk.hold(false);
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+  pointer(last, 'pointerup', 10);
+  assert.deepEqual(s.written(), [], 'in the next frame, when the press has been told');
+  s.frame();
+  assert.ok(s.left() > 0 && s.left() <= 40, String(s.left()));
+  s.frame(20);
+  assert.equal(s.left(), 0);
+  // With nothing come meanwhile there is nothing to catch up with.
+  s.talk.hold(true);
+  s.frame(3);
+  s.talk.hold(false);
+  s.written();
+  s.frame(5);
+  assert.deepEqual(s.written(), []);
+  // What closes elsewhere on the page is nothing to it: a finger that has begun to scroll is not written into.
+  pointer(last, 'pointerdown', 10, { pointerType: 'touch' });
+  word(s);
+  s.frame();
+  s.written();
+  pointer(last, 'pointercancel', 10, { pointerType: 'touch' });
+  s.talk.hold(false);
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+});
+
+test('who goes up while it is held stays there, and is told of what came; who goes down, or asks for the end, is at it again', () => {
+  for (const by of ['a menu', 'a press'] as const) {
+    for (const came of [true, false]) {
+      const s = stage();
+      const last = s.content.lastElementChild!;
+      const hold = (on: boolean): void => {
+        if (by === 'a menu') s.talk.hold(on);
+        else pointer(last, on ? 'pointerdown' : 'pointerup', 10);
+      };
+      hold(true);
+      if (came) for (let i = 0; i < 10; i += 1) word(s);
+      s.frame(2);
+      wheel(s.scroller, { deltaY: -100 });
+      s.scroll(-60);
+      s.frame();
+      hold(false);
+      s.frame(20);
+      assert.equal(s.top(), 640, by);
+      assert.deepEqual(s.talk.now(), { following: false, missed: came }, by);
+      s.talk.toEnd();
+      s.frame(40);
+      assert.equal(s.left(), 0);
+      assert.deepEqual(s.talk.now(), { following: true, missed: false });
+      // At the end there is nothing they have not seen.
+      wheel(s.scroller, { deltaY: -100 });
+      s.scroll(-60);
+      s.frame(2);
+      assert.deepEqual(s.talk.now(), { following: false, missed: false });
+    }
+  }
+  const down = stage();
+  down.talk.hold(true);
+  for (let i = 0; i < 10; i += 1) word(down);
+  down.frame();
+  down.scroll(100);
+  down.frame();
+  down.talk.hold(false);
+  down.frame(30);
+  assert.equal(down.left(), 0);
+  // The end that is asked for is gone to, whatever is open.
+  down.talk.hold(true);
+  word(down, 400);
+  down.frame();
+  down.talk.toEnd();
+  down.frame(60);
+  assert.equal(down.left(), 0);
+});
+
 test('what stands above the reader and changes its height: left to a browser that holds it, held here for one that does not', () => {
   const anchored = stage([300, 300, 300, 300, 300]);
   anchored.scroll(-500);

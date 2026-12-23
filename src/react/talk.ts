@@ -30,6 +30,7 @@ import { watchSize } from './float.ts';
 import { focusIsIn } from './focus.ts';
 import { followEnd, type Followed } from './follow-end.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
+import { besideIn, watchLayers } from './layers.ts';
 import { controlAt, onWords, typedFieldAt, type MenuHow } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
@@ -181,7 +182,10 @@ export function Talk(props: TalkProps): JSX.Element {
       if (width) again();
     });
     if (doc.fonts?.status === 'loading') void doc.fonts.ready.then(again);
+    // A menu open on a turn would close as the turn is scrolled from under it: the list keeps still for as long.
+    const unhear = watchLayers(doc, () => follower.hold(besideIn(scroller)));
     return () => {
+      unhear();
       unwatch();
       follower.stop();
       talk.follower = null;

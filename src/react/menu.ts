@@ -120,6 +120,8 @@ type ListProps = {
   ownerId?: string;
   /** Besides its panel, what a press may land on without closing it (level 0: the trigger). */
   alsoHolds?: (node: Node) => boolean;
+  /** Level 0: what it stands at. */
+  standsAt?: () => Element | null | undefined;
   /** Run a line: close everything, give focus back, run it. */
   run(item: MenuItem): void;
   /** Esc or ←: close this level and give focus back to what opened it. */
@@ -171,6 +173,7 @@ function MenuList(props: ListProps): JSX.Element {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),
     surface: () => panel.current,
     opener: () => props.opener(),
+    beside: () => props.standsAt?.(),
     escape: () => back(),
     outside: () => dismiss(),
   });
@@ -555,6 +558,7 @@ export function Menu(props: MenuProps): JSX.Element {
         anchor: anchorEdges,
         anchorKey: `${anchorKey} ${along}`,
         opener: () => triggerEl.current ?? opener.current.element ?? scopeFrom(),
+        standsAt,
         scopeFrom,
         side,
         align,

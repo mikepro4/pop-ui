@@ -16,7 +16,8 @@
 // A person's own hand goes first. A scroll up (the wheel, a finger, the keys, the bar) lets the end go at once, in the
 // middle of a word or of a glide, and what comes meanwhile does not pull them back: the end is followed again when they
 // come down to it, or ask for it. While a press is held on what is said nothing moves under it, so a press lands where
-// it was aimed and a selection being drawn keeps to its words.
+// it was aimed and a selection being drawn keeps to its words; nor while a menu is open beside some of it (`hold`). What
+// comes meanwhile is caught up with, or is something missed, if they go up instead.
 
 /** Whether the end is followed, and whether something came there that the person, away from it, has not seen. */
 export type Followed = { following: boolean; missed: boolean };
@@ -42,6 +43,8 @@ export type Follower = {
   toEndNow(): void;
   /** The person is about to open something taller than the view: they read on from where they are. */
   letGo(): void;
+  /** Whether something is open beside what is said (a menu of it): nothing is written until it is gone. */
+  hold(open: boolean): void;
   /** Runs a change that is drawn at once, and leaves `element` where it stood in the window. */
   holding(element: Element, change: () => void): void;
   /** The same for a change of something out of view: what is in view stays where it stands. */
@@ -93,10 +96,12 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   let gap = 0;
   /** Something has been drawn at the end that is not laid out yet. */
   let fresh = false;
-  /** Something grew that the view has not followed: under a press, or while the person was away. */
+  /** Something grew that the view has not followed: while it was held, or the person away. */
   let owed = false;
   /** A press is held on what is said. */
-  let held = false;
+  let pressed = false;
+  /** Something is open beside what is said. */
+  let covered = false;
   /** A scroll of the person's own goes on; `moved`, once it has been heard to move. */
   let theirs = false;
   let moved = false;
@@ -128,6 +133,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
 
   // -------------------------------------------------------------------------------------------------- the end
+  const held = (): boolean => pressed || covered;
   const halt = (): void => {
     view.cancelAnimationFrame(frame);
     frame = 0;
@@ -135,7 +141,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
   const step = (time: number): void => {
     frame = 0;
-    if (!following || held) return;
+    if (!following || held()) return;
     const left = Math.min(away(), reach) * Math.exp(-(last ? time - last : 16) / GLIDE);
     last = time;
     if (left < 0.5) {
@@ -152,15 +158,20 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     last = 0;
     frame = view.requestAnimationFrame(step);
   };
+  /** The end comes into view: nothing is owed, and nothing missed. */
+  const seen = (): void => {
+    owed = false;
+    missed = false;
+  };
   const pin = (): void => {
     halt();
-    owed = false;
+    seen();
     write(scroller.scrollHeight);
   };
   /** Brings the end into view: at once as far as `from` px short of it, and the rest in a glide. */
   const settle = (from: number): void => {
     if (view.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return pin();
-    owed = false;
+    seen();
     reach = Math.max(reach, from);
     const left = away();
     if (left > reach) write(scroller.scrollHeight - scroller.clientHeight - reach);
@@ -208,6 +219,8 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   // --------------------------------------------------------------------------------------- the person's hand
   const release = (): void => {
     halt();
+    // What came while it was held has not been seen, if it made the talk any longer.
+    if (following) missed = missed && owed;
     following = false;
     owed = false;
   };
@@ -217,7 +230,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     theirs = false;
     moved = false;
     if (following) {
-      if (owed && !held) settle(near());
+      if (owed && !held()) settle(near());
     } else if (!owed && away() <= near()) {
       // At the end still. (Had something come meanwhile, they went up to stop it, and it stays stopped.)
       following = true;
@@ -255,7 +268,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     } else if (!following && left <= near()) {
       following = true;
       missed = false;
-      if (owed && !held) settle(near());
+      if (owed && !held()) settle(near());
     }
     remember();
     tell();
@@ -271,17 +284,19 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     if (!event.defaultPrevented && (UP.has(event.key) || (event.key === ' ' && event.shiftKey))) goingUp();
   };
 
+  /** Held no more: in the next frame, when the click that a press makes has been heard. */
+  const catchUp = (): void => {
+    if (!following || !owed || held()) return;
+    seen();
+    reach = near();
+    glide();
+  };
   const letUp = (event: Event): void => {
-    held = false;
+    pressed = false;
     unhold();
     // A finger that began to scroll: the scroll says the rest.
     if (event.type === 'pointercancel') goesOn();
-    else if (following && owed) {
-      // In the next frame, when the click this press makes has been heard.
-      owed = false;
-      reach = near();
-      glide();
-    }
+    else catchUp();
   };
   const unhold = (): void => {
     view.removeEventListener('pointerup', letUp, true);
@@ -291,7 +306,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   const onPointerDown = (event: PointerEvent): void => {
     // The scroller's own bar is not what is said.
     if (event.button !== 0 || !content.contains(event.target as Node)) return;
-    held = true;
+    pressed = true;
     if (frame) owed = true;
     halt();
     view.addEventListener('pointerup', letUp, true);
@@ -305,7 +320,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     if (!scroller.clientHeight) return;
     const arrives = fresh;
     fresh = false;
-    if (following && !held) {
+    if (following && !held()) {
       // Words glide in. All else is held to the window's edge exactly: as that edge moves, as a picture loads.
       if ((arrives || frame) && !entries.some((entry) => entry.target === scroller)) settle(near());
       else pin();
@@ -347,7 +362,8 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     missed = false;
     theirs = false;
     moved = false;
-    held = false;
+    pressed = false;
+    covered = false;
     unhold();
   };
   const atRest = (then: () => void): void => {
@@ -365,7 +381,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     now: () => said,
     came() {
       fresh = true;
-      if (!following) missed = true;
+      if (!following || held()) missed = true;
       tell();
     },
     toEnd() {
@@ -383,6 +399,14 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       remember();
       gap = Infinity;
       tell();
+    },
+    hold(open) {
+      // (Told of whatever opens and closes on the page.)
+      if (open === covered) return;
+      covered = open;
+      if (!open) return catchUp();
+      if (frame) owed = true;
+      halt();
     },
     holding,
     unseen: (change) => holding(firstBelow(content, edge()), change),

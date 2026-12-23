@@ -8,11 +8,11 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef } from 'react';
 import { rememberOpener, returnFocus } from './focus.ts';
-import { layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
+import { besideIn, layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
 
 afterEach(cleanup);
 
-function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean }) {
+function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean; beside?: string }) {
   const surface = useRef<HTMLDivElement | null>(null);
   const handlers: LayerHandlers = {
     holds: (node) => Boolean(surface.current?.contains(node) || props.holds?.(node)),
@@ -20,6 +20,7 @@ function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: bo
     modal: props.modal ?? false,
     passive: props.passive ?? false,
     outside: () => props.heard.push(`${props.id}:outside`),
+    ...(props.beside === undefined ? {} : { beside: () => dom.document.getElementById(props.beside!) }),
     ...(props.escape === false ? {} : { escape: () => props.heard.push(`${props.id}:esc`) }),
   };
   useLayer(props.open, handlers);
@@ -142,4 +143,25 @@ test('the open layers are read from the lowest, tooltips aside, and who watches 
   m.unmount();
   assert.equal(changes, 4);
   assert.deepEqual(layersIn(dom.document), []);
+});
+
+test('what scrolls by itself can ask whether something open stands beside a thing inside it, and closes without that', () => {
+  const heard: string[] = [];
+  const tree = (open: boolean, beside = 'turn') =>
+    h('div', null, h('div', { id: 'log' }, h('p', { id: 'turn' })), h('p', { id: 'apart' }), h(Layer, { id: 'menu', open, beside, heard }), h(Layer, { id: 'panel', open: true, heard }));
+  const m = mount(tree(false));
+  const said = (): boolean[] => ['log', 'turn', 'apart'].map((id) => besideIn(m.find(`#${id}`)!));
+  assert.deepEqual(said(), [false, false, false], 'a panel is asked too, and closes without nothing');
+  const told: boolean[] = [];
+  const stop = watchLayers(dom.document, () => told.push(said()[0]!));
+  m.render(tree(true));
+  assert.deepEqual(said(), [true, true, false]);
+  m.render(tree(false));
+  assert.deepEqual(told, [true, false], 'and it can be heard as it opens and closes');
+  m.render(tree(true, 'apart'));
+  assert.deepEqual(said(), [false, false, true]);
+  m.render(tree(true, 'gone'));
+  assert.deepEqual(said(), [false, false, false], 'what it stood beside has left the page');
+  stop();
+  m.unmount();
 });
