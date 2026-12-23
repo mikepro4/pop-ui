@@ -1,6 +1,7 @@
 // What is where, on a picture POP UI does not draw. The application answers these questions from its own model (a canvas,
-// WebGL, SVG or plain elements); a selection asks them at a press, at the start of a drag and when it places its box, and
-// never for each move, so an answer may take real work. For things that are boxes the answers are ready made.
+// WebGL, SVG or plain elements); a selection asks them at a press, at the start of a drag and when it places its box. What
+// is at a point is never asked for a move, so that answer may take real work; the box of what is held, and whether it is
+// locked or hidden, is asked once for each input the application draws. For things that are boxes the answers are ready made.
 import { boundsOf, distanceTo, boxHolds, boxesOverlap, type Box, type Point } from './canvas-math.ts';
 
 export type { Box, Point } from './canvas-math.ts';
@@ -100,16 +101,19 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
   const hit: Required<HitTest> = {
     at(point, deep, slack) {
       // What is under the point itself comes before what is only near it, and of those the nearest: with a finger's slack
-      // a press well inside one thing is never taken by its neighbour's edge. A locked one only where nothing else is.
+      // a press well inside one thing is never taken by its neighbour's edge. One thinner than the slack is found beside
+      // itself too, over a picture say; of two such ones the nearer is meant. A locked one only where nothing else is.
       let best: { id: string; far: number; rank: number } | null = null;
       for (const { id, box, locked } of pressed()) {
         const far = distanceTo(point, box);
         if (far > slack) continue;
         const rank = (locked ? 2 : 0) + (on(point, box, slack) ? 0 : 1);
-        if (!best || rank < best.rank || (rank === best.rank && rank % 2 === 1 && far < best.far)) best = { id, far, rank };
-        if (rank === 0) break;
+        const isThin = Math.min(box.w, box.h) / 2 < slack;
+        if (!best || rank < best.rank || (rank === best.rank && (rank % 2 === 1 || isThin) && far < best.far)) best = { id, far, rank };
+        if (rank === 0 && far === 0) break;
       }
-      return best && (deep ? best.id : outermost(hit, best.id));
+      // Only a locked one there: it is answered itself, for its group is not locked and would be taken by it.
+      return best && (deep || best.rank >= 2 ? best.id : outermost(hit, best.id));
     },
     boxOf(id) {
       let box = boxes.get(id);

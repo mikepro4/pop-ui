@@ -30,10 +30,26 @@ test('the slack finds a thin line and an edge just missed, and never takes a pre
   assert.deepEqual(hit.under({ x: 40, y: 54 }, 4), ['line', 'photo']);
 });
 
+test('of small things side by side a press takes the one it is on, or the nearer, never the one that lies on top', () => {
+  // Three lines of words on a phone that shows the picture at 18%: a finger's 14 px are 78 units.
+  const words = createBoxHitTest([0, 1, 2].map((i) => ({ id: `line ${i}`, box: box(0, 48 * i, 600, 36) })));
+  for (const down of [1, 18, 35]) assert.deepEqual([0, 1, 2].map((i) => at(words, 300, 48 * i + down, 78)), ['line 0', 'line 1', 'line 2']);
+  assert.deepEqual([at(words, 300, 40, 78), at(words, 300, 44, 78)], ['line 0', 'line 1'], 'and between two');
+  // Bars of 3 px with a pixel between them, under a mouse.
+  const bars = createBoxHitTest([0, 1, 2].map((i) => ({ id: `bar ${i}`, box: box(4 * i, 0, 3, 200) })));
+  assert.deepEqual([0, 1, 2].map((i) => at(bars, 4 * i + 2.5, 100, 4)), ['bar 0', 'bar 1', 'bar 2']);
+});
+
 test('a locked thing is found only where nothing else is, and says so', () => {
   const hit = createBoxHitTest([{ id: 'ground', box: box(0, 0, 500, 500), locked: true }, { id: 'one', box: box(10, 10, 50, 50) }, { id: 'veil', box: box(0, 0, 100, 100), locked: true }]);
   assert.deepEqual([at(hit, 20, 20), at(hit, 80, 80), at(hit, 300, 300), at(hit, 62, 30, 4)], ['one', 'veil', 'ground', 'one']);
   assert.deepEqual([hit.locked('veil'), hit.locked('one')], [true, false]);
+});
+
+test('a locked thing in a group that is not locked is the ground too: the group is not taken by it', () => {
+  const hit = createBoxHitTest([{ id: 'one', box: box(0, 0, 100, 100), parent: 'pair' }, { id: 'other', box: box(200, 0, 100, 100), parent: 'pair', locked: true }]);
+  assert.deepEqual([at(hit, 50, 50), at(hit, 250, 50), at(hit, 250, 50, 0, true)], ['pair', 'other', 'other']);
+  assert.deepEqual([hit.locked('pair'), hit.locked('other')], [false, true]);
 });
 
 const NEST: readonly BoxThing[] = (() => {
