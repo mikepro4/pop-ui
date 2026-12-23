@@ -3,7 +3,7 @@
 // hover), moves focus in and gives it back as it closes; Esc closes it unless a control inside used the Esc first;
 // ⇥ past its last control closes it and focus goes on from the trigger. Non-modal by default; modal, it holds focus
 // and makes the rest of the page inert. Drawn at the end of the body with the scope of the place it was opened from,
-// placed beside its anchor with no arrow, and kept beside it, once a frame, while the page scrolls.
+// placed beside its anchor with no arrow, and kept beside it while a scroll moves that.
 //
 // Under the touch scope it is a sheet fitted to its content, its title in the sheet's head, modal or not as asked
 // (PopoverSheet, at the end of this file); `sheet={false}` keeps it a popover.
@@ -27,11 +27,11 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTouchScope } from './density.ts';
-import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchSize, watchViewport } from './float.ts';
+import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchPlace, watchSize } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
-import { useLayer } from './layers.ts';
+import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
@@ -151,6 +151,8 @@ export function Popover(props: PopoverProps): JSX.Element {
   };
   const placeLatest = useRef(placeNow);
   placeLatest.current = placeNow;
+  const fromLatest = useRef(scopeFrom);
+  fromLatest.current = scopeFrom;
 
   // As it opens, in this order: remember what had focus; take the scope it was opened from (and keep it while open);
   // stand beside its anchor, which shows it (a hidden element cannot take focus); then move focus in.
@@ -189,9 +191,9 @@ export function Popover(props: PopoverProps): JSX.Element {
       if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
     };
   }, [open, asSheet]);
-  // While open it stays beside its anchor, at most once a frame: when anything outside it scrolls, the window changes
-  // size, or its own content or its anchor changes size. Its own scroll is not a reason. No listener or observer
-  // while closed.
+  // While open it stays beside its anchor. As a scroll moves that, or the window changes size, it is placed at once: a
+  // menu open on something in it is asked next, and sees that it moved. When its own content or its anchor changes size,
+  // in the next frame. No listener or observer while closed.
   useEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
@@ -204,10 +206,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         placeLatest.current();
       });
     };
-    const stopView = watchViewport(view, (event) => {
-      if (event.type === 'scroll' && event.target instanceof Node && el.contains(event.target)) return;
-      again();
-    });
+    const stopView = watchPlace(view, { at: () => fromLatest.current(), own: (scrolled) => el.contains(scrolled), gone: () => placeLatest.current() });
     const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
     const stopKeep = keepScroll(el);
     return () => {
@@ -271,7 +270,10 @@ export function Popover(props: PopoverProps): JSX.Element {
           'data-state': 'open',
           'data-modal': modal || undefined,
           'data-pu-popover': '',
-          onKeyDown,
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            onKeyDown(event);
+            if (modal) endKey(event);
+          },
         },
         head,
         // A control inside it is not the control of the row it was opened from.

@@ -25,6 +25,7 @@ import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
 import { useLanguage } from './language.ts';
+import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import { keepTyped as keepTypedElsewhere, useTyping } from './typing.ts';
@@ -660,7 +661,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       }
       const session = typing.current;
       if (!session) return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      if (askKeys(event.nativeEvent, field.ownerDocument)('⌘ Z')) {
         if (draftRef.current === null && session.current === session.entry) return;
         event.preventDefault();
         event.stopPropagation();

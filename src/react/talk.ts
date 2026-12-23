@@ -30,6 +30,7 @@ import { watchSize } from './float.ts';
 import { focusIsIn } from './focus.ts';
 import { followEnd, type Followed } from './follow-end.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
+import { besideIn, watchLayers } from './layers.ts';
 import { controlAt, onWords, typedFieldAt, type MenuHow } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
@@ -181,7 +182,10 @@ export function Talk(props: TalkProps): JSX.Element {
       if (width) again();
     });
     if (doc.fonts?.status === 'loading') void doc.fonts.ready.then(again);
+    // A menu open on a turn would close as the turn is scrolled from under it: the list keeps still for as long.
+    const unhear = watchLayers(doc, () => follower.hold(besideIn(scroller)));
     return () => {
+      unhear();
       unwatch();
       follower.stop();
       talk.follower = null;
@@ -344,8 +348,10 @@ export function Talk(props: TalkProps): JSX.Element {
         return;
       }
       if (!SCROLLS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      // They scroll the list, and are not also a shortcut of the page round it.
+      // They scroll the list, and are not also a shortcut of the page round it. (React hears them at its root, and where that is
+      // the document, the page listens there too.)
       event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
       if (event.key !== 'End') return;
       event.preventDefault();
       talk.follower?.toEnd();

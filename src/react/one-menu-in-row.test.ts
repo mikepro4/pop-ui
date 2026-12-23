@@ -10,10 +10,12 @@ import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
+import { AnswererChip } from './answerer-chip.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
+import { Composer } from './composer.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -25,7 +27,9 @@ import { Handle } from './handle.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
 import { JobRows } from './job-rows.ts';
+import { defineKeys } from './key-table.ts';
 import { Keyframe } from './keyframe.ts';
+import { KeysSheet } from './keys-sheet.ts';
 import { Layers } from './layer-tree.ts';
 import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
@@ -38,7 +42,9 @@ import { RestOptions } from './rest-options.ts';
 import { Section } from './section.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
+import { StepsCard } from './steps-card.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { Swatch } from './swatch.ts';
 import { Tabs } from './tabs.ts';
 import { Talk } from './talk.ts';
@@ -102,6 +108,7 @@ const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture
 const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', undoable: true, changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }] };
 const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: noop, onGoTo: noop, onReply: noop, onBackTo: noop, onStop: noop, onJobStop: noop, onKeep: noop });
 const ANSWERED = (): ReactNode => talk(ANSWER);
+const NEXT = (): ReactNode => h(Suggestions, { items: [{ id: 'a', text: 'Own' }], onPick: noop, onDraft: noop, onDismiss: noop });
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
 function Says(): ReactNode {
   const { show } = useToast();
@@ -113,6 +120,8 @@ const SPRING = (): ReactNode => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0
 const STAGGER = { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop } as const;
 const BARS = (): ReactNode => h(StaggerPad, STAGGER);
 const COLOURS = { label: 'Own', value: [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'Own' }], onCommit: noop };
+const TABLE = defineKeys({ places: ['Everywhere'], everywhere: 'Everywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', group: 'Edit', where: 'Everywhere' }] });
+const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, table: TABLE, showOnTouch: true });
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -140,6 +149,7 @@ const STAGES: Stage[] = [
   { part: 'JobRows', file: 'job-rows.ts', on: '.pu-jobs__title', keys: '.pu-jobs__act', tree: () => h(JobRows, { jobs: [JOB], onStop: noop, menu: () => LINES }) },
   { part: 'JobRows with no menu', file: 'job-rows.ts', on: '.pu-jobs__title', keys: null, opens: 'row', right: 'none', tree: () => h(JobRows, { jobs: [JOB], onStop: noop }) },
   { part: 'Keyframe', file: 'keyframe.ts', on: '.pu-keyframe', tree: () => h(Keyframe, { state: 'none', label: 'Own', onToggle: noop }) },
+  { part: 'KeysSheet', file: 'keys-sheet.ts', on: '.pu-keyssheet__row', keys: null, tree: KEYS },
   { part: 'Layers', file: 'layer-row.ts', on: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onRename: noop } as never) },
   { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', right: 'none', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
   { part: 'LayersRail', file: 'layers-rail.ts', on: '.pu-layersrail__tile', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop, onHide: noop } as never) },
@@ -160,6 +170,8 @@ const STAGES: Stage[] = [
   { part: 'SpringPad, its picture', file: 'spring-pad.ts', on: '.pu-springpad__graph', keys: null, tree: SPRING },
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: () => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onCommit: noop }) },
+  { part: 'Suggestions', file: 'suggestions.ts', on: '.pu-suggestions__chip', tree: NEXT },
+  { part: 'Suggestions, beside them', file: 'suggestions.ts', on: '.pu-suggestions', keys: null, opens: 'row', tree: NEXT },
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, menu: LINES }) },
   { part: 'Tabs', file: 'tabs.ts', on: '[role="tab"]', keys: null, opens: 'name', right: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A', icon: Icon }], value: 'a', onValue: noop } as never) },
   { part: 'Tabs, beside them', file: 'tabs.ts', on: '[role="tablist"]', keys: null, opens: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A' }], value: 'a', onValue: noop } as never) },
@@ -179,6 +191,21 @@ const STAGES: Stage[] = [
 const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'BezierPad that is off', tree: () => h(BezierPad, { ease: 'out', onCommit: noop, disabled: 'Not now' }) },
   { part: 'Chips, one with a reason', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X', disabled: 'Not now' }], onCommit: noop }) },
+  {
+    part: 'Composer, with something of everything',
+    tree: () =>
+      h(Composer, {
+        onSend: noop,
+        attachments: [{ id: 'a', label: 'bay.png' }],
+        onRemoveAttachment: noop,
+        waiting: [{ id: 'w', text: 'Then the title' }],
+        onWaiting: noop,
+        held: 'Not connected yet.',
+        heldAction: { label: 'Connect', onPress: noop },
+        addMenu: LINES,
+        end: h(AnswererChip, { name: 'Ada', state: 'not-connected', sheet: 'Of Ada' } as never),
+      }),
+  },
   { part: 'EaseRow, a menu with no lines', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onCommit: noop, menu: [] }) },
   { part: 'Focus', tree: () => h(Focus, { label: 'Own', picture: () => null, ratio: 1.5, value: { x: 0.4, y: 0.6 }, onCommit: noop } as never) },
   { part: 'Frame, a menu with no lines', tree: () => h(Frame, { title: 'Own', menu: [] }, h(Handle, { ...HANDLE, menu: [] })) },
@@ -189,6 +216,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
   { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop, disabled: 'Not now' }) },
+  { part: 'StepsCard', tree: () => h(StepsCard, { title: 'Own', steps: [{ id: 'a', title: 'Open it', state: 'next', action: 'Open' }], onAction: noop }) },
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
   { part: 'StaggerPad over several', tree: () => h(StaggerPad, { ...STAGGER, mixed: true }) },
   { part: 'StaggerPad, ticks', tree: () => h(StaggerPad, { ...STAGGER, count: 60 }) },

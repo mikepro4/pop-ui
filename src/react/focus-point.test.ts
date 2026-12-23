@@ -198,6 +198,7 @@ test('while something is dragged the keys are left alone, on any of its parts; �
 });
 
 test('while something is dragged the view stays as it is: ⌘ with + and −, however they are typed; after it they zoom again', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
   const s = mountFocus('C');
   const view = (): string => s.t.q('.pu-frame__view').style.transform;
   const zoom = (name: string, el = s.point()): Promise<void> => act(async () => key(el, 'keydown', name, { metaKey: true }));

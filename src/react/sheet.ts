@@ -30,7 +30,7 @@ import { createPortal } from 'react-dom';
 import { followScope, watchSize } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
-import { useLayer } from './layers.ts';
+import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
 import { holdBackStep } from './back-step.ts';
@@ -695,7 +695,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
             'div',
             // The scope of where it stands, given as it is drawn, so its children read it from their first render;
             // followScope keeps it should that place change while it is open.
-            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '', ...scopeAt(home.current) },
+            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '', onKeyDown: modal ? endKey : undefined, ...scopeAt(home.current) },
             modal
               ? createElement('div', {
                   className: 'pu-sheet__scrim',

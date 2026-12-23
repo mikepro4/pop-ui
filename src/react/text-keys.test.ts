@@ -20,17 +20,17 @@ const KEPT: Record<string, string[]> = {
   mac: [
     ...every(['', '⇧', '⌥', '⌥ ⇧'], ['a', 'K', '7', 'é', 'Space', 'Enter', 'PageUp', 'PageDown', 'Dead', ...MOVES]),
     ...every(['⌘', '⇧ ⌘', '⌃', '⌃ ⇧'], MOVES),
-    '⌘ a', '⌘ c', '⌘ x', '⌘ v', '⇧ ⌘ V', '⌥ ⇧ ⌘ v',
+    '⌘ a', '⌘ c', '⌘ x', '⌘ v', '⇧ ⌘ V', '⌥ ⇧ ⌘ v', '⌘ z', '⇧ ⌘ Z',
     '⌃ a', '⌃ e', '⌃ k', '⌃ h', '⌃ d', '⌃ t', '⌃ y', '⌃ ⇧ F', '⌃ ⌥ b', '⌃ ⌥ Backspace',
   ],
   windows: [
     ...every(['', '⇧'], ['a', 'K', '7', 'é', 'Space', 'Enter', 'PageUp', 'Insert', ...MOVES]),
     ...every(['⌃', '⌃ ⇧'], MOVES),
-    '⌃ a', '⌃ c', '⌃ x', '⌃ v', '⌃ ⇧ V', '⌃ Insert', '⌥ Backspace',
+    '⌃ a', '⌃ c', '⌃ x', '⌃ v', '⌃ ⇧ V', '⌃ Insert', '⌥ Backspace', '⌃ z', '⌃ ⇧ Z', '⌃ y',
   ],
 };
 const PASSED: Record<string, string[]> = {
-  mac: ['⌘ s', '⌘ k', '⌘ d', '⇧ ⌘ a', '⇧ ⌘ C', '⌥ ⌘ c', '⌥ ⌘ v', '⌥ ⌘ ArrowLeft', '⌘ PageDown', '⌘ Enter', '⌃ s', '⌃ ⌘ f', 'Tab', 'Escape', 'F5', '⇧ F10', 'Shift', '⇧ Meta'],
+  mac: ['⌘ s', '⌘ y', '⌃ z', '⌘ k', '⌘ d', '⇧ ⌘ a', '⇧ ⌘ C', '⌥ ⌘ c', '⌥ ⌘ v', '⌥ ⌘ ArrowLeft', '⌘ PageDown', '⌘ Enter', '⌃ s', '⌃ ⌘ f', 'Tab', 'Escape', 'F5', '⇧ F10', 'Shift', '⇧ Meta'],
   windows: ['⌃ s', '⌃ k', '⌃ d', '⌃ e', '⌃ h', '⌃ ⇧ A', '⌃ ⇧ C', '⌃ PageDown', '⌥ ArrowLeft', '⌥ a', '⌃ ⌥ ArrowUp', '⌘ a', '⌘ ArrowLeft', 'Tab', 'Escape', 'F5', 'Control'],
 };
 KEPT.linux = KEPT.windows!;
@@ -48,4 +48,10 @@ test('a chord is read by its place where the layout writes another letter; a sig
   const euro = { ...pressOf('⌃ ⌥ e'), key: '€' };
   assert.equal(keepsKey(euro, 'windows'), false);
   assert.equal(keepsKey({ ...euro, getModifierState: (name) => name === 'AltGraph' }, 'windows'), true);
+});
+
+test('Firefox says AltGraph of ⌥ on a Mac, where it is a key to hold: a chord with it is the application’s all the same', () => {
+  const says = { getModifierState: (name: string) => name === 'AltGraph' };
+  assert.equal(keepsKey({ ...pressOf('⌥ ⌘ 1'), key: '¡', ...says }, 'mac'), false);
+  assert.equal(keepsKey({ ...pressOf('⌥ e'), key: '€', ...says }, 'mac'), true, 'and what ⌥ writes is still the text’s');
 });

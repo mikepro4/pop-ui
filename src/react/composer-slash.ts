@@ -23,13 +23,14 @@ import {
 import { createPortal } from 'react-dom';
 import { unseen } from './above-keyboard.ts';
 import type { MessageText } from './composer-text.ts';
-import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchSize, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchPlace, watchSize } from './float.ts';
 import { foldWords } from './fold-words.ts';
 import { useLayer } from './layers.ts';
 import { LineInside } from './menu-line.ts';
 import { isItem, isOff, saysMore, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { guardSecondPress } from './second-press.ts';
+import { goesNoFurther } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 
 /** Its distance from the box it stands over. */
@@ -172,6 +173,7 @@ export function useSlash(options: SlashOptions): Slash {
       holds: (node) => Boolean(panel.current?.contains(node) || field.current?.contains(node)),
       surface: () => panel.current,
       opener: () => field.current,
+      keys: true,
       escape: back,
       outside: (event) => {
         closer.current = event;
@@ -194,7 +196,7 @@ export function useSlash(options: SlashOptions): Slash {
         if (!event.repeat) back();
       } else return false;
       event.preventDefault();
-      event.stopPropagation();
+      goesNoFurther(event);
       return true;
     },
     typed(event) {
@@ -259,9 +261,9 @@ function SlashList(props: ListProps): JSX.Element | null {
     const el = panel.current;
     if (!el) return;
     const view = el.ownerDocument.defaultView;
-    const stops = [followScope(() => box.current, el), keepScroll(el), watchSize([box.current], stand), watchViewport(view, (event) => {
-      if (event.target !== el) stand();
-    })];
+    // (What scrolls elsewhere, a talk that follows its end, leaves the box where it is, and this too.)
+    const place = watchPlace(view, { at: () => box.current, gone: stand });
+    const stops = [followScope(() => box.current, el), keepScroll(el), watchSize([box.current], stand), place];
     // (As a keyboard grows or goes, the box moves first.)
     const after = (): void => void view?.requestAnimationFrame(stand);
     view?.visualViewport?.addEventListener('resize', after);

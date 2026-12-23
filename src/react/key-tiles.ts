@@ -23,6 +23,12 @@ export type KeyHintProps = {
   showOnTouch?: boolean;
 };
 
+/** The tiles of a key, after its name for a reader. A list of hundreds of keys draws them by this, with no part for each. */
+export const drawTiles = (tiles: readonly string[], said: string): JSX.Element[] => [
+  h('span', { key: 'said', className: 'pu-keyhint__said' }, said),
+  ...tiles.map((tile, i) => h('kbd', { key: i, className: 'pu-key-tile', 'aria-hidden': true }, tile)),
+];
+
 export function KeyHint(props: KeyHintProps): JSX.Element {
   const { keys, other, look = 'tiles', showOnTouch = false } = props;
   const names = useKeyMessages();
@@ -34,12 +40,7 @@ export function KeyHint(props: KeyHintProps): JSX.Element {
   } catch {}
 
   const spelling = (platform: Platform, shownOn?: 'mac' | 'other' | 'linux'): JSX.Element =>
-    h(
-      'span',
-      { key: shownOn ?? 'only', className: 'pu-keyhint__keys', 'data-for': shownOn },
-      h('span', { className: 'pu-keyhint__said' }, saidKeys(keys, platform, other, names)),
-      formatKeys(keys, platform, other).map((tile, i) => h('kbd', { key: i, className: 'pu-key-tile', 'aria-hidden': true }, tile)),
-    );
+    h('span', { key: shownOn ?? 'only', className: 'pu-keyhint__keys', 'data-for': shownOn }, drawTiles(formatKeys(keys, platform, other), saidKeys(keys, platform, other, names)));
   const written = (platform: Platform): string => `${formatKeys(keys, platform, other).join(' ')}\n${saidKeys(keys, platform, other, names)}`;
   const one = only !== undefined || (written('mac') === written('windows') && written('mac') === written('linux'));
   // Linux reads its own names: a spelling of its own only where a consumer has made them differ.

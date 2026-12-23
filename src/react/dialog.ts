@@ -41,7 +41,7 @@ import { focusIsIn, holdTab, leaveFocus } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdScrollKey, holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
-import { ESC_BEFORE_TIPS, openedFrom, pressedAway, useLayer } from './layers.ts';
+import { endKey, ESC_BEFORE_TIPS, openedFrom, pressedAway, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 import { typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -99,8 +99,6 @@ export type DialogWays = {
 /** How long a closing window stays drawn, in ms (--pu-duration-close). */
 const WINDOW_CLOSE_MS = 100;
 const FIT: readonly Detent[] = ['fit'];
-/** Keys held beside another: an application may be watching them, and they do nothing by themselves. */
-const BESIDE = /^(Shift|Control|Alt|Meta)$/;
 
 /**
  * An event that goes no further up React's tree, which hands on what happens in the dialog, drawn at the end of the body,
@@ -381,12 +379,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>): void => {
       const el = surface.current;
-      if (el?.contains(event.target as Node)) {
-        if (form === 'window') holdTab(event, el);
-        holdScrollKey(event, [scroller(el), el]);
-      }
-      if (event.key === 'Escape' || BESIDE.test(event.key)) endHere(event);
-      else event.stopPropagation();
+      const here = el?.contains(event.target as Node) ? el : null;
+      if (here && form === 'window') holdTab(event, here);
+      endKey(event);
+      // Nothing bound in it took it (a panel's Space, its arrows). React's event was made before, and does not say so.
+      if (here) holdScrollKey(event.nativeEvent, [scroller(here), here]);
+      endHere(event);
     },
     onContextMenu: (event: ReactMouseEvent<HTMLElement>): void => {
       if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);

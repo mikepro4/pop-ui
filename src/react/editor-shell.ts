@@ -32,7 +32,7 @@ import { focusables, leaveFocus, rememberOpener, returnFocus } from './focus.ts'
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { useLayer } from './layers.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { dockHint, GroupLinkContext, PanelGroup, type GroupLink, type LayoutWhy, type PanelLayout } from './panel-group.ts';
 import type { PanelDock } from './panel.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
@@ -313,7 +313,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     const el = root.current;
     const view = el?.ownerDocument.defaultView;
     if (!el || !view) return;
-    const platform = platformOf(el.ownerDocument);
+    const platform = keyboardOf(el.ownerDocument);
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing || inField(event.target)) return;
       const at = event.target as Node | null;

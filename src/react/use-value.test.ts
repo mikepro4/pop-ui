@@ -392,7 +392,8 @@ test('in a focused field, ↑ and ↓ are input of the typing gesture; leaving c
 
   await act(async () => t.input.focus());
   await act(async () => type(t.input, '99'));
-  await act(async () => key(t.input, 'keydown', 'z', { metaKey: true }));
+  // Off a Mac, as here, ⌘ Z is Ctrl Z.
+  await act(async () => key(t.input, 'keydown', 'z', { ctrlKey: true }));
   assert.equal(t.input.value, '14', '⌘ Z drops what was typed');
   same(dom.document.activeElement, t.input, 'and stays in the field');
   await act(async () => t.input.blur());

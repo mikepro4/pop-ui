@@ -3,7 +3,7 @@
 // by a double press, the tools and the keys, the list and the handles in step, lights named by id, the menus, a drag
 // drawn with no render of the control, the canvas drawn after mount and given back at unmount, and the layout's CSS.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { test, afterEach, after, before, mock } from 'node:test';
+import { test, afterEach, after, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
@@ -37,6 +37,8 @@ async function wait(ms: number): Promise<void> {
 }
 
 let undo: (() => void)[] = [];
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => {
   cleanup();
   for (const fn of undo) fn();

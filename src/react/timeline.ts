@@ -34,7 +34,7 @@ import { FoldStrip, type FoldStripProps } from './fold-strip.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyPopover, type KeyPopoverProps } from './key-popover.ts';
-import { matchKeys, platformOf, type KeyPress } from './match-keys.ts';
+import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
@@ -1323,7 +1323,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!el || event.button !== 0) return;
     const target = event.target as Element;
     const touch = event.pointerType === 'touch';
-    const adding = event.shiftKey || event.metaKey || (event.ctrlKey && platformOf(el.ownerDocument) !== 'mac');
+    const adding = event.shiftKey || event.metaKey || (event.ctrlKey && !hasCommand(el.ownerDocument));
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
     if (target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
     // What is typed is kept before the press moves the playhead or chooses: it is of the moment and of the keys it was
@@ -1918,10 +1918,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (nudging.current && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && !['Shift', 'Alt', 'Meta', 'Control'].includes(event.key)) endNudge();
     const el = root.current;
     if (!el) return;
-    const platform = platformOf(el.ownerDocument);
     const native = event.nativeEvent as KeyboardEvent;
-    const pressed: KeyPress = { key: native.key, code: native.code ?? '', altKey: native.altKey, ctrlKey: native.ctrlKey, metaKey: native.metaKey, shiftKey: native.shiftKey };
-    const is = (keys: string): boolean => matchKeys(pressed, keys, platform);
+    const is = askKeys(native, el.ownerDocument);
     const onButton = target.closest('button, [role="button"], a[href]') !== null && target.closest('[data-pu-twist]') === null;
     const row = focusedRow(target) ?? pointerRow.current;
     const run = (fn: () => void): void => {
@@ -2013,9 +2011,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (is(']')) return run(actions.stronger);
       if (is('[')) return run(actions.softer);
     }
-    if (is('⇧ 1') || is('⇧ !') || (event.shiftKey && native.code === 'Digit1')) return run(fit);
-    if (is('⌘ +') || is('⌘ =') || is('+') || is('=') || is('⇧ +')) return run(() => zoomBy(ZOOM_STEP));
-    if (is('⌘ -') || is('-') || is('⌘ −')) return run(() => zoomBy(1 / ZOOM_STEP));
+    if (is('⇧ 1')) return run(fit);
+    if (is('⌘ +') || is('+')) return run(() => zoomBy(ZOOM_STEP));
+    if (is('⌘ −') || is('−')) return run(() => zoomBy(1 / ZOOM_STEP));
   };
 
   // A double-click: a key's popover, or a key added on an empty stretch of a track's lane.

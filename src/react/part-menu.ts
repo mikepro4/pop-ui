@@ -16,6 +16,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react';
+import { isItem, type MenuItem } from './menu-lines.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -56,6 +57,20 @@ export function isMenuKey(event: { key: string; shiftKey: boolean }): boolean {
 export function placeAt(element: Element): MenuPlace {
   const box = element.getBoundingClientRect();
   return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
+}
+
+/**
+ * The lines a menu was opened with, each as it is now. One that is there no more is off, and one that has come meanwhile
+ * waits for the next opening: put in above, it would take the press that is on its way to another.
+ */
+function asOpened(opened: readonly MenuEntry[], now: readonly MenuEntry[]): readonly MenuEntry[] {
+  const left = now.filter(isItem);
+  return opened.map((line) => {
+    if (!isItem(line)) return line;
+    const at = left.findIndex((one) => one.id === line.id);
+    const one: MenuItem = at < 0 ? { ...line, disabled: true } : left.splice(at, 1)[0]!;
+    return line.items ? { ...one, items: asOpened(line.items, at < 0 ? [] : (one.items ?? [])) } : one;
+  });
 }
 
 const noWatch = (): (() => void) => () => undefined;
@@ -117,10 +132,13 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const joined = host !== null;
   const messages = useMessages();
   latest.current = { has, host, options };
-  const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null } | null>(null);
+  const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null; opened?: readonly MenuEntry[] } | null>(null);
   // Its lines gone while it was open (what it was opened on was taken away), it is closed: lines that come later are
   // another menu's.
   if (shown && !has) setShown(null);
+  // The lines it is opened with are those it is first drawn with: what the press itself chose (a row, before its menu)
+  // is told in them.
+  else if (shown && lines && !shown.opened) setShown({ ...shown, opened: lines });
 
   const show = useCallback(
     (place: MenuPlace, target?: Element | null) => {
@@ -191,7 +209,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const el = element.current;
   const menu =
     !joined && shown && has
-      ? partMenu(lines, shown.place, options.label ?? messages.menuOf(options.name || nameOf(el) || ''), shown.from, () => setShown(null))
+      ? partMenu(asOpened(shown.opened ?? lines, lines), shown.place, options.label ?? messages.menuOf(options.name || nameOf(el) || ''), shown.from, () => setShown(null))
       : null;
   return {
     handlers,

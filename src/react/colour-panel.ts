@@ -30,7 +30,7 @@ import { DialBase } from './dial.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { keySteps } from './key-steps.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { followed, resolveColour, usePaletteGroups, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
@@ -722,7 +722,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         },
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-            if (event.defaultPrevented || event.repeat || run.dragged() || typedFieldAt(event.target as Element) || !matchKeys(event.nativeEvent, 'I', platformOf(home()))) return;
+            if (event.defaultPrevented || event.repeat || run.dragged() || typedFieldAt(event.target as Element) || !matchKeys(event.nativeEvent, 'I', keyboardOf(home()))) return;
             event.preventDefault();
             event.stopPropagation();
             if (screen.can) screen.pick();

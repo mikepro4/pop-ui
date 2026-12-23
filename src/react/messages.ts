@@ -79,8 +79,9 @@ export type Messages = {
   frame?: Partial<FrameMessages>;
   /** The inspector's housing's words to replace; theirs are in inspector-messages.ts. */
   inspector?: Partial<InspectorMessages>;
-  /** The keys' spoken names to replace, by platform; theirs are in keys-messages.ts. */
-  keys?: { [platform in keyof KeyMessages]?: KeyMessages[platform] };
+  /** The keys' spoken names to replace, by platform, and the words of the sheet of keys; theirs are in keys-messages.ts and
+   *  keys-sheet-messages.ts. */
+  keys?: Partial<KeyMessages>;
   /** The layers' words to replace (Layers, LayerRow, LayersRail); theirs are in layers-messages.ts, read by those parts alone. */
   layers?: Partial<LayersMessages>;
   /** The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions); theirs are in looking-messages.ts. */

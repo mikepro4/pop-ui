@@ -22,6 +22,7 @@ import {
   type Ref,
 } from 'react';
 import { FIT, FrameContext, geometryOf, holdView, zoomAbout, type Mods, type View } from './frame-view.ts';
+import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
@@ -307,16 +308,17 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
       return;
     }
     if (takeView || !(inPicture || target === root.current)) return;
-    const command = event.metaKey || event.ctrlKey;
-    if (event.shiftKey && !command && event.code === 'Digit1') {
+    const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
+    if (is('⇧ 1')) {
       event.preventDefault();
       pending.current = { view: FIT, frame: 0 };
       settle();
-    } else if (command && (event.key === '+' || event.key === '=')) {
+    } else if (is('⌘ +')) {
       event.preventDefault();
       pending.current = { view: zoomAbout(latest.current.view, KEY_ZOOM, { x: 0.5, y: 0.5 }), frame: 0 };
       settle();
-    } else if (command && (event.key === '-' || event.key === '_')) {
+    } else if (is('⌘ −') || is('⇧ ⌘ −') || is('⌘ _')) {
+      // ⇧ may still be down from ⌘ +.
       event.preventDefault();
       pending.current = { view: zoomAbout(latest.current.view, 1 / KEY_ZOOM, { x: 0.5, y: 0.5 }), frame: 0 };
       settle();

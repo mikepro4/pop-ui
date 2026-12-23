@@ -1,7 +1,7 @@
 // The talk as a whole: it keeps to its end only while the person is there, a turn is drawn again only when it is another,
 // each answer is heard once, and the keyboard keeps its place. The browser's side of a scroll is scroller.test-helper.ts.
 import { dom, wheel } from './dom.test-helper.ts';
-import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
 import { attachedListeners, TouchProbe } from './listeners.test-helper.ts';
 import { scrollerPage, type Scroller, type ScrollerOptions } from './scroller.test-helper.ts';
@@ -10,7 +10,10 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, createRef, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { Menu } from './menu.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { Select } from './select.ts';
 import type { Turn, TurnOf } from './talk-model.ts';
 import { Talk, type TalkProps } from './talk.ts';
 
@@ -35,10 +38,10 @@ const HISTORY: readonly Turn[] = [said('s1'), long('a1'), said('s2'), long('a2')
 type Stage = Scroller & { host: HTMLElement; log: HTMLElement; turns(): HTMLElement[]; give(turns: readonly Turn[], more?: Partial<TalkProps>): void; run(frames?: number): void; latest(): HTMLButtonElement | null; heard(): string };
 
 /** A talk in a window of 400 px, laid out: a line of 20 px to every 40 letters, and 20 px between two turns. */
-function stage(turns: readonly Turn[], more: Partial<TalkProps> = {}, browser: Partial<ScrollerOptions> = {}): Stage {
+function stage(turns: readonly Turn[], more: Partial<TalkProps> = {}, browser: Partial<ScrollerOptions> = {}, wrap: (talk: ReactNode) => ReactNode = (all) => all): Stage {
   const heightOf = (el: Element): number => 20 + 20 * Math.ceil((el.querySelector('.pu-talk__text, .pu-talk__said')?.textContent ?? '').length / 40);
   const page = scrollerPage({ view: 400, heightOf, ...browser });
-  const m = mount(h(Talk, { ...more, turns }));
+  const m = mount(wrap(h(Talk, { ...more, turns })));
   const log = m.host.querySelector<HTMLElement>('.pu-talk__log')!;
   const scroller = page.use(log, m.host.querySelector<HTMLElement>('.pu-talk__turns')!);
   undo.push(() => scroller.stop());
@@ -46,7 +49,7 @@ function stage(turns: readonly Turn[], more: Partial<TalkProps> = {}, browser: P
     host: m.host,
     log,
     turns: () => Array.from(m.host.querySelectorAll<HTMLElement>('.pu-talk__turn')),
-    give: (now: readonly Turn[], others: Partial<TalkProps> = more) => m.render(h(Talk, { ...others, turns: now })),
+    give: (now: readonly Turn[], others: Partial<TalkProps> = more) => m.render(wrap(h(Talk, { ...others, turns: now }))),
     run: (frames = 1) => act(() => scroller.frame(frames)),
     latest: () => m.host.querySelector<HTMLButtonElement>('.pu-talk__latest'),
     // The newest line: one said a moment ago may stand beside it still.
@@ -178,6 +181,106 @@ test('a hand that goes up while words arrive is free at once, in the middle of t
   arrive(s, HISTORY, 'a3', 30, 20);
   assert.equal(s.top(), top);
   assert.ok(s.latest());
+});
+
+const menu = (): HTMLElement | null => dom.document.querySelector('.pu-menu');
+/** A page that has menus of its own for what is in it. */
+const registry = (talk: ReactNode): ReactNode =>
+  h(ContextMenuProvider, { registry: defineMenus({ commands: { fit: { label: 'Fit', run: () => undefined } }, menus: { window: ['fit'] }, window: 'window' }), children: talk });
+
+test('while the menu of a turn is open, the turn stands where it was pressed and the menu stays, however many words arrive; then the end comes back', () => {
+  for (const wrap of [undefined, registry]) {
+    const s = stage(HISTORY, {}, {}, wrap);
+    // A line has just begun to glide in: the scroll of that is still to be heard.
+    arrive(s, HISTORY, 'a3', 9);
+    const turn = s.turns()[3]!;
+    rightClick(turn, 120, 200);
+    assert.ok(menu());
+    const { top } = turn.getBoundingClientRect();
+    s.written();
+    arrive(s, HISTORY, 'a3', 60, 9);
+    assert.ok(menu(), 'it is not taken from under the person');
+    assert.deepEqual(s.written(), []);
+    assert.equal(turn.getBoundingClientRect().top, top);
+    typeKey(menu()!, 'Escape');
+    assert.ok(!menu());
+    s.run();
+    assert.ok(s.left() <= 40);
+    s.run(20);
+    assert.equal(s.left(), 0);
+    assert.ok(!s.latest());
+    cleanup();
+  }
+});
+
+test('the menu of a turn stays also while what stands above that turn grows, frame after frame: older turns, an answer that still arrives', () => {
+  for (const anchors of [true, false]) {
+    for (const wrap of [undefined, registry]) {
+      // The person has written on while an answer arrives, and asks for the menu of what they wrote.
+      const before = [...HISTORY, answer('a3', '', { state: 'arriving' }), said('s3')];
+      const s = stage(before, {}, { anchors }, wrap);
+      s.run(2);
+      const mine = s.turns().at(-1)!;
+      rightClick(mine, 120, mine.getBoundingClientRect().top + 5);
+      assert.ok(menu());
+      const { top } = mine.getBoundingClientRect();
+      for (let i = 1; i <= 12; i += 1) {
+        s.give([...Array.from({ length: i }, (_, k) => said(`o${i - k}`)), ...HISTORY, answer('a3', 'word '.repeat(i * 9).trim(), { state: 'arriving' }), said('s3')]);
+        s.run();
+        assert.ok(menu(), `after ${i} frames, ${anchors ? 'anchored' : 'not anchored'}`);
+        assert.equal(mine.getBoundingClientRect().top, top);
+      }
+      typeKey(menu()!, 'Escape');
+      s.run(20);
+      assert.equal(s.left(), 0);
+      cleanup();
+    }
+  }
+});
+
+test('who reads up while it is open closes it, and finds the talk where they left it: nothing pulls them down, and Latest says that more has come', () => {
+  const s = stage(HISTORY);
+  arrive(s, HISTORY, 'a3', 9);
+  rightClick(s.turns()[3]!, 120, 200);
+  arrive(s, HISTORY, 'a3', 60, 9);
+  const from = s.top();
+  act(() => {
+    wheel(s.log, { deltaY: -120 });
+    s.scroll(-60);
+  });
+  s.run(2);
+  assert.ok(!menu());
+  // The answer has ended: nothing more comes to tell of it.
+  s.give([...HISTORY, answer('a3', 'word '.repeat(69).trim())]);
+  s.run(20);
+  assert.equal(s.top(), from - 60);
+  assert.ok(s.latest());
+});
+
+test('a list open on a field in an answer holds the talk as well; what is open elsewhere holds nothing, and is left open by it', () => {
+  const options = [{ value: '400', label: 'Regular' }, { value: '700', label: 'Bold' }];
+  const field: Turn = { kind: 'custom', id: 'x', label: 'Weight', render: () => h(Select, { label: 'Weight', options, value: '400', onCommit: () => undefined }) };
+  const before = [...HISTORY, field];
+  const s = stage(before);
+  const list = (): Element | null => dom.document.querySelector('[role="listbox"]');
+  press(s.host.querySelector('.pu-select__field')!);
+  s.written();
+  arrive(s, before, 'a3', 40);
+  assert.ok(list());
+  assert.deepEqual(s.written(), []);
+  typeKey(dom.document.activeElement!, 'Escape');
+  s.run(20);
+  assert.equal(s.left(), 0);
+
+  const beside = mount(h(Menu, { label: 'File', items: [{ id: 'save', label: 'Save' }], trigger: h('button', { type: 'button' }, 'File') }));
+  press(beside.host.querySelector('button')!);
+  s.painted.length = 0;
+  arrive(s, before, 'a3', 40, 40);
+  assert.ok(menu());
+  assert.ok(s.painted.every((p) => p.left <= 40));
+  s.run(20);
+  assert.equal(s.left(), 0);
+  assert.ok(menu());
 });
 
 test('what the person says brings the end into view, wherever they were', () => {
@@ -361,6 +464,15 @@ test('the keys that scroll the list are not the page’s too; what is typed in a
   assert.deepEqual(heard.splice(0), ['End']);
 });
 
+test('nor are they where React’s root is the document itself, and the page listens on it too', () => {
+  const s = stage(HISTORY);
+  const heard: string[] = [];
+  // (The root of this test is a box: what listens on that very box, once it is drawn, is the page.)
+  s.host.addEventListener('keydown', (event) => heard.push((event as KeyboardEvent).key));
+  for (const name of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', 'k']) typeKey(s.log, name);
+  assert.deepEqual(heard, ['k']);
+});
+
 test('End goes to the latest, and follows it', () => {
   const s = stage(HISTORY);
   act(() => s.scroll(-500));
@@ -524,4 +636,16 @@ test('while a window over the page keeps the talk out of hearing, the page’s o
     cleanup();
     dom.document.querySelector('[data-pop-ui-announcer]')!.remove();
   }
+});
+
+test('a talk that is gone hears of no menu that opens on the page after it', () => {
+  const s = stage(HISTORY);
+  let asked = 0;
+  s.log.contains = () => (asked++, false);
+  s.give(HISTORY, { key: 'another' } as Partial<TalkProps>);
+  assert.ok(!s.log.isConnected);
+  asked = 0;
+  rightClick(s.turns()[1]!, 120, 200);
+  assert.ok(menu());
+  assert.equal(asked, 0);
 });

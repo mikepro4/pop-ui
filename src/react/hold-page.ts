@@ -38,7 +38,7 @@ const PAGE = 0.875;
  * it. Else the page would, so it is kept from it and scrolls the first of `boxes` that can go that way.
  */
 export function holdScrollKey(
-  event: { key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; defaultPrevented: boolean; target: EventTarget; preventDefault(): void },
+  event: { key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; defaultPrevented: boolean; target: EventTarget | null; preventDefault(): void },
   boxes: readonly (Element | null)[],
 ): void {
   const { key } = event;

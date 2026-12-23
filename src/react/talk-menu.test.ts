@@ -259,9 +259,39 @@ test('a turn that changes while its menu is open is told as it is now', async (c
   rightPress(t.turn(0));
   assert.deepEqual(lines(), ['Copy']);
   t.give([{ kind: 'answer', id: 'z', by: 'Ada', state: 'done', text: 'One and two', undoable: true }]);
-  assert.deepEqual(lines(), ['Copy', 'Undo this']);
+  assert.deepEqual(lines(), ['Copy']);
   await choose('Copy');
   assert.deepEqual(kept, ['One and two']);
+  rightPress(t.turn(0));
+  assert.deepEqual(lines(), ['Copy', 'Undo this']);
+});
+
+test('no line comes under a press that was aimed at another: a menu keeps the lines it was opened with, each as it is now', async () => {
+  const pinned: string[] = [];
+  const t = talk({ menu: (turn) => [{ id: 'pin', label: turn.id === 'z' ? 'Pin it' : 'Pin', onSelect: () => pinned.push('state' in turn ? `${turn.id} ${turn.state}` : turn.id) }] });
+  const answer = (more: Partial<Turn & { kind: 'answer' }>): Turn => ({ kind: 'answer', id: 'z', by: 'Ada', state: 'done', text: '', ...more });
+  // One that has no words yet: Copy, then Undo this, would each have come in above.
+  t.give([answer({ state: 'arriving' })]);
+  rightPress(t.turn(0));
+  assert.deepEqual(lines(), ['Pin it']);
+  t.give([answer({ state: 'arriving', text: 'One' })]);
+  t.give([answer({ text: 'One and two', undoable: true })]);
+  assert.deepEqual(lines(), ['Pin it']);
+  await choose('Pin it');
+  assert.deepEqual(pinned, ['z done']);
+
+  // And what can be done no more keeps its place, and does nothing.
+  rightPress(t.turn(0));
+  assert.deepEqual(lines(), ['Copy', 'Undo this', '-', 'Pin it']);
+  t.give([answer({ text: 'One and two', undoable: true, undone: true })]);
+  assert.deepEqual(lines(), ['Copy', 'Undo this', '-', 'Pin it']);
+  assert.equal(line('Undo this').getAttribute('aria-disabled'), 'true');
+  await choose('Undo this');
+  assert.deepEqual(t.taken(), []);
+  assert.ok(menu());
+  typeKey(doc.activeElement!, 'Escape');
+  rightPress(t.turn(0));
+  assert.deepEqual(lines(), ['Copy', 'Redo this', '-', 'Pin it']);
 });
 
 // ------------------------------------------------------------------------------------------------------ a finger

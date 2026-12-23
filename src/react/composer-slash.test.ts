@@ -433,6 +433,44 @@ test('it stands on the box however many lines are left, and scrolls to the lit o
   }
 });
 
+test('what scrolls elsewhere leaves it where it is, the talk that follows its end too; it goes along with its box', () => {
+  const undo = sizeAll('pu-slashlist', 272, 240);
+  try {
+    const c = open();
+    const box = (top: number): void => placeAt(dom.document.querySelector('.pu-composer__box')!, { left: 100, top, width: 344, height: 96 });
+    const scrolls = (what: Element | Document): void => act(() => void what.dispatchEvent(new dom.Event('scroll')));
+    box(500);
+    c.type('/');
+    // (Written over: what is not placed again stays so.)
+    list()!.style.top = '1px';
+    scrolls(c.host);
+    act(runFrame);
+    scrolls(list()!);
+    act(runFrame);
+    assert.equal(list()!.style.top, '1px');
+    box(480);
+    scrolls(c.host);
+    assert.equal(list()!.style.top, '234px');
+    box(470);
+    act(runFrame);
+    assert.equal(list()!.style.top, '224px', 'carried on by a script in the same frame');
+  } finally {
+    undo();
+  }
+});
+
+test('its keys end there, also for a page that listens where React does', () => {
+  const c = open();
+  const page: string[] = [];
+  c.host.addEventListener('keydown', (event) => page.push((event as KeyboardEvent).key));
+  c.type('/');
+  for (const name of ['ArrowDown', 'ArrowUp', 'Escape']) c.key(name);
+  c.clear();
+  c.type('/');
+  c.key('Tab');
+  assert.deepEqual([c.taken.length, page], [1, []]);
+});
+
 // ----------------------------------------------------------------------------------------------------------- a pointer
 
 const move = (el: Element, x: number, pointerType = 'mouse'): void => act(() => void el.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType, clientX: x, clientY: 5 })));

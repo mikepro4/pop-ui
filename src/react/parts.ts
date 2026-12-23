@@ -28,8 +28,8 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 export type Align = 'start' | 'center' | 'end';
 /**
  * What a floating thing is placed beside: an element, or a point in the window (a right click). A point may name the
- * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes;
- * without it, the element at the point is asked.
+ * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes, and
+ * without which a menu closes, once that is scrolled away; not named, it is the element at the point.
  */
 export type Anchor = RefObject<HTMLElement | null> | { x: number; y: number; from?: Element | null };
 
