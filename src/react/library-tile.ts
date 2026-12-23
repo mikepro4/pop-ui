@@ -1,18 +1,21 @@
 'use client';
 // One item in the library browser's grid (library-browser.ts): a gridcell of its picture, its name and a line of about.
 // What a press does is the browser's to say; the tile keeps its own hover, asks for a live picture while a person is on
-// it, and has its own menu. One whose press plays it has a sign that says so, and an Add of its own, always drawn.
+// it, and has its own menu. One whose press plays it has a sign that says so, and an Add of its own, always drawn. The
+// name of one's own is typed in its place.
 import { createElement, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, PlayIcon, PlusIcon, StopIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
 import type { LibraryBrowserProps } from './library-browser.ts';
 import { showsAbout, type LibraryItem, type Shape } from './library-model.ts';
+import { byPointer } from './lift-guard.ts';
 import { useLive } from './live-limit.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents } from './parts.ts';
+import { RenameField } from './rename-field.ts';
 
 type TileProps<T extends LibraryItem> = {
   item: T;
@@ -34,6 +37,8 @@ type TileProps<T extends LibraryItem> = {
   /** Why it cannot be added now, in words; null when it can. And that was just asked, and is said over it. */
   why: string | null;
   noted: boolean;
+  /** Its name is being typed. */
+  renaming: boolean;
   lines: readonly MenuEntry[] | false;
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
   onFocus(): void;
@@ -42,11 +47,15 @@ type TileProps<T extends LibraryItem> = {
   onAdd(keepOpen: boolean, event?: ReactMouseEvent): void;
   onDetails(): void;
   onBookmark(): void;
+  /** One's own: its name can be typed, and it can be deleted. */
+  onRename?(): void;
+  onNamed(name: string | null, held?: boolean): void;
+  onDelete?(): void;
 };
 
 /** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
 export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
-  const { item, words, shape, coming, plays, playing, why } = t;
+  const { item, words, shape, coming, plays, playing, why, renaming } = t;
   const id = useId();
   // A row of small starts holds a picture and a name; the popover's cards too, whose name needs the whole line.
   const small = shape === 'compact' || shape === 'small';
@@ -64,9 +73,14 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
     ...(item.opens ? [] : [{ id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', ...off, onSelect: () => t.onAdd(true) }]),
     { id: 'details', label: words.details, keys: plays ? '⇧ Space' : 'Space', ...(coming === null ? {} : { disabled: coming }), onSelect: () => t.onDetails() },
     ...(t.canBookmark ? [{ id: 'bookmark', label: t.bookmarked ? words.bookmarked : words.bookmark, keys: 'B', checked: t.bookmarked, onSelect: () => t.onBookmark() }] : []),
+    ...(t.onRename ? [{ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => t.onRename?.() }] : []),
   ];
-  const more = t.lines === false ? [] : t.lines;
-  const owned = useOwnMenu(cell, more.length ? [...own, { type: 'separator' }, ...more] : own, 'library-item', { name: item.name });
+  if (t.lines && t.lines.length) own.push({ type: 'separator' }, ...t.lines);
+  if (t.onDelete) own.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌘ ⌫', danger: true, onSelect: () => t.onDelete?.() });
+  // Opened by a finger, it gives the keyboard back to a tile that never had it: that one is in hand from here on.
+  const owned = useOwnMenu(cell, own, 'library-item', { name: item.name, before: () => t.onFocus() });
+  /** The press on it began while its name was being typed: it keeps the name, and does no more. */
+  const named = useRef(false);
   const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
   // The Add of one that is heard: its word where a line has the room, else its sign.
   const taken = {
@@ -99,6 +113,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       'data-coming': coming === null ? undefined : '',
       'data-plays': plays || undefined,
       'data-playing': playing || undefined,
+      'data-renaming': renaming || undefined,
       'aria-current': t.isOn ? 'true' : undefined,
       'aria-disabled': coming === null ? undefined : true,
       'aria-selected': t.stop,
@@ -108,7 +123,12 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
       // tile in React's tree) is the menu's, never the tile's add.
       ...ownEvents({
-      ...owned.handlers,
+      // While its name is typed, a hold and a right click in the field are the field's.
+      ...(renaming ? {} : owned.handlers),
+      onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+        named.current = renaming;
+        if (!renaming) owned.handlers.onPointerDown(event);
+      },
       onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         if (isMenuKey(event) && event.target === event.currentTarget) {
           event.preventDefault();
@@ -131,7 +151,11 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       },
       onBlur: () => setFocused(false),
       // A press on its own Add that is off goes on to here: it asks to add, and is told why not.
-      onClick: (event: ReactMouseEvent) => ((event.target as Element).closest('.pu-librarybrowser__take') ? t.onAdd(false, event) : t.onPress(event)),
+      onClick: (event: ReactMouseEvent) => {
+        if (named.current && byPointer(event.nativeEvent)) return;
+        if ((event.target as Element).closest('.pu-librarybrowser__take')) t.onAdd(false, event);
+        else t.onPress(event);
+      },
       }),
     },
     createElement(
@@ -149,17 +173,19 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       createElement(
         'div',
         { className: 'pu-librarybrowser__line' },
-        createElement(
-          'button',
-          { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {
-            // What only opens something is a whole tile of one act; so is a start, whose name is its picture's caption.
-            if (item.opens || shape === 'compact') return;
-            stopInner(event);
-            t.onDetails();
-          } },
-          item.isNew ? createElement('span', { className: 'pu-librarybrowser__new', 'data-pu-round': '', 'aria-label': words.isNew }) : null,
-          createElement('span', { id: `${id}-name`, className: 'pu-librarybrowser__word' }, item.name),
-        ),
+        renaming
+          ? createElement(RenameField, { id: `${id}-name`, className: 'pu-librarybrowser__naming', name: item.name, label: words.rename, onEnd: t.onNamed })
+          : createElement(
+              'button',
+              { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {
+                // What only opens something is a whole tile of one act; so is a start, whose name is its picture's caption.
+                if (item.opens || shape === 'compact') return;
+                stopInner(event);
+                t.onDetails();
+              } },
+              item.isNew ? createElement('span', { className: 'pu-librarybrowser__new', 'data-pu-round': '', 'aria-label': words.isNew }) : null,
+              createElement('span', { id: `${id}-name`, className: 'pu-librarybrowser__word' }, item.name),
+            ),
         createElement(
           'span',
           { className: 'pu-librarybrowser__end' },

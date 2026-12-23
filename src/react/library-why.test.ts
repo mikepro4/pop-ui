@@ -149,6 +149,7 @@ test('the reason follows the application while the browser is open: it goes from
   mount(h(Editor));
   press(well('boxes-1'));
   assert.equal(note(), WHY);
+  assert.equal(all('.pu-librarybrowser__note').length, 1, 'of the one that was asked for, whatever else has the same reason');
   choose('This layer is locked');
   assert.equal(note(), undefined, 'what was said is no longer so');
   press(well('boxes-1'), { clientX: 700, clientY: 20 });

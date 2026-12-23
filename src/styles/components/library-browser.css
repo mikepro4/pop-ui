@@ -22,6 +22,7 @@
  *             the facts and the hover actions share one cell at the line's end, so the line never changes width
  *   groups    a head per group: its name at 12 px weight 600, its count, one line of about at 11 px; each as tall as
  *             it is
+ *   own       the name of one's own thing is typed in its place: a field over the whole line, as tall as the line
  *   heard     a thing that is heard before it is added has a round Listen of 32 px in the middle of its picture (24 in a
  *             list and a popover), the accent and Stop while it is heard; and an Add of its own at the end of its words,
  *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger
@@ -658,10 +659,32 @@
     background: var(--pu-accent-fill);
   }
 
+  /* The name of one's own, typed in its place: its words begin where they did. */
+  .pu-librarybrowser__naming {
+    grid-area: 1 / 1 / 2 / -1;
+    box-sizing: border-box;
+    width: calc(100% + 8px);
+    min-width: 0;
+    height: 24px;
+    margin: 0 -4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-ground-sunken);
+    color: var(--pu-ink-1);
+    /* The field's size: a phone does not zoom into it. */
+    font: 550 var(--pu-type-field) / 1.3 var(--pu-font-sans);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   /* The facts and the hover actions share one cell: the actions stand over the facts' place, so the line keeps its
      width either way. */
   .pu-librarybrowser__end {
     display: grid;
+    grid-area: 1 / 2;
     grid-template-areas: "end";
     align-items: center;
     justify-items: end;
@@ -692,6 +715,11 @@
 
   .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts,
   .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
+    visibility: hidden;
+  }
+
+  /* While its name is typed the line is the field's, and keeps its height. */
+  .pu-librarybrowser__scroll .pu-librarybrowser__row .pu-librarybrowser__tile[data-renaming] .pu-librarybrowser__end > * {
     visibility: hidden;
   }
 
@@ -752,6 +780,11 @@
   .pu-librarybrowser__row[data-shape="compact"] .pu-librarybrowser__name {
     justify-content: center;
     font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__row[data-shape="compact"] .pu-librarybrowser__naming {
+    height: 20px;
+    text-align: center;
   }
 
   .pu-librarybrowser__row[data-shape="compact"] .pu-librarybrowser__end {
@@ -848,6 +881,38 @@
     margin: 4px 0 0;
     color: var(--pu-ink-1);
     font: var(--pu-font-title);
+  }
+
+  /* One's own is pressed to be typed in its place: its words stand where any title's do. */
+  .pu-librarybrowser__rename,
+  .pu-librarybrowser__title > .pu-librarybrowser__naming {
+    display: block;
+    box-sizing: border-box;
+    height: auto;
+    min-height: var(--pu-iconbutton);
+    margin: 0 -6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    font: inherit;
+  }
+
+  .pu-librarybrowser__rename {
+    max-width: calc(100% + 12px);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: var(--pu-cursor-text);
+    transition: background var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-librarybrowser__rename:hover {
+    background: rgb(var(--pu-ink-rgb) / 0.07);
+  }
+
+  .pu-librarybrowser__title > .pu-librarybrowser__naming {
+    width: min(100% + 12px, 48ch);
   }
 
   /* A line of words no longer than is easily read. */

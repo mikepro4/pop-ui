@@ -73,6 +73,8 @@ export type LookingMessages = {
   /** Added with the parts: a card's and a tile's lines. */
   open: string;
   rename: string;
+  /** The last line of the menu of one's own thing. Where you ask first: "Delete…". */
+  delete: string;
   keep: string;
   /** A RestOptions option's checks, after its name: "Checked: contrast · fit". */
   checked: (checks: string) => string;
@@ -126,6 +128,7 @@ export const LOOKING_MESSAGES: LookingMessages = {
   moreLikeIt: 'More like it',
   open: 'Open',
   rename: 'Rename',
+  delete: 'Delete',
   keep: 'Keep',
   checked: (checks) => `Checked: ${checks}`,
   keysAdd: 'Add',

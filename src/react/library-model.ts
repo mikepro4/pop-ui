@@ -57,6 +57,8 @@ export type LibraryItem = {
   opens?: boolean;
   /** Still coming, or not to be added yet: true, or why in words. Drawn as loading, and not pressed. */
   coming?: boolean | string;
+  /** A person's own, brought or made by them: it can be given another name (`onRename`) and deleted (`onDelete`). */
+  own?: boolean;
 };
 
 export type LibraryView = 'large' | 'dense' | 'list';

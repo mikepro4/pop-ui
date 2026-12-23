@@ -40,9 +40,11 @@ import { CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
+import { HOLD_MOST } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
-import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, inItsPlace, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { nextGesture } from './gesture.ts';
 import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
@@ -63,6 +65,7 @@ import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
+import type { Commit } from './types.ts';
 
 export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
 export type { LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
@@ -169,6 +172,24 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   onLike?(item: T): void;
   bookmarks?: ReadonlySet<string>;
   onBookmark?(id: string, on: boolean): void;
+  /** One of a person's own things (its `own`) is given another name, typed in the place of the old one: F2, its menu's
+   *  Rename, a press on its name in the details. ↵, leaving the field or a press elsewhere keeps it, trimmed: one commit. Esc,
+   *  or an empty name, puts the old one back. */
+  onRename?(id: string, commit: Commit<string>): void;
+  /**
+   * One of a person's own things is to be deleted: ⌘ ⌫, or the last line of its menu. Answer `false` where it is kept, or
+   * asked about first: it may then be asked for again at once (else not for 400 ms: an application may be slow). Whenever
+   * it goes, the keyboard goes to the one in its place, from a question in the foot and from a dialog too.
+   *
+   * @example
+   * const [asked, setAsked] = useState<Film | null>(null);
+   * const question = useRef<HTMLDivElement | null>(null);
+   * useOverlay(asked !== null, question, { onClose: () => setAsked(null) }); // Esc, or a press elsewhere, keeps it
+   * <LibraryBrowser {...rest}
+   *   onDelete={(film) => { setAsked(film); return false; }}
+   *   foot={asked && <div ref={question}>Delete “{asked.name}”? <Button autoFocus onClick={() => { remove(asked); setAsked(null); }}>Delete</Button></div>} />
+   */
+  onDelete?(item: T): void;
   menu?(item: T): readonly MenuEntry[] | false;
   /** The foot's start: where an added thing goes, or controls of your own. In every form. */
   foot?: ReactNode;
@@ -530,6 +551,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const [added, setAdded] = useState<string | null>(null);
   /** What was asked of a thing and cannot be done now, and why: said where it was asked. */
   const [noted, setNoted] = useState<{ id: string; why: string } | null>(null);
+  /** One's own, whose name is being typed. */
+  const [naming, setNaming] = useState<string | null>(null);
   const [laid, setLaid] = useState<{ room: number; rule: GridRule }>({ room: 0, rule: RULE });
   const [heights, setHeights] = useState<Heights>(NO_HEIGHTS);
   const bodyEl = useRef<HTMLDivElement | null>(null);
@@ -866,6 +889,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       if (sight.top() < whole) scrollTo(whole);
     }
     if (another || turned || was?.offsets !== offsets || was?.details !== details) range.again();
+    if (naming !== null && open?.id !== naming && !itemOf(naming)) setNaming(null);
+
+    // A menu or a dialog opened from a thing that is gone as it closes gives the keyboard to the one in its place.
+    const inPlace = (): HTMLElement | null => (details ? detailsEl.current : (hand === null ? null : tileAt(hand)) ?? box ?? (touch ? pane : field.current));
+    for (const place of [box, pane, bodyEl.current]) if (place) inItsPlace.set(place, inPlace);
 
     // The keyboard: on the tile in hand (in another place, its first). What nothing found showed gives it to the search.
     const had = keyed.current;
@@ -955,6 +983,36 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (action.checked === undefined) guardRest(by);
     action.onSelect?.();
   };
+  // One's own: its name, typed in its place, and deleting it.
+  const canRename = (item: T): boolean => Boolean(item.own && props.onRename);
+  const canDelete = (item: T): boolean => Boolean(item.own && props.onDelete);
+  // (The tile it is asked from is in hand: by its key, by its menu, by its details.)
+  const startNaming = (item: T): void => setNaming(item.id);
+  const named = (item: T, to: string | null, held = false): void => {
+    if (to !== null && to !== item.name) {
+      latest.current.props.onRename?.(item.id, { value: to, from: item.name, gesture: nextGesture('type'), label: words.rename });
+      announce(to, doc());
+    }
+    // Kept by a press elsewhere, the keyboard still in its field: it stays until that is left.
+    if (!held) setNaming((now) => (now === item.id ? null : now));
+  };
+  /** The last one asked to be deleted, and when: an application that is slow to do it is not asked twice. */
+  const going = useRef<{ id: string; at: number } | null>(null);
+  const remove = (item: T): void => {
+    const now = performance.now();
+    if (going.current?.id === item.id && now - going.current.at < HOLD_MOST) return;
+    going.current = { id: item.id, at: now };
+    const answer: unknown = latest.current.props.onDelete?.(item);
+    if (answer === false) going.current = null;
+  };
+  /** The keys of one's own; whether this was one. */
+  const ownKey = (item: T, event: ReactKeyboardEvent, is: (keys: string) => boolean): boolean => {
+    const does = canRename(item) && is('F2') ? startNaming : canDelete(item) && is('⌘ ⌫') ? remove : null;
+    if (!does) return false;
+    event.preventDefault();
+    if (!event.repeat) does(item);
+    return true;
+  };
   const showDetails = (item: T, by?: ReactMouseEvent): void => {
     if (item.coming) {
       announce(`${item.name}, ${whyComing(item)}`, doc());
@@ -1033,6 +1091,15 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     [],
   );
 
+  // The same ones for good: the lines over the grid are told of them, and are not drawn again for each letter typed.
+  const onFocus = useCallback((event: { target: EventTarget }): void => {
+    const el = event.target as Element;
+    keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
+  }, []);
+  const onBlur = useCallback((): void => {
+    keyed.current = null;
+  }, []);
+
   // A press that closes what stands over the browser (a menu, a list, an overlay of the consumer's) does nothing more:
   // whatever it lands on of the surface the browser is drawn in (its form's head and its scrim too), its click goes no
   // further, however late the application closes that. (Under a modal overlay that surface is inert, the press falls to
@@ -1047,6 +1114,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     let last: HTMLElement | null = null;
     const focused = (event: Event): void => {
       last = event.target as HTMLElement;
+      // Given back in the middle of a drawing (a menu's sheet as it closes), which React does not hear.
+      onFocus(event as { target: EventTarget });
     };
     const pressed = (event: PointerEvent): void => {
       if (!pressedAway(event, bodyEl.current)) return;
@@ -1077,14 +1146,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (!touch && form === 'window') field.current?.focus({ preventScroll: true });
   }, []);
 
-  // The same ones for good: the lines over the grid are told of them, and are not drawn again for each letter typed.
-  const onFocus = useCallback((event: { target: EventTarget }): void => {
-    const el = event.target as Element;
-    keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
-  }, []);
-  const onBlur = useCallback((): void => {
-    keyed.current = null;
-  }, []);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // A key of an input method's: ↓ and ↵ among its candidates, Esc out of a word half made (Safari sends the key that
     // ends a word after the word has ended, as key 229).
@@ -1130,8 +1191,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       return;
     }
     if (details && open) {
-      // A slider in the page (a before and after) has the arrows and no use for these two; ↵ on a look chosen adds it.
       const on = event.target as Element;
+      if (detailsEl.current?.contains(on) && ownKey(open, event, is)) return;
+      // A slider in the page (a before and after) has the arrows and no use for these two; ↵ on a look chosen adds it.
       const its = on === detailsEl.current ? 'page' : detailsEl.current?.contains(on) ? on.getAttribute('role') : null;
       const pressed = event.key === ' ' || event.key === 'Enter';
       const ours = its === 'page' || its === 'slider' || (its === 'radio' && event.key === 'Enter');
@@ -1167,7 +1229,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const tile = (event.target as Element).closest?.('[data-item]');
     const itemId = tile?.getAttribute('data-item');
     const item = itemId ? itemOf(itemId) : undefined;
-    if (!item || !tile) return;
+    if (!item || !tile || ownKey(item, event, is)) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       // Held, it adds once.
@@ -1305,6 +1367,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       coming: item.coming ? whyComing(item) : null,
       why: whyNot(item),
       noted: noted?.id === item.id && noted.why === whyNot(item),
+      renaming: naming === item.id && !details && canRename(item),
       lines: props.menu ? props.menu(item) : [],
       renderPicture,
       onFocus: () => {
@@ -1320,6 +1383,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       onAdd: (keepOpen, event) => add(item, keepOpen, event),
       onDetails: () => showDetails(item),
       onBookmark: () => bookmark(item),
+      onNamed: (to, held) => named(item, to, held),
+      ...(canRename(item) ? { onRename: () => startNaming(item) } : {}),
+      ...(canDelete(item) ? { onDelete: () => remove(item) } : {}),
     });
 
   const rowEls: ReactNode[] = [];
@@ -1421,6 +1487,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         onBack: back,
         onHear: () => heard.press(open),
         ...(onBookmark ? { onBookmark: () => bookmark(open) } : {}),
+        renaming: naming === open.id,
+        onNamed: (to, held) => named(open, to, held),
+        ...(canRename(open) ? { onRename: () => startNaming(open) } : {}),
       })
     : null;
 
