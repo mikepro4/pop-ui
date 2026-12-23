@@ -51,21 +51,26 @@ import { PictureField } from './picture-field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { Popover } from './popover.ts';
 import { RestOptions } from './rest-options.ts';
+import { Scrollbars } from './scrollbars.ts';
 import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
+import { SideNavShell } from './side-nav-shell.ts';
+import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Steps } from './steps.ts';
 import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
+import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
 import { Talk } from './talk.ts';
 import { Textarea, TextField } from './text-field.ts';
 import { Tiles } from './tiles.ts';
 import { Timeline } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
+import { ToolRail } from './tool-rail.ts';
 import { Tooltip } from './tooltip.ts';
 import { TopBar } from './top-bar.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
@@ -182,15 +187,19 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   PlainLights: (n, ref) => h(PlainLights, { value: { ...LIGHTS, turn: n }, ratio: 1.78, ref } as never),
   Popover: (n, ref) => h(Popover, { label: 'Key', open: true, onOpenChange: on, trigger: h('button', { type: 'button' }, 'Key'), children: `words ${n}`, ref } as never),
   RestOptions: (n, ref) => h(RestOptions, { label: 'Others', options: [{ id: 'o', name: `Item ${n}`, why: 'Softer', picture: h('i') }], onKeep: () => on(), ref } as never),
+  Scrollbars: (n) => h('div', null, h(Scrollbars), h('div', { 'data-wheel': 'x' }, `Strip ${n}`)),
   Section: (n, ref) => h(Section, { title: `Glow ${n}`, children: 'rows', ref } as never),
   Segmented: (_, ref) => h(Segmented, { label: 'Fit', value: 'fill', options: ['fill', 'crop'], onCommit: () => on(), ref } as never),
   Select: (_, ref) => h(Select, { label: 'Weight', value: 'm', options: [{ value: 'm', label: 'Medium' }], onCommit: () => on(), ref } as never),
   Sheet: (n, ref) => h(Sheet, { open: true, onOpenChange: () => on(), title: `Size ${n}`, children: 'rows', ref } as never),
+  SideNav: (n, ref) => h(SideNav, { label: 'Studio', current: 'a', groups: [{ id: 'g', label: 'Places', items: [{ id: 'a', label: `Start ${n}`, href: '#a' }, { id: 'b', label: 'Drafts', icon: Icon, onRename: () => on() }], add: { label: 'New', onAdd: () => on() } }], menu: [{ id: 'm', label: 'Sort', onSelect: () => on() }], onNavigate: () => on(), ref } as never),
+  SideNavShell: (n, ref) => h(SideNavShell, { side: h('p', null, `Side ${n}`), phone: h('p', null, 'Bar'), children: 'main', ref } as never),
   SpringPad: (_, ref) => h(SpringPad, { ease: 'spring(0.6, 0.3)', onInput: () => on(), onCommit: () => on(), ref } as never),
   StaggerPad: (n, ref) => h(StaggerPad, { value: { gap: 0.05 + n / 1000, order: 'forward', pace: 'in' }, count: 5, onInput: () => on(), onCommit: () => on(), ref } as never),
   Steps: (n, ref) => h(Steps, { steps: [{ id: 's', label: `Drew ${n} of 40`, state: 'now' }], onStop: () => on(), ref } as never),
   Stops: (n, ref) => h(Stops, { label: 'Colours', value: [[0, '#101418'], [0.5, `#d246${10 + n}`], [1, '#f0c04a']], onInput: () => on(), onCommit: () => on(), ref } as never),
   Swatch: (n, ref) => h(Swatch, { value: '#3cb4c8', label: `Half ${n}`, onClick: () => on(), ref } as never),
+  TabBar: (n, ref) => h(TabBar, { value: 'a', items: [{ id: 'a', label: 'Start', icon: Icon, badge: n }, { id: 'b', label: 'Drafts', icon: Icon, href: '#b' }], onSelect: () => on(), ref } as never),
   Tabs: (_, ref) => h(Tabs, { label: 'Parts', tabs: TABS, value: 'a', onChange: () => on(), ref } as never),
   Talk: (n, ref) => h(Talk, { turns: [{ kind: 'said', id: 's', text: 'Make it calmer' }, { kind: 'answer', id: 'a', by: 'Kit', state: 'done', text: `Done ${n}`, undoable: true }], onUndo: () => on(), ref } as never),
   TextField: (n, ref) => h(TextField, { label: 'Name', value: `Frame ${n}`, onCommit: () => on(), ref } as never),
@@ -198,6 +207,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Tiles: (n, ref) => h(Tiles, { label: 'Colour', value: 'a', items: [{ id: 'a', name: `Item ${n}` }, { id: 'b', name: 'Item 2' }], onCommit: () => on(), ref } as never),
   Timeline: (n, ref) =>
     h(Timeline, { length: 2, fps: 24, time: n / 24, onTime: () => on(), rows: [{ kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0, to: 2 }, { kind: 'track', id: 'o', name: 'Opacity', depth: 1, keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }] }], onKeysCommit: () => on(), ref } as never, h(Timeline.Ruler), h(Timeline.Playhead), h(Timeline.Transport, { playing: false, onPlay: () => on() } as never)),
+  ToolRail: (n, ref) => h(ToolRail, { label: 'Text tools', tools: [{ id: 'a', label: `Size ${n}`, icon: Icon }, { id: 'b', label: 'Effects', icon: Icon, tools: [{ id: 'c', label: 'Glow', icon: Icon }] }], onPick: () => on(), ref } as never),
   Tooltip: (n, ref) => h(Tooltip, { label: `Glow ${n}`, children: h('button', { type: 'button', ref } as never, 'Glow') } as never),
   TopBar: (n) => h(TopBar, { title: `Film ${n}`, menu: [], onRename: () => on(), add: { onAdd: () => on() } } as never),
   Switch: (n, ref) => h(Switch, { label: 'Loop', value: n % 2 === 0, onCommit: () => on(), ref } as never),
@@ -207,7 +217,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Scrollbars', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 
