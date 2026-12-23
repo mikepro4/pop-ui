@@ -63,6 +63,15 @@ test('an application may answer with something of its own: a limit, a grid, wher
   assert.equal(late.watch.read({ ...moved(153), a: box(290, 40) }, false), 'answer', 'late, a grid of tens: told 283, the last it is told, it gives 290');
 });
 
+test('late, it is on its way while it gives what it was told before the last; where it has come to, or has stopped, it is not', () => {
+  const late = gesture((told) => told, 2);
+  assert.ok(late.run([[10, 0], [20, 0], [30, 0], [40, 0]]));
+  assert.deepEqual([20, 40, 35].map((dx) => late.watch.isPassing(moved(dx))), [true, false, false]);
+  const prompt = gesture((told) => told);
+  assert.ok(prompt.run([[10, 0], [20, 0]]));
+  assert.equal(prompt.watch.isPassing(moved(10)), false, 'one that answers at once is never on its way');
+});
+
 test('anything else is somebody else’s: however little, and also between two answers', () => {
   const nudged = (dx: number, dy = 0): Boxes => ({ ...AT, a: { ...AT.a!, x: AT.a!.x + dx, y: AT.a!.y + dy } });
   const silent = watching();
