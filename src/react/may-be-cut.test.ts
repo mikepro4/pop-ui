@@ -45,6 +45,15 @@ test('a line that is cut says itself whole under the pointer; measured each time
   assert.deepEqual(heard, ['over', 'over', 'focus']);
 });
 
+test('a line that is the words themselves', () => {
+  const m = mount(h(MayBeCut, { label: 'All of the words', children: h('b', null, 'All of the words') }));
+  const line = m.find('b')!;
+  need(line, 180);
+  hover(line);
+  wait();
+  assert.equal(shown(), 'All of the words');
+});
+
 test('a job’s title that is cut is read whole from anywhere on its row, and with the keyboard on its act', () => {
   const m = mount(h(JobRows, { jobs: [{ id: 'a', title: 'The square cut of the second scene', state: 'making' }, { id: 'b', title: 'Short', state: 'making' }], onStop: () => undefined }));
   const [first, second] = Array.from(m.host.querySelectorAll<HTMLElement>('.pu-jobs__row'));

@@ -52,3 +52,27 @@ test('the menu’s two forms share menu-lines.ts and import neither the other: n
   assert.ok(imports('./menu-sheet.ts').includes('menu-lines.ts'));
   assert.ok(imports('./menu.ts').includes('menu-sheet.ts') && imports('./menu.ts').includes('menu-lines.ts'));
 });
+
+test('in the sheet a line’s second line stands under its label, the reason under that, and both are read', () => {
+  const m = mount(
+    touch(
+      h(Menu, {
+        label: 'Add',
+        items: [
+          { id: 'picture', label: 'Picture…', more: 'From this phone' },
+          { id: 'page', label: 'Web page…', more: 'By its address', disabled: 'Not while this is offline' },
+        ],
+        trigger: h('button', { type: 'button', id: 'trigger' }, 'Add'),
+      }),
+    ),
+  );
+  press(m.find('#trigger')!, { pointerType: 'touch' });
+  const lines = [...sheet()!.querySelectorAll<HTMLElement>('.pu-sheetmenu__line')];
+  const said = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => dom.document.getElementById(id)?.textContent);
+  assert.equal(lines[0]!.getAttribute('aria-label'), 'Picture…');
+  assert.deepEqual(said(lines[0]!), ['From this phone']);
+  assert.equal(lines[0]!.querySelector('.pu-sheetmenu__more')!.textContent, 'From this phone');
+  assert.deepEqual(said(lines[1]!), ['By its address', 'Not while this is offline']);
+  const order = [...lines[1]!.querySelectorAll('.pu-sheetmenu__word, .pu-sheetmenu__more, .pu-sheetmenu__why')].map((el) => el.textContent);
+  assert.deepEqual(order, ['Web page…', 'By its address', 'Not while this is offline']);
+});

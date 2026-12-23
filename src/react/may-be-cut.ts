@@ -10,8 +10,8 @@ type Asked = { onPointerEnter?(event: SyntheticEvent<HTMLElement>): void; onFocu
 export type MayBeCutProps = {
   /** All of its words. */
   label: string;
-  /** The words in the line, which are cut where there is no room for them. */
-  at: string;
+  /** The words in the line, which are cut where there is no room for them. Left out, the line is the words. */
+  at?: string;
   /** The line. */
   children: ReactElement;
 };
@@ -19,7 +19,7 @@ export type MayBeCutProps = {
 export function MayBeCut({ label, at, children }: MayBeCutProps): JSX.Element {
   const [cut, setCut] = useState(false);
   const look = (event: SyntheticEvent<HTMLElement>): void => {
-    const words = event.currentTarget.querySelector(at);
+    const words = at === undefined ? event.currentTarget : event.currentTarget.querySelector(at);
     setCut(Boolean(words && words.scrollWidth > words.clientWidth));
   };
   const own = children.props as Asked;
