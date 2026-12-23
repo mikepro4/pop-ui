@@ -68,6 +68,7 @@ test('a thing is brought in clear of the fade at the end and of the row’s own 
   assert.equal(brought(180, 0, { direction: 'rtl' }), -(180 + 60 + 24 - 200));
   assert.equal(brought(6, -40, { direction: 'rtl' }), 0);
   assert.equal(brought(0, 40, { paddingInlineStart: '' }), 0, 'a row with no room of its own');
+  assert.equal(brought(90, 200, { scrollPaddingInlineStart: '16px' }), 74, 'in a row that fades at its start too, clear of that');
 });
 
 test('a wheel turned over the row is the row’s on Windows and Linux, and with ⇧ on any system; a pinch, or a turn with ⌘ held, never', () => {
