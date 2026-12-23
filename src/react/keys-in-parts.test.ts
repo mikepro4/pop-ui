@@ -6,12 +6,16 @@ import { type } from './typist.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
+import { CanvasView } from './canvas-view.ts';
+import { FRAME, layArea } from './canvas.test-helper.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { EaseRow } from './ease-row.ts';
 import { Frame } from './frame.ts';
+import { createBoxHitTest } from './hit-test.ts';
 import { Inspector } from './inspector.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
+import { SelectionBox } from './selection-box.ts';
 import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -128,6 +132,35 @@ test('a frame: ⌘ + and ⌘ − with ⇧ or without, on the keyboard that types
   assert.deepEqual(typed(['⌃', '=', 'Equal']), []);
   on('windows');
   assert.deepEqual(typed(['Ctrl', '=', 'Equal'], ['Ctrl Shift', '_', 'Minus'], ['Win', '=', 'Equal'], ['', '=', 'Equal']), ['1.25', '1.00']);
+});
+
+test('a picture: its zooms by the signs a keyboard types and by the place of its digits; the turn by ⌥ ⌘ ↑; none of it by AltGr or an input method', async () => {
+  const laid = layArea();
+  const told: string[] = [];
+  const hit = createBoxHitTest([{ id: 'a', box: { x: 100, y: 100, w: 400, h: 300 } }]);
+  const turned = ({ value, gesture }: { value: { turn: number }; gesture: string }): void => void told.push(`${gesture.split(':')[0]} ${value.turn}`);
+  const box = h(SelectionBox, { hit, selected: ['a'], turn: true, onSelect: noop, onInput: noop, onCommit: turned } as never);
+  mount(h(CanvasView, { frame: FRAME, onView: (_, how) => void told.push(how), children: box }));
+  const typed = async (selector: string, ...presses: Parameters<typeof type>[1][]): Promise<string[]> => {
+    for (const press of presses) {
+      type(at(selector), press);
+      type(at(selector), press, { up: true });
+    }
+    await act(async () => undefined);
+    return told.splice(0);
+  };
+  const zooms = (...presses: Parameters<typeof type>[1][]): Promise<string[]> => typed('.pu-canvas', ...presses);
+  on('mac');
+  assert.deepEqual(await zooms(['⌘', '=', 'Equal'], ['⇧⌘', '=', 'Equal'], ['⇧⌘', '_', 'Minus'], ['⌘', '-', 'Minus']), ['keys', 'keys', 'keys', 'keys']);
+  // German: + and − are keys of their own. French: a digit is typed with ⇧, and without it the key says à.
+  assert.deepEqual(await zooms(['⌘', '+', 'BracketRight'], ['⌘', '-', 'Slash'], ['⇧', '0', 'Digit0'], ['⇧', '1', 'Digit1'], ['⌘', 'à', 'Digit0'], ['⇧', '!', 'Digit1']), ['keys', 'keys', 'keys', 'fit', 'keys', 'fit']);
+  assert.deepEqual(await zooms(['⌃', '=', 'Equal'], ['⌥⌘', '≠', 'Equal'], ['', '1', 'Digit1'], ['⌘', '0', 'Digit0', 229]), []);
+  assert.deepEqual(await typed('.pu-selection', ['⌥⌘', 'ArrowUp', 'ArrowUp'], ['⌥⇧⌘', 'ArrowDown', 'ArrowDown']), ['key 1', 'key -15']);
+  assert.deepEqual(await typed('.pu-selection', ['⌥⌘', 'ArrowUp', 'ArrowUp', 229], ['⌃⌥⌘', 'ArrowUp', 'ArrowUp']), []);
+  on('windows');
+  assert.deepEqual(await zooms(['Ctrl', '=', 'Equal'], ['Ctrl Shift', '_', 'Minus'], ['Win', '=', 'Equal'], ['Ctrl Alt AltGr', '0', 'Digit0']), ['keys', 'keys']);
+  assert.deepEqual(await typed('.pu-selection', ['Ctrl Alt', 'ArrowUp', 'ArrowUp'], ['Ctrl Alt AltGr', 'ArrowUp', 'ArrowUp']), ['key 1']);
+  laid.undo();
 });
 
 test('an easing: ⌃ ⌘ C on a Mac, Ctrl C off one, and not the other way round', async () => {

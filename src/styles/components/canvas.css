@@ -1,0 +1,139 @@
+/*
+ * CanvasView: the area a picture is looked at through, and the picture in it. The area is the window's ground, as large as
+ * its place; it cuts what is in it and never scrolls. The frame is as large as its own units and stands where the view has
+ * it, by a transform the part writes: three variables on the area, one change of style a frame, however much it holds.
+ *
+ *   rest       the frame where the view has it, its corner on a whole pixel of the screen
+ *   viewing    data-viewing: a hand or a wheel moves it
+ *   fitted     data-fitted: the whole frame with the air round it
+ *   loading    a still well in the frame's box, where the picture will be
+ *
+ * Over the frame lies a layer in the area's own pixels, for what stands on the picture at one size at every zoom. Neither
+ * takes a press: the area hears them all and says whose each is, and marks the cursor on itself (data-pu-cursor, whose
+ * looks are the base's). What takes its own presses (a field on the picture, a button over it) is given pointer-events:
+ * auto. Under a finger everything on it is the picture's (touch-action: none), and nothing of the browser's own answers:
+ * no words selected, no callout.
+ *
+ * The zoom read-out is a quiet button of the scope's middle size (28 px at a desk). In a bar it is like any other there;
+ * over the picture, in its bottom corner, it has the ground that everything over a picture has.
+ */
+
+@layer pop-ui.components {
+  .pu-canvas {
+    container-type: size;
+    position: relative;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: hidden;
+    /* Not a scroller: a browser that brings a focused field into sight would move the picture under the view. */
+    overflow: clip;
+    border-radius: inherit;
+    background: var(--pu-ground);
+    font-family: var(--pu-font-sans);
+    color: var(--pu-ink-1);
+    /* It takes the keyboard from a press and shows nothing of it: what is chosen on the picture has a ring of its own. */
+    outline: none;
+    box-shadow: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* But for what is typed in on the picture: where no words can be selected, Safari takes no key either. */
+  .pu-canvas :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-canvas__frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    overflow: clip;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
+  .pu-canvas__over {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Until the area is measured there is no place to draw them at. */
+  .pu-canvas:not([data-placed]) > .pu-canvas__frame,
+  .pu-canvas:not([data-placed]) > .pu-canvas__over {
+    visibility: hidden;
+  }
+
+  /* In the frame's units, under the picture that comes: still, so the eye rests while a hand already moves the view. */
+  .pu-canvas__well {
+    position: absolute;
+    inset: 0;
+
+    & > .pu-skeleton-shape {
+      border-radius: 0;
+      animation: none;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------------- the read-out */
+
+  .pu-zoom {
+    --pu-button-h: var(--pu-control-md);
+
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* What it is, for a reader: the number says it to an eye. */
+  .pu-zoom__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* From 10% to 800% the button is one width. */
+  .pu-zoom__number {
+    display: inline-block;
+    min-width: 4ch;
+    text-align: end;
+  }
+
+  .pu-canvas__corner {
+    position: absolute;
+    inset-block-end: var(--pu-edge);
+    inset-inline-end: var(--pu-edge);
+    pointer-events: auto;
+
+    /* Its tone is named, so that a quiet button's own ground, or none, does not win over this one. */
+    & > .pu-zoom[data-tone] {
+      background: var(--pu-over-ground);
+      color: var(--pu-over-ink);
+
+      &:hover:not([data-disabled], [data-loading]),
+      &[aria-expanded="true"] {
+        background: linear-gradient(var(--pu-over-ground) 0 0), var(--pu-over-ground);
+      }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-canvas {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-canvas__corner > .pu-zoom {
+      border: 1px solid ButtonBorder;
+    }
+  }
+}
