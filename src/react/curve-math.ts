@@ -190,13 +190,15 @@ export function flatten(row: string, keys: readonly Key[], chosen: ReadonlySet<s
 
 /** One easing for every chosen key's arriving segment (the first key arrives with nothing and is left as it is). */
 export function easeEvery(row: string, keys: readonly Key[], chosen: ReadonlySet<string>, ease: Ease | ((was: Ease) => Ease)): KeyMove[] {
-  const moves: KeyMove[] = [];
-  keys.forEach((k, i) => {
-    if (i === 0 || !chosen.has(k.id)) return;
+  return easeKeys(keys, chosen).flatMap((k) => {
     const next = typeof ease === 'function' ? ease(k.ease) : ease;
-    if (next !== k.ease) moves.push(easeMove(row, k, next));
+    return next === k.ease ? [] : [easeMove(row, k, next)];
   });
-  return moves;
+}
+
+/** The keys of those chosen that have an easing to arrive by: all but the first of the track. */
+export function easeKeys(keys: readonly Key[], chosen: ReadonlySet<string>): Key[] {
+  return keys.filter((k, i) => i > 0 && chosen.has(k.id));
 }
 
 /** ] and [: a step stronger or softer for every chosen key's arriving easing. */

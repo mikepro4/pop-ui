@@ -1072,3 +1072,78 @@ test('the application’s line under the rows with the library open and folded: 
   assert.ok($('#line') === line);
   m.unmount();
 });
+
+test('loading, the keys that change the tracks do nothing, whatever is chosen; and an arrow held as it begins is put back once', async () => {
+  let m = open({ loading: true });
+  const on = m.find<HTMLElement>('.pu-curves [role="option"][tabindex="0"]')!;
+  act(() => on.focus());
+  for (const name of ['Backspace', 'Delete', 'h', 'F9', '[', ']', 'k', 'ArrowLeft', 'ArrowRight', 'ArrowDown']) {
+    await press($('.pu-curves__foot') ?? on, name);
+    await release($('.pu-curves__foot') ?? on, name);
+  }
+  assert.deepEqual([log.inputs, log.commits, log.cancels, log.tracks], [[], [], 0, TRACKS]);
+  m.unmount();
+  let wait!: (loading: boolean) => void;
+  const Waits = (props: { children: ReactNode }): ReactNode => {
+    const [loading, set] = useState(false);
+    wait = set;
+    const { props: own } = props.children as { props: CurvesViewProps };
+    return h(CurvesView, { ...own, loading });
+  };
+  m = open({ wrap: (view) => h(Waits, null, view) });
+  act(() => (mark('b') as unknown as HTMLElement).focus());
+  await press(mark('b'), 'ArrowRight');
+  assert.equal(log.inputs.length, 1);
+  await act(async () => wait(true));
+  assert.deepEqual([log.cancels, log.commits.length], [1, 0]);
+  await release($('.pu-curves')!, 'ArrowRight');
+  assert.deepEqual([log.cancels, log.commits.length, log.tracks.find((t) => t.id === 'opacity')!.keys[1]!.t], [1, 0, 1.25]);
+  m.unmount();
+});
+
+test('a handle in hand is under the pointer however the lanes are zoomed and scrolled meanwhile, before the hand has moved too', async () => {
+  for (const early of [false, true]) {
+    const m = open({ timeline: { defaultZoom: 2 } });
+    const svg = $('.pu-curves__svg')!;
+    const handle = (): [number, number] => markAt($('[data-pu-handle="1"]')!);
+    const [x, y] = handle();
+    const from = body().scrollLeft;
+    const move = (to: number) =>
+      act(async () => {
+        pointer(svg, 'pointermove', to, { y });
+        await frame();
+      });
+    /** The pointer took it 2 px beside its middle. */
+    const under = (at: number): void => assert.ok(Math.abs(handle()[0] - (at - 2 + body().scrollLeft - from)) < 0.6, `${handle()[0]} for ${at - 2 + body().scrollLeft - from}`);
+    await act(async () => pointer(svg, 'pointerdown', x + 2, { y }));
+    if (!early) await move(x - 28);
+    wheel(svg, { ctrlKey: true, deltaY: -20, x: 200 + x - 28, y: 60 });
+    await move(x - 30);
+    under(x - 30);
+    wheel(svg, { ctrlKey: true, deltaY: 12, x: 200 + x - 30, y: 60 });
+    await move(x - 32);
+    under(x - 32);
+    await act(async () => pointer(svg, 'pointerup', x - 32, { y }));
+    assert.equal(log.commits.length, 1);
+    m.unmount();
+  }
+});
+
+test('an easing rested on in the docked library is an input here too, left a cancel, pressed the commit of the same gesture', async () => {
+  const gestures: string[] = [];
+  const m = open({ library: true, onInput: (moves, gesture) => void (log.inputs.push(moves), gestures.push(gesture)) });
+  const option = $('.pu-easelibrary__option[data-pu-item="p-snap"]')!;
+  const over = () => act(async () => void option.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 })));
+  await over();
+  hover(option);
+  assert.deepEqual(log.inputs.map((moves) => moves.map((move) => [move.key, move.ease])), [[['b', 'cubic-bezier(0.9, 0, 0.1, 1)']]]);
+  await act(async () => (option as unknown as HTMLElement).click());
+  assert.deepEqual([log.commits.length, log.commits[0]!.gesture, log.cancels], [1, gestures[0], 0]);
+  // The timeline goes to its rows with one rested on: put back once.
+  const other = $('.pu-easelibrary__option:not([data-pu-item="p-snap"])')!;
+  await act(async () => void other.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 })));
+  hover(other);
+  await act(async () => show('layers'));
+  assert.deepEqual([log.commits.length, log.cancels], [1, 1]);
+  m.unmount();
+});

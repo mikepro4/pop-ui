@@ -12,7 +12,7 @@ import type { FilmLane } from './film-lane.ts';
 import { lengthWords } from './film-words.ts';
 import type { SceneSnapAt } from './scene-hands.ts';
 import { clamp } from './timeline-math.ts';
-import { cutAt, cutRoom, movedCut, type Cut, type CutMove } from './transition-math.ts';
+import { cutAt, cutRoom, cutsOf, movedCut, type Cut, type CutMove } from './transition-math.ts';
 import type { TransitionsMessages } from './transitions-messages.ts';
 import { keepTyped } from './typing.ts';
 import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -77,6 +77,20 @@ export function joinHands(read: () => JoinsNow): JoinHands {
   const cutOf = (scene: string): Cut | undefined => read().cuts.find((cut) => cut.scene.id === scene);
   const roomOf = (what: Held['what'], cut: Cut): { back: number; on: number } =>
     what === 'cut' ? cutRoom(read().cuts, cut.i, read().lane.fps) : { back: cut.frames, on: cut.most - cut.frames };
+  /** How far what is in hand may be taken from where it began, by the film as it is now: a scene of it may have been made
+   *  shorter meanwhile, or the transition beside it longer. */
+  const limit = (g: Held): void => {
+    const cut = cutOf(g.cut.scene.id);
+    if (!cut) return;
+    if (g.what === 'edge') {
+      g.on = cut.most - g.cut.frames;
+      return;
+    }
+    // The two scenes at a cut in hand may be given as long as it has them now: its room is counted from where it began.
+    const { cuts, lane } = read();
+    const scenes = [cuts[0]!.scene, ...cuts.map(({ next }) => next)].map((scene) => [g.cut.scene, g.cut.next].find(({ id }) => id === scene.id) ?? scene);
+    Object.assign(g, cutRoom(cutsOf(scenes, cuts.flatMap(({ join }) => join ?? []), lane.fps), cut.i, lane.fps));
+  };
   const begin = (what: Held['what'], scene: string): Held | null => {
     const cut = cutOf(scene);
     held = cut ? { what, cut, by: 0, ...roomOf(what, cut), told: false } : null;
@@ -96,8 +110,9 @@ export function joinHands(read: () => JoinsNow): JoinHands {
     const { lane, words } = read();
     const { stage, second, language, fps } = lane;
     const { camera } = stage;
-    const { i, scene } = g.cut;
+    const { i } = g.cut;
     if (g.what === 'edge') {
+      const { scene } = cutOf(g.cut.scene.id) ?? g.cut;
       const frames = g.cut.frames + g.by;
       const at = cutAt(camera.places, i, scene.seconds, frames, fps);
       return stage.tag(at.x - at.width / 2, g.by === g.on ? words.atMost(frames) : frames ? words.frames(frames) : words.cut);
@@ -120,6 +135,7 @@ export function joinHands(read: () => JoinsNow): JoinHands {
     now.onCut(movedCut(g.cut, by, fps), movedCut(g.cut, 0, fps), how, gesture);
   };
   const take = (g: Held, asked: number, gesture: string): void => {
+    limit(g);
     const by = clamp(Math.round(asked), -g.back, g.on);
     if (by === g.by) return;
     g.by = by;
@@ -142,6 +158,9 @@ export function joinHands(read: () => JoinsNow): JoinHands {
       const { scene, next } = cutOf(g.cut.scene.id) ?? g.cut;
       writeLengths(g.cut, [scene.seconds, next.seconds]);
     }
+    // What it came to may be past what the film gives by now; and what never moved is left as it is.
+    limit(g);
+    if (g.by !== 0) g.by = clamp(g.by, -g.back, g.on);
     if (how === 'commit' && g.by !== 0) return tell(g, 'commit', gesture);
     stage.paint();
     if (g.told) tell(g, 'cancel', gesture);
@@ -254,11 +273,14 @@ export function joinHands(read: () => JoinsNow): JoinHands {
       const g = held?.what === what && held.cut.scene.id === scene ? held : begin(what, scene);
       if (!g) return;
       if (how === 'input') return take(g, by, gesture);
-      g.by = how === 'commit' ? clamp(by, -g.back, g.on) : 0;
+      g.by = how === 'commit' ? by : 0;
       end(how, gesture);
     },
     room(what, scene) {
-      if (held?.what === what && held.cut.scene.id === scene) return (({ back, on }) => ({ back, on }))(held);
+      if (held?.what === what && held.cut.scene.id === scene) {
+        limit(held);
+        return { back: held.back, on: held.on };
+      }
       const cut = cutOf(scene);
       return cut ? roomOf(what, cut) : { back: 0, on: 0 };
     },

@@ -1370,6 +1370,54 @@ test('folded in the middle of a pinch, the lanes are back as near as it left the
     }
   }));
 
+test('an application that refuses a zoom, holds it to a limit or takes it late: the lanes are drawn as near as they are given once the pinch ends', () =>
+  withTimers(async (tick) => {
+    const answers: Record<string, (asked: number) => number> = { refused: () => 1, capped: (asked) => Math.min(asked, 1.5), late: () => 1 };
+    for (const [how, answer] of Object.entries(answers)) {
+      let give: (zoom: number) => void = () => {};
+      let asked = 0;
+      const App = (): ReactNode => {
+        const [zoom, setZoom] = useState(1);
+        give = setZoom;
+        return h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time: 1, onTime: () => {}, zoom, onZoom: (next: number) => (asked = next, setZoom(answer(next))) }, h(Timeline.Ruler), h(Timeline.Playhead));
+      };
+      const m = mount(h(App));
+      const [root, sheet, body] = ['.pu-timeline', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
+      const before = sheet.style.width;
+      const stands = (zoom: number, why: string): void => {
+        const wide = 760 * zoom;
+        const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), root.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+        assert.ok(Math.abs(drawn[0] - (wide - 24) / LENGTH) < 1e-6 && Math.abs(drawn[1] - (12 + (wide - 24) / LENGTH)) < 1e-6, `${how}, ${why}: ${drawn}`);
+        assert.ok(sheet.style.width.includes(`${wide}px`), `${how}, ${why}: ${sheet.style.width} for ${wide}`);
+      };
+      for (let n = 0; n < 4; n += 1) await act(async () => void wheel(body, { ctrlKey: true, deltaY: -20, x: 500, y: 60 }));
+      stands(asked || Math.exp(0.8), 'under the fingers');
+      await tick(200);
+      assert.ok(Math.abs(asked - Math.exp(0.8)) < 1e-9);
+      stands(answer(asked), 'answered');
+      if (answer(asked) === 1) assert.equal(sheet.style.width, before);
+      // What the pinch was about stays where it was, here the playhead: the lanes go by as much as it is farther along them.
+      const pps = (760 * answer(asked) - 24) / LENGTH;
+      assert.ok(Math.abs(body.scrollLeft - (pps - 736 / LENGTH)) < 0.5, `${how}: scrolled to ${body.scrollLeft}`);
+      if (how === 'late') {
+        act(() => give(asked));
+        stands(asked, 'taken');
+        assert.ok(Math.abs(body.scrollLeft - (760 * (asked - 1)) / LENGTH) < 0.5, `scrolled to ${body.scrollLeft}`);
+        // A zoom of the application's own is about nothing.
+        const at = body.scrollLeft;
+        act(() => give(3));
+        stands(3, 'its own');
+        assert.equal(body.scrollLeft, at);
+      }
+      // The next pinch goes on from what is drawn.
+      const from = how === 'late' ? 3 : answer(asked);
+      await act(async () => void wheel(body, { ctrlKey: true, deltaY: -5, x: 500, y: 60 }));
+      stands(from * Math.exp(0.05), 'the next');
+      await tick(200);
+      m.unmount();
+    }
+  }));
+
 test('a run keeps the key of it that has the keyboard: a zoom that joins it and parts it again leaves focus on that key', async () => {
   const rows = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, t: 0.5 + 1 / FPS } : k)) } : r));
   const { m } = withHistory({ defaultZoom: 1.5 }, rows);

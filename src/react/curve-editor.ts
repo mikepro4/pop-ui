@@ -36,6 +36,8 @@ import { CurveStageContext, LIBRARY_WIDE } from './curve-lanes.ts';
 import { placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range, type Seen } from './curve-layout.ts';
 import {
   easeEvery,
+  easeKeys,
+  easeMove,
   easyEase,
   flatten,
   handlesOf,
@@ -116,6 +118,8 @@ export type CurveEditorProps = {
   selected?: readonly string[];
   defaultSelected?: readonly string[];
   onSelect?(ids: string[]): void;
+  /** As a hand, a key held down or a number goes; and as an easing of the library is rested on (`rest:n`), which is no
+   *  choice until its commit: apply it and take it back at `onCancel`, and keep it in no history. */
   onInput?(moves: readonly KeyMove[], gesture: string): void;
   /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<readonly KeyMove[]>): void;
@@ -145,6 +149,14 @@ const NONE: ReadonlySet<string> = new Set();
 
 type Mode = 'value' | 'speed';
 type Hit = { what: 'key'; id: string } | { what: 'handle'; which: 0 | 1 } | { what: 'graph' };
+/** An easing rested on in the library, one gesture: the keys it is worn by as they were, and the moves that say so. */
+type Rest = { row: string; was: ReadonlyMap<string, Key>; back: () => readonly CurveTrack[]; gesture: string; moves: KeyMove[] };
+/** The tracks as they are without what is worn. */
+const unworn = (tracks: readonly CurveTrack[], rest: Rest | null): readonly CurveTrack[] => {
+  const wears = (k: Key): boolean => (rest?.was.get(k.id)?.ease ?? k.ease) !== k.ease;
+  if (!rest || !tracks.some((t) => t.id === rest.row && t.keys.some(wears))) return tracks;
+  return tracks.map((t) => (t.id === rest.row ? { ...t, keys: t.keys.map((k) => (wears(k) ? { ...k, ease: rest.was.get(k.id)!.ease } : k)) } : t));
+};
 type Live = {
   hit: Hit;
   gesture: string;
@@ -153,6 +165,9 @@ type Live = {
   frame: Frame;
   range: Range;
   start: { t: number; v: number };
+  /** A handle's in the lanes: from where the pointer took it, in their pixels, to where it stood. It is under the pointer
+   *  however they are zoomed and scrolled meanwhile. */
+  grab?: number | undefined;
   alt: boolean;
   scroll: number;
   /** The keys that move with the one in hand, itself among them. */
@@ -200,8 +215,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   // Drawn, and every gesture's base: the tracks given, or as a commit of the editor's leaves them while the application
   // is silent (commit-hold.ts). Held as tracks: the commit's moves applied to the tracks they were made from.
   const kept = useCommitHold<readonly CurveTrack[]>(() => root.current?.ownerDocument.defaultView);
-  const tracks = kept.read(props.tracks);
-  const baseNow = (): readonly CurveTrack[] => kept.read(latest.current.tracks);
+  // An easing rested on in the library is worn over them, so of an application that applies inputs they are read without it.
+  const rest = useRef<Rest | null>(null);
+  const resting = rest.current;
+  const read = kept.read(props.tracks);
+  const tracks = useMemo(() => unworn(read, resting), [read, resting]);
+  const baseNow = (): readonly CurveTrack[] => unworn(kept.read(latest.current.tracks), rest.current);
   const sendCommit = (base: readonly CurveTrack[], c: Commit<readonly KeyMove[]>): void => {
     kept.keep({ value: applyMoves(base, c.value), from: base });
     const answer = latest.current.onCommit(c);
@@ -342,10 +361,16 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return () => clearTimeout(timer);
   }, [note]);
 
-  /** One commit of moves made from the tracks as they are now. */
-  const commitNow = (moves: readonly KeyMove[], what: string, kind: 'key' | 'menu' | 'set'): void => {
-    if (moves.length === 0) return;
+  /** Where a gesture begins: the tracks as they are now, with what was rested on in the library put back. */
+  const begin = (): readonly CurveTrack[] => {
     const base = baseNow();
+    endRest();
+    return base;
+  };
+  /** One commit of moves made from the tracks as they are now; none while there are none to go by. */
+  const commitNow = (moves: readonly KeyMove[], what: string, kind: 'key' | 'menu' | 'set'): void => {
+    if (loading || moves.length === 0) return;
+    const base = begin();
     const c = commitMoves(base, moves);
     if (c.value.length === 0) return;
     sendCommit(base, { value: c.value, from: c.from, gesture: nextGesture(kind), label: what });
@@ -353,6 +378,52 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
   const row = track?.id ?? '';
   const chosenOrHand = (): Set<string> => (chosen.size > 0 ? chosen : new Set(inHand ? [inHand] : []));
+
+  // ------------------------------------------------------------------------------------------- tried on
+  /** What was rested on is put back, and told once. */
+  const endRest = (): void => {
+    const r = rest.current;
+    rest.current = null;
+    setWorn(null);
+    if (r) latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
+  };
+  /** An easing of the library rested on: an input for every key it would be kept on, one gesture until it is left or kept. */
+  const wearEase = (e: Ease | null): void => {
+    if (e === null) return endRest();
+    if (loading || live.current) return;
+    if (keyRun.current) {
+      escaped.escaped();
+      settleKeys();
+    }
+    if (!rest.current) {
+      const base = baseNow();
+      const t = base.find((one) => one.id === row);
+      const was = new Map(easeKeys(t ? ordered(t) : [], chosenOrHand()).map((k) => [k.id, k]));
+      if (was.size) rest.current = { row, was, back: kept.start(base), gesture: nextGesture('rest'), moves: [] };
+    }
+    setWorn(e);
+    const r = rest.current;
+    if (!r) return;
+    r.moves = [...r.was.values()].map((k) => easeMove(r.row, k, e));
+    latest.current.onInput?.(r.moves, r.gesture);
+  };
+  /** One of the library pressed: the commit of the gesture it was rested on in, or one of its own. */
+  const keepEase = (e: Ease): unknown => {
+    if (loading) return false;
+    const r = rest.current;
+    const said = easeTitle(e, words, PRESETS);
+    if (!r) return setEveryEase(e, said, 'set');
+    const base = baseNow();
+    r.moves = [...r.was.values()].map((k) => easeMove(r.row, k, e));
+    const c = commitMoves(base, r.moves);
+    // The one it had: nothing comes of it.
+    if (sameData(c.value, c.from)) return endRest();
+    rest.current = null;
+    setWorn(null);
+    const answer = sendCommit(base, { value: c.value, from: c.from, gesture: r.gesture, label: said }) as unknown;
+    say(said);
+    return answer;
+  };
 
   // ------------------------------------------------------------------------------------------- choosing
   const choose = (ids: string[]): void => {
@@ -363,7 +434,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!latest.current.active) setActiveOwn(next);
     latest.current.onActive?.(next);
     setInHand(null);
-    setWorn(null);
+    endRest();
   };
   const setMode = (next: Mode): void => {
     if (!latest.current.mode) setModeOwn(next);
@@ -510,7 +581,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   useBrowserLayoutEffect(() => joinLanes?.({ targets: () => onLanes.current.targets(), press: (event) => onLanes.current.press(event) }), [joinLanes]);
   const live = useRef<Live | null>(null);
   /** What was pressed. A drag takes the rest as it begins: a press that comes to nothing leaves the graph as it was. */
-  const pressed = useRef<{ hit: Hit; alt: boolean } | null>(null);
+  const pressed = useRef<{ hit: Hit; alt: boolean; grab?: number | undefined } | null>(null);
 
   /** Snapping a key's time: onto frames, and onto other values' keys within 6 px. Returns the time and the line, if held. */
   const snapTime = (t: number, f: Frame, free: boolean, skip: ReadonlySet<string>): { t: number; x?: number } => {
@@ -570,7 +641,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       if (!s) return;
       const which = l.hit.which;
       const hh = handlesOf(s.b.ease);
-      const pointerT = tOf(f, xOf(f, l.start.t) + at.dx);
+      const pointerT = tOf(f, tl && l.grab !== undefined ? at.x + tl.lanes.start() + l.grab : xOf(f, l.start.t) + at.dx);
       const pointerV = vOf(f, l.range, yOf(f, l.range, l.start.v) + at.dy);
       let next: Bezier;
       let line: { x?: number; y?: number } | null = null;
@@ -628,7 +699,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       const hit = hitAt(at.x, at.y);
       // What is typed is kept first: a number of its own is the key in hand's, and the press may take another in hand.
       keepTyped(svg.current);
-      pressed.current = { hit, alt: at.altKey };
+      const taken = tl && hit.what === 'handle' ? placeHandles(keys, segIndex, frameNow(), range, mode)?.[hit.which] : undefined;
+      pressed.current = { hit, alt: at.altKey, grab: tl && taken ? taken.x - at.x - tl.lanes.start() : undefined };
       if (hit.what === 'key') {
         setInHand(hit.id);
         if (at.altKey) return;
@@ -639,14 +711,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     },
     onStart: (at) => {
       if (!pressed.current || !track) return false;
-      const { hit, alt } = pressed.current;
+      const { hit, alt, grab } = pressed.current;
       if (hit.what === 'graph' && at.pointerType !== 'touch') return false;
       // An arrow still held ends as the hand takes over. What is dragged is taken from where that leaves it.
       if (keyRun.current) {
         escaped.escaped();
         settleKeys();
       }
-      const base = baseNow();
+      const base = begin();
       const now = ordered(base.find((t) => t.id === track.id) ?? track);
       const standing = base === tracks ? range : rangeOf(now, mode, props.model, wear);
       const f = frameNow();
@@ -657,7 +729,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       // Of the chosen keys those of this value go along; the others stand where they are, for it to hold to.
       const moving = new Set(!key ? [] : chosen.has(key.id) ? now.filter((k) => chosen.has(k.id)).map((k) => k.id) : [key.id]);
       const pull = tl && key && svg.current ? tl.pull('key', moving, svg.current as SVGSVGElement & HTMLElement) : null;
-      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, alt, scroll: scroller.current?.scrollLeft ?? 0, moving, pull };
+      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, grab, alt, scroll: scroller.current?.scrollLeft ?? 0, moving, pull };
       frozen.current = standing;
       if (hit.what !== 'graph') setDragging(hit.what);
       return true;
@@ -762,6 +834,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const ease = (ends: Ends): void => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, 'key');
   const setEveryEase = (e: Ease, what: string, kind: 'key' | 'menu' | 'set' = 'key'): void => commitNow(easeEvery(row, keys, chosenOrHand(), e), what, kind);
   const hold = (kind: 'key' | 'menu' = 'key'): void => {
+    if (loading) return;
     const r = toggleHold(row, keys, chosenOrHand(), held.current);
     held.current = r.kept;
     commitNow(r.moves, words.hold, kind);
@@ -795,7 +868,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
   const deleteChosen = (): void => {
     const gone = keys.filter((x) => chosen.has(x.id));
-    if (!tl || !gone.length) return;
+    if (!tl || !gone.length || loading) return;
     // The keyboard goes on from the key that stands where they stood.
     const next = keys.find((x) => !chosen.has(x.id) && x.t > gone[0]!.t) ?? keys.filter((x) => !chosen.has(x.id)).pop();
     commitNow(gone.map((x) => ({ row, key: x.id, t: x.t, deleted: true as const })), tl.words.deleteKeys, 'key');
@@ -872,8 +945,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     } else latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
   };
   const keyStep = (key: string, what: string, make: (now: readonly Key[]) => KeyMove[]): void => {
+    if (loading) return;
     if (!keyRun.current) {
-      const base = baseNow();
+      const base = begin();
       keyRun.current = { down: new Set(), base, back: kept.start(base), moves: [], gesture: nextGesture('key'), what };
     }
     const r = keyRun.current;
@@ -901,14 +975,23 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   // one before is given up, and an arrow held over it has come as far as it goes.
   useBrowserLayoutEffect(() => {
     drag.cancel();
+    if (rest.current) endRest();
     if (keyRun.current) escaped.escaped();
     settleKeys();
   }, [row]);
+  // Its tracks are waited for: what was going on in those there were is put back.
+  useBrowserLayoutEffect(() => {
+    if (!loading) return;
+    drag.cancel();
+    if (rest.current) endRest();
+    cancelKeys();
+  }, [loading]);
 
   // The editor going (another view chosen by a key while a drag or an arrow is held) ends what was going on in it: told
   // as a cancel, as Esc would tell it, so an application that applies inputs is not left with half a gesture.
   useEffect(
     () => () => {
+      if (rest.current) endRest();
       const going = live.current ?? keyRun.current;
       live.current?.pull?.end();
       live.current = null;
@@ -940,7 +1023,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         return;
       }
       if (worn) {
-        setWorn(null);
+        endRest();
         event.preventDefault();
         return;
       }
@@ -1107,7 +1190,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const numberBase = useRef<{ gesture: string; base: readonly CurveTrack[]; back: () => readonly CurveTrack[] } | null>(null);
   const segmentFrom = (gesture: string): readonly CurveTrack[] => {
     if (numberBase.current?.gesture !== gesture) {
-      const base = baseNow();
+      const base = begin();
       numberBase.current = { gesture, base, back: kept.start(base) };
     }
     return numberBase.current.base;
@@ -1130,7 +1213,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       onInput: (v, gesture) => latest.current.onInput?.(movesFor(segmentFrom(gesture), (hh, s) => p.make(hh, v, s), p.moved), gesture),
       onCommit: (c) => {
         const begun = numberBase.current?.gesture === c.gesture ? numberBase.current : null;
-        const base = begun ? begun.base : baseNow();
+        const base = begun ? begun.base : begin();
         numberBase.current = null;
         const moves = movesFor(base, (hh, s) => p.make(hh, c.value, s), p.moved);
         const done = commitMoves(base, moves);
@@ -1152,7 +1235,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (p.min !== undefined) given.min = p.min;
     if (p.max !== undefined) given.max = p.max;
     if (p.precision !== undefined) given.precision = p.precision;
-    if (p.off) given.disabled = p.off;
+    if (p.off || loading) given.disabled = p.off || true;
     return h(DialField, { key, ...given });
   };
 
@@ -1404,11 +1487,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         h(EaseLibrary, {
           layout: 'dock',
           ...(seg ? { value: seg.b.ease } : {}),
-          onPreview: (e: Ease | null) => setWorn(e),
-          onPick: (e: Ease) => {
-            setWorn(null);
-            setEveryEase(e, easeTitle(e, words, PRESETS), 'set');
-          },
+          onPreview: wearEase,
+          onPick: keepEase as (e: Ease) => void,
           ...(props.own ? { own: props.own } : {}),
           ...(props.onSave ? { onSave: props.onSave } : {}),
         }),
@@ -1560,18 +1640,18 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           detent: sheet ? 'full' : 'closed',
           onDetent: (d) => {
             if (d !== 'closed') return;
-            setWorn(null);
+            endRest();
             setSheet(false);
           },
           title: words.everyEasing,
           children: h(EaseLibrary, {
             layout: 'sheet',
             ...(seg ? { value: seg.b.ease } : {}),
-            onPreview: (e: Ease | null) => setWorn(e),
+            onPreview: wearEase,
             onPick: (e: Ease) => {
-              setWorn(null);
+              const answer = keepEase(e);
               setSheet(false);
-              setEveryEase(e, easeTitle(e, words, PRESETS), 'set');
+              return answer as void;
             },
           }),
         })

@@ -2,7 +2,7 @@
 // and what it leaves of its two scenes, how long the film then plays, and the beat a cut lands on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cutRoom, cutsOf, filmLength, joinMost, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
+import { cutRoom, cutsOf, filmLength, joinMost, joinsSince, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
 import type { Scene } from './scene-places.ts';
 
 const RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120];
@@ -111,4 +111,27 @@ test('each cut against its beat as the film plays: a transition before it brings
   assert.deepEqual(offBeats(cutsOf(film, [join('a', 6)], 24), starts, tempo, 24), [0, 0]);
   assert.deepEqual(offBeats(cutsOf(film, [join('a', 12)], 24), starts, tempo, 24), [0, -6]);
   assert.equal(offBeats(cutsOf(film, [], 24), starts, undefined, 24), null);
+});
+
+test('a list a hand has made, with what came to be otherwise since it began: each part but the one in hand, one come, one gone', () => {
+  const scenes = ['a', 'b', 'c', 'd'].map((id) => scene(id, 4));
+  const [was, on] = [[join('a', 12), join('b', 8)], [join('a', 20), join('b', 8)]];
+  const held = { fresh: join('a', 0), part: 'frames' as const };
+  const since = (now: readonly Join[], own: readonly Join[] = on, hand: Parameters<typeof joinsSince>[3] = held): readonly Join[] => joinsSince(own, was, now, hand, scenes);
+  assert.equal(since(was), on, 'nothing is new');
+  // What the application echoes of the hand's own, or holds it to, is no change of its own.
+  assert.deepEqual(since([join('a', 16), join('b', 8)]), on);
+  assert.deepEqual(since([join('a', 12, { kind: 'push' }), join('b', 9), join('c', 4)]), [join('a', 20, { kind: 'push' }), join('b', 9), join('c', 4)]);
+  assert.deepEqual(since([join('b', 8), join('a', 12)]), [join('b', 8), join('a', 20)], 'in the order it is given');
+  assert.deepEqual(since([join('a', 12)]), [join('a', 20)]);
+  assert.deepEqual(since([join('b', 8)]), [join('a', 20), join('b', 8)], 'the hand’s own stays, once it is changed');
+  assert.deepEqual(since([join('b', 8)], was), [join('b', 8)], 'and goes where it is not');
+  // One the hand gave its first length: none again where it began, but for what else was made of it.
+  const first = { fresh: join('c', 0), part: 'frames' as const };
+  assert.deepEqual(since([...was, join('c', 6)], was, first), was);
+  assert.deepEqual(since([...was, join('c', 6, { kind: 'push' })], was, first), [...was, join('c', 0, { kind: 'push' })]);
+  assert.deepEqual(since([join('a', 12), join('b', 9)], [...was, join('c', 6)], first), [join('a', 12), join('b', 9), join('c', 6)]);
+  // Begun from a commit the application had not taken yet, which stays until it is.
+  assert.deepEqual(since([...was], [join('a', 20), join('b', 30)]), [join('a', 20), join('b', 30)]);
+  assert.deepEqual(since([join('a', 12), join('b', 30)], [join('a', 20), join('b', 30)]), [join('a', 20), join('b', 30)]);
 });

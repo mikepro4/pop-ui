@@ -403,7 +403,7 @@ test('a preset rested on in the docked library is drawn with the curve before it
   await act(async () => void (option as HTMLElement).click());
   assert.equal(t.log.commits.length, 1);
   assert.deepEqual(t.log.commits[0]!.value.map((m) => [m.key, m.ease]), [['b', 'cubic-bezier(0.9, 0, 0.1, 1)'], ['c', 'cubic-bezier(0.9, 0, 0.1, 1)']]);
-  assert.match(t.log.commits[0]!.gesture, /^set:\d+$/);
+  assert.match(t.log.commits[0]!.gesture, /^rest:\d+$/);
   t.unmount();
 });
 
@@ -576,4 +576,94 @@ test('the editor that holds the long press keeps a held finger from selecting it
   const fields = rule('.pu-curves :is(input, textarea, [contenteditable])');
   assert.match(fields, /^ {4}user-select: text;$/m);
   assert.match(fields, /^ {4}-webkit-user-select: text;$/m);
+});
+
+test('an easing rested on in the library is told: an input for each, a cancel as it is left, one commit of the same gesture as it is pressed', async () => {
+  const told: string[] = [];
+  const write = (what: string) => (moves: readonly KeyMove[], gesture: string) => void told.push(`${what} ${moves.map((m) => `${m.key} ${m.ease}`).join(', ')} [${gesture}]`);
+  const SNAP = 'cubic-bezier(0.9, 0, 0.1, 1)';
+  const news = (): string[] => told.splice(0).map((line) => line.replace(/\[(rest|set|key):\d+\]/, '[$1]'));
+  for (const follow of [true, false]) {
+    let apply: (moves: readonly KeyMove[]) => void = () => {};
+    let wait: (loading: boolean) => void = () => {};
+    function App() {
+      const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
+      const [loading, setLoading] = useState(false);
+      apply = (moves) => setTracks((now) => applyMoves(now, moves));
+      wait = setLoading;
+      const input = write('input');
+      const cancel = write('back');
+      return h(CurveEditor, {
+        tracks,
+        length: 2.4,
+        fps: 24,
+        loading,
+        defaultSelected: ['b', 'c'],
+        onInput: (moves: readonly KeyMove[], gesture: string) => (input(moves, gesture), follow && apply(moves)),
+        onCommit: (c: Commit<readonly KeyMove[]>) => (write('commit')(c.value, c.gesture), write('from')(c.from, c.gesture), apply(c.value)),
+        onCancel: (from: readonly KeyMove[], gesture: string) => (cancel(from, gesture), follow && apply(from)),
+      } as CurveEditorProps);
+    }
+    const t = mountTree(h(App));
+    const option = (id: string): Element => dom.document.querySelector(`.pu-easelibrary__option[data-pu-item="${id}"]`)!;
+    const curve = (): string => t.q('.pu-curves__curve').getAttribute('d')!;
+    const was = curve();
+    const [B, C] = ['cubic-bezier(0.25, 0.1, 0.25, 1)', 'cubic-bezier(0.4, 0, 0.6, 1)'];
+    const over = (id: string): void => (moveOver(option(id)), hover(option(id)));
+    over('p-snap');
+    assert.deepEqual(news(), [`input b ${SNAP}, c ${SNAP} [rest]`]);
+    const dashed = t.q('.pu-curves__before').getAttribute('d')!;
+    assert.ok(dashed && !curve().includes(dashed), 'the one before it is still drawn beside it');
+    over('p-linear');
+    assert.deepEqual(news(), ['input b linear, c linear [rest]']);
+    assert.equal(t.q('.pu-curves__before').getAttribute('d'), dashed);
+    leave(option('p-linear'));
+    assert.deepEqual(news(), [`back b ${B}, c ${C} [rest]`]);
+    assert.equal(curve(), was);
+
+    over('p-snap');
+    const gesture = /rest:\d+/.exec(told[0]!)![0];
+    await act(async () => void (option('p-snap') as HTMLElement).click());
+    assert.deepEqual(told.map((line) => /\[(.*)\]/.exec(line)![1]), [gesture, gesture, gesture]);
+    assert.deepEqual(news(), [`input b ${SNAP}, c ${SNAP} [rest]`, `commit b ${SNAP}, c ${SNAP} [rest]`, `from b ${B}, c ${C} [rest]`]);
+    leave(option('p-snap'));
+    assert.deepEqual(news(), []);
+
+    // The one it has, pressed: nothing comes of it.
+    over('p-snap');
+    await act(async () => void (option('p-snap') as HTMLElement).click());
+    assert.deepEqual(news().map((line) => line.split(' ')[0]), ['input', 'back']);
+    leave(option('p-snap'));
+
+    // Another command puts it back and goes by what was there.
+    over('p-linear');
+    news();
+    await act(async () => key(t.q('.pu-curves'), 'keydown', 'h'));
+    assert.deepEqual(news(), [`back b ${SNAP}, c ${SNAP} [rest]`, 'commit b hold, c hold [key]', `from b ${SNAP}, c ${SNAP} [key]`]);
+    leave(option('p-linear'));
+    await act(async () => key(t.q('.pu-curves'), 'keydown', 'h'));
+    assert.deepEqual(news()[0], `commit b ${SNAP}, c ${SNAP} [key]`, 'H again puts back what was held, not what was tried on');
+
+    over('p-linear');
+    news();
+    await act(async () => key(t.q('.pu-curves'), 'keydown', 'Escape'));
+    assert.deepEqual(news(), [`back b ${SNAP}, c ${SNAP} [rest]`]);
+    leave(option('p-linear'));
+    assert.deepEqual(news(), []);
+
+    over('p-linear');
+    news();
+    act(() => wait(true));
+    assert.deepEqual(news(), [`back b ${SNAP}, c ${SNAP} [rest]`]);
+    leave(option('p-linear'));
+    over('p-snap');
+    await act(async () => void (option('p-snap') as HTMLElement).click());
+    assert.deepEqual(news(), [], 'loading, nothing is told');
+    act(() => wait(false));
+
+    over('p-linear');
+    news();
+    t.unmount();
+    assert.deepEqual(news(), [`back b ${SNAP}, c ${SNAP} [rest]`]);
+  }
 });

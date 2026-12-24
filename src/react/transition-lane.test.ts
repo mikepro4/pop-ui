@@ -15,7 +15,7 @@ import { withTimers } from './scenes.test-helper.ts';
 import { ScenesView } from './scenes-view.ts';
 import { joinHands } from './transition-hands.ts';
 import { TransitionLane } from './transition-lane.ts';
-import { filmOf, FPS, joinOf, KINDS, NARROW, openLane, PX, THREE, written } from './transitions.test-helper.ts';
+import { filmOf, FPS, joinOf, JOINS, KINDS, NARROW, openLane, PX, THREE, written } from './transitions.test-helper.ts';
 
 afterEach(cleanup);
 
@@ -749,4 +749,139 @@ test('it is nothing outside a Scenes view, nor in a film of one scene; inside a 
   const wrapped = openLane({ wrap: (lane) => h('section', null, lane) });
   assert.equal(wrapped.m.all('.pu-scenes__over .pu-transitions [data-pu-join]').length, 2);
   assert.equal(wrapped.m.all('section .pu-transitions').length, 0);
+});
+
+test('a scene made shorter from outside while an edge is in hand: the transition is held to the most there is now, in the hand and let go', async () => {
+  for (const takes of ['all', 'commits'] as const) {
+    const app = openLane({ takes, joins: [joinOf('a', 12)] });
+    await app.down(app.edge('a'), 156);
+    await app.move(130, 116);
+    assert.match(app.news().at(-1)!, /^input a dissolve 22 /);
+    app.change({ scenes: filmOf(48, 10, 76) });
+    await app.up(116);
+    assert.match(app.news().join(), /^Shorten the transition: a dissolve 5 in-out \[drag:\d+\]$/, 'let go where it stood');
+    app.change({ scenes: THREE, joins: [joinOf('a', 12)] });
+    await app.down(app.edge('a'), 156);
+    await app.move(130);
+    app.change({ scenes: filmOf(48, 10, 76) });
+    await app.move(100);
+    assert.match(app.news().at(-1)!, /^input a dissolve 5 /);
+    assert.match(app.tag()!, /5/);
+    await app.up(100);
+    assert.match(app.news().join(), /: a dissolve 5 in-out/);
+    app.m.unmount();
+  }
+});
+
+test('a transition beside the cut in hand made longer from outside: the cut goes no farther than that leaves it', async () => {
+  const app = openLane();
+  await app.down(app.chip('a'), 190);
+  await app.move(230, 270);
+  assert.match(app.news().at(-1)!, /^cut input a 2\.8333 b 1\.6667 /);
+  // Twenty four frames after the second scene: it lasts forty eight at the least.
+  app.change({ joins: [joinOf('a', 12), joinOf('b', 20)] });
+  await app.up(270);
+  assert.match(app.news().join(), /^Move the cut: a 2\.8333 b 1\.6667 /, 'forty frames are enough for twenty');
+  app.change({ scenes: THREE, joins: JOINS });
+  await app.down(app.chip('a'), 190);
+  await app.move(230, 270);
+  app.news();
+  app.change({ joins: [joinOf('a', 12), joinOf('b', 24)] });
+  await app.up(270);
+  assert.match(app.news().join(), /^Move the cut: a 2\.5 b 2 /);
+});
+
+test('a transition changed from outside while another is in hand keeps its change: let go, given up, come back, or ended by another gesture', async () => {
+  const start = [joinOf('a', 12), joinOf('b', 8)];
+  const outside = joinOf('b', 20, { kind: 'push' });
+  for (const takes of ['all', 'commits'] as const) {
+    const app = openLane({ takes, joins: start });
+    /** Another's change, over what the application has by now. */
+    const changed = (): void => app.change({ joins: app.joins().map((join) => (join.scene === 'b' ? outside : join)) });
+    const again = (): void => {
+      app.change({ joins: start });
+      app.news();
+    };
+    await app.down(app.edge('a'), 156);
+    await app.move(140, 136);
+    changed();
+    await app.up(136);
+    assert.match(app.news().at(-1)!, /^Lengthen the transition: a dissolve 17 in-out \+ b push 20 in-out/);
+    again();
+
+    await app.down(app.edge('a'), 156);
+    await app.move(136);
+    changed();
+    await app.move(132);
+    assert.match(app.news().at(-1)!, /^input a dissolve 18 in-out \+ b push 20 in-out/);
+    await escape();
+    assert.match(app.news().join(), /^back to a dissolve 12 in-out \+ b push 20 in-out/);
+    await app.up(132);
+    again();
+
+    await app.down(app.edge('a'), 156);
+    await app.move(136);
+    changed();
+    await app.move(156);
+    await app.up(156);
+    const told = app.news();
+    assert.match(told.at(-1)!, /^back to a dissolve 12 in-out \+ b push 20 in-out/, 'it came back to where it began, whatever else is new');
+    assert.equal(told.filter((line) => !line.startsWith('input')).length, 1 + told.filter((line) => line.startsWith('chosen')).length);
+    again();
+
+    // Held keys, ended by the hand.
+    await app.focus('a');
+    await app.hold('ArrowLeft', 2, { altKey: true });
+    changed();
+    await app.down(app.chip('b'), 440);
+    await app.move(450);
+    assert.match(app.news().find((line) => line.startsWith('Lengthen'))!, /: a dissolve 15 in-out \+ b push 20 in-out/);
+    await escape();
+    await app.up(450);
+    app.m.unmount();
+  }
+});
+
+test('the first length of a cut that had none, taken while another is changed: both are in the list, and given up it has none again', async () => {
+  const app = openLane();
+  await app.focus('b');
+  await app.hold('ArrowLeft', 1, { altKey: true });
+  app.change({ joins: app.joins().map((join) => (join.scene === 'a' ? { ...join, ease: 'linear' as const } : join)) });
+  await app.release('ArrowLeft');
+  assert.match(app.news().at(-1)!, /: a dissolve 12 linear \+ b dissolve 2 /);
+  app.change({ joins: JOINS });
+  await app.focus('b');
+  await app.hold('ArrowLeft', 1, { altKey: true });
+  app.change({ joins: app.joins().map((join) => (join.scene === 'a' ? { ...join, ease: 'linear' as const } : join)) });
+  await app.key('Escape');
+  assert.match(app.news().at(-1)!, /^back to a dissolve 12 linear \[/);
+});
+
+test('an application that no longer takes what is in hand has it put back once: a transition and a cut, by the hand and by a key held down', async () => {
+  const none = { onJoinsCommit: undefined, onCutCommit: undefined } as unknown as Parameters<ReturnType<typeof openLane>['set']>[0];
+  for (const [what, back] of [['edge', /^back to a dissolve 12 in-out/], ['cut', /^cut back to a 2 b 2\.5 /]] as const) {
+    let app = openLane();
+    await app.down(what === 'edge' ? app.edge('a') : app.chip('a'), what === 'edge' ? 156 : 190);
+    await app.move(...(what === 'edge' ? [140, 132] : [200, 210]));
+    app.news();
+    app.set(none);
+    const told = app.news();
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, back);
+    assert.equal(app.tag(), null);
+    await app.move(100);
+    await app.up(100);
+    assert.deepEqual(app.news(), []);
+    app.m.unmount();
+
+    app = openLane();
+    await app.focus('a');
+    await app.hold('ArrowLeft', 2, what === 'edge' ? { altKey: true } : { shiftKey: true });
+    app.news();
+    app.set(none);
+    assert.deepEqual(app.news().map((line) => back.test(line)), [true]);
+    await app.release('ArrowLeft');
+    assert.deepEqual(app.news(), []);
+    app.m.unmount();
+  }
 });

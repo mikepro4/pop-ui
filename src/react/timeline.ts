@@ -387,6 +387,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ------------------------------------------------------------------------------- controlled and uncontrolled
   const [zoomOwn, setZoomOwn] = useState(props.defaultZoom ?? 1);
+  /** One more each time a zoom is told to an application that keeps it: what it answers is then drawn, whatever it is. */
+  const [answered, setAnswered] = useState(0);
   const zoom = clamp(props.zoom ?? zoomOwn, ZOOM_MIN, ZOOM_MAX);
   const [chosenOwn, setChosenOwn] = useState<readonly string[]>(props.defaultSelected ?? []);
   const chosenList = props.selected ?? chosenOwn;
@@ -477,13 +479,25 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   useBrowserLayoutEffect(() => {
     if (bare && pinch.current) pinchEnd();
   }, [bare]);
+  // A zoom that was told and is not what is given (refused, held to a limit, taken only later): the lanes are drawn as
+  // near as they are given, about the moment the zoom was about.
+  useBrowserLayoutEffect(() => {
+    const told = zoomTold.current;
+    if (!told || pinch.current) return;
+    if (live.current.zoom === zoom || (told.heard && told.zoom !== zoom)) {
+      zoomTold.current = null;
+      return;
+    }
+    told.heard = true;
+    rescale(zoom, told.about);
+  }, [zoom, answered]);
   // How near they are drawn is outside React until it is told: a moment given anew, as it plays, leaves that as it is.
   useBrowserLayoutEffect(() => {
     live.current.pps = pps;
     live.current.names = box.names;
     live.current.zoom = zoom;
     sheet.current?.style.setProperty('--pu-timeline-pps', `${pps}px`);
-  }, [pps, box.names, zoom, bare]);
+  }, [pps, box.names, zoom, bare, answered]);
   useBrowserLayoutEffect(() => {
     if (!live.current.scrubbing) show(props.time);
   }, [props.time, pps, box.names, zoom]);
@@ -911,7 +925,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // ---------------------------------------------------------------------------------------------- zoom, live
   const commitZoom = (z: number): void => {
     const next = clamp(z, ZOOM_MIN, ZOOM_MAX);
+    const about = zoomAbout.current;
+    zoomTold.current = about && { zoom: next, about, heard: false };
     if (latest.current.zoom === undefined) setZoomOwn(next);
+    else setAnswered((n) => n + 1);
     latest.current.onZoom?.(next);
   };
   /**
@@ -935,6 +952,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const lanes = laneWidth(box.room, zoom$);
     const p = pixelsPerSecond(lanes, length);
     const from = lanesAt();
+    zoomAbout.current = anchor;
     Object.assign(live.current, { zoom: zoom$, pps: p });
     sh.style.width = sheetWidth(lanes);
     sh.style.setProperty('--pu-timeline-pps', `${p}px`);
@@ -947,6 +965,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // Two fingers' first moves come one finger at a time, so the middle has already travelled when the first step
   // comes: the moment is taken where the middle stood when the fingers landed.
   const pinch = useRef<ZoomAnchor | null>(null);
+  /** What the last zoom was about; and the last one told, and whether it was answered yet. */
+  const zoomAbout = useRef<ZoomAnchor | null>(null);
+  const zoomTold = useRef<{ zoom: number; about: ZoomAnchor; heard: boolean } | null>(null);
   const travelled = useRef(0);
   const pinchStep = (factor: number, x: number | null): void => {
     const held = pinch.current ?? (pinch.current = anchorAt(x === null ? null : x - travelled.current));

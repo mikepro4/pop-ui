@@ -33,7 +33,7 @@ import { TransitionCard } from './transition-card.ts';
 import { lookOf, TransitionChip, writeLook, type JoinKind } from './transition-chip.ts';
 import { joinHands, type JoinsNow } from './transition-hands.ts';
 import { joinLines } from './transition-lines.ts';
-import { changedJoin, cutAt, cutRoom, cutsOf, filmLength, offBeats, onBeat, sceneLeast, soonerBy, startsOf, withJoin, type Cut, type CutMove, type Join } from './transition-math.ts';
+import { changedJoin, cutAt, cutRoom, cutsOf, filmLength, joinsSince, offBeats, onBeat, sceneLeast, soonerBy, startsOf, withJoin, type Cut, type CutMove, type Join, type JoinHeld } from './transition-math.ts';
 import { useTransitionsMessages } from './transitions-messages.ts';
 import type { Commit, ValueEvents } from './types.ts';
 import { keepTyped } from './typing.ts';
@@ -131,6 +131,8 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     const left = label === words.changeEasing ? easeTitle(change.now.ease, easeWords, PRESETS) : label === words.changeKind ? nameOf(change.now, 1) : change.now.frames ? words.frames(change.now.frames) : '';
     announce(words.changed(label, left, was === now ? undefined : now), doc());
   };
+  /** What the gesture in hand changes, of all that the list holds. */
+  const hand = useRef<JoinHeld | null>(null);
   const { run, value, reached } = useWhole<readonly Join[]>({
     value: props.joins,
     events: {
@@ -143,6 +145,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     },
     label: labelOf,
     off: !edits,
+    onto: (on, was, now) => (hand.current ? joinsSince(on, was, now, hand.current, latest.current.lane.scenes) : on),
     paint: () => place(),
     say,
     view: () => doc()?.defaultView,
@@ -152,15 +155,22 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const off = useMemo(() => offBeats(cuts, startsOf(scenes), tempo, fps), [cuts, scenes, tempo, fps]);
   /** One transition of the list changed, and no other. */
   const having = (scene: string, change: Partial<Join>) => (joins: readonly Join[]): readonly Join[] => withJoin(joins, { ...joinOf(joins, scene), ...change }, latest.current.lane.scenes);
+  /** The list with the part in hand at `next`, from where the gesture began; null for one that has had its end. */
+  const taking = <K extends JoinHeld['part']>(scene: string, part: K, next: Join[K], gesture: string): readonly Join[] | null => {
+    const from = run.take(gesture);
+    if (!from) return null;
+    hand.current = { fresh: joinOf([], scene), part };
+    return having(scene, { [part]: next })(from);
+  };
   /** The events of a control that holds one part of one transition. */
-  const partOf = <K extends 'frames' | 'ease'>(scene: string, part: K): ValueEvents<Join[K]> => ({
+  const partOf = <K extends JoinHeld['part']>(scene: string, part: K): ValueEvents<Join[K]> => ({
     onInput: (next, gesture) => {
-      const from = run.take(gesture);
-      if (from) run.input(having(scene, { [part]: next })(from), gesture);
+      const joins = taking(scene, part, next, gesture);
+      if (joins) run.input(joins, gesture);
     },
     onCommit: (c) => {
-      const from = run.take(c.gesture);
-      if (from) run.commit(having(scene, { [part]: c.value })(from), c.gesture);
+      const joins = taking(scene, part, c.value, c.gesture);
+      if (joins) run.commit(joins, c.gesture);
       // They are held as a whole for a store that is late, not one part of one.
       return false as unknown as void;
     },
@@ -305,8 +315,8 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     },
     onFrames: (scene, frames, how, gesture) => {
       if (how === 'cancel') return run.cancel(gesture);
-      const from = run.take(gesture);
-      if (from) run[how](having(scene, { frames })(from), gesture);
+      const joins = taking(scene, 'frames', frames, gesture);
+      if (joins) run[how](joins, gesture);
     },
     onCut: (cut, from, how, gesture) => tellCut(cut, from, how, gesture),
   });
@@ -543,6 +553,15 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     const given = parseFloat(grid.current?.ownerDocument.defaultView?.getComputedStyle(grid.current).getPropertyValue('--pu-transition-room') ?? '');
     setRoom(given > 0 ? given : touch ? 116 : 48);
   }, [touch, places]);
+  // What is in hand may no longer be changed, by the application's word: it is put back, and told once.
+  useBrowserLayoutEffect(() => {
+    const { held } = hands;
+    if (held && !(held.what === 'edge' ? edits : moves)) {
+      steps.cancel();
+      hands.cancel();
+    }
+    if (!edits) run.giveUp();
+  }, [edits, moves, hands, steps, run]);
   const ids = scenes.map(({ id }) => id).join('\n');
   const drawnIds = useRef(ids);
   useBrowserLayoutEffect(() => {

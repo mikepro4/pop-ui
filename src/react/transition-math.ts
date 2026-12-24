@@ -59,6 +59,34 @@ export function withJoin(joins: readonly Join[], next: Join, scenes: readonly Sc
   return later < 0 ? [...joins, next] : [...joins.slice(0, later), next, ...joins.slice(later)];
 }
 
+/** What a hand holds of one transition: its scene's, one part of it, and what a cut with none begins from. */
+export type JoinHeld = { fresh: Join; part: 'frames' | 'ease' };
+
+/**
+ * A list a gesture made, with what the application has changed since it began: what is otherwise in `now` than in `was`,
+ * but the part that is in hand, which is as the gesture has it.
+ */
+export function joinsSince(on: readonly Join[], was: readonly Join[], now: readonly Join[], { fresh, part }: JoinHeld, scenes: readonly Scene[]): readonly Join[] {
+  if (was === now) return on;
+  const of = (joins: readonly Join[], { scene }: Join): Join | undefined => joins.find((join) => join.scene === scene);
+  const list: Join[] = [];
+  for (const join of now) {
+    const [before, own] = [of(was, join), of(on, join)];
+    const held = join.scene === fresh.scene;
+    if (own) {
+      const keeps = (key: 'kind' | 'frames' | 'ease'): boolean => (held && key === part) || before?.[key] === join[key];
+      list.push({ ...join, kind: (keeps('kind') ? own : join).kind, frames: (keeps('frames') ? own : join).frames, ease: (keeps('ease') ? own : join).ease });
+    } else if (!held) list.push(join);
+    // It had none as the gesture began: what is given is what the gesture made of it, unless more was made of it since.
+    else if (join.kind !== fresh.kind || (part === 'frames' ? join.ease !== fresh.ease : join.frames !== fresh.frames)) list.push({ ...join, [part]: fresh[part] });
+  }
+  // One that is gone from the application's list is gone, unless it is the one the hand has changed.
+  return on.reduce<readonly Join[]>((all, own) => {
+    const before = of(was, own);
+    return of(now, own) || (before && (own.scene !== fresh.scene || own[part] === before[part])) ? all : withJoin(all, own, scenes);
+  }, list);
+}
+
 /**
  * The fewest frames a scene may last with the transitions at its two ends: twice the longer, since none is longer than
  * half the shorter of its scenes; and never under one.
