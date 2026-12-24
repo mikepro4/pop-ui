@@ -106,23 +106,15 @@ export function scorePaletteItem(item: Findable, words: string): number {
   return said.words ? scoreOf(item, said) : 0;
 }
 
-type Found<T> = { item: T; score: number; late: number; at: number };
+type Found<T> = { item: T; score: number; late: number };
 
-/** Where each stood, for rows or sections that keep their place: one that did not is after them all. */
-function placesOf(stood: readonly { id: string }[]): (one: { id: string }) => number {
-  const at = new Map(stood.map(({ id }, i) => [id, i]));
-  return ({ id }) => at.get(id) ?? Infinity;
-}
-
-/** The best `most` of the rows that answer, the best first; those that `stood` there, as they stood, before the others. */
-function rank<T extends Findable>(items: readonly T[], said: Asked, recent: readonly string[], most: number, stood: readonly T[] = []): Found<T>[] {
+/** The best `most` of the rows that answer, the best first. */
+function rank<T extends Findable>(items: readonly T[], said: Asked, recent: readonly string[], most: number): Found<T>[] {
   const { words } = said;
   const late = new Map(recent.map((id, i) => [id, i]));
-  const placeOf = placesOf(stood);
   // What is before what: the off ones last, then by how well they answer, the newest run, the shorter label. Of two that are
   // alike the one given first stays first.
   const before = (a: Found<T>, b: Found<T>): boolean => {
-    if (a.at !== b.at) return a.at < b.at;
     const off = Number(Boolean(a.item.disabled)) - Number(Boolean(b.item.disabled));
     return (off || b.score - a.score || (a.late === b.late ? 0 : a.late - b.late) || (words ? a.item.label.length - b.item.label.length : 0)) < 0;
   };
@@ -131,7 +123,7 @@ function rank<T extends Findable>(items: readonly T[], said: Asked, recent: read
   for (const item of items) {
     const score = words ? scoreOf(item, said) : STARTS;
     if (!score) continue;
-    const one = { item, score, late: words ? (late.get(item.id) ?? Infinity) : 0, at: placeOf(item) };
+    const one = { item, score, late: words ? (late.get(item.id) ?? Infinity) : 0 };
     let at = found.length;
     while (at > 0 && before(one, found[at - 1]!)) at -= 1;
     if (at < most) found.splice(at, 0, one);
@@ -241,7 +233,11 @@ export type Standing<T> = {
   open?: boolean;
   /** Its source has answered, and nothing came for the places. */
   over?: boolean;
+  /** Every row it had to choose from, shown or not. */
+  of?: readonly T[] | undefined;
 };
+/** A section as it stood for the same words. */
+export type Stood<T> = Pick<Standing<T>, 'id' | 'rows' | 'of'>;
 
 /** The least a section shows once it is alone, and the most of what was run lately. */
 const ALONE = 12;
@@ -250,6 +246,24 @@ const LATELY = 6;
 const PLACES = 3;
 /** The section of what was run lately, by an id that no source has. */
 export const RECENT = ':recent';
+
+/** Where each section stood, for those that keep their place: one that did not is after them all. */
+function placesOf(stood: readonly { id: string }[]): (one: { id: string }) => number {
+  const at = new Map(stood.map(({ id }, i) => [id, i]));
+  return ({ id }) => at.get(id) ?? Infinity;
+}
+
+/**
+ * A section's rows for words asked before: those that stood, as they stood, whether they are on or off by now, and under them the best
+ * of the others in what room there is. Past that come one that the section did not have, where it is among the best there are now, and
+ * the best there are where nothing that stood can be done any more: neither waits for other words.
+ */
+function stayed<T extends Findable>({ rows: were, of = [] }: Stood<T>, rows: readonly T[], said: Asked, best: readonly T[], most: number): readonly T[] {
+  const stay = were.flatMap((was) => rows.find(({ id }) => id === was.id) ?? []).filter((row) => !said.words || scoreOf(row, said));
+  const none = stay.every((row) => row.disabled);
+  let room = most - stay.length;
+  return [...stay, ...best.filter((row) => !stay.includes(row) && (room-- > 0 || none || !of.some(({ id }) => id === row.id)))];
+}
 
 /**
  * The sections as they stand, the empty ones left out. With words typed, the one that has the best row is first, so that the first
@@ -263,25 +277,28 @@ export const RECENT = ':recent';
  * the new words too, and a place is held for each row that does not. So a source that takes a moment does not blink at each letter;
  * and one that had nothing is not there until it has.
  */
-export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title, were = [] }: { typed: string; within: string | null; recent: readonly string[]; title: string; were?: readonly Pick<Standing<T>, 'id' | 'rows'>[] }): readonly Standing<T>[] {
+export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title, were = [] }: { typed: string; within: string | null; recent: readonly string[]; title: string; were?: readonly Stood<T>[] }): readonly Standing<T>[] {
   const now = asked(typed);
   const { words } = now;
   const placeOf = placesOf(were);
-  const stoodIn = (id: string): readonly T[] | undefined => were.find((one) => one.id === id)?.rows;
+  const chosen = (id: string, rows: readonly T[], said: Asked, late: readonly string[], most: number, stood = were.find((one) => one.id === id)): readonly T[] => {
+    const best = rank(rows, said, late, most).map(({ item }) => item);
+    return stood ? stayed(stood, rows, said, best, most) : best;
+  };
   let given = parts.filter(({ id }) => within === null || id === within);
   const lately: T[] = [];
+  let ran: readonly T[] = [];
   if (!words && within === null && recent.length) {
     const at = new Map<string, T>();
     for (const { rows, came } of given) if (!came) for (const row of rows ?? []) if (recent.includes(row.id) && !at.has(row.id)) at.set(row.id, row);
-    const rows = recent.flatMap((id) => at.get(id) ?? []);
-    lately.push(...rank(rows, now, [], LATELY, stoodIn(RECENT)).map(({ item }) => item));
+    ran = recent.flatMap((id) => at.get(id) ?? []);
+    lately.push(...chosen(RECENT, ran, now, [], LATELY));
     if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => at.get(row.id) !== row) ?? null }));
   }
   /** What of its rows is shown for some words; those that come ranked are known to answer the words that they came for. */
   const shownOf = ({ id, most, ranked }: Part<T>, rows: readonly T[], said: Asked, came: boolean): readonly T[] => {
     const held = within === null ? most : Math.max(ALONE, most);
-    const stood = came ? stoodIn(id) : undefined;
-    if (!ranked) return rank(rows, said, recent, held, stood).map(({ item }) => item);
+    if (!ranked) return came ? chosen(id, rows, said, recent, held) : rank(rows, said, recent, held).map(({ item }) => item);
     return (came ? rows : rows.filter((row) => scoreOf(row, said))).slice(0, held);
   };
   const standing = given.map((part, at) => {
@@ -292,14 +309,14 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
     const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
     const off = shown.length > 0 && shown.every((row) => row.disabled);
-    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, stood: placeOf(part), at };
+    return { id, title, rows: shown, of: rows ?? undefined, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, stood: placeOf(part), at };
   });
   // (Of two that were not there, and of two that are both still coming, the first or the second is no number, and the rest decides.)
   standing.sort((a, b) => a.stood - b.stood || a.came - b.came || b.best - a.best || Number(a.off) - Number(b.off) || a.at - b.at);
   const there = standing.filter((one) => one.rows.length || one.coming || one.failed);
   const next = standing.find((one) => one.waits);
   if (next && !there.length && !lately.length) there.push({ ...next, coming: 1 });
-  return [...(lately.length ? [{ id: RECENT, title, rows: lately, coming: 0, failed: false }] : []), ...there];
+  return [...(lately.length ? [{ id: RECENT, title, rows: lately, of: ran, coming: 0, failed: false }] : []), ...there];
 }
 
 /** The sections down to a row in hand: of its own what is over it, and itself. (Of a section with no such row, the whole.) */

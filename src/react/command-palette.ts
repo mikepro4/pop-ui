@@ -31,7 +31,7 @@ import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { Chips, FindBeside } from './chips.ts';
-import { marksBeside, marksIn, standOn, standSections, standTo, type Part, type Run, type Standing } from './command-find.ts';
+import { marksBeside, marksIn, standOn, standSections, standTo, type Part, type Run, type Standing, type Stood } from './command-find.ts';
 import { useCommandMessages, type CommandMessages } from './command-messages.ts';
 import { useSources, type PaletteItem, type PaletteSource } from './command-sources.ts';
 import { keyboardPoint, lineOf, useMenusAbove, type MenuRegistry, type MenuTarget } from './context-menu.ts';
@@ -325,7 +325,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const kept = byHand ? taken.current.kept : NONE;
   /** The sections as they were drawn last, with their rows, less what had not answered. For as long as the words are the same they
    *  stand so: what a pointer at rest is on, or a finger comes down on, is not moved by a command that has come on or gone off. */
-  const drawnLast = useRef<{ asked: string; were: readonly Pick<Standing<Line>, 'id' | 'rows'>[] }>({ asked: '', were: NONE }).current;
+  const drawnLast = useRef<{ asked: string; were: readonly Stood<Line>[] }>({ asked: '', were: NONE }).current;
   const stand = useMemo(() => {
     const were = settled.current && drawnLast.asked === asked ? drawnLast.were : NONE;
     return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent, were });
@@ -335,7 +335,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     drawnLast.asked = asked;
     drawnLast.were = sections.flatMap(({ id: one, rows }) => {
       const part = parts.find((other) => other.id === one);
-      return part?.came === Infinity ? [] : [{ id: one, rows: part && !part.rows ? NONE : rows }];
+      return part?.came === Infinity ? [] : [{ id: one, rows: part && !part.rows ? NONE : rows, of: stand.find((other) => other.id === one)?.of }];
     });
   });
   const trail = said && trailing ? trailing(said) : null;

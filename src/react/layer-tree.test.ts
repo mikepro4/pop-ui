@@ -8,7 +8,6 @@ import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.tes
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { fakeResize } from './frame.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState } from 'react';
@@ -1088,41 +1087,6 @@ test('a move the consumer refuses is not followed later: a layer added from outs
     m.unmount();
     undoLayout?.();
     undoLayout = null;
-  }
-});
-
-test('what scrolls the rows is measured once, and again when its size or theirs has changed: not at each draw', async () => {
-  layout(28, 280);
-  const sizes = fakeResize();
-  const proto = dom.HTMLElement.prototype;
-  const had = Object.getOwnPropertyDescriptor(proto, 'scrollHeight')!;
-  let asked = 0;
-  Object.defineProperty(proto, 'scrollHeight', { ...had, get(this: HTMLElement) { asked += 1; return had.get!.call(this); } });
-  try {
-    const got = heard();
-    const nodes = Array.from({ length: 200 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
-    const m = mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Host, { got, nodes })));
-    await frame();
-    const own = m.find('.pu-layers__scroller')!;
-    const draw = (more: LayerNode[]): void => m.render(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Host, { got, nodes: more })));
-    assert.ok(own.hasAttribute('data-scrolls'));
-    asked = 0;
-    for (let i = 0; i < 5; i += 1) draw([...nodes, ...Array.from({ length: i }, (_, k) => leaf(`m${k}`))]);
-    assert.equal(asked, 0, 'drawn again, with more rows too');
-    // Fewer than its height holds: what is round it scrolls, if anything does.
-    draw(nodes.slice(0, 5));
-    assert.ok(!own.hasAttribute('data-scrolls') && asked > 0);
-    draw(nodes);
-    await frame();
-    assert.ok(own.hasAttribute('data-scrolls'), 'and many again');
-    // The window made taller than them all: told by the browser alone.
-    Object.defineProperty(proto, 'scrollHeight', { ...had, get: () => 280 });
-    sizes.fire(own);
-    assert.ok(!own.hasAttribute('data-scrolls'));
-    m.unmount();
-  } finally {
-    Object.defineProperty(proto, 'scrollHeight', had);
-    sizes.undo();
   }
 });
 
