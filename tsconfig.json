@@ -18,5 +18,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "scripts/**/*", "site/src/**/*", "site/build.mjs", "site/serve.mjs"]
+  "include": ["src/**/*", "scripts/**/*", "site/src/**/*", "site/build.mjs", "site/pages.mjs", "site/serve.mjs"]
 }

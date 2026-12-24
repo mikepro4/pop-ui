@@ -99,7 +99,7 @@ export type CurveTrack = {
 export type CurveSnap = { frames?: boolean; keys?: boolean; level?: boolean };
 
 export type CurveEditorProps = {
-  /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; the head works. */
+  /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; what shows and copies in the head works, and what changes an easing waits. */
   loading?: boolean;
   tracks: readonly CurveTrack[];
   /** The value in hand. */

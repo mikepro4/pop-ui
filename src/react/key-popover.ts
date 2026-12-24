@@ -31,8 +31,7 @@ export type KeyPopoverProps = {
   /** Inside a Timeline: its onKeysCommit. */
   onCommit?(c: Commit<readonly KeyMove[]>): void;
   /**
-   * What stands under Arrives in place of the six quick picks: an easing row or the easing library of your own (until
-   * the easing parts are in the package, the quick picks are drawn here).
+   * What stands under Arrives in place of the six quick picks: an EaseRow, an EaseLibrary or a control of your own.
    */
   easing?: (slot: KeyEasingSlot) => ReactNode;
 };

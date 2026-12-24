@@ -509,7 +509,7 @@
   /*
    * The edge of every tile, over its picture and the hatch in its corner, bent as the tile is: by the tokens the tile is
    * bent by, never by `inherit`. An `inherit` of a property that does not inherit makes a browser work out the style of
-   * all that is inside a tile again each time the tile moves: 45 tiles a frame, and a pinch no longer keeps up.
+   * all that is inside a tile again each time the tile moves: every tile, each frame, and a pinch no longer keeps up.
    */
   .pu-scenes__tile::after {
     position: absolute;

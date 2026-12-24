@@ -565,7 +565,7 @@ test('a picture with no menu: a tap is a press on it, and a hold is the row’s 
 
 test('every source that answers a hold is on a stage here', () => {
   const dir = new URL('./', import.meta.url);
-  const answers = readdirSync(dir).filter((file) => file.endsWith('.ts') && !file.includes('.test') && /\b(useOwnMenu|useLongPress)\(/.test(readFileSync(new URL(file, dir), 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '')));
+  const answers = readdirSync(dir).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts') && !file.includes('.test') && /\b(useOwnMenu|useLongPress)\(/.test(readFileSync(new URL(file, dir), 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '')));
   assert.deepEqual(
     answers.filter((file) => file !== 'part-menu.ts' && file !== 'use-long-press.ts').sort(),
     [...new Set(STAGES.map((stage) => stage.file))].sort(),

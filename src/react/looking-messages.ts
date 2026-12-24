@@ -47,7 +47,7 @@ export type LookingMessages = {
   /** How many there are of something, as a person reads it: "2,839", and short from a hundred thousand, "133k". Every
    *  count of the browser is written by it, the same on a server and in any browser: it asks nothing of the machine. */
   count: (count: number) => string;
-  /** In a card's or a tile's well when its picture could not be drawn. */
+  /** That a picture could not be drawn. No part shows it by itself: a card's `failed` brings its own words. */
   notDrawn: string;
   /** RestOptions' foot while nothing is kept: what a mouse does, and what a finger does. */
   restHint: string;
@@ -67,7 +67,7 @@ export type LookingMessages = {
   isNew: string;
   /** RestOptions under a finger, once one option is shown. */
   tapAgainToKeep: string;
-  /** Sort orders, by the consumer's own ids. */
+  /** Not read by any part: words for sort orders, by ids of your own. */
   sorts: Readonly<Record<string, string>>;
   /** ⌘ ↵: more like it. */
   moreLikeIt: string;

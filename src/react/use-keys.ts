@@ -36,8 +36,8 @@ export type KeyBinding = (
   release?(): void;
   /** Held, the key's repeats call `run` again. Default false: one run a press. */
   repeat?: boolean;
-  /** Also while text is typed. By default only a chord with ⌘ or ⌃ is heard there. ⌘ Z, ⌘ A, ⌘ C, ⌘ V and ⌘ X stay the text's
-   *  own either way. */
+  /** Also while text is typed. By default only a chord with ⌘ or ⌃ is heard there. ⌘ A, ⌘ C, ⌘ V and ⌘ X stay the text's
+   *  own either way, and ⌘ Z does while the text has something of its own to undo. */
   inFields?: boolean;
   /** What a developer is told of when two bindings meet in one key. Default: the command, or the keys. */
   name?: string;

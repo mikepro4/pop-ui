@@ -27,13 +27,13 @@ function walk(dir, base = dir) {
   return out.sort();
 }
 
-const isSource = (/** @type {string} */ f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && !f.includes('.test.') && !f.includes('.test-helper.');
+const isSource = (/** @type {string} */ f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && !f.includes('.test.') && !f.includes('.test-helper.') && !/(?:^|[./])spec\.ts$/.test(f);
 const sources = walk(src).filter(isSource);
 const built = existsSync(dist) ? walk(dist) : [];
 const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
 const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
 
-test('dist/ is built: one .js and one .d.ts per source file, no test, and the stylesheets as they are', () => {
+test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and the stylesheets as they are', () => {
   assert.ok(built.length > 0, 'dist/ is missing: run npm run build');
   const js = built.filter((f) => f.endsWith('.js')).sort();
   assert.deepEqual(js, sources.map((f) => f.replace(/\.ts$/, '.js')).sort());

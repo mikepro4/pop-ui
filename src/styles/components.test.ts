@@ -298,7 +298,7 @@ test('Keyframe: three shapes, hover, pressed and disabled in one box', () => {
 });
 
 test('every pu- class a component draws has a rule, and every rule’s class is drawn by a component', () => {
-  const sources = readdirSync(REACT_DIR).filter((f) => f.endsWith('.ts') && !f.includes('.test'));
+  const sources = readdirSync(REACT_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && !f.includes('.test'));
   const drawn = new Set<string>();
   // Every class named where a part sets className, in a string, a template or a choice between them.
   for (const f of sources)

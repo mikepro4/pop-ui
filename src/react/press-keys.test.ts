@@ -308,7 +308,7 @@ test('with ⌘ or ⌃ held, ↵ and Space on a button are taken by nothing that 
 
 const here = new URL('./', import.meta.url);
 /** The parts' own sources, by name. */
-const sources = readdirSync(here).filter((file) => file.endsWith('.ts') && !file.includes('.test')).map((file) => ({ file, text: readFileSync(new URL(file, here), 'utf8') }));
+const sources = readdirSync(here).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts') && !file.includes('.test')).map((file) => ({ file, text: readFileSync(new URL(file, here), 'utf8') }));
 
 test('every button and link that a part draws by itself has its line there', () => {
   const missing: string[] = [];

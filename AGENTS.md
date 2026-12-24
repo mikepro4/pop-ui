@@ -26,6 +26,10 @@ This repository is public, and its history cannot be taken back.
 - **Every interactive component is a client component** and starts with `"use client"`. Tokens, icons and the time model work on the server. A part renders on the server to the same markup as its first render in the browser.
 - **Built file by file.** TypeScript writes one `.js` and one `.d.ts` per source file, never a bundle, so `"use client"` survives at the head of each file.
 
+## What is written of a part
+
+Each part has a spec beside its code, `<part>.spec.ts` (its type is `src/spec.ts`), and it is the one source of what is said of the part: its page on the site, the page's Markdown twin and its line in `llms.txt` are made from it. It never goes into the package. Where the code and the spec disagree the code is right, and the spec is mended in the same pull request: `npm run test:dist` holds every name the package gives, every declaration in `api` with its comments, and every token to the built code; `npm test` compiles every example, holds the keys told to the keys heard (the exceptions, each with its reason, are in `site/src/keys-told.ts`), and refuses words no page may hold (`site/src/truth.test.ts`). Whether a sentence is true is yours to read. `npm run build && npm run specs` writes the declarations that changed into the specs; what the change means for the rest of a spec is yours to write. What an application must get right is said in the doc comment of the thing itself, so that a page says it too.
+
 ## The craft rules
 
 - Targets never touch, and nothing moves under the pointer: a control stands where it stood in all its states.
@@ -46,6 +50,7 @@ npm run hooks     # once per checkout: the guard reads each commit you make
 npm run check     # the guard over every file, the type check, the tests
 npm run guard     # the guard over the staged files only
 npm test          # the tests alone; npm test -- <file> for one file
+npm run site      # the site, into site/out (npm ci --prefix site once before)
 ```
 
 Run tests with `npm test` or `npm test -- <file>`, never a bare `node --test`. A failed assertion on a value too large to print (a DOM element, an event, a React element, a large object, a long string) makes Node print both values in full and compare the printouts, with memory beyond its heap limit: gigabytes a second. The runner, `scripts/test.mjs`, loads `scripts/bounded-assert.mjs` into every test process. There the equality functions of `node:assert` and `node:assert/strict` (`equal` to `partialDeepStrictEqual`), `throws` and `rejects` with an object to match, `fail` with two values, `ifError` and `match`, also on `new assert.Assert()` and `t.assert`, say one short line when a value is too large, with Node's own verdict; `partialDeepStrictEqual` on a large value that is not a plain object or array fails with one line instead (assert on its parts). The walk that decides "too large" counts values, depth, items, strings, symbol descriptions, keys, error messages and stacks, function and constructor names and `Symbol.toStringTag`; it cannot foresee everything Node prints, and an `AssertionError` that a test builds itself with large `actual` and `expected` is not bounded. The runner's caps catch what it misses, which is why they stay. The runner stops any test process over 2,048 MB, or all of them together over three times that (never more than the memory there is) (`POP_UI_TEST_MEMORY_MB` and `POP_UI_TEST_TOTAL_MB` change the caps), and its group even if the runner itself is killed. Still compare elements with `same()` from `src/react/safe-assert.test-helper.ts`, `assert.ok(a === b)`, or a property (an id, a tag name).

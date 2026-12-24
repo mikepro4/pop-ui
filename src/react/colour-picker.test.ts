@@ -539,7 +539,7 @@ test('no input of the browser’s for a colour is in it, at a desk or under a fi
     cleanup();
   }
   const here = new URL('./', import.meta.url);
-  const parts = readdirSync(here).filter((name) => name.endsWith('.ts') && !/\.test(-helper)?\.ts$/.test(name));
+  const parts = readdirSync(here).filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !/\.test(-helper)?\.ts$/.test(name));
   assert.deepEqual(parts.filter((name) => /type(:|=)\s*['"]color['"]/.test(readFileSync(new URL(name, here), 'utf8'))), [], 'nor in any part of POP UI');
 });
 

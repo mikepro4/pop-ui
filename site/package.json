@@ -1,0 +1,15 @@
+{
+  "name": "pop-ui-site",
+  "private": true,
+  "description": "What ui.poppp.design is built with, and nothing of the package's: React is the one the repository is tested with.",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.3"
+  }
+}

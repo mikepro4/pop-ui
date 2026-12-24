@@ -454,7 +454,7 @@ test('every part that takes a menu is held to it here', () => {
   const dir = new URL('./', import.meta.url);
   // `menu?: … | false` or `menu?(…)` among its props; a bar's is required. What a talk hands down to its turns is the talk's,
   // and what the presses on a picture ask of its parts is no prop.
-  const takes = readdirSync(dir).filter((file) => file.endsWith('.ts') && !file.includes('.test') && /^\s+menu(\?\(|\?: (false|readonly MenuEntry)|: readonly MenuEntry\[\];$)/m.test(readFileSync(new URL(file, dir), 'utf8')));
+  const takes = readdirSync(dir).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts') && !file.includes('.test') && /^\s+menu(\?\(|\?: (false|readonly MenuEntry)|: readonly MenuEntry\[\];$)/m.test(readFileSync(new URL(file, dir), 'utf8')));
   assert.deepEqual(
     takes.filter((file) => !ALWAYS.includes(file)).sort(),
     [...new Set(PARTS.map(({ file }) => file)), 'panel-group.ts', 'focus-point.ts', 'talk-turns.ts', 'canvas-press.ts'].sort(),

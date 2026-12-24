@@ -119,10 +119,10 @@ test('createIcon draws your own mark in the same svg, filled when asked', () => 
 
 test('the data, the markup and the shapes import no React; only the components do', () => {
   const dir = new URL('./', import.meta.url);
-  const react = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && /from 'react/.test(readFileSync(new URL(f, dir), 'utf8')));
+  const react = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && !f.endsWith('.test.ts') && /from 'react/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(react.sort(), ['icon.ts', 'shape-glyph.ts']);
   // icons.ts reaches React only through icon.ts; nothing is a client component (icons render on the server).
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts'))) assert.ok(!readFileSync(new URL(f, dir), 'utf8').includes("'use client'"), f);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && !x.endsWith('.spec.ts') && !x.endsWith('.test.ts'))) assert.ok(!readFileSync(new URL(f, dir), 'utf8').includes("'use client'"), f);
   // Each component is a call marked pure, so a bundler drops the icons nobody imports.
   const icons = readFileSync(new URL('./icons.ts', dir), 'utf8');
   assert.equal((icons.match(/\/\* @__PURE__ \*\/ drawn\(/g) ?? []).length, ICON_NAMES.length);

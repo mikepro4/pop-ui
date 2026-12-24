@@ -76,3 +76,8 @@ jobs:
 
       - name: The checks of dist/
         run: npm run test:dist
+
+      # The site as the host builds it after a merge. There a page that cannot be built leaves the first page alone;
+      # here it fails, so that it is seen before.
+      - name: The site
+        run: npm ci --prefix site --ignore-scripts && npm run site

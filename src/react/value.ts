@@ -31,7 +31,8 @@ import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } fro
 export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValueInside, type ValueCore, type ValueInside } from './use-value.ts';
 
-/** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
+/** The states. What the value is stands on the element as data-state (hover, pressed and focus are the stylesheet's to
+ *  know); never invented by a consumer. */
 export type ValueState =
   | 'rest'
   | 'hover'
