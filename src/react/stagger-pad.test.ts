@@ -1141,6 +1141,11 @@ test('the easings a team keeps are on a shelf of its whole library, by the teamâ
   await act(async () => dom.document.querySelector<HTMLElement>('.pu-easelibrary__option')!.click());
   assert.equal(s.probe.commits.at(-1)!.value.pace, brand);
   assert.match(said(), /, brand$/);
+  const all = (more: { ownInAll?: boolean }): string | null => {
+    cleanup();
+    return mountStagger('C', START, { house: [{ name: 'Brand', ease: brand }], ...more }).t.q('.pu-easelibrary__all').textContent;
+  };
+  assert.deepEqual([all({}), all({ ownInAll: true })], ['All 58', 'All 59']);
 });
 
 test('an applicationâ€™s own paces and the ones it allows: on their shelf and called by their names, and nothing else is offered', async () => {

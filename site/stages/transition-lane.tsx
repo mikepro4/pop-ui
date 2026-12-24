@@ -68,7 +68,7 @@ export default function Film() {
 export const stage: StageOf = {
   start: { selected: 'interview', overlap: true },
   also: { overlap: 'ScenesView' },
-  first: ['selected', 'overlap', 'own', 'house', 'houseName', 'allows'],
+  first: ['selected', 'overlap', 'own', 'house', 'houseName', 'ownInAll', 'tapKeeps', 'allows'],
   knobs: { own: { named: ['house'] }, house: { named: ['house'] }, allows: { named: ['calm'] }, selected: { options: ['interview', 'reception', 'group', null] } },
   inCode: { joins: 'The transitions, each by the scene it comes after.', kinds: 'The kinds you offer.' },
   wide: true,

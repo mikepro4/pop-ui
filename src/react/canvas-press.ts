@@ -160,12 +160,16 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
     travelled: boolean;
     /** A menu of the picture's was asked for while it was down. */
     held: boolean;
+    /** The browser has taken its pointer away: no release of it comes. */
+    gone: boolean;
     stop(): void;
   };
   let press: Press | null = null;
   /** The picture is being taken off the page. */
   let isGoing = false;
   let coming: PointerEvent | null = null;
+  /** Ends the hearing of whether its pointer is taken away. */
+  let unhear = (): void => {};
   /** The pen on the picture, and what listens for its lift: while it is down, fingers are a palm. */
   let pen: { id: number; stop(): void } | null = null;
   let two = false;
@@ -310,7 +314,7 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
     onPress(at) {
       // One whose end was never heard at all.
       over();
-      const event = coming;
+      const [event, stop] = [coming, unhear];
       const touch = at.pointerType === 'touch';
       const from = event && spotAt({ x: event.clientX, y: event.clientY }, at, touch);
       if (!event || !area || !from) return;
@@ -333,7 +337,8 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
         doubled: false,
         travelled: false,
         held: false,
-        stop: () => {},
+        gone: false,
+        stop,
       };
       const moved = (e: PointerEvent): void => {
         if (e.pointerId !== p.id) return;
@@ -371,6 +376,7 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
       view.addEventListener('pointercancel', lost, true);
       view.addEventListener('blur', lost);
       p.stop = () => {
+        stop();
         view.cancelAnimationFrame(p.frame);
         view.removeEventListener('pointermove', moved, true);
         view.removeEventListener('keydown', keyed, true);
@@ -449,9 +455,10 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
       if (press === p) over();
     },
     onCancel(gesture) {
-      // Its pointer is down still, and the release would be a click on what is round the picture. (Gone, it leaves nothing.)
+      // While its pointer is down still, the release would be a click on what is round the picture. (A picture that goes leaves
+      // nothing.)
       const view = area?.ownerDocument.defaultView;
-      if (press && view && !isGoing) guardGivenUp(view, press.id);
+      if (press && !press.gone && view && !isGoing) guardGivenUp(view, press.id);
       // What the hand has moved is given back first, as it found it; then the picture goes where it has been asked to.
       press?.owner?.cancel?.(gesture);
       over();
@@ -477,9 +484,19 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
     if (event.pointerType === 'pen') takePen(event.pointerId, area.ownerDocument.defaultView!);
     // A zoom still easing is there: the press is on the picture as it stands.
     surface.land();
+    const before = press;
     coming = event;
+    // Heard before the engine, which gives the drag up by the same event.
+    const view = area.ownerDocument.defaultView!;
+    const gone = (e: PointerEvent): void => {
+      if (press && e.pointerId === press.id) press.gone = true;
+    };
+    view.addEventListener('pointercancel', gone, true);
+    unhear = () => view.removeEventListener('pointercancel', gone, true);
     drag.press(event, area);
     coming = null;
+    // No press has come of it.
+    if (!press || press === before) unhear();
   };
   const takePen = (id: number, view: Window): void => {
     pen?.stop();

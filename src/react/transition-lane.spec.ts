@@ -41,6 +41,10 @@ export type TransitionLaneProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library, as EaseLibrary's: whether All holds those and the person's own too, and whether
+   *  one press on a tile takes it. */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   /** The transitions, each by the scene it comes after; a cut that is not named is a plain one. */
   joins: readonly Join[];
   /** The kinds you offer, for their names and to choose among. */
@@ -159,7 +163,7 @@ export type TransitionsMessages = {
     'A chip’s body moves its cut when onCutCommit is given: what one scene gains the other loses, so nothing after them moves. A scene keeps at least twice its longest transition.',
     'With a tempo, a cut within 6 px of a beat of the film as it plays lands on it, by where its scene ends, unless ⌃ or ⇧ is held; your own snapping (ScenesView’s snap) is asked first, and is told the keys held.',
     'A kind or an easing rested on is tried on the chip and told by onPreview, which is told null when what was is back; a press keeps it, one commit. A kind given to a plain cut gives it half a second, or as much of it as its scenes allow.',
-    '`own`, easings of your own with their names, are in its libraries, each called by its name. `house`, the easings a team keeps, are on a shelf of their own in them, called `houseName` (“House”), and by their names too. `allows` says of an easing whether a transition may have it: one that may not is in no library and no quick pick, has no line in the menu and is not pasted, and a cut given its first length begins with one that may. A curve made by hand is told as ever, for your onJoinsCommit to refuse.',
+    '`own`, easings of your own with their names, are in its libraries, each called by its name. `house`, the easings a team keeps, are on a shelf of their own in them, called `houseName` (“House”), and by their names too. With `ownInAll` (a draft) All holds those and your own too, and with `tapKeeps` (a draft) one tap on a tile takes an easing, as in EaseLibrary. `allows` says of an easing whether a transition may have it: one that may not is in no library and no quick pick, has no line in the menu and is not pasted, and a cut given its first length begins with one that may. A curve made by hand is told as ever, for your onJoinsCommit to refuse.',
     'POP UI ships no kinds and plays nothing: onPlay asks you to play a cut, from a second before it to a second after.',
     'Right click, a long press or ⇧ F10 opens its menu: length and easing, the kind, play, longer or shorter by a frame, the cut a frame earlier or later, on the beat, and no transition; only what you let be changed is there. menu(join, lines) changes it.',
     'Never: a hue at rest but the beat’s dot (colour is for what is chosen); a transition longer than its scenes allow; a second gesture while a hand has hold of the film.',

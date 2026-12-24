@@ -568,6 +568,19 @@ test('its words are the application’s where it gives them: the names, the reas
   assert.match(app.said(), /^Harter Schnitt/);
 });
 
+test('under a finger one tap on a tile takes an easing where it is asked to (tapKeeps), and All holds the team’s too (ownInAll); not asked, neither', async () => {
+  for (const asked of [true, false]) {
+    const app = openLane({ round: touch, lane: { house: [{ name: 'Brand', ease: 'cubic-bezier(0.3, 0, 0.1, 1)' }], ...(asked ? { ownInAll: true, tapKeeps: true } : {}) } });
+    await app.focus('a');
+    await app.key('e');
+    assert.deepEqual([all('.pu-easelibrary[data-layout="sheet"]').length, Boolean(option('Brand'))], [1, asked]);
+    app.news();
+    await click(option(asked ? 'Brand' : 'Out, expo'));
+    assert.deepEqual(plain(app.news()), asked ? ['Transition easing: a dissolve 12 cubic-bezier(0.3, 0, 0.1, 1)'] : []);
+    cleanup();
+  }
+});
+
 test('the easings a team keeps are on a shelf of the card’s library, by the team’s name, and are called by their names', async () => {
   const brand = 'cubic-bezier(0.3, 0, 0.1, 1)';
   const app = openLane({ lane: { house: [{ name: 'Brand', ease: brand }], houseName: 'Studio' } });
