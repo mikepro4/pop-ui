@@ -279,7 +279,8 @@ export function joinHands(read: () => JoinsNow): JoinHands {
     room(what, scene) {
       if (held?.what === what && held.cut.scene.id === scene) {
         limit(held);
-        return { back: held.back, on: held.on };
+        const { back, on } = held;
+        return { back, on };
       }
       const cut = cutOf(scene);
       return cut ? roomOf(what, cut) : { back: 0, on: 0 };
