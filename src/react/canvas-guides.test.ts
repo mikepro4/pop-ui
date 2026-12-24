@@ -273,12 +273,14 @@ test('a guide the application takes away while it is moved, or the leave to move
 
   for (const end of ['set', 'hush'] as const) {
     const by = stage();
+    line('up').focus();
     await drag([onPage(at(1000, 900)), onPage(at(1100, 900))], {}, false);
     if (end === 'set') by.set([FLAT]);
     else by.hush();
     await move(onPage(at(1200, 900)));
     await up(onPage(at(1200, 900)));
     assert.deepEqual([by.commits, by.cancels, dom.document.querySelector('[data-held]')], [[], [end === 'set' ? [FLAT] : GUIDES], null], end);
+    assert.equal(active(), end === 'set' ? ruler('y') : line('up'), 'the keyboard is where it is after the arrows');
     cleanup();
   }
 });

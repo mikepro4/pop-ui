@@ -46,7 +46,7 @@ const declarations = globSync('dist/**/*.d.ts', { cwd: root }).map((file) => bar
 const members = new Set([...declarations.matchAll(/(?<![\w.])(?:readonly )?([A-Za-z]\w*)\??(?=\s*[:(])/g)].map(([, name = '']) => name));
 
 /** Not of the package: the language's, the browser's, a file's or a shell's. */
-const ELSEWHERE = new Set('rgb true dark light false null type string number void boolean unknown document activeElement blur key style aria hidden html div body env node npm install spec ts tsx css md react React dom link id undo redo from value'.split(' '));
+const ELSEWHERE = new Set('rgb true dark light false null type string number void boolean unknown document activeElement blur key style aria hidden html div body env node npm install spec ts tsx css md react React dom link id undo redo from value reset theme base prefix source'.split(' '));
 
 /** Every import of the package in a text is of names its entry gives. @param {string} text @param {string} where */
 function imports(text, where) {

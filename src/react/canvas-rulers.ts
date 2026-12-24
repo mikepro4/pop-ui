@@ -293,9 +293,8 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
     const isByKeys = steps.cancel();
     if (!isByKeys) presses.cancel();
     lost = false;
-    if (!isByKeys) return;
     // The key is down still, and is no other thing's.
-    if (pressed) guardHeldKey(pressed);
+    if (isByKeys && pressed) guardHeldKey(pressed);
     const doc = surface.element?.ownerDocument;
     if (isLost && doc && (!doc.activeElement || doc.activeElement === doc.body)) toRuler(axis);
   };

@@ -1,7 +1,7 @@
 // What an agent is given to read: /start.md, which is a skill as it stands, and the page of the agents as text.
 import { AGENTS, AGENTS_PAGE, BRING, BRING_TAILWIND, KEEP_CODE, LINE, promptFor, SKILL, START, TEXTS } from './agents.ts';
 import { contractsOf, ONE_HISTORY, STEP } from './contracts.ts';
-import { OWN_RESET, PACKAGE, RESETS, SITE, WITH_TAILWIND } from './sections.ts';
+import { KEEP_OPTIONS, OWN_RESET, PACKAGE, RESETS, SITE, WITH_TAILWIND } from './sections.ts';
 import { install, WARNING, type Setup } from './twin.ts';
 
 const FENCE = '```';
@@ -23,9 +23,9 @@ export function startOf(setup: Setup): string {
     '2. The project needs React 19 or later and `react-dom`. The package does not bring them.',
     '3. Import the styles once, at the root:',
     fenced('ts', BRING),
-    `   ${RESETS} With Tailwind 4, do not import them there. Put this at the head of the project’s stylesheet, in place of its own import of Tailwind:`,
+    `   ${RESETS} With Tailwind 4, leave out the import above. The project’s stylesheet begins so, and nothing else imports either:`,
     fenced('css', WITH_TAILWIND),
-    `   ${OWN_RESET}`,
+    `   ${KEEP_OPTIONS} ${OWN_RESET}`,
     '4. The theme is `data-theme`, `dark` or `light`, on the root element, and dark with none. If the project sets it already, leave it. If not, set it to the theme its pages have, and where they follow the system, change it as the system changes: white words are lost on a white page.',
     '   Set no `data-density` on the root. With none, the parts are as dense as an editor at a desk, and as large as a finger asks where the pointer is one. A density set there takes the second away. No part takes a size.',
     '5. With React Server Components (Next.js), a file that draws a part begins with `\'use client\'`.',
@@ -67,7 +67,7 @@ export function agentsTwin(setup: Setup): string {
     `# ${page.name}`, page.lead,
     '## The prompt', fenced('text', promptFor()),
     `## ${page.keep}`, page.keepSays, fenced('sh', KEEP_CODE), `${AGENTS.flatMap((one) => (one.was ? [`${one.name} was ${one.was}`] : [])).join(', and ')}.`,
-    `## ${page.hand}`, page.handText, fenced('sh', install(setup.version)), page.handThen, fenced('ts', BRING), BRING_TAILWIND, fenced('css', WITH_TAILWIND),
+    `## ${page.hand}`, page.handText, fenced('sh', install(setup.version)), page.handThen, fenced('ts', BRING), BRING_TAILWIND, fenced('css', WITH_TAILWIND), KEEP_OPTIONS,
     `## ${page.other}`, page.otherSays, fenced('text', LINE),
     `## ${page.reads}`, TEXTS.map((one) => `- [${one.name}](${SITE}${one.href}): ${one.text}`).join('\n'),
   ].join('\n\n') + '\n';

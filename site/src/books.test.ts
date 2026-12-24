@@ -21,7 +21,7 @@ import { contractsOf, ONE_HISTORY, STEP } from './contracts.ts';
 import { FoundationsPage, TokensPage } from './foundations-page.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart, YOURS, YOURS_CODE } from './foundations.ts';
 import { LIVES } from './lives.ts';
-import { OWN_RESET, WITH_TAILWIND } from './sections.ts';
+import { KEEP_OPTIONS, OWN_RESET, WITH_TAILWIND } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 import { agentsTwin, startOf } from './start.ts';
 import { PUBLIC, withYours } from './tokens.ts';
@@ -138,7 +138,7 @@ test('what an agent is given: a skill as it stands, the lines and addresses it n
   // What would undo what a project has: a density at the root takes a finger's sizes away, and a theme is the project's to set.
   assert.doesNotMatch(start, /data-density=|<html/);
   // The order of the layers stands before what it orders, and the layer it names is the one the styles are in.
-  assert.ok(start.includes(WITH_TAILWIND) && /^@layer [^;]*\bbase, pop-ui, components, utilities;\n/.test(WITH_TAILWIND) && start.includes(OWN_RESET));
+  assert.ok(start.includes(WITH_TAILWIND) && start.includes('import your own before any') && start.includes(KEEP_OPTIONS) && /^@layer [^;]*\bbase, pop-ui, components, utilities;\n/.test(WITH_TAILWIND) && start.includes(OWN_RESET));
   assert.ok(start.includes(STEP) && start.includes(ONE_HISTORY));
 
   const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };

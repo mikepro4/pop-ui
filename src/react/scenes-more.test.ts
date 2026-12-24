@@ -154,6 +154,22 @@ test('another scene opened, the keys are on it and no longer where ⇧ and the a
   assert.equal(app.told.at(-1), 'open scene-21');
 });
 
+test('with nobody to hear onPeek a mouse over the strip measures nothing', async () => {
+  const app = openFilm({ open: 'scene-3', alone: true });
+  const tile = app.tile(5);
+  const x = app.at(5).middle;
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const { getBoundingClientRect } = proto;
+  let measured = 0;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    measured += 1;
+    return getBoundingClientRect.call(this);
+  };
+  await act(async () => void tile.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, buttons: 0, clientX: x, clientY: 4 })));
+  proto.getBoundingClientRect = getBoundingClientRect;
+  assert.equal(measured, 0);
+});
+
 test('onPeek tells the moment of the film under a resting mouse, in a Timeline and alone: once a frame, null as a press begins, as it leaves and as it is folded; no finger has one', async () => {
   for (const alone of [false, true]) {
     const told: (number | null)[] = [];

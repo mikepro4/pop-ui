@@ -315,6 +315,8 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const [tellPeek] = useState(() => peekTeller(() => latest.current.onPeek));
   const peek = (event: ReactPointerEvent<HTMLElement>): void => {
     if (event.pointerType !== 'mouse') return;
+    // Nobody asks: nothing is measured, and what was told is no more.
+    if (!latest.current.onPeek) return tellPeek(null, null);
     const el = event.currentTarget;
     const box = el.getBoundingClientRect();
     const x = (event.clientX - box.left) / (el.offsetWidth && box.width ? box.width / el.offsetWidth : 1);

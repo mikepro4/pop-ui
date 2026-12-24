@@ -95,7 +95,11 @@
       translate: 0 calc(var(--pu-toast-y) + 4px);
       transition-duration: var(--pu-duration-open), var(--pu-duration-close);
       transition-delay: 0s;
-      pointer-events: none;
+
+      /* One whose time ran out is still there for a press that was on its way to it. */
+      &:not([data-late]) {
+        pointer-events: none;
+      }
     }
 
     & > .pu-spinner,

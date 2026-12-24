@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { ICON_NAMES, SHAPE_GROUPS, SHAPE_GLYPHS } from '../../src/icons/index.ts';
 import { STYLES_DIR } from '../../scripts/styles/css.ts';
-import { OWN_RESET, PACKAGE, RESETS, WITH_TAILWIND, type Block, type Part } from './sections.ts';
+import { KEEP_OPTIONS, OWN_RESET, PACKAGE, RESETS, WITH_TAILWIND, type Block, type Part } from './sections.ts';
 import { besides, DENSITIES, HEADS, inBothThemes, inEachDensity, inWords, PUBLIC, readsAt, tokenOf, withLessMotion, type Across, type Token } from './tokens.ts';
 
 /** How a table shows what it lists. */
@@ -75,8 +75,11 @@ ${lines({ ...YOURS.dark, ...YOURS.both })}}
 [data-theme='light'] {
 ${lines(YOURS.light)}}`;
 
+const sheet = readFileSync(`${STYLES_DIR}index.css`, 'utf8');
+/** What it names before its own, for a page whose own order comes too late. */
+const before = (/^@layer ([^;]+), pop-ui;/m.exec(sheet)?.[1]?.split(', ') ?? []).map((name) => `\`${name}\``);
 /** The layers of the cascade as index.css orders them. */
-const cascade = /^@layer (pop-ui\.[^;]+);/m.exec(readFileSync(`${STYLES_DIR}index.css`, 'utf8'))?.[1]?.split(', ') ?? [];
+const cascade = /^@layer (pop-ui\.[^;]+);/m.exec(sheet)?.[1]?.split(', ') ?? [];
 
 const EXPLAINED: Readonly<Record<string, string>> = {
   'pop-ui.reset': 'Boxes sized to their border, on POP UI’s own elements alone.',
@@ -180,9 +183,11 @@ function build(): Foundation {
           table('stack', 'one', take(/^z-/), 'On the screen'),
           { kind: 'text', text: 'In the cascade POP UI keeps to layers of its own. From the weakest to the strongest:' },
           { kind: 'rows', heads: ['Layer', 'What it holds'], rows: [...cascade.map((name) => ({ name: `\`${name}\``, text: EXPLAINED[name] ?? '' })), { name: 'Your own', text: 'A rule outside a layer wins over all of them, without `!important`.' }] },
-          { kind: 'text', text: `${RESETS} With Tailwind 4 this is the head of your stylesheet, and the only place that imports either:` },
+          { kind: 'text', text: `${RESETS} With Tailwind 4 it begins so, and nothing else imports either:` },
           { kind: 'code', language: 'css', code: WITH_TAILWIND },
+          { kind: 'text', text: KEEP_OPTIONS },
           { kind: 'text', text: OWN_RESET },
+          { kind: 'text', text: `Where POP UI’s stylesheet is the first after all, it names ${before.join(', ').replace(/, (?=[^,]*$)/, ' and ')} before \`pop-ui\`, and no other. A layer of another name has to be named in a stylesheet that loads before it.` },
         ],
       },
       {

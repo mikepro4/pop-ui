@@ -46,7 +46,7 @@ export const keepLine = (folder: Agent['folder']): string => `curl -fsSL --creat
 export const LINE = `Before you work on this project’s editor, read ${START}.`;
 
 export const BRING = `import '${PACKAGE}/styles.css';`;
-export const BRING_TAILWIND = 'With Tailwind 4, not there but at the head of your stylesheet:';
+export const BRING_TAILWIND = 'With Tailwind 4, leave that out. Your stylesheet begins so, and is imported before any other:';
 
 export const AGENTS_PAGE = {
   name: 'Agents',

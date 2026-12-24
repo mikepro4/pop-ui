@@ -38,13 +38,17 @@ export type Part = { slug: string; spec: Spec; elsewhere?: Readonly<Record<strin
 export const PACKAGE = '@mikepro4/pop-ui';
 export const SITE = 'https://ui.poppp.design';
 
-/** What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite, with its imports in either order. */
+/**
+ * What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite. It is right for every version of
+ * the package as long as it is the first to load: the first sheet a page loads settles the order of its layers.
+ */
 export const WITH_TAILWIND = `@layer theme, base, pop-ui, components, utilities;
 @import 'tailwindcss';
 @import '${PACKAGE}/styles.css';`;
 /** What it is for, said wherever it stands. */
-export const RESETS = 'What resets bare elements has to come before `pop-ui`, or buttons lose their ground, corners and padding.';
-export const OWN_RESET = 'Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer, wherever it is imported.';
+export const RESETS = 'What resets bare elements has to come before the layer `pop-ui`, or buttons lose their ground, corners and padding. The first stylesheet a page loads settles the order of its layers, so import your own before any that brings POP UI’s, with the order as its first line.';
+export const KEEP_OPTIONS = 'Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`.';
+export const OWN_RESET = 'Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3’s is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.';
 
 /** The parts by what they do in an editor, not by what kind of control they are. Each part stands under one. */
 export const JOBS: readonly { id: string; name: string; says: string; families: readonly string[] }[] = [

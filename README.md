@@ -34,7 +34,7 @@ npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4
 The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, what a large piece still waits for, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.8/mikepro4-pop-ui-0.2.0-rc.8.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.9/mikepro4-pop-ui-0.2.0-rc.9.tgz
 ```
 
 ```tsx
@@ -57,7 +57,7 @@ export function Editor() {
 }
 ```
 
-Import the styles once, at the root. What resets bare elements has to come before their cascade layer, `pop-ui`, or buttons lose their ground, corners and padding. With Tailwind 4, import both from your stylesheet and from nowhere else, under the order of the layers:
+Import the styles once, at the root. What resets bare elements has to come before their cascade layer, `pop-ui`, or buttons lose their ground, corners and padding. The first stylesheet a page loads settles the order of its layers, so import your own before any that brings POP UI's, with the order as its first line. With Tailwind 4 it begins so, and nothing else imports either:
 
 ```css
 @layer theme, base, pop-ui, components, utilities;
@@ -65,7 +65,9 @@ Import the styles once, at the root. What resets bare elements has to come befor
 @import '@mikepro4/pop-ui/styles.css';
 ```
 
-Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer, wherever it is imported. The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
+Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3's is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
+
+The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
 
 A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
 

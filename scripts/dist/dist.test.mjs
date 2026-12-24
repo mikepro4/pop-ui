@@ -33,15 +33,23 @@ const built = existsSync(dist) ? walk(dist) : [];
 const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
 const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
 
-test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and the stylesheets as they are', () => {
+test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and every stylesheet', () => {
   assert.ok(built.length > 0, 'dist/ is missing: run npm run build');
   const js = built.filter((f) => f.endsWith('.js')).sort();
   assert.deepEqual(js, sources.map((f) => f.replace(/\.ts$/, '.js')).sort());
   for (const f of js) assert.ok(built.includes(f.replace(/\.js$/, '.d.ts')), `${f} has no .d.ts`);
   assert.ok(!built.some((f) => /\.test\.|test-helper/.test(f)), 'no test is built');
   const css = walk(src).filter((f) => f.endsWith('.css'));
-  for (const f of css) assert.equal(read(f), readFileSync(path.join(src, f), 'utf8'), f);
   assert.deepEqual(built.filter((f) => f.endsWith('.css')), css);
+});
+
+// The first sheet a page loads settles the order of its layers, and an application may load any of these first: from a script
+// that runs before its own stylesheet, POP UI alone was enough to let Tailwind's reset take a button's ground away.
+test('every stylesheet begins with the order of the layers, and is the source’s after it', () => {
+  const order = '@layer reset, theme, base, pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;\n';
+  for (const f of built.filter((one) => one.endsWith('.css'))) assert.equal(read(f), (f === 'styles/index.css' ? '' : order) + readFileSync(path.join(src, f), 'utf8'), f);
+  const [first, second] = read('styles/index.css').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((line) => line.trim());
+  assert.deepEqual([first, second], ['@layer reset, theme, base, pop-ui;', '@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;']);
 });
 
 test('"use client" stays at the head of every client file, and of every react file that uses a hook', () => {
@@ -916,9 +924,10 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it. Confirm is
   // 32581 and useConfirm, which holds it, 33008: what a key pressed in what they hold may do, a change of its own, takes
   // nearly all the room they had, so both have 3 per cent more.
+  // The Toaster is 36929 with a press caught as a toast's time runs out, and stopped to its end just after.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 36800, Badge: 1450, EmptyState: 820 };
+  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 37300, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1114,16 +1123,18 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its button and its tooltip, the spinner, the family's words: 11163 measured, 1.6 kB of it Steps alone.
-    Steps: 11850,
+    // Its button and its tooltip, the spinner, the family's words: 11163 measured, 1.6 kB of it Steps alone. With a press
+    // on its way to Stop followed to its end: 11871.
+    Steps: 12100,
     // Its button; the tooltip of a title that is cut, and its menu: 30807 measured, 2.7 kB of it JobRows alone.
     // With one answer to a finger held still, and keys that end at a button: 32003.
     JobRows: 33700,
     // RestOptions (29989), and over it the window, the strip under a finger, the matcher of keys and the words: 36505
     // measured.
     ChoiceTurn: 39600,
-    // The three above are kinds of its turns, and it carries them: 48756 measured, 8.7 kB of it the talk alone.
-    Talk: 51700,
+    // The three above are kinds of its turns, and it carries them: 48756 measured, 8.7 kB of it the talk alone. 51795 with
+    // the same.
+    Talk: 52300,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
