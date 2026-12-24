@@ -33,54 +33,86 @@ export const SEEN = {
 };
 
 /** What is wrong where a part has neither a stage nor a sentence, or both, or its sentence leads nowhere. */
-export function shownBy(/** @type {readonly { slug: string }[]} */ parts, /** @type {{ has(slug: string): boolean }} */ stages, seen = SEEN) {
+export const shownBy = (/** @type {readonly { slug: string }[]} */ parts, /** @type {{ has(slug: string): boolean }} */ stages, seen = SEEN) => unseen(parts, stages, seen).map(([, why]) => why);
+
+/** The same, each with the part it is said of. @returns {[slug: string, why: string][]} */
+function unseen(/** @type {readonly { slug: string }[]} */ parts, /** @type {{ has(slug: string): boolean }} */ stages, seen = SEEN) {
   const slugs = new Set(parts.map((one) => one.slug));
   return [
-    ...parts.flatMap(({ slug }) => (stages.has(slug) ? (seen[slug] ? [`${slug} has a stage, and a sentence in SEEN (site/stages.mjs) that says it has none`] : []) : seen[slug] ? [] : [`${slug} cannot be tried: give it a stage (site/stages/${slug}.tsx) or, where it shows nothing by itself, a sentence that says where it is seen (SEEN, site/stages.mjs)`])),
-    ...Object.entries(seen).flatMap(([slug, says]) => [
-      ...(slugs.has(slug) ? [] : [`SEEN (site/stages.mjs) names ${slug}, and no part has this name`]),
-      ...[...says.matchAll(/\{([^}]*)\}/g)].flatMap(([, to = '']) => (stages.has(to) ? [] : [`SEEN (site/stages.mjs): ${slug} is not seen in ${to}, which has no stage`])),
-    ]),
+    ...parts.flatMap(({ slug }) => /** @type {[string, string][]} */ (stages.has(slug) ? (seen[slug] ? [[slug, `${slug} has a stage, and a sentence in SEEN (site/stages.mjs) that says it has none`]] : []) : seen[slug] ? [] : [[slug, `${slug} cannot be tried: give it a stage (site/stages/${slug}.tsx) or, where it shows nothing by itself, a sentence that says where it is seen (SEEN, site/stages.mjs)`]])),
+    ...Object.entries(seen).flatMap(([slug, says]) => /** @type {[string, string][]} */ ([
+      ...(slugs.has(slug) ? [] : [[slug, `SEEN (site/stages.mjs) names ${slug}, and no part has this name`]]),
+      ...[...says.matchAll(/\{([^}]*)\}/g)].flatMap(([, to = '']) => (stages.has(to) ? [] : [[slug, `SEEN (site/stages.mjs): ${slug} is not seen in ${to}, which has no stage`]])),
+    ])),
   ];
 }
 
 /** The slugs that have a stage. */
-export const stageNames = () => globSync('stages/*.tsx', { cwd: here }).map((file) => path.basename(file, '.tsx')).sort();
+export const stageNames = (dir = 'stages') => globSync(`${dir}/*.tsx`, { cwd: here }).map((file) => path.basename(file, '.tsx')).sort();
 
 /**
  * Every stage, checked against the props of its part. `Stage` is the drawing of one and `parts` what stands on each: both from the
- * one bundle, so that they share what the panel holds.
+ * one bundle, so that they share what the panel holds. One that is wrong stops them all, unless there is a `left` to write it
+ * into: then the others are read without it.
  * @param {readonly import('./src/sections.ts').Part[]} parts
+ * @param {Map<string, string>} [left]  why a page cannot be made, by its name
+ * @param {string} [dir]  where they stand, from this folder
  */
-export async function readStages(parts) {
-  const names = stageNames();
-  const entry = [`export { Stage } from './src/stage.ts';`, ...names.map((name, i) => `import * as s${i} from './stages/${name}.tsx';`), `export const files = { ${names.map((name, i) => `${JSON.stringify(name)}: s${i}`).join(', ')} };`].join('\n');
-  const outfile = path.join(here, '.made', `stages-${process.pid}.mjs`);
-  await build({ ...BUNDLE, stdin: { contents: entry, resolveDir: here, loader: 'ts' }, outfile });
-  /** @type {{ Stage: typeof import('./src/stage.ts').Stage, files: Record<string, { default: import('react').ComponentType, stage: StageOf }> }} */
-  const { Stage, files } = await import(`${pathToFileURL(outfile).href}?${Date.now()}`);
+export async function readStages(parts, left, dir = 'stages') {
+  let names = stageNames(dir);
+  const { Stage, files } = await opened(names, dir).catch(async (error) => {
+    if (!left) throw error;
+    const had = left.size;
+    for (const name of names) await opened([name], dir, 'silent').catch((why) => left.set(`components/${name}`, `its stage cannot be read: ${reason(why)}`));
+    if (left.size === had) throw error;
+    names = names.filter((name) => !left.has(`components/${name}`));
+    return opened(names, dir);
+  });
   const specs = parts.map((one) => one.spec);
   /** @type {Map<string, Staged>} */
   const stages = new Map();
-  /** @type {string[]} */
+  /** @type {[slug: string, why: string][]} */
   const wrong = [];
   for (const [slug, { stage }] of Object.entries(files)) {
     const part = parts.find((one) => one.slug === slug);
-    if (!part) throw new Error(`site/stages/${slug}.tsx: no part has this name`);
-    const code = codeOf(readFileSync(path.join(here, 'stages', `${slug}.tsx`), 'utf8'));
+    if (!part) {
+      wrong.push([slug, `site/stages/${slug}.tsx: no part has this name`]);
+      continue;
+    }
     /** @type {import('./src/panel-of.ts').Knob[]} */
     let knobs = [];
+    let code = '';
     try {
+      code = codeOf(readFileSync(path.join(here, dir, `${slug}.tsx`), 'utf8'));
       knobs = panelOf(slug, part.spec, specs, stage, heldBy(code));
     } catch (error) {
-      wrong.push(error instanceof Error ? error.message : String(error));
+      wrong.push([slug, reason(error)]);
+      continue;
     }
     stages.set(slug, { code, knobs, first: stage.first.length, start: stage.start, ...(stage.touch ? { touch: stage.touch } : {}), ...(stage.width ? { width: stage.width } : {}), ...(stage.height ? { height: stage.height } : {}), ...(stage.wide ? { wide: stage.wide } : {}) });
   }
-  wrong.push(...shownBy(parts, stages));
-  if (wrong.length) throw new Error(wrong.join('\n'));
+  wrong.push(...unseen(parts, { has: (slug) => slug in files || !!left?.has(`components/${slug}`) }));
+  if (wrong.length && !left) throw new Error(wrong.map(([, why]) => why).join('\n'));
+  for (const [slug, why] of wrong) {
+    left?.set(`components/${slug}`, why);
+    stages.delete(slug);
+  }
   return { stages, Stage, drawn: new Map(Object.entries(files).map(([slug, one]) => /** @type {const} */ ([slug, one.default]))) };
 }
+
+const reason = (/** @type {unknown} */ error) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Those stages in one bundle, as they run.
+ * @returns {Promise<{ Stage: typeof import('./src/stage.ts').Stage, files: Record<string, { default: import('react').ComponentType, stage: StageOf }> }>}
+ */
+async function opened(/** @type {readonly string[]} */ names, /** @type {string} */ dir, /** @type {'warning' | 'silent'} */ logLevel = 'warning') {
+  const entry = [`export { Stage } from './src/stage.ts';`, ...names.map((name, i) => `import * as s${i} from './${dir}/${name}.tsx';`), `export const files = { ${names.map((name, i) => `${JSON.stringify(name)}: s${i}`).join(', ')} };`].join('\n');
+  const outfile = path.join(here, '.made', `stages-${process.pid}-${(turn += 1)}.mjs`);
+  await build({ ...BUNDLE, logLevel, stdin: { contents: entry, resolveDir: here, loader: 'ts' }, outfile });
+  return await import(pathToFileURL(outfile).href);
+}
+let turn = 0;
 
 /** The code of a stage as it begins: what the page's text for programs shows. */
 export const startCode = (/** @type {Staged} */ stage) => printed(stage.code, stage.knobs.map((one) => one.name), stage.start);
