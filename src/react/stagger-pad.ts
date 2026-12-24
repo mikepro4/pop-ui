@@ -43,6 +43,10 @@ export type StaggerPadProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the library of paces, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library of paces, as EaseLibrary's: whether All holds those and the person's own too, and whether
+   *  one press on a tile takes it (a row it takes at one press anyway). */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   value: Stagger;
   onInput?(value: Stagger, gesture: string): void;
   /** One gesture's end, the whole stagger; see `ValueEvents.onCommit` (return `false` when you do not apply it). */

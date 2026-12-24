@@ -104,6 +104,10 @@ export type CurveEditorProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library, as EaseLibrary's: whether All holds those and the person's own too, and whether
+   *  one press on a tile takes it. */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; what shows and copies in the head works, and what changes an easing waits. */
   loading?: boolean;
   tracks: readonly CurveTrack[];

@@ -54,6 +54,10 @@ export type TransitionLaneProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library, as EaseLibrary's: whether All holds those and the person's own too, and whether
+   *  one press on a tile takes it. */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   /** The transitions, each by the scene it comes after; a cut that is not named is a plain one. */
   joins: readonly Join[];
   /** The kinds you offer, for their names and to choose among. */

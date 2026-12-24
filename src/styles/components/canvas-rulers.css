@@ -45,6 +45,7 @@
   /* It has the keyboard after a press and shows nothing of it, as a picture's area does. */
   .pu-canvas-rulers {
     outline: none;
+    box-shadow: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;

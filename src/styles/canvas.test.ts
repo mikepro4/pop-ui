@@ -40,6 +40,11 @@ test('a size and an angle read left to right in any page, and words of the appli
   assert.equal(decl(selection, '.pu-selection__readout', 'unicode-bidi'), 'plaintext');
 });
 
+test('what has the keyboard by a press shows no ring round the whole of it: a picture’s area, and rulers over a picture of your own', () => {
+  for (const [blocks, area] of [[canvas, '.pu-canvas'], [of('components/canvas-rulers.css'), '.pu-canvas-rulers']] as const)
+    assert.deepEqual([decl(blocks, area, 'box-shadow'), decl(blocks, area, 'outline')], ['none', 'none'], area);
+});
+
 test('no words of a picture are selected by a press or a hold, but for those that are typed in on it', () => {
   const typed = canvas.find((b) => b.prelude.startsWith('.pu-canvas :is('))!;
   for (const prop of ['user-select', '-webkit-user-select']) {

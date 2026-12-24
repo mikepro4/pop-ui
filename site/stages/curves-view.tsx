@@ -70,7 +70,7 @@ export default function Curves() {
 
 export const stage: StageOf = {
   start: { active: 'opacity', mode: 'value' },
-  first: ['active', 'mode', 'library', 'own', 'house', 'houseName', 'foldBelow', 'loading', 'label'],
+  first: ['active', 'mode', 'library', 'own', 'house', 'houseName', 'ownInAll', 'tapKeeps', 'foldBelow', 'loading', 'label'],
   defaults: { library: true },
   knobs: { own: { named: ['house'] }, house: { named: ['house'] }, active: { options: ['opacity', 'climb'] }, foldBelow: { min: 100, max: 400, step: 4, unit: 'px' } },
   inCode: { tracks: 'The values, each with its keys.', defaultMode: 'The graph it begins with.', selected: 'The chosen keys; left out, the part keeps them.', defaultSelected: 'The keys chosen at first.', model: 'Another engine’s mathematics.', empty: 'What stands there for a value without keys.' },

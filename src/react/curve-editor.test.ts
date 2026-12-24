@@ -896,6 +896,22 @@ test('H gives back the curve it kept, also one that may not be chosen there; wha
   u.unmount();
 });
 
+test('under a finger one tap on a tile takes an easing where it is asked to (tapKeeps), and All holds the team’s and the person’s own (ownInAll); not asked, neither', async () => {
+  for (const asked of [true, false]) {
+    const taken: string[] = [];
+    const t = mountTree(
+      h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['b'], house: [{ name: 'Brand', ease: 'cubic-bezier(0.2, 0, 0, 1)' as Ease }], ...(asked ? { ownInAll: true, tapKeeps: true } : {}), onCommit: (c) => void taken.push(c.value[0]!.ease!) })),
+    );
+    await act(async () => {});
+    await act(async () => t.host.querySelector<HTMLElement>('.pu-curves__touch-tools [aria-label^="Every easing"]')!.click());
+    const tiles = [...dom.document.querySelectorAll<HTMLElement>('.pu-sheet .pu-easelibrary [role="option"]')];
+    assert.equal(tiles.some((one) => one.textContent!.includes('Brand')), asked);
+    await act(async () => tiles.find((one) => one.textContent!.includes(asked ? 'Brand' : 'Out, expo'))!.click());
+    assert.deepEqual(taken, asked ? ['cubic-bezier(0.2, 0, 0, 1)'] : []);
+    t.unmount();
+  }
+});
+
 test('under a finger the library of the curve editor has the application’s own easings too', async () => {
   const t = mountTree(h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['b'], own: [{ name: 'Brand', ease: 'cubic-bezier(0.2, 0, 0, 1)' as Ease }], onCommit() {} })));
   await act(async () => {});

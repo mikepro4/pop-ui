@@ -267,6 +267,29 @@ test('Esc, a lost pointer and a window that is left cancel; what is left of the 
   }
 });
 
+test('a drag the browser takes the pointer of leaves nothing to wait for its release; one given up by Esc does, until it', async () => {
+  const s = stage();
+  const watch = attachedListeners();
+  try {
+    s.take({ press: () => noted(s, 'thing') });
+    const listening = async (end: () => void): Promise<string[]> => {
+      await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+      await act(async () => end());
+      return Object.keys(watch.byType()).filter((one) => one.startsWith('window pointer') || one.endsWith('click'));
+    };
+    assert.deepEqual(await listening(() => pointer(areaOf(), 'pointercancel', 340, { y: 300 })), []);
+    assert.equal((await listening(() => key(areaOf(), 'keydown', 'Escape'))).length, 5);
+    await up({ x: 340, y: 300 });
+    await wait(400);
+    // A press that has not travelled, and one that is let go of.
+    await down({ x: 300, y: 300 });
+    await up({ x: 300, y: 300 });
+    assert.deepEqual(Object.keys(watch.byType()).filter((one) => one.startsWith('window pointer')), []);
+  } finally {
+    watch.stop();
+  }
+});
+
 test('a drag that a part refuses is nobody’s, and leaves no cursor', async () => {
   const s = stage();
   s.take({ press: () => noted(s, 'thing', { start: () => (s.heard.push('refused'), false), cursor: 'arrow' }) });

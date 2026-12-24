@@ -51,6 +51,10 @@ export type StaggerPadProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the library of paces, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library of paces, as EaseLibrary's: whether All holds those and the person's own too, and whether
+   *  one press on a tile takes it (a row it takes at one press anyway). */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   value: Stagger;
   onInput?(value: Stagger, gesture: string): void;
   /** One gesture's end, the whole stagger; see \`ValueEvents.onCommit\` (return \`false\` when you do not apply it). */
@@ -169,7 +173,7 @@ export type MotionMessages = {
     'A piece’s bar dragged sideways bends the pace through it: the pace’s balance is kept (a spring’s felt length) and its strength (a spring’s bounce) found, so that the piece starts where it was taken; where no strength reaches it, the pace holds at the nearest. A hold, steps or a curve through points becomes a plain curve. One commit.',
     'New order (Random) draws a new seed, one commit; the other orders keep the seed as it is.',
     'pullOf(pace, share) is the sum behind a pulled bar, for starts you draw yourself: called once as the hand takes hold, it gives a function that answers each place in the spread the hand comes to with the pace that starts the piece there.',
-    '`own`, easings of your own with their names, are among the paces, each called by its name. `house`, the easings a team keeps, are on a shelf of their own in the whole library, called `houseName` (“House”), and by their names too. `allows` says of a pace whether it may be chosen here: one that may not is in neither the strip nor the library, has no line in the menu, and a stagger or an easing pasted with it is said to be none. A pace made by hand (a handle, a bar) is told as ever, for your onCommit to refuse.',
+    '`own`, easings of your own with their names, are among the paces, each called by its name. `house`, the easings a team keeps, are on a shelf of their own in the whole library, called `houseName` (“House”), and by their names too. With `ownInAll` (a draft) All holds those and your own too. `tapKeeps` (a draft) is handed on; the library here is rows, which one press takes anyway. `allows` says of a pace whether it may be chosen here: one that may not is in neither the strip nor the library, has no line in the menu, and a stagger or an easing pasted with it is said to be none. A pace made by hand (a handle, a bar) is told as ever, for your onCommit to refuse.',
     'The pad draws the starts only; the pieces’ own motion is yours, placed by staggerStarts.',
     'Never: a random order that changes on every draw; a commit per move.',
   ],
