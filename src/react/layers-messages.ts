@@ -20,7 +20,7 @@ export type LayersMessages = {
   unlock: string;
   solo: string;
   nothingSelected: string;
-  /** Several chosen: "3 selected · all text". `kinds` is allKind(…) or kindsCount(…). */
+  /** Several chosen: "3 chosen · all text". `kinds` is allKind(…) or kindsCount(…). */
   selectedCount: (count: number, kinds: string) => string;
   openToSelection: string;
   foldAll: string;
@@ -83,8 +83,8 @@ export const LAYERS_MESSAGES: LayersMessages = {
   lock: 'Lock',
   unlock: 'Unlock',
   solo: 'Solo',
-  nothingSelected: 'Nothing selected',
-  selectedCount: (count, kinds) => `${count} selected · ${kinds}`,
+  nothingSelected: 'Nothing chosen',
+  selectedCount: (count, kinds) => `${count} chosen · ${kinds}`,
   openToSelection: 'Open to the selection',
   foldAll: 'Fold every group',
   openAll: 'Open every group',

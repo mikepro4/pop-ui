@@ -85,21 +85,19 @@
     white-space: nowrap;
   }
 
-  .pu-inspector__word,
-  .pu-inspector__what {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .pu-inspector__word {
+    display: flex;
     flex: 0 1 auto;
+    min-width: 0;
     font: var(--pu-weight-title) var(--pu-type) / 1.35 var(--pu-font-sans);
   }
 
-  /* Where there is no room for both, what it is gives way first. */
+  /* What it is is a word or two, and says nothing cut to half of one: the name gives way, in its middle. */
   .pu-inspector__what {
-    flex: 0 4 auto;
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--pu-ink-3);
   }
 

@@ -395,6 +395,8 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.6`: a tooltip that Esc has sent away stays away until its control is left and come back to. It came again as what was under the pointer was drawn anew, and as a menu or a popover closed by Esc gave the keyboard back to its button.
 - After `v0.2.0-rc.6`: a new toast no longer makes the older ones jump: they were a third of the way up in the first frame, and the one pushed out half of it. They set off slowly, in the same 200 ms, all together, and the new one is seen once its place is being left.
 - After `v0.2.0-rc.6`: `LibraryBrowser` says a name once: one kind alone is no longer drawn as a row of kinds under a finger and in a popover, and one head over everything that is called as the open kind, or as the chosen chip, is not written. While its things come, the places drawn for them fill the window; there were two rows.
+- After `v0.2.0-rc.6`: a long name in the inspector’s head and in the names of `Timeline` is cut in its middle, as in `Layers`, so that two that begin alike are told apart; and what the thing is stands whole beside it in the inspector ("Group", and not "Gro…").
+- After `v0.2.0-rc.6`: what is chosen is called so by every part: `messages.canvas.selected`, `messages.layers.nothingSelected` and `messages.layers.selectedCount` say "chosen", as the inspector and the timeline do. (Their names are the same.)
 
 ### Known issues
 

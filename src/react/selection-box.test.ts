@@ -297,7 +297,7 @@ test('several are one box with a line round each; the locked ones among them hav
 test('a locked thing chosen in a list is outlined, says so, and nothing changes it', async () => {
   const p = mountPicture('E', { selected: ['ground'], turn: true });
   assert.deepEqual([group().hasAttribute('data-locked'), handlesSeen(), readout()], [true, [], 'Locked']);
-  assert.equal(group().getAttribute('aria-label'), 'Background, selected. The arrow keys move it. It is locked.');
+  assert.equal(group().getAttribute('aria-label'), 'Background, chosen. The arrow keys move it. It is locked.');
   const corner = onPage(at(0, 0));
   await drag([corner, at(corner.x + 40, corner.y + 40)]);
   await act(async () => group().focus());
@@ -392,7 +392,7 @@ test('the keyboard comes to what a press chose, and goes back to the picture as 
   const p = mountPicture('E');
   await click(onPage(TITLE));
   assert.equal(focused(), 'pu-selection');
-  assert.deepEqual([group().getAttribute('role'), group().tabIndex, group().getAttribute('aria-label')], ['group', 0, 'Title, selected. The arrow keys move it.']);
+  assert.deepEqual([group().getAttribute('role'), group().tabIndex, group().getAttribute('aria-label')], ['group', 0, 'Title, chosen. The arrow keys move it.']);
   await click(onPage(GROUND));
   assert.equal(focused(), 'pu-canvas');
   // Chosen from elsewhere, in a list of layers: the keyboard stays there.
@@ -426,13 +426,13 @@ test('pressed where it is chosen already, it has the keyboard too, by a mouse an
 test('what it is called: the thing\'s name, the application\'s label, how many', () => {
   const p = mountPicture('E', { selected: ['dot'] });
   const name = (): string | null => group().getAttribute('aria-label');
-  assert.equal(name(), 'One thing, selected. The arrow keys move it.');
+  assert.equal(name(), 'One thing, chosen. The arrow keys move it.');
   p.show({ label: 'Mark' });
-  assert.equal(name(), 'Mark, selected. The arrow keys move it.');
+  assert.equal(name(), 'Mark, chosen. The arrow keys move it.');
   p.select(['title', 'photo']);
-  assert.equal(name(), 'Mark, selected. The arrow keys move them.');
+  assert.equal(name(), 'Mark, chosen. The arrow keys move them.');
   p.show({ label: undefined as never });
-  assert.equal(name(), '2 things, selected. The arrow keys move them.');
+  assert.equal(name(), '2 things, chosen. The arrow keys move them.');
 });
 
 test('⇥ goes to the next thing and says its name, and leaves the picture after the last; ⇧ ⇥ back', async () => {
@@ -446,7 +446,7 @@ test('⇥ goes to the next thing and says its name, and leaves the picture after
   assert.equal(await tab(), true);
   assert.deepEqual([p.selected(), focused()], [['photo'], 'pu-selection']);
   await wait(60);
-  assert.equal(said(), 'Photo, selected. The arrow keys move it.');
+  assert.equal(said(), 'Photo, chosen. The arrow keys move it.');
   await tab();
   await tab();
   assert.deepEqual(p.selected(), ['dot']);
@@ -492,10 +492,10 @@ test('what a press chooses is said where the keyboard is on the box already: a r
   field.remove();
   await click(onPage(TITLE), SHIFT);
   await wait(60);
-  assert.equal(said(), '2 things, selected. The arrow keys move them.');
+  assert.equal(said(), '2 things, chosen. The arrow keys move them.');
   await click(onPage(GROUND));
   await wait(60);
-  assert.deepEqual([p.selected(), said()], [[], '2 things, selected. The arrow keys move them.'], 'and nothing of nothing');
+  assert.deepEqual([p.selected(), said()], [[], '2 things, chosen. The arrow keys move them.'], 'and nothing of nothing');
 });
 
 test('Space and the zoom keys are the picture\'s with the keyboard on the box', async () => {

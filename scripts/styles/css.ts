@@ -62,6 +62,7 @@ export const SHEETS = [
   'components/skeleton.css',
   'components/readiness.css',
   'components/key-hint.css',
+  'components/cut-name.css',
   'components/inspector.css',
   'components/layers.css',
   'components/tiles.css',

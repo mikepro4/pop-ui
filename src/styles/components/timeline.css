@@ -642,13 +642,11 @@
   }
 
   .pu-timeline__title {
+    display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
     color: var(--pu-ink-2);
     font-size: var(--pu-type);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .pu-timeline__title[data-kind="bar"] {
