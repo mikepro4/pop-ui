@@ -60,7 +60,7 @@ export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
 
 /**
  * What acts goes by itself, or does another thing from now on: Stop, as the work it would stop has ended. A press that was
- * on its way to it is not one on what stands in its place then, so that place takes none for half a second. With `stays`
+ * on its way to it is not one on what stands in its place then, so that place takes none for half a second (`ms`). With `stays`
  * the button is still there, and a press of it by a key or by a screen reader was meant for what it was, too.
  *
  * What began elsewhere hears that it is let go of there (a drag of the page's own). With the whole talk gone the place is
@@ -68,7 +68,7 @@ export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
  *
  * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
  */
-export function guardPlace(button: Element, stays = false): void {
+export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void {
   const view = button.ownerDocument.defaultView;
   const box = button.getBoundingClientRect();
   if (!view || !box.width) return;
@@ -89,7 +89,7 @@ export function guardPlace(button: Element, stays = false): void {
   for (const type of STOPPED) view.addEventListener(type, heard, true);
   setTimeout(() => {
     for (const type of STOPPED) view.removeEventListener(type, heard, true);
-  }, SECOND_MS);
+  }, ms);
 }
 
 /** The ref of what acts and may go by itself. */
