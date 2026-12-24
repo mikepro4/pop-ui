@@ -17,8 +17,9 @@
 // left out of it (`still`). A page with a stage (site/stages) names them for its first script, which asks for them when a
 // reader comes near the stage.
 //
-// All of it is made to one side and read through (`faults`) before any of it goes into `out`: a page over its budget, a
-// page that could be found by a search, or a word left unfilled stops the whole, and the site is then the first page alone.
+// All of it is made to one side and read through (`faults`) before any of it goes into `out`. A page over its budget, one that
+// could be found by a search, one with a word left unfilled, or one that cannot be made at all is left out alone, and named: the
+// others go out with no link to it (`sift`). More than a tenth of them is no longer a page's own fault, and stops the whole.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ import { contractsOf } from './src/contracts.ts';
 import { firstScript } from './src/first-script.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart } from './src/foundations.ts';
 import { LIVES } from './src/lives.ts';
+import { PartPage } from './src/part-page.ts';
 import { pageOf } from './src/sections.ts';
 import { BUNDLE, readStages, SEEN, sheetsFor, sheetsOf, startCode } from './stages.mjs';
 import { findParts, readSetup } from './src/specs.ts';
@@ -142,7 +144,50 @@ async function bundled(/** @type {string} */ file) {
   return { address: `/${path.basename(file).replace(/\.tsx?$/, '')}-${hash(text)}.js`, text };
 }
 
-/** Makes the pages and puts them into `out`, or throws and leaves `out` as it was. */
+const reason = (/** @type {unknown} */ error) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * A text with no link to the pages left out: the words stay, and lead nowhere. It is the page, what Next holds of the page in a
+ * script (the two must be alike when a stage begins), or the page's Markdown.
+ * @param {string} text @param {Iterable<string>} left
+ */
+export function unlinked(text, left) {
+  for (const name of left) {
+    const to = `/${name.replaceAll('.', '\\.')}(?:\\.md)?(?:#[^"\\\\)]*)?`;
+    const held = `\\\\"href\\\\":\\\\"${to}\\\\"`;
+    text = text
+      .replace(new RegExp(`(<a\\b[^>]*?) href="${to}"`, 'g'), '$1')
+      .replace(new RegExp(`,${held}|${held},?`, 'g'), '')
+      .replace(new RegExp(`\\[([^\\]]*)\\]\\([^()\\s]*${to}\\)`, 'g'), '$1');
+  }
+  return text;
+}
+
+/**
+ * The pages that are as they should be. Each that is wrong goes into `left` with why, and the rest are made again without a
+ * link to it, until nothing is wrong.
+ * @template {{ name: string, faults: string[] }} Checked
+ * @param {readonly string[]} names
+ * @param {Map<string, string>} left
+ * @param {(names: string[]) => Map<string, string | Buffer>} make  the files of those pages, by their addresses
+ * @param {(name: string, files: Map<string, string | Buffer>) => Checked} check
+ */
+export function sift(names, left, make, check) {
+  for (;;) {
+    if (left.size > Math.max(1, names.length / 10)) throw new Error(`${left.size} of ${names.length} pages are wrong, which is no page’s own fault:\n${[...left].slice(0, 20).map(([name, why]) => `/${name}: ${why}`).join('\n')}`);
+    const kept = names.filter((name) => !left.has(name));
+    const before = left.size;
+    const files = make(kept);
+    const checked = kept.map((name) => check(name, files));
+    for (const one of checked) if (one.faults.length) left.set(one.name, one.faults.join('; '));
+    if (left.size === before) return { files, checked };
+  }
+}
+
+/**
+ * Makes the pages and puts them into `out`, but for those that cannot be made, which it gives back with why; or throws and
+ * leaves `out` as it was.
+ */
 export async function addPages(/** @type {string} */ out) {
   const next = path.join(here, 'node_modules', 'next', 'dist', 'bin', 'next');
   if (!existsSync(next)) throw new Error('the pages need the site’s own packages: npm ci --prefix site');
@@ -152,10 +197,26 @@ export async function addPages(/** @type {string} */ out) {
 
   for (const dir of [made, exported]) rmSync(dir, { recursive: true, force: true });
   mkdirSync(made, { recursive: true });
-  const { stages } = await readStages(parts);
-  const pages = parts.map((part) => {
-    const stage = stages.get(part.slug);
-    return pageOf(part, parts, stage && startCode(stage), SEEN[part.slug]);
+  /** The pages that cannot be made, by their names, each with why. @type {Map<string, string>} */
+  const left = new Map();
+  const { stages, Stage, drawn: standing } = await readStages(parts, left);
+  /** @type {Map<string, string>} */
+  const twins = new Map();
+  // Each is drawn once here, so that one that throws is known by its name: Next would end with it, and make none.
+  const pages = parts.flatMap((part) => {
+    const name = `components/${part.slug}`;
+    if (left.has(name)) return [];
+    try {
+      const stage = stages.get(part.slug);
+      const page = pageOf(part, parts, stage && startCode(stage), SEEN[part.slug]);
+      twins.set(name, twinOf(page, setup));
+      renderToString(createElement(PartPage, { page, stage: stage && createElement(Stage, { name: page.name, ...stage, part: /** @type {import('react').ComponentType} */ (standing.get(part.slug)) }) }));
+      return [page];
+    } catch (error) {
+      left.set(name, `it cannot be drawn: ${reason(error)}`);
+      stages.delete(part.slug);
+      return [];
+    }
   });
   const reader = await bundled('reader.ts');
   const tokens = { name: TOKENS_NAME, lead: TOKENS_LEAD, parts: tokensByPart(parts) };
@@ -175,72 +236,100 @@ export async function addPages(/** @type {string} */ out) {
   const staged = new Map([
     [script, firstScript],
     [reader.address, reader.text],
-    ['/llms.txt', llmsOf(parts, setup)],
-    ['/foundations.md', foundationTwin(FOUNDATIONS)],
-    ['/foundations/tokens.md', tokensTwin(tokens)],
-    ['/contracts.md', contractsTwin(contracts)],
-    ['/agents.md', agentsTwin(setup)],
     ['/start.md', startOf(setup)],
     [lives.address, lives.text],
     [livesSheet.address, livesSheet.text],
-    ['/changelog.md', changelogTwin(releases)],
-    ...releases.map((one) => /** @type {const} */ ([`/changelog/${one.slug}.md`, releaseTwin(one)])),
   ]);
+  for (const [name, text] of /** @type {[string, string][]} */ ([
+    ['foundations', foundationTwin(FOUNDATIONS)],
+    ['foundations/tokens', tokensTwin(tokens)],
+    ['contracts', contractsTwin(contracts)],
+    ['agents', agentsTwin(setup)],
+    ['changelog', changelogTwin(releases)],
+    ...releases.map((one) => [`changelog/${one.slug}`, releaseTwin(one)]),
+  ])) twins.set(name, text);
   for (const file of globSync('_next/static/**/*', { cwd: exported })) {
     const from = path.join(exported, file);
     if (statSync(from).isFile()) staged.set(`/${file.split(path.sep).join('/')}`, readFileSync(from));
   }
-  for (const page of pages) staged.set(`/components/${page.slug}.md`, twinOf(page, setup));
   const books = ['agents', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
-  const names = ['components', ...pages.map((page) => `components/${page.slug}`), ...books];
+  const names = ['components', ...parts.map((one) => `components/${one.slug}`), ...books];
+  /** Each page as Next made it, before it is known which of the others there are. @type {Map<string, ReturnType<typeof still> & { css?: string }>} */
+  const raw = new Map();
   /** @type {Set<string>} */
   const wanted = new Set();
   for (const name of names) {
-    const { html, inline, files } = still(readFileSync(path.join(exported, `${name}.html`), 'utf8'));
-    const slug = name.slice('components/'.length);
-    if (!stages.has(slug)) {
-      // The examples of the contracts are live, but by one small file: they are not Next's.
-      staged.set(`/${name}.html`, name === 'contracts' ? html.replace('</head>', () => `<meta name="later" content="${lives.address}"/></head>`) : html);
-      continue;
+    if (left.has(name)) continue;
+    try {
+      const page = still(readFileSync(path.join(exported, `${name}.html`), 'utf8'));
+      const slug = name.slice('components/'.length);
+      if (!stages.has(slug)) {
+        raw.set(name, page);
+        continue;
+      }
+      const css = await sheetWith(await sheetsOf(slug));
+      staged.set(css.address, css.text);
+      for (const file of page.files) wanted.add(file);
+      raw.set(name, { ...page, css: css.address });
+    } catch (error) {
+      left.set(name, `it was not made: ${reason(error)}`);
     }
-    const css = await sheetWith(await sheetsOf(slug));
-    const own = `/${name}-${hash(inline)}.js`;
-    staged.set(css.address, css.text);
-    staged.set(own, inline);
-    for (const file of files) wanted.add(file);
-    staged.set(`/${name}.html`, html.replace('</head>', () => `<link rel="stylesheet" href="${css.address}"/><meta name="later" content="${[own, ...files].join(' ')}"/></head>`));
   }
   // Of Next's scripts only what a stage asks for goes out, with what those bring as they run (the parts' own pieces).
   for (const [address, body] of staged) if (address.startsWith('/_next/') && address.endsWith('.js')) for (const file of String(body).match(/static\/chunks\/[\w.-]+\.js/g) ?? []) if (wanted.has(address)) wanted.add(`/_next/${file}`);
   for (const address of [...staged.keys()]) if (address.startsWith('/_next/') && address.endsWith('.js') && !wanted.has(address)) staged.delete(address);
 
-  /** @type {Map<string, Buffer | null>} */
+  /** These pages, with no link to one that is left out. */
+  const make = (/** @type {string[]} */ kept) => {
+    const files = new Map(staged);
+    files.set('/llms.txt', unlinked(llmsOf(parts.filter((one) => !left.has(`components/${one.slug}`)), setup), left.keys()));
+    for (const name of kept) {
+      const page = raw.get(name);
+      if (!page) continue;
+      const twin = twins.get(name);
+      if (twin !== undefined) files.set(`/${name}.md`, unlinked(twin, left.keys()));
+      const html = unlinked(page.html, left.keys());
+      const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${more}</head>`));
+      // The examples of the contracts are live, but by one small file: they are not Next's.
+      if (!page.css) head(name === 'contracts' ? `<meta name="later" content="${lives.address}"/>` : '');
+      else {
+        const inline = unlinked(page.inline, left.keys());
+        const own = `/${name}-${hash(inline)}.js`;
+        files.set(own, inline);
+        head(`<link rel="stylesheet" href="${page.css}"/><meta name="later" content="${[own, ...page.files].join(' ')}"/>`);
+      }
+    }
+    return files;
+  };
+  /** What stands at an address, the same bytes each time so that they are weighed once. @type {Map<string, { of: string | Buffer | undefined, body: Buffer | null }>} */
   const had = new Map();
-  const read = (/** @type {string} */ address) => {
+  const readIn = (/** @type {ReadonlyMap<string, string | Buffer>} */ files) => (/** @type {string} */ address) => {
+    const of = files.get(address);
     const known = had.get(address);
-    if (known !== undefined) return known;
-    const body = staged.get(address);
+    if (known && known.of === of) return known.body;
     const file = path.join(out, address);
-    const found = body !== undefined ? Buffer.from(body) : existsSync(file) ? readFileSync(file) : null;
-    had.set(address, found);
-    return found;
+    const body = of !== undefined ? Buffer.from(of) : existsSync(file) ? readFileSync(file) : null;
+    had.set(address, { of, body });
+    return body;
   };
   const onlyRead = new Set([...books, ...parts.filter((one) => one.spec.family === 'foundations' && !stages.has(one.slug)).map((one) => `components/${one.slug}`)]);
   const budget = (/** @type {string} */ name) => (name === 'components' ? BUDGETS.list : onlyRead.has(name) ? BUDGETS.reading : stages.get(name.slice('components/'.length))?.wide ? BUDGETS.wide : BUDGETS.part);
-  const checked = names.map((name) => ({ name, ...faults(String(staged.get(`/${name}.html`)), read, budget(name)) }));
-  const wrong = checked.flatMap((one) => one.faults.map((fault) => `/${one.name}: ${fault}`));
-  // Every link of a page leads to a page of the site, and to a place in it that is there.
-  for (const { name } of checked)
-    for (const href of new Set([...String(staged.get(`/${name}.html`)).matchAll(/<a\b[^>]*? href="([/#][^"]*)"/g)].map(([, href = '']) => href))) {
+  const { files, checked } = sift(names, left, make, (name, files) => {
+    const read = readIn(files);
+    const html = String(files.get(`/${name}.html`));
+    const found = faults(html, read, budget(name));
+    // Every link of a page leads to a page of the site, and to a place in it that is there.
+    for (const href of new Set([...html.matchAll(/<a\b[^>]*? href="([/#][^"]*)"/g)].map(([, href = '']) => href))) {
       const [to = '', place] = href.split('#');
       const at = to || `/${name}`;
-      const body = staged.get(`${at}.html`) ?? (at === '/' ? read('/index.html') : read(at));
-      if (!body) wrong.push(`/${name}: it leads to ${at}, which the site does not have`);
-      else if (place && !String(body).includes(` id="${place}"`)) wrong.push(`/${name}: it leads to ${at}#${place}, which is not there`);
+      const body = files.get(`${at}.html`) ?? (at === '/' ? read('/index.html') : read(at));
+      if (!body) found.faults.push(`it leads to ${at}, which the site does not have`);
+      else if (place && !String(body).includes(` id="${place}"`)) found.faults.push(`it leads to ${at}#${place}, which is not there`);
     }
-  if (wrong.length) throw new Error(`${wrong.length} faults in the pages:\n  ${wrong.slice(0, 20).join('\n  ')}`);
+    return { name, ...found };
+  });
 
-  for (const [address, body] of staged) {
+  for (const [address, body] of files) {
     const file = path.join(out, address);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, body);
@@ -249,5 +338,6 @@ export async function addPages(/** @type {string} */ out) {
   const smallest = checked.reduce((a, b) => (b.bytes < a.bytes ? b : a));
   console.log(books.map((name) => { const one = checked.find((page) => page.name === name); return `  /${name}: ${one?.bytes} bytes in ${one?.requests} requests`; }).join('\n'));
   console.log(`  ${stages.size} of ${parts.length} parts can be tried on their own pages; ${Object.keys(SEEN).length} show nothing by themselves and say where they are seen: ${Object.keys(SEEN).join(', ')}`);
-  return `${names.length} pages with their twins and llms.txt; the lightest /${smallest.name}, ${smallest.bytes} bytes in ${smallest.requests} requests, the heaviest /${largest.name}, ${largest.bytes} in ${largest.requests}`;
+  const says = `${checked.length} pages with their twins and llms.txt; the lightest /${smallest.name}, ${smallest.bytes} bytes in ${smallest.requests} requests, the heaviest /${largest.name}, ${largest.bytes} in ${largest.requests}`;
+  return { says, left };
 }
