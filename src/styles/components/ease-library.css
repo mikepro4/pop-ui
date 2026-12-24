@@ -2,7 +2,7 @@
  * EaseLibrary: the easings in place. Three layouts.
  *
  *   dock    236 px wide on the panel's ground; its head (8 px inset) holds the find field (24 px) and the four shelves
- *           in equal widths; the body scrolls under it. Groups: a title of 11 px weight 500 in ink 3 with its count,
+ *           in equal widths (a team's makes them five, each as wide as its word asks); the body scrolls under it. Groups: a title of 11 px weight 500 in ink 3 with its count,
  *           6 px above and 4 below. Rows of 28 px, straight, a hairline between every two rows (the chosen row
  *           included): the glyph 34 by 20, the name 12 px in ink 2 (ink 1 on hover and chosen), the star at the end.
  *   sheet   tiles at least 148 px wide, 8 px apart (two a row on a phone): the glyph 128 by 56, a track with a card
@@ -92,6 +92,11 @@
     border-radius: var(--pu-radius-control);
     corner-shape: superellipse(2);
     background: var(--pu-well);
+  }
+
+  /* With the team's there are five, each as wide as its word asks: in equal widths the longest would be cut. */
+  .pu-easelibrary__shelves:has(> :nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, auto));
   }
 
   .pu-easelibrary__shelf,
