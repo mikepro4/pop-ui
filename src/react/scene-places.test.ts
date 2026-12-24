@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTS, FILM, FILM_LAYERS, FILM_SECONDS, HARD_NAMES, longFilm } from './film.test-helper.ts';
-import { actRuns, filmAxis, filmT, filmX, overlapped, placeAt, placeScenes, sceneHits, widthAt, scaleToFill } from './scene-places.ts';
+import { actRuns, filmAxis, filmT, filmX, joinMost, overlapped, placeAt, placeScenes, sceneHits, widthAt, scaleToFill } from './scene-places.ts';
 
 const sum = (ns: readonly number[]): number => ns.reduce((a, b) => a + b, 0);
 const near = (a: number, b: number, by: number, what: string): void => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} for ${b}`);
@@ -206,19 +206,26 @@ test('a search keeps a scene by its number, or by the words of its name whatever
   assert.deepEqual(hits('lamp 4', hard), [7], 'a number beside a word is a word');
 });
 
+test('a transition longer than its two scenes give counts for what its chip may last, in whole frames', () => {
+  for (const [seconds, next] of [[49 / 24, 5], [5, 49 / 24], [2, 2.5], [1 / 24, 3], [NaN, 3]] as const) {
+    const scenes = [{ id: 'a', name: '', seconds, join: 9 }, { id: 'b', name: '', seconds: next }];
+    assert.equal(overlapped(scenes, 24)[0]!.under, joinMost(seconds, next, 24) / 24, `${seconds} and ${next}`);
+  }
+});
+
 test('scenes that run into one another: the film is shorter by every transition, a moment under the next scene stands in it, and there and back agree', () => {
   const scenes = [{ id: 'a', name: '', seconds: 4, join: 1 }, { id: 'b', name: '', seconds: 3, join: 9 }, { id: 'c', name: '', seconds: 2, join: 0.5 }];
-  const timed = overlapped(scenes);
-  assert.deepEqual(timed.map((s) => s.under), [1, 2, 0], 'never more than the shorter of the two, and the last into nothing');
+  const timed = overlapped(scenes, 10);
+  assert.deepEqual(timed.map((s) => s.under), [1, 1, 0], 'never more than half the shorter of the two, and the last into nothing');
   const places = placeScenes(timed, 600, 0);
   const axis = filmAxis(timed, places);
-  assert.deepEqual([...axis.starts], [0, 3, 4, 6]);
-  assert.deepEqual(places.w.map(Math.round), [300, 100, 200]);
+  assert.deepEqual([...axis.starts], [0, 3, 5, 7]);
+  assert.deepEqual(places.w.map(Math.round), [257, 171, 171]);
   // Half a second into the transition: the first scene's own 3.5 is the film's 3.5, half a second into the second.
   assert.equal(axis.timeOf({ i: 0, t: 3.5 }), 3.5);
   near(axis.place(0, 3.5), axis.place(1, 0.5), 1e-9, 'the same place');
-  near(axis.place(1, 3), 600, 1e-9, 'the second scene ends where the third does');
+  near(axis.place(1, 3), axis.place(2, 1), 1e-9, 'the second scene ends half way through the third');
   assert.deepEqual(axis.momentAt(3.5), { i: 1, t: 0.5 });
   assert.deepEqual(axis.step({ i: 0, t: 3.5 }, 1, 10), { i: 1, t: 0.6 });
-  for (let t = 0; t <= 6; t += 0.1) near(axis.timeOf(axis.momentUnder(axis.place(axis.momentAt(t).i, axis.momentAt(t).t))), t, 1e-9, 'there and back');
+  for (let t = 0; t <= 7; t += 0.1) near(axis.timeOf(axis.momentUnder(axis.place(axis.momentAt(t).i, axis.momentAt(t).t))), t, 1e-9, 'there and back');
 });

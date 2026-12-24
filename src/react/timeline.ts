@@ -23,6 +23,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefCallback,
 } from 'react';
 import { stronger as strongerEase } from '../time/feel.ts';
 import { applyMoves } from '../time/moves.ts';
@@ -311,6 +312,27 @@ function createBus(now: () => number): TimeBus & { tell(t: number): void; tellSc
   };
 }
 
+/**
+ * What stands at one place along the lanes (the playhead and its flag; the peek and its time), each told the place itself.
+ * Written on the root it would be every row's as well: all of them were styled anew at each step of a scrub.
+ */
+function placedBy(name: string): { ref: RefCallback<HTMLElement>; to(px: number): void } {
+  const all = new Set<HTMLElement>();
+  let place = '';
+  return {
+    ref: (el) => {
+      if (!el) return;
+      all.add(el);
+      if (place) el.style.setProperty(name, place);
+      return () => void all.delete(el);
+    },
+    to(px) {
+      place = `${px}px`;
+      for (const el of all) el.style.setProperty(name, place);
+    },
+  };
+}
+
 const isField = (el: EventTarget | null): boolean =>
   el instanceof Element && (el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null);
 
@@ -420,6 +442,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const scroller = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   const grip = useRef<HTMLDivElement | null>(null);
+  const guide = useRef<HTMLSpanElement | null>(null);
   const [box, setBox] = useState({ width: 960, room: 760, height: 240, names: NAMES, touch: false, row: 24, sub: 20, drawn: 0 });
   const measure = useCallback(() => {
     const el = root.current;
@@ -469,12 +492,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const busRef = useRef<ReturnType<typeof createBus> | null>(null);
   if (!busRef.current) busRef.current = createBus(() => live.current.t);
   const bus = busRef.current;
+  const [playheadAt] = useState(() => placedBy('--pu-timeline-at'));
+  const [peekAt] = useState(() => placedBy('--pu-timeline-peek'));
   /** The playhead, the flag, the clock and every row's value at a moment, by a CSS variable and a few texts. */
   const show = useCallback((t: number): void => {
     live.current.t = t;
-    root.current?.style.setProperty('--pu-timeline-at', `${xOf(t, live.current.pps)}px`);
+    playheadAt.to(xOf(t, live.current.pps));
     bus.tell(t);
-  }, [bus]);
+  }, [bus, playheadAt]);
   // Folded in the middle of a pinch, the lanes will be as near when they are back: what would hear its end goes with them.
   useBrowserLayoutEffect(() => {
     if (bare && pinch.current) pinchEnd();
@@ -1032,17 +1057,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   /** Where a point of the sheet stands in time. */
   const timeAtSheetX = (x: number): number => (x - lanesAt() - INSET) / live.current.pps;
   /**
-   * The snap guide, from where a drag landed: its place along the lanes and whether it shows, as two custom properties
-   * on the root (as the playhead is drawn), and what it holds to on the line itself.
+   * The snap guide, from where a drag landed: its place along the lanes, whether it shows and what it holds to, all
+   * on the line itself (as the playhead is drawn).
    */
   const showGuide = (landing: Landing | null): void => {
-    const el = root.current;
+    const line = guide.current;
     const at = landing?.guide ?? null;
-    if (!el) return;
-    el.style.setProperty('--pu-timeline-guide-on', at === null ? '0' : '1');
-    if (at !== null) el.style.setProperty('--pu-timeline-guide', `${xOf(at, live.current.pps)}px`);
-    const line = el.querySelector<HTMLElement>('.pu-timeline__guide');
-    if (line) line.dataset.to = at === null ? '' : landing!.kind;
+    if (!line) return;
+    line.style.setProperty('--pu-timeline-guide-on', at === null ? '0' : '1');
+    if (at !== null) line.style.setProperty('--pu-timeline-guide', `${xOf(at, live.current.pps)}px`);
+    line.dataset.to = at === null ? '' : landing!.kind;
   };
   /**
    * A tap that opens the key's sheet ends in the mouse events made for pages that know no touch, which would take
@@ -1056,13 +1080,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     liftOff.current?.off();
     liftOff.current = guardLift(view, { inside: () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null });
   };
-  /** The peek line and its time at a moment, or hidden (null): data-peek on the root, the line by a custom property. */
+  /** The peek line and its time at a moment, or hidden (null): data-peek on the root, their place on each of them. */
   const showPeek = (t: number | null): void => {
     const r = root.current;
     if (!r) return;
     r.toggleAttribute('data-peek', t !== null);
     if (t === null) return;
-    r.style.setProperty('--pu-timeline-peek', `${xOf(t, live.current.pps)}px`);
+    peekAt.to(xOf(t, live.current.pps));
     const time = r.querySelector<HTMLElement>('[data-pu-peek-text]');
     if (time) time.textContent = seconds(t);
   };
@@ -2530,6 +2554,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       apart,
       focusId: stop,
       bus,
+      playheadAt: playheadAt.ref,
+      peekAt: peekAt.ref,
       clock: props.clock,
       rulerFormat: format,
       onKeysCommit: props.onKeysCommit,
@@ -2715,7 +2741,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             'div',
             { className: 'pu-timeline__overlay', 'aria-hidden': true },
             h(PlaceContext.Provider, { value: 'lanes' }, sorted.moments, playheadEl),
-            h('span', { className: 'pu-timeline__guide' }),
+            h('span', { ref: guide, className: 'pu-timeline__guide' }),
             h('span', { className: 'pu-timeline__marquee', 'data-pu-marquee': '', hidden: true }),
           ),
         ),

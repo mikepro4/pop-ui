@@ -107,7 +107,7 @@ function editor(brought: TimelineAddition | ReactElement | null, extra: Partial<
     );
   };
   const m = mount(h(Editor));
-  const guide = (): string => (m.find('.pu-timeline')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? m.find<HTMLElement>('.pu-timeline__guide')!.dataset.to! : 'none');
+  const guide = (): string => (m.find('.pu-timeline__guide')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? m.find<HTMLElement>('.pu-timeline__guide')!.dataset.to! : 'none');
   return { m, told, guide };
 }
 const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';

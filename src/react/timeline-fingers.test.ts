@@ -182,7 +182,7 @@ test('a press on the ruler that comes to nothing leaves nothing of itself: neith
   for (const [what, how, goes] of ways) {
     const { m, told } = editor([], {}, h(Beats, { tempo: { bpm: 60 } }));
     const root = m.find('.pu-timeline')!;
-    const held = (): string => root.style.getPropertyValue('--pu-timeline-guide-on');
+    const held = (): string => m.find('.pu-timeline__guide')!.style.getPropertyValue('--pu-timeline-guide-on');
     await act(async () => pointer(m.find('.pu-timeline__ruler')!, 'pointerdown', xAt(2) + 2, how));
     assert.deepEqual([flag(m), held()], ['2.00', '1'], 'the press scrubs, and holds to the beat');
     await act(async () => goes());

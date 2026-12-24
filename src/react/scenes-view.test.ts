@@ -789,3 +789,13 @@ test('told that scenes overlap by their transitions, the strip is as long as the
   app.set({ overlap: false });
   assert.equal(whole(), '9 s');
 });
+
+test('told that scenes overlap, an end pulled back leaves its scene twice its transition, so the transition stays as long as it is', async () => {
+  const scenes = [{ id: 'a', name: 'One', seconds: 4, join: 1 }, { id: 'b', name: 'Two', seconds: 4 }];
+  const app = openFilm({ alone: true, scenes, open: 'a', time: 0, view: { overlap: true } });
+  for (const n of [1, 2]) {
+    await app.drag(app.grip(n), [app.at(n).to, -900]);
+    assert.match(app.told.at(-1)!, / 4 to 2$/, `scene ${n}`);
+    app.change({ scenes });
+  }
+});

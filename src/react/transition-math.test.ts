@@ -2,9 +2,9 @@
 // and what it leaves of its two scenes, how long the film then plays, and the beat a cut lands on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { overlapped, placeAt } from './scene-places.ts';
+import { joinMost, overlapped, placeAt } from './scene-places.ts';
 import { INSET } from './timeline-math.ts';
-import { cutAt, cutRoom, cutsOf, filmLength, joinMost, joinsSince, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
+import { cutAt, cutRoom, cutsOf, filmLength, joinsSince, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
 import type { Scene } from './scene-places.ts';
 
 const RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120];
@@ -143,7 +143,7 @@ test('where a scene ends on the strip, and the frames it is seen with the next: 
   const scenes = [{ id: 'a', name: '', seconds: 4, join: 2 }, { id: 'b', name: '', seconds: 4 }, { id: 'c', name: '', seconds: 3 }];
   const whole = placeAt(scenes, 60, 0);
   assert.deepEqual(cutAt(whole, 0, scenes, 48, 24, false), { x: INSET + 240, width: 120 });
-  const timed = overlapped(scenes);
+  const timed = overlapped(scenes, 24);
   const places = placeAt(timed, 60, 0);
   assert.deepEqual([places.x[1], places.total], [120, 540]);
   assert.deepEqual(cutAt(places, 0, timed, 48, 24, true), { x: INSET + 240, width: 120 }, 'as long as it is, from where the next one comes in');

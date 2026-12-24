@@ -638,7 +638,7 @@ const hold = async (id: string, dx: number, { dy = 0, ...keys }: { dy?: number; 
   return { drop: () => act(async () => pointer(svg, 'pointerup', x + dx, { y: y + dy, ...keys })) };
 };
 /** What holds it, by the guide that is drawn: '' while there is none. */
-const heldBy = (): string => ($('.pu-timeline')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? $('.pu-timeline__guide')!.dataset.to! : '');
+const heldBy = (): string => ($('.pu-timeline__guide')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? $('.pu-timeline__guide')!.dataset.to! : '');
 const nowAt = (id: string): number => log.tracks.flatMap((t) => t.keys).find((k) => k.id === id)!.t;
 
 test('a key dragged in the curves lands by the timeline’s one rule, and the guide says on what', async () => {
