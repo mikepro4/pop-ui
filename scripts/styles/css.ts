@@ -109,6 +109,7 @@ export const SHEETS = [
   'components/tab-bar.css',
   'components/tool-rail.css',
   'components/canvas.css',
+  'components/canvas-rulers.css',
   'components/selection.css',
 ] as const;
 

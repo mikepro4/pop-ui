@@ -39,6 +39,7 @@
     "--pu-button-gap",
     "--pu-button-h",
     "--pu-button-pad",
+    "--pu-canvas-guide",
     "--pu-canvas-halo",
     "--pu-canvas-handle",
     "--pu-canvas-select",

@@ -1330,10 +1330,11 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 39649,
   // 39231, 12918 and 1515. The view carries the button, the menu with its sheet of lines, the wheel, the fingers, the keys'
   // one matcher and the hold (29.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
-  // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338.
+  // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338,
+  // and again for its rulers and guides, with the field a place is typed in and its sums (7.4 kB): 49766.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 42450, SelectionBox: 41900, TurnHandle: 13500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 52250, SelectionBox: 42600, TurnHandle: 13500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

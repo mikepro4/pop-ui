@@ -23,6 +23,7 @@ import { CanvasContext, createKit, ProvidedContext } from './canvas-context.ts';
 import { LIMITS, percentOf, type Box, type Point, type Size } from './canvas-math.ts';
 import { useCanvasMessages } from './canvas-messages.ts';
 import { ORDER, type Taker } from './canvas-press.ts';
+import { CanvasRulers, GuideSnapping, type Guide } from './canvas-rulers.ts';
 import type { HowSeen } from './canvas-surface.ts';
 import { CanvasViewZoom } from './canvas-zoom.ts';
 import { useCommitHold } from './commit-hold.ts';
@@ -35,6 +36,7 @@ import { placeOf, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { isHushed } from './quiet-keys.ts';
 import { Skeleton } from './skeleton.ts';
+import type { Commit } from './types.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
@@ -42,6 +44,7 @@ import { useTrackpad } from './use-trackpad.ts';
 
 export { CanvasViewProvider, useCanvasView, type CanvasViewNow } from './canvas-context.ts';
 export { CanvasViewZoom, type CanvasViewZoomProps } from './canvas-zoom.ts';
+export type { Guide } from './canvas-rulers.ts';
 export type { Drawn, HowSeen } from './canvas-surface.ts';
 
 export type CanvasViewProps = {
@@ -65,6 +68,17 @@ export type CanvasViewProps = {
    *  the first has all of them, even with the keyboard in the second. Those pressed in a field are the field's and the
    *  browser's, in one drawn on the picture too. */
   keys?: 'within' | 'window' | false;
+  /** Rulers along the top and the left, in the frame's units at any zoom, with the extent of what is chosen marked on them.
+   *  With `onGuidesCommit` a guide is pulled out of one. */
+  rulers?: boolean;
+  /** Lines across the picture that what is moved on it lines up with. They are never in the picture itself. */
+  guides?: readonly Guide[];
+  /** All the guides as a gesture has them now, at most once a frame. */
+  onGuidesInput?(guides: readonly Guide[], gesture: string): void;
+  /** Given: guides are pulled, moved, typed and taken away, each one step; `from` undoes it. Return `false` when you do not
+   *  take it. */
+  onGuidesCommit?(c: Commit<readonly Guide[]>): void;
+  onGuidesCancel?(from: readonly Guide[], gesture: string): void;
   /** The picture is on its way: a still well stands in the frame's box. The view works. */
   loading?: boolean;
   label?: string;
@@ -326,9 +340,12 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
           'div',
           { className: 'pu-canvas__frame', style: { width: `${frame.width}px`, height: `${frame.height}px`, transform: PLACE } },
           loading ? h('div', { className: 'pu-canvas__well' }, h(Skeleton, { shape: 'block', width: '100%', height: '100%' })) : null,
-          children,
+          h(GuideSnapping, { kit, guides: props.guides }, children),
         ),
         h('div', { ref: over, className: 'pu-canvas__over' }),
+        props.rulers || props.guides
+          ? h(CanvasRulers, { kit, frame, rulers: props.rulers, guides: props.guides, onGuidesInput: props.onGuidesInput, onGuidesCommit: props.onGuidesCommit, onGuidesCancel: props.onGuidesCancel })
+          : null,
       ),
     ),
   );

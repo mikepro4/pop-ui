@@ -1,0 +1,272 @@
+/*
+ * CanvasView's rulers and guides: over the picture, in its area's own pixels, the same size at every zoom. A script writes
+ * where each stands, once a frame.
+ *
+ *   ruler      20 px along the top and the left, on the panel's ground with a line of the ground under it: a mark of 3 px
+ *              for a step and of 6 for one with its number (11 px, ink 3), which on the left reads upwards
+ *   chosen     the extent of what is chosen, on both rulers, in the selection's colour at a third
+ *   guide      a line of 1 px in the guides' own colour (--pu-canvas-guide) with half a pixel of dark at each side, so that
+ *              it reads on a bright picture; it goes on over its ruler, where a finger takes it
+ *   number     a pill of the over ground beside the guide, by the ruler: under a hand, by the keyboard, and while it holds
+ *              what is moved
+ *
+ *   over       data-over: the line is 3 px, and its number shows
+ *   held       data-held: the same, while it is moved
+ *   going      data-going: it is over the ruler and goes as it is let go of: faint, and its pill says so
+ *   holds      data-holds: something that is moved lines up with it
+ *   focus      from the keyboard: the same as over
+ *
+ * Nothing here takes a press but the field a place is typed in: the area hears them all (canvas-rulers.ts).
+ */
+
+@layer pop-ui.components {
+  .pu-rulers {
+    --pu-rulers-size: 20px;
+
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    overflow: clip;
+    border-radius: inherit;
+    pointer-events: none;
+    /* A picture has its left and its top in any page. */
+    direction: ltr;
+  }
+
+  .pu-canvas:not([data-placed]) > .pu-rulers {
+    visibility: hidden;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the rulers */
+
+  .pu-rulers__ruler,
+  .pu-rulers__corner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overflow: clip;
+    border: 0;
+    border-radius: 0;
+    background: var(--pu-ground-panel);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 1px var(--pu-line);
+    outline: none;
+    pointer-events: none;
+  }
+
+  .pu-rulers__ruler[data-axis="x"] {
+    width: 100%;
+    height: var(--pu-rulers-size);
+  }
+
+  .pu-rulers__ruler[data-axis="y"] {
+    width: var(--pu-rulers-size);
+    height: 100%;
+  }
+
+  .pu-rulers__corner {
+    width: var(--pu-rulers-size);
+    height: var(--pu-rulers-size);
+  }
+
+  .pu-canvas:not([data-by-press]) .pu-rulers__ruler:focus-visible {
+    box-shadow: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+  }
+
+  .pu-rulers__marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1px;
+    stroke-opacity: 0.6;
+  }
+
+  .pu-rulers__numbers > span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    white-space: nowrap;
+  }
+
+  .pu-rulers__ruler[data-axis="x"] > .pu-rulers__numbers > span {
+    margin-top: 2px;
+    transform: translateX(-50%);
+  }
+
+  .pu-rulers__ruler[data-axis="y"] > .pu-rulers__numbers > span {
+    margin-left: 2px;
+    writing-mode: vertical-rl;
+    transform: translateY(-50%) rotate(180deg);
+  }
+
+  .pu-rulers__chosen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: color-mix(in srgb, var(--pu-canvas-select) 34%, transparent);
+  }
+
+  .pu-rulers__chosen[hidden] {
+    display: none;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the guides */
+
+  .pu-guide,
+  .pu-guide__typing {
+    --pu-guide-line: 1px;
+
+    position: absolute;
+    top: 0;
+    left: 0;
+    outline: none;
+    pointer-events: none;
+  }
+
+  .pu-guide::before {
+    content: "";
+    position: absolute;
+    background: var(--pu-canvas-guide);
+    box-shadow: 0 0 0 0.5px var(--pu-canvas-halo);
+  }
+
+  .pu-guide[data-axis="x"],
+  .pu-guide__typing[data-axis="x"] {
+    width: 0;
+    height: 100%;
+
+    &::before {
+      top: 0;
+      bottom: 0;
+      left: calc((1px - var(--pu-guide-line)) / 2);
+      width: var(--pu-guide-line);
+    }
+  }
+
+  .pu-guide[data-axis="y"],
+  .pu-guide__typing[data-axis="y"] {
+    width: 100%;
+    height: 0;
+
+    &::before {
+      top: calc((1px - var(--pu-guide-line)) / 2);
+      right: 0;
+      left: 0;
+      height: var(--pu-guide-line);
+    }
+  }
+
+  .pu-guide:is([data-over], [data-held], [data-holds]) {
+    --pu-guide-line: 3px;
+  }
+
+  .pu-canvas:not([data-by-press]) .pu-guide:focus-visible {
+    --pu-guide-line: 3px;
+  }
+
+  .pu-guide[data-going]::before {
+    opacity: 0.4;
+  }
+
+  /* Out of what is seen, or under the other ruler: it keeps the keyboard if it has it. */
+  .pu-guide[data-out] {
+    opacity: 0;
+  }
+
+  .pu-guide__at,
+  .pu-guide__field {
+    position: absolute;
+    top: calc(var(--pu-rulers-size) + var(--pu-space-1));
+    left: calc(var(--pu-rulers-size) + var(--pu-space-1));
+    box-sizing: border-box;
+    padding: var(--pu-space-1) var(--pu-space-1-5);
+    border: 0;
+    border-radius: calc(var(--pu-type-sm) / 2 + var(--pu-space-1));
+    corner-shape: round;
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  [data-axis="x"] > :is(.pu-guide__at, .pu-guide__field) {
+    left: var(--pu-space-1-5);
+  }
+
+  [data-axis="y"] > :is(.pu-guide__at, .pu-guide__field) {
+    top: var(--pu-space-1-5);
+  }
+
+  [data-axis="x"][data-end] > :is(.pu-guide__at, .pu-guide__field) {
+    right: var(--pu-space-1-5);
+    left: auto;
+  }
+
+  [data-axis="y"][data-end] > :is(.pu-guide__at, .pu-guide__field) {
+    top: auto;
+    bottom: var(--pu-space-1-5);
+  }
+
+  .pu-guide__at {
+    visibility: hidden;
+  }
+
+  .pu-guide:is([data-over], [data-held], [data-holds]) > .pu-guide__at,
+  .pu-canvas:not([data-by-press]) .pu-guide:focus-visible > .pu-guide__at {
+    visibility: visible;
+  }
+
+  .pu-guide[data-typing] > .pu-guide__at {
+    visibility: hidden;
+  }
+
+  .pu-guide__field {
+    width: 8ch;
+    min-height: var(--pu-control-md);
+    /* 16 px under a finger: a phone zooms the page into a field of less. */
+    font-size: var(--pu-type-field);
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    pointer-events: auto;
+    cursor: text;
+  }
+
+  /* ---------------------------------------------------------------------------------------- contrast themes */
+
+  @media (forced-colors: active) {
+    .pu-rulers__ruler,
+    .pu-rulers__corner {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .pu-rulers__chosen,
+    .pu-guide::before {
+      background: Highlight;
+      box-shadow: none;
+      forced-color-adjust: none;
+    }
+
+    .pu-rulers__chosen {
+      opacity: 0.5;
+    }
+
+    .pu-guide__at,
+    .pu-guide__field {
+      border: 1px solid CanvasText;
+    }
+  }
+}

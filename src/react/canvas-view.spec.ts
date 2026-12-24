@@ -16,19 +16,23 @@ export const SPEC: Spec = {
     'CanvasViewZoomProps',
     'Drawn',
     'HowSeen',
+    'Guide',
     'CANVAS_MESSAGES',
   ],
-  purpose: 'The view of a picture: it fits the frame with air round it, zooms about the pointer or the fingers, pans by two fingers or Space with a drag, steps through the zooms by keys, and gives the consumer the conversions between the screen and the frame’s own units. The picture inside is the consumer’s; the view only places it.',
+  purpose: 'The view of a picture: it fits the frame with air round it, zooms about the pointer or the fingers, pans by two fingers or Space with a drag, steps through the zooms by keys, and gives the consumer the conversions between the screen and the frame’s own units. The picture inside is the consumer’s; the view only places it. With `rulers` it has the frame’s units along two edges, and guides are pulled out of them.',
   anatomy: [
     { part: 'Area', measure: 'As large as the place it is given, a size container; the window ground; overflow clipped', note: 'touch-action none; a sideways swipe with nowhere to go is swallowed (never the browser’s Back)' },
     { part: 'Frame', measure: 'The picture’s box at the view: fitted, it is the largest that leaves 24 px of air at each side and 28 px above and below (in a small area at most half of it), never larger than its own pixels (100%)' },
     { part: 'Transform', measure: 'translate and scale written as --pu-view-zoom, --pu-view-x, --pu-view-y on the area, outside React during a gesture' },
     { part: 'Zoom read-out', measure: 'CanvasView.Zoom: a 28 px quiet button with the true percentage (“60%”) and a chevron; its menu: Zoom in, Zoom out, Fit, 100%, Zoom to the selection, each with its key', note: 'Inside the view it stands over the picture’s bottom end corner; in a bar of your own, with a CanvasViewProvider round both, it stands where you put it' },
     { part: 'Limits', measure: 'True scale 10% to 800% (`least`, `most`), and always the fitted one; steps 10, 25, 50, 75, 100, 150, 200, 300, 400, 600, 800 with fit among them; at least 48 px of the frame always in view' },
+    { part: 'Rulers', measure: '`rulers`: 20 px along the top and the left, over the picture. A number at least 56 px from the next, every 1, 2 or 5 and its tens (never less than one unit), ten marks to a number; the extent of what is chosen in the selection’s colour at a third', note: 'Where the two meet is nothing' },
+    { part: 'Guide', measure: 'A line of 1 px in --pu-canvas-guide with half a pixel of dark at each side, from its ruler to the far edge; 3 px, with its number in a pill by the ruler, under a hand, with the keyboard and while it holds what is moved', note: 'The view draws it over the picture, never in it' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // Area, Box, Look, Point, Size: see Hit-test interface.
 // View: see Frame.
+// Commit: see useValue.
 
 /** The view of a picture, and its zoom read-out (\`CanvasView.Zoom\`, also exported as \`CanvasViewZoom\`). */
 export const CanvasView: ((props: CanvasViewProps) => JSX.Element) & {
@@ -66,6 +70,21 @@ export type CanvasMessages = {
   /** The read-out's: the size at rest and while it changes, the angle while a thing is turned ("−8°"). */
   size: (w: number, h: number) => string;
   angle: (degrees: number) => string;
+  /** The rulers and the guides over a picture, and a guide by its axis: \`x\` stands upright, \`y\` lies level. */
+  guides: string;
+  guide: (axis: 'x' | 'y') => string;
+  /** A ruler as a button (\`x\`: across the top): pressed by the keyboard it adds a guide. */
+  rulerOf: (axis: 'x' | 'y') => string;
+  /** What a commit of the guides is called in the history. */
+  addGuide: string;
+  moveGuide: string;
+  removeGuide: string;
+  /** The line of a guide's menu that has its place typed, and the name of the field it is typed in. */
+  placeGuide: string;
+  placeOfGuide: (guide: string) => string;
+  /** Said after a guide is dropped, and once it is taken away. */
+  guideIs: (guide: string, at: string) => string;
+  guideGone: string;
 };
 
 export type CanvasViewProps = {
@@ -89,6 +108,17 @@ export type CanvasViewProps = {
    *  the first has all of them, even with the keyboard in the second. Those pressed in a field are the field's and the
    *  browser's, in one drawn on the picture too. */
   keys?: 'within' | 'window' | false;
+  /** Rulers along the top and the left, in the frame's units at any zoom, with the extent of what is chosen marked on them.
+   *  With \`onGuidesCommit\` a guide is pulled out of one. */
+  rulers?: boolean;
+  /** Lines across the picture that what is moved on it lines up with. They are never in the picture itself. */
+  guides?: readonly Guide[];
+  /** All the guides as a gesture has them now, at most once a frame. */
+  onGuidesInput?(guides: readonly Guide[], gesture: string): void;
+  /** Given: guides are pulled, moved, typed and taken away, each one step; \`from\` undoes it. Return \`false\` when you do not
+   *  take it. */
+  onGuidesCommit?(c: Commit<readonly Guide[]>): void;
+  onGuidesCancel?(from: readonly Guide[], gesture: string): void;
   /** The picture is on its way: a still well stands in the frame's box. The view works. */
   loading?: boolean;
   label?: string;
@@ -145,6 +175,15 @@ export type Drawn = {
 /** What moved a view, as \`onView\` is told it. */
 export type HowSeen = 'pinch' | 'pan' | 'keys' | 'fit' | 'resize';
 
+/** A line across the picture that things line up with. */
+export type Guide = {
+  id: string;
+  /** \`x\`: it stands upright, at a place across; \`y\`: it lies level, at a place down. */
+  axis: 'x' | 'y';
+  /** Where, in the frame's units. */
+  at: number;
+};
+
 export const CANVAS_MESSAGES: CanvasMessages;`,
   contract: [
     'The view is { zoom, x, y } as Frame’s: zoom 1 is fitted, x and y the middle shown in shares of the frame. The true scale (screen pixels per frame unit, what the read-out says) is zoom times the fitted scale; useCanvasView gives both.',
@@ -156,6 +195,10 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     'During a gesture the transform is written to CSS variables at most once a frame, outside React; onView(view, how) is called once when it ends (the last finger lifted, 180 ms after the last wheel) and at once by a key or the menu. A view change is never a step of history.',
     'When the area is resized a fitted view stays fitted, and any other keeps its true scale and its middle; where that changes the view, onView is told with how "resize".',
     'Under touch: two fingers are always the view (useTouchView): a pinch zooms about them and their travel pans, both at once; one finger is the thing (SelectionBox); a double tap on the ground fits.',
+    '`guides` is the application’s: { id, axis, at }, axis x upright at a place across, y level at a place down, in the frame’s units. With `onGuidesCommit` a guide is pulled out of a ruler, moved, typed and taken away by dropping it back on that ruler (with no rulers, out of the area): onGuidesInput(guides, gesture) at most once a frame, then one onGuidesCommit({ value, from, label, gesture }), or onGuidesCancel(from, gesture) for Esc and for one that ends where it began. A new one dropped back is nothing. Without `onGuidesCommit` they stand still.',
+    'A guide in the hand is held within 6 px by the frame’s edges and its middle, and else stands on whole units; with ⌃ it goes freely, by tenths. It never leaves the frame.',
+    'What a SelectionBox inside moves or resizes lines up with the nearest guide within 6 px, before whatever else lines things up round the view; ⌃ lets it go freely. The guide that holds it shows its number.',
+    'The handles of a selection come before a guide. In the picture a mouse has the guide before the thing under it, a finger the thing; a finger takes a guide by its end on the ruler.',
     'Never: zooms the page; eases the view while fingers or the wheel move it (it follows exactly); changes the zoom on a plain wheel.',
   ],
   states: [
@@ -163,6 +206,8 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     { state: 'focus', shows: 'The area takes focus on a press (tabIndex −1, so it is no stop of ⇥) and shows no ring: the selection inside it shows its own; the read-out button its ring.' },
     { state: 'dragging', shows: 'Space held: the cursor grab, grabbing while it moves the picture; data-viewing on the area.' },
     { state: 'scrubbing', shows: 'A pinch or a wheel zoom in progress: data-viewing; the read-out’s number follows by a text write each frame.' },
+    { state: 'hover', shows: 'A guide under the mouse: 3 px, its number, the cursor of the way it goes. A ruler: the cursor of the guide it gives.' },
+    { state: 'active', shows: 'A guide in the hand: the same, following it. Over its ruler it is faint, and its pill says “Take the guide away”.' },
     { state: 'loading', shows: 'With `loading`, a still well in the frame’s box, and the area aria-busy; the view works on the empty frame.' },
   ],
   keys: [
@@ -173,6 +218,13 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     { keys: '⌘ 0', does: '100%.' },
     { keys: '⇧ 2', does: 'Zoom to the selection, when there is one.' },
     { keys: 'Space Drag', does: 'Pan for as long as Space is held.' },
+    { keys: '↵', does: 'On a ruler (each is a stop of ⇥): adds a guide in the middle of the picture, and goes to it. On a guide: types its place, a number or a sum.' },
+    { keys: '←', does: 'On an upright guide: one unit back; with ⇧ ten, with ⌥ a tenth; held, one step of history. On a level one: to the guide before.' },
+    { keys: '→', does: 'The same, on; or to the guide after.' },
+    { keys: '↑', does: 'On a level guide: one unit up, as ←. On an upright one: to the guide before.' },
+    { keys: '↓', does: 'The same, down; or to the guide after.' },
+    { keys: '⌫', does: 'On a guide: takes it away, and the keyboard goes to its ruler.' },
+    { keys: 'Esc', does: 'A guide in the hand goes back; else from a guide to the picture.' },
     { keys: 'Space', does: 'Tapped without a drag: onSpace (the consumer’s Play).' },
   ],
   pointer: [
@@ -180,20 +232,23 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     'Two fingers, or the wheel: pan; the wheel with ⇧, sideways.',
     'Space held with a drag: pan.',
     'Press the read-out: its menu of zooms with their keys.',
+    'Drag out of the top ruler: a level guide; out of the left one: an upright one. Drag a guide: move it; onto its ruler: take it away.',
+    'Double press on a guide: type its place. Right click on it: its menu (Type its place, Take the guide away).',
     'Right click on the ground: the picture’s surface menu, with a ContextMenuProvider round it; never the browser’s.',
   ],
   touch: [
     'Pinch and two fingers: zoom about the fingers and pan at once; the page never zooms.',
+    'Drag out of a ruler: a guide; a guide’s end on its ruler: move it, or take it away. A hold on it: its menu.',
     'A double tap on the ground fits; one finger belongs to the thing under it.',
     'Nothing starts in the outer 16 px of the screen’s sides (the system’s Back).',
   ],
   a11y: {
-    role: 'A region (named) holding the consumer’s picture; the read-out a button with a menu (Menu).',
-    name: '`label`, default “Picture”; the read-out “Zoom, 60%”.',
-    says: 'After any change of the zoom: the new percentage, politely (“60%”); a pinch says it once, at its end.',
+    role: 'A region (named) holding the consumer’s picture; the read-out a button with a menu (Menu). The rulers and guides are a group: each ruler a button, each guide a slider with one stop of ⇥ among them.',
+    name: '`label`, default “Picture”; the read-out “Zoom, 60%”; “Upright guide”, “Level guide”.',
+    says: 'After any change of the zoom: the new percentage, politely (“60%”); a pinch says it once, at its end. A guide let go of: “Upright guide, 480”; taken away: “The guide is taken away”.',
     notes: [
       'What a pinch does, the keys and the read-out’s menu do in steps.',
-      'Reduced motion: zooms by keys and the menu jump instead of moving over 200 ms.',
+      'Reduced motion: zooms by keys and the menu jump instead of moving over 200 ms. Nothing of the rulers or guides moves by itself.',
     ],
   },
   tokens: [
@@ -205,6 +260,15 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     '--pu-icon-sm',
     '--pu-duration-open',
     '--pu-ease-out',
+    '--pu-canvas-guide',
+    '--pu-canvas-select',
+    '--pu-canvas-halo',
+    '--pu-ground-panel',
+    '--pu-line',
+    '--pu-over-ground',
+    '--pu-over-ink',
+    '--pu-rulers-size',
+    '--pu-guide-line',
     '--pu-view-zoom',
     '--pu-view-x',
     '--pu-view-y',
@@ -214,5 +278,5 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     { do: 'Commit the view once a gesture ends, outside history.', dont: 'Put zooms and pans into undo.' },
     { do: 'Offer every zoom by keys and the read-out’s menu.', dont: 'Make the pinch the only way to zoom.' },
   ],
-  size: 42155,
+  size: 49873,
 };

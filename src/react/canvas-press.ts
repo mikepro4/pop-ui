@@ -82,8 +82,9 @@ export type Taker = {
   menu?(spot: Spot, place: MenuPlace): boolean;
 };
 
-/** The order presses are offered in. */
-export const ORDER = { hand: 0, handles: 10, zones: 11, things: 20, ground: 30 } as const;
+/** The order presses are offered in. The rulers are drawn over all but the hand's; a guide in the picture is a mouse's before
+ *  the things it lies over, and a finger's after them. */
+export const ORDER = { hand: 0, rulers: 5, handles: 10, zones: 11, guides: 15, things: 20, guidesByFinger: 25, ground: 30 } as const;
 
 /** How near a thing counts as on it, in pixels. */
 const SLACK = { mouse: 4, touch: 14 };
