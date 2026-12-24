@@ -72,7 +72,7 @@ test('what is cut says so at any width, and its box holds the feet of the letter
   // The start keeps a letter and its ellipsis, and only then the end gives way, at an ellipsis of its own.
   for (const [file, start, tail] of [['cut-name', '.pu-cut__head:has(+ .pu-cut__tail)', '.pu-cut__tail'], ['layers', '.pu-layerrow__head', '.pu-layerrow__tail']] as const) {
     assert.match(rule(file, start), /min-inline-size: 1\.8em;/, file);
-    const end = css(file).split(`\n  ${tail} {`).slice(1).find((part) => part.includes('flex'))!.split('}')[0]!;
+    const end = css(file).split(`\n  ${tail} {`).slice(1).map((part) => part.split('}')[0]!).find((part) => part.includes('flex'))!;
     assert.match(end, /flex: 0 1 auto;/, file);
   }
   // With no room for both, the start alone.

@@ -39,7 +39,8 @@
     right: 0;
     bottom: 0;
     left: 0;
-    height: var(--pu-toasts-tall, calc(var(--pu-toasts) * (var(--pu-toast-h) + var(--pu-toast-gap)) - var(--pu-toast-gap)));
+    --pu-toasts-tall: calc(var(--pu-toasts) * (var(--pu-toast-h) + var(--pu-toast-gap)) - var(--pu-toast-gap));
+    height: var(--pu-toasts-tall);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -51,7 +52,8 @@
     /* Written on it: how many stand under it, and how far a finger has pulled it. Where it stands is worked out of both. */
     --pu-toast-place: 0;
     --pu-toast-pull: 0px;
-    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-under, calc(var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)))));
+    --pu-toast-under: calc(var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)));
+    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-under));
     --pu-button-h: var(--pu-toast-act);
     --pu-iconbutton: var(--pu-toast-act);
 

@@ -11,7 +11,11 @@ function DeleteLayer() {
       tone="danger"
       onClick={() => {
         layers.current -= 1;
-        toast.show({ title: 'Layer deleted', text: 'Undo brings it back', undo: () => { layers.current += 1; } });
+        toast.show({
+          title: 'Layer deleted',
+          text: 'Undo brings it back',
+          undo: () => { layers.current += 1; },
+        });
       }}
     >
       Delete a layer
