@@ -10,7 +10,7 @@ export type Block =
   | { kind: 'list'; items: readonly string[]; counted?: boolean }
   | { kind: 'rows'; heads: readonly [string, string]; rows: readonly Row[]; keys?: boolean }
   | { kind: 'names'; names: readonly string[] }
-  | { kind: 'code'; language: 'ts' | 'tsx' | 'css' | 'sh'; code: string }
+  | { kind: 'code'; language: 'ts' | 'tsx' | 'css' | 'html' | 'sh'; code: string }
   | { kind: 'choices'; choices: readonly { do: string; dont: string }[] }
   | { kind: 'links'; links: readonly { name: string; slug: string }[] };
 
@@ -29,11 +29,26 @@ export type Page = {
   sections: readonly Section[];
 };
 
-/** A part as the build finds it: its spec, and its address, which is the name of the spec's file. */
-export type Part = { slug: string; spec: Spec };
+/**
+ * A part as the build finds it: its spec, its address, which is the name of the spec's file, and which of its names another
+ * entry of the package gives.
+ */
+export type Part = { slug: string; spec: Spec; elsewhere?: Readonly<Record<string, string>> };
 
 export const PACKAGE = '@mikepro4/pop-ui';
 export const SITE = 'https://ui.poppp.design';
+
+/**
+ * What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite. It is right for every version of
+ * the package as long as it is the first to load: the first sheet a page loads settles the order of its layers.
+ */
+export const WITH_TAILWIND = `@layer theme, base, pop-ui, components, utilities;
+@import 'tailwindcss';
+@import '${PACKAGE}/styles.css';`;
+/** What it is for, said wherever it stands. */
+export const RESETS = 'What resets bare elements has to come before the layer `pop-ui`, or buttons lose their ground, corners and padding. The first stylesheet a page loads settles the order of its layers, so import your own before any that brings POP UI’s, with the order as its first line.';
+export const KEEP_OPTIONS = 'Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`.';
+export const OWN_RESET = 'Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3’s is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.';
 
 /** The parts by what they do in an editor, not by what kind of control they are. Each part stands under one. */
 export const JOBS: readonly { id: string; name: string; says: string; families: readonly string[] }[] = [
@@ -103,6 +118,8 @@ export function pageOf(part: Part, all: readonly Part[], staged?: string): Page 
   const job = jobOf(spec);
   const beside = all.filter((one) => one !== part && jobOf(one.spec) === job);
   const styles = spec.entry === '/styles.css';
+  const others = Object.entries(part.elsewhere ?? {});
+  const elsewhere = [...new Set(others.map(([, entry]) => entry))].map((entry) => `From \`${PACKAGE}${entry}\`, and not \`${PACKAGE}${spec.entry}\`: ${others.filter(([, one]) => one === entry).map(([name]) => `\`${name}\``).join(', ')}.`);
   const sections = [
     says('usage', 'In use', { kind: 'code', language: styles ? 'css' : 'tsx', code: staged ?? spec.example ?? '' }),
     says('contract', 'What it keeps to', list(spec.contract, true)),
@@ -121,7 +138,7 @@ export function pageOf(part: Part, all: readonly Part[], staged?: string): Page 
       ],
     }, list(spec.a11y.notes ?? [])),
     says('choices', 'Do and do not', spec.doDont.length > 0 && { kind: 'choices', choices: spec.doDont }),
-    says('api', 'API', spec.exports.length > 0 && { kind: 'names', names: spec.exports }, { kind: 'code', language: styles && !spec.exports.length ? 'css' : 'ts', code: spec.api }),
+    says('api', 'API', spec.exports.length > 0 && { kind: 'names', names: spec.exports }, elsewhere.length > 0 && { kind: 'text', text: elsewhere.join(' ') }, { kind: 'code', language: styles && !spec.exports.length ? 'css' : 'ts', code: spec.api }),
     says('tokens', 'Tokens it reads', spec.tokens.length > 0 && { kind: 'names', names: spec.tokens }),
     says('size', 'Size', spec.size !== undefined && { kind: 'text', text: `${kB(spec.size)}, minified and gzipped, with everything of POP UI it needs and without React or the styles. Parts share much of it, so a second one adds less.` }),
     says('beside', `Also in ${job.name}`, beside.length > 0 && { kind: 'links', links: beside.map((one) => ({ name: one.spec.name, slug: one.slug })) }),

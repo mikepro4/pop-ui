@@ -2,8 +2,13 @@
 // llms.txt, put into site/out beside the first page.
 //
 //   components.html, components/<part>.html   exported by Next (site/app), every word in the HTML
-//   components/<part>.md, llms.txt            the same words for a program
+//   foundations.html, foundations/tokens.html every token of the package's styles, shown
+//   contracts.html                            what an application must know, with a few of its rules live
+//   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
+//   agents.html, start.md                     how POP UI is given to a coding agent, and what that reads first
+//   <page>.md, llms.txt                       the same words for a program
 //   first-<hash>.js, _next/static/            what the pages load, kept a year by their names
+//   reader-<hash>.js                          what a press does on a page that is read: it copies, finds and plays
 //   components/stage-<hash>.css               the sheets of the parts that a stage draws with
 //   components/<part>-<hash>.js               what Next writes into a page with a stage as scripts, taken out into a file: the
 //                                             server lets no script stand in a page
@@ -21,11 +26,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './src/changelog.ts';
+import { contractsOf } from './src/contracts.ts';
 import { firstScript } from './src/first-script.ts';
+import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart } from './src/foundations.ts';
+import { LIVES } from './src/lives.ts';
 import { pageOf } from './src/sections.ts';
-import { readStages, sheetsOf, startCode } from './stages.mjs';
+import { BUNDLE, readStages, sheetsFor, sheetsOf, startCode } from './stages.mjs';
 import { findParts, readSetup } from './src/specs.ts';
-import { llmsOf, twinOf } from './src/twin.ts';
+import { agentsTwin, startOf } from './src/start.ts';
+import { contractsTwin, foundationTwin, install, llmsOf, tokensTwin, twinOf } from './src/twin.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const made = path.join(here, '.made');
@@ -39,7 +51,7 @@ export const BUDGETS = {
   reading: { bytes: 150_000, requests: 20 },
   part: { bytes: 300_000, requests: 30 },
   /** One that needs the page's whole width is several parts in one: the curves are a timeline and a curve editor. */
-  wide: { bytes: 330_000, requests: 30 },
+  wide: { bytes: 340_000, requests: 30 },
   list: { bytes: 450_000, requests: 40 },
 };
 
@@ -73,6 +85,14 @@ export function still(/** @type {string} */ html) {
   return { html: rest, inline: inline.join(';\n'), files: [...new Set(files)] };
 }
 
+/** What a file weighs as it is sent: many pages ask for the same ones. @type {WeakMap<Buffer, number>} */
+const weighed = new WeakMap();
+function weight(/** @type {Buffer} */ body) {
+  const known = weighed.get(body) ?? brotliCompressSync(body).length;
+  weighed.set(body, known);
+  return known;
+}
+
 /** What is wrong with a built page, in words (none when it is as it should be), and what it costs. */
 export function faults(/** @type {string} */ html, /** @type {(address: string) => Buffer | null} */ read, budget = BUDGETS.reading) {
   /** @type {string[]} */
@@ -90,14 +110,14 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   const files = asked(html);
   for (const file of files) {
     const body = file.startsWith('/') && !file.startsWith('//') ? read(file) : null;
-    if (body) bytes += brotliCompressSync(body).length;
+    if (body) bytes += weight(body);
     else out.push(`it asks for ${file}, which the site does not have`);
   }
   // What comes once a reader is near the stage counts as well: it comes before anything is pressed.
   const later = askedLater(html);
   for (const file of later) {
     const body = file.startsWith('/') && !file.startsWith('//') ? read(file) : null;
-    if (body) bytes += brotliCompressSync(body).length;
+    if (body) bytes += weight(body);
     else out.push(`its stage asks for ${file}, which the site does not have`);
   }
   const requests = files.length + later.length + 1;
@@ -105,14 +125,21 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   return { faults: out, bytes, requests };
 }
 
-/** The sheet of a stage: those of the parts it draws with that no page has by itself, over the same layers. Stages of one family share it. */
-async function stageSheet(/** @type {string} */ slug) {
+/** One sheet of the parts' own sheets, but for those every page has, over the same layers. Stages of one family share it. @param {readonly string[]} all */
+async function sheetWith(all, name = 'components/stage') {
   const styles = path.join(here, '..', 'src', 'styles');
   const own = readFileSync(path.join(here, 'src', 'pages.css'), 'utf8');
-  const files = (await sheetsOf(slug)).filter((file) => !own.includes(`/styles/${file}"`));
+  const files = all.filter((file) => !own.includes(`/styles/${file}"`));
   const made = await build({ stdin: { contents: files.map((file) => `@import "./${file}";`).join('\n'), resolveDir: styles, loader: 'css' }, bundle: true, minify: true, write: false, target: ['chrome120', 'firefox121', 'safari17.2'], logLevel: 'warning' });
   const text = made.outputFiles[0]?.text ?? '';
-  return { address: `/components/stage-${hash(text)}.css`, text };
+  return { address: `/${name}-${hash(text)}.css`, text };
+}
+
+/** A script of the site's own, in one file. */
+async function bundled(/** @type {string} */ file) {
+  const made = await build({ ...BUNDLE, external: [], format: 'iife', entryPoints: [path.join(here, 'src', file)], minify: true, write: false, legalComments: 'none', target: ['chrome120', 'firefox121', 'safari17.2'] });
+  const text = made.outputFiles[0]?.text ?? '';
+  return { address: `/${path.basename(file).replace(/\.tsx?$/, '')}-${hash(text)}.js`, text };
 }
 
 /** Makes the pages and puts them into `out`, or throws and leaves `out` as it was. */
@@ -130,7 +157,14 @@ export async function addPages(/** @type {string} */ out) {
     const stage = stages.get(part.slug);
     return pageOf(part, parts, stage && startCode(stage));
   });
-  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, parts, pages, stages: Object.fromEntries(stages) }));
+  const reader = await bundled('reader.ts');
+  const tokens = { name: TOKENS_NAME, lead: TOKENS_LEAD, parts: tokensByPart(parts) };
+  const contracts = contractsOf(setup);
+  const releases = readChangelog();
+  const lives = await bundled('lives-client.ts');
+  const livesSheet = await sheetWith(await sheetsFor(`export { LIVES } from './src/lives.ts';`), 'lives');
+  const drawn = Object.fromEntries(Object.entries(LIVES).map(([id, Live]) => [id, renderToString(createElement(Live), { identifierPrefix: `${id}-` })]));
+  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
   // Each page brings its own part and no other.
   writeFileSync(path.join(made, 'stages.js'), `'use client';\nimport dynamic from 'next/dynamic';\nexport const STAGES = {\n${[...stages.keys()].map((slug) => `  ${JSON.stringify(slug)}: dynamic(() => import(${JSON.stringify(`../stages/${slug}.tsx`)})),`).join('\n')}\n};\n`);
   const run = spawnSync(process.execPath, [next, 'build'], { cwd: here, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' } });
@@ -138,23 +172,38 @@ export async function addPages(/** @type {string} */ out) {
 
   // To one side first: `staged` holds what will be the site's, by its path.
   /** @type {Map<string, string | Buffer>} */
-  const staged = new Map([[script, firstScript], ['/llms.txt', llmsOf(parts, setup)]]);
+  const staged = new Map([
+    [script, firstScript],
+    [reader.address, reader.text],
+    ['/llms.txt', llmsOf(parts, setup)],
+    ['/foundations.md', foundationTwin(FOUNDATIONS)],
+    ['/foundations/tokens.md', tokensTwin(tokens)],
+    ['/contracts.md', contractsTwin(contracts)],
+    ['/agents.md', agentsTwin(setup)],
+    ['/start.md', startOf(setup)],
+    [lives.address, lives.text],
+    [livesSheet.address, livesSheet.text],
+    ['/changelog.md', changelogTwin(releases)],
+    ...releases.map((one) => /** @type {const} */ ([`/changelog/${one.slug}.md`, releaseTwin(one)])),
+  ]);
   for (const file of globSync('_next/static/**/*', { cwd: exported })) {
     const from = path.join(exported, file);
     if (statSync(from).isFile()) staged.set(`/${file.split(path.sep).join('/')}`, readFileSync(from));
   }
   for (const page of pages) staged.set(`/components/${page.slug}.md`, twinOf(page, setup));
-  const names = ['components', ...pages.map((page) => `components/${page.slug}`)];
+  const books = ['agents', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
+  const names = ['components', ...pages.map((page) => `components/${page.slug}`), ...books];
   /** @type {Set<string>} */
   const wanted = new Set();
   for (const name of names) {
     const { html, inline, files } = still(readFileSync(path.join(exported, `${name}.html`), 'utf8'));
     const slug = name.slice('components/'.length);
     if (!stages.has(slug)) {
-      staged.set(`/${name}.html`, html);
+      // The examples of the contracts are live, but by one small file: they are not Next's.
+      staged.set(`/${name}.html`, name === 'contracts' ? html.replace('</head>', () => `<meta name="later" content="${lives.address}"/></head>`) : html);
       continue;
     }
-    const css = await stageSheet(slug);
+    const css = await sheetWith(await sheetsOf(slug));
     const own = `/${name}-${hash(inline)}.js`;
     staged.set(css.address, css.text);
     staged.set(own, inline);
@@ -165,16 +214,30 @@ export async function addPages(/** @type {string} */ out) {
   for (const [address, body] of staged) if (address.startsWith('/_next/') && address.endsWith('.js')) for (const file of String(body).match(/static\/chunks\/[\w.-]+\.js/g) ?? []) if (wanted.has(address)) wanted.add(`/_next/${file}`);
   for (const address of [...staged.keys()]) if (address.startsWith('/_next/') && address.endsWith('.js') && !wanted.has(address)) staged.delete(address);
 
+  /** @type {Map<string, Buffer | null>} */
+  const had = new Map();
   const read = (/** @type {string} */ address) => {
+    const known = had.get(address);
+    if (known !== undefined) return known;
     const body = staged.get(address);
-    if (body !== undefined) return Buffer.from(body);
     const file = path.join(out, address);
-    return existsSync(file) ? readFileSync(file) : null;
+    const found = body !== undefined ? Buffer.from(body) : existsSync(file) ? readFileSync(file) : null;
+    had.set(address, found);
+    return found;
   };
-  const onlyRead = new Set(parts.filter((one) => one.spec.family === 'foundations' && !stages.has(one.slug)).map((one) => `components/${one.slug}`));
+  const onlyRead = new Set([...books, ...parts.filter((one) => one.spec.family === 'foundations' && !stages.has(one.slug)).map((one) => `components/${one.slug}`)]);
   const budget = (/** @type {string} */ name) => (name === 'components' ? BUDGETS.list : onlyRead.has(name) ? BUDGETS.reading : stages.get(name.slice('components/'.length))?.wide ? BUDGETS.wide : BUDGETS.part);
   const checked = names.map((name) => ({ name, ...faults(String(staged.get(`/${name}.html`)), read, budget(name)) }));
   const wrong = checked.flatMap((one) => one.faults.map((fault) => `/${one.name}: ${fault}`));
+  // Every link of a page leads to a page of the site, and to a place in it that is there.
+  for (const { name } of checked)
+    for (const href of new Set([...String(staged.get(`/${name}.html`)).matchAll(/<a\b[^>]*? href="([/#][^"]*)"/g)].map(([, href = '']) => href))) {
+      const [to = '', place] = href.split('#');
+      const at = to || `/${name}`;
+      const body = staged.get(`${at}.html`) ?? (at === '/' ? read('/index.html') : read(at));
+      if (!body) wrong.push(`/${name}: it leads to ${at}, which the site does not have`);
+      else if (place && !String(body).includes(` id="${place}"`)) wrong.push(`/${name}: it leads to ${at}#${place}, which is not there`);
+    }
   if (wrong.length) throw new Error(`${wrong.length} faults in the pages:\n  ${wrong.slice(0, 20).join('\n  ')}`);
 
   for (const [address, body] of staged) {
@@ -184,5 +247,6 @@ export async function addPages(/** @type {string} */ out) {
   }
   const largest = checked.reduce((a, b) => (b.bytes > a.bytes ? b : a));
   const smallest = checked.reduce((a, b) => (b.bytes < a.bytes ? b : a));
+  console.log(books.map((name) => { const one = checked.find((page) => page.name === name); return `  /${name}: ${one?.bytes} bytes in ${one?.requests} requests`; }).join('\n'));
   return `${names.length} pages with their twins and llms.txt; the lightest /${smallest.name}, ${smallest.bytes} bytes in ${smallest.requests} requests, the heaviest /${largest.name}, ${largest.bytes} in ${largest.requests}`;
 }

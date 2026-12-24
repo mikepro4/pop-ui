@@ -1,8 +1,10 @@
 // The Markdown twin of a part's page, and llms.txt: the same words for a reader that is a program.
-import { jobOf, JOBS, PACKAGE, shortOf, SITE, type Block, type Page, type Part } from './sections.ts';
+import type { Contracts } from './contracts.ts';
+import type { Foundation, PartTokens, TokenBlock } from './foundations.ts';
+import { jobOf, JOBS, PACKAGE, RESETS, shortOf, SITE, type Block, type Page, type Part } from './sections.ts';
 
 /** What stands at the head of every text a program reads: which package, and which it is not. */
-export type Setup = { version: string; about: string; rules: readonly string[] };
+export type Setup = { version: string; about: string; rules: readonly string[]; example: string };
 
 const FENCE = '```';
 const fenced = (language: string, code: string): string => `${FENCE}${language}\n${code}\n${FENCE}`;
@@ -44,6 +46,42 @@ export function twinOf(page: Page, setup: Setup): string {
   ].join('\n\n').trimEnd() + '\n';
 }
 
+/** The pages that are not a part's, as llms.txt names them. */
+const BESIDE = [
+  ['start', 'Start here', 'how to set POP UI up in a project, what to keep to, and what to try before the work is done. Read it first.'],
+  ['foundations', 'Foundations', 'the shared tokens with their values: colour in both themes, type, space, corners, motion, icons, density, layers; your own accent and font.'],
+  ['foundations/tokens', 'The parts’ tokens', 'each part’s own.'],
+  ['contracts', 'Contracts', 'what an application must know: inputs and commits, undo while typing, who gets a key, what scrolls, touch, accessibility. Read it before you write an editor.'],
+  ['changelog', 'Changelog', 'by release, with what to change at each break.'],
+  ['agents', 'Agents', 'the prompt that begins with this, and the line that keeps it in a project for each agent.'],
+] as const;
+
+const tokenTable = (block: TokenBlock): string => {
+  const noted = block.rows.some((one) => one.note);
+  return [
+    ...(block.title ? [`### ${block.title}`, ''] : []),
+    `| Token | ${block.heads.join(' | ')} |${noted ? ' |' : ''}`,
+    `| ${[...block.heads, 'Token', ...(noted ? [''] : [])].map(() => '---').join(' | ')} |`,
+    ...block.rows.map((one) => `| \`${one.name}\` | ${one.cells.map(cell).join(' | ')} |${noted ? ` ${cell(one.note ?? '')} |` : ''}`),
+  ].join('\n');
+};
+
+export function foundationTwin(page: Foundation): string {
+  return [
+    `# ${page.name}`,
+    // A program presses nothing.
+    page.lead.replace(/ Press a name.*$/, ''),
+    ...page.sections.flatMap((one) => [`## ${one.title}`, one.says.replace(/ Press one.*$/, ''), ...one.blocks.map((block) => (block.kind === 'tokens' ? tokenTable(block) : block.kind === 'shown' ? (block.what === 'densities' || block.what === 'yours' ? block.text.replace(/:$/, '.') : `${block.text}\n\n${block.names.join(', ')}`) : written(block)))]),
+    `Each part’s own: ${SITE}/foundations/tokens.md`,
+  ].join('\n\n') + '\n';
+}
+
+export const contractsTwin = (page: Contracts): string =>
+  [`# ${page.name}`, page.lead, ...page.sections.flatMap((one) => [`## ${one.title}`, one.says, ...one.blocks.flatMap((block) => (block.kind === 'live' ? [] : [written(block)])), ...(one.more ? [`In full: ${one.more.map((part) => `[${part.name}](${SITE}/components/${part.slug}.md)`).join(', ')}`] : [])])].join('\n\n') + '\n';
+
+export const tokensTwin = (page: { name: string; lead: string; parts: readonly PartTokens[] }): string =>
+  [`# ${page.name}`, page.lead, ...page.parts.flatMap((one) => [`## ${one.name}`, ...one.tables.map(tokenTable)])].join('\n\n') + '\n';
+
 /** Instructions first, then a line for each part, under what it does in an editor. */
 export function llmsOf(parts: readonly Part[], setup: Setup): string {
   const line = ({ slug, spec }: Part): string => `- [${spec.name}](${SITE}/components/${slug}.md) \`${spec.entry}\`: ${shortOf(spec.purpose)}`;
@@ -53,13 +91,15 @@ export function llmsOf(parts: readonly Part[], setup: Setup): string {
     [
       `- ${WARNING}`,
       `- Install: \`${install(setup.version)}\`. It is not on a registry yet. React 19 or later.`,
-      `- Import \`${PACKAGE}/styles.css\` once, at the root.`,
+      `- Import \`${PACKAGE}/styles.css\` once, at the root. ${RESETS} The order of the layers, for Tailwind 4 and for a reset of your own: ${SITE}/foundations.md.`,
       '- Every value is yours to hold: draw it on `onInput`, keep it as one step to undo on `onCommit`, put it back on `onCancel`.',
-      '- No part takes a size: `data-density="compact | comfortable | touch"` and `data-theme="dark | light"` on any element set what is inside it.',
+      '- No part takes a size: `data-density="compact | comfortable | touch"` and `data-theme="dark | light"` on any element set what is inside it. Set no density at the root: with none, a finger gets its larger sizes by itself.',
       '- Read a part’s page before you write its props. Each line below links to it as text, and says the entry it is imported from.',
     ].join('\n'),
     '## Undo, and words still being typed',
     setup.rules.map((one) => `- ${one}`).join('\n'),
+    '## Beside the parts',
+    BESIDE.map(([address, name, says]) => `- [${name}](${SITE}/${address}.md): ${says}`).join('\n'),
     ...JOBS.flatMap((job) => {
       const mine = parts.filter((one) => jobOf(one.spec) === job);
       return mine.length ? [`## ${job.name}`, mine.map(line).join('\n')] : [];

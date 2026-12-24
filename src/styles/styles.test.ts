@@ -47,7 +47,7 @@ test('index.css orders the four layers inside pop-ui and imports every sheet in 
   const layerStatements = index.statements.filter((s) => s.text.startsWith('@layer'));
   assert.deepEqual(
     layerStatements.map((s) => s.text),
-    ['@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components'],
+    ['@layer reset, theme, base, pop-ui', '@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components'],
   );
   const imports = index.statements.filter((s) => s.text.startsWith('@import')).map((s) => s.text);
   assert.deepEqual(imports, SHEETS.map((f) => `@import "./${f}"`));

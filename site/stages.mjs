@@ -95,9 +95,12 @@ const sheets = (() => {
   return { files, owner };
 })();
 
-/** The component sheets a stage is drawn with, each a path from src/styles: those with a class of their own named in its bundle. */
-export async function sheetsOf(/** @type {string} */ slug) {
-  const made = await build({ ...BUNDLE, stdin: { contents: `export { Stage } from './src/stage.ts'; export { default } from './stages/${slug}.tsx';`, resolveDir: here, loader: 'ts' }, minify: true, write: false });
+/** The component sheets a stage is drawn with. */
+export const sheetsOf = (/** @type {string} */ slug) => sheetsFor(`export { Stage } from './src/stage.ts'; export { default } from './stages/${slug}.tsx';`);
+
+/** The component sheets that some code is drawn with, each a path from src/styles: those with a class of their own named in its bundle. */
+export async function sheetsFor(/** @type {string} */ contents) {
+  const made = await build({ ...BUNDLE, stdin: { contents, resolveDir: here, loader: 'ts' }, minify: true, write: false });
   const named = new Set((made.outputFiles[0]?.text ?? '').match(/\bpu-[a-z][a-z_-]*/g) ?? []);
   const used = new Set([...sheets.owner].filter(([one]) => named.has(one)).map(([, { file }]) => file));
   return sheets.files.filter((file) => used.has(file));

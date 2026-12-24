@@ -6,9 +6,12 @@ import { drawCode } from './code.ts';
 import { jobOf, JOBS, shortOf, type Block, type Page, type Part, type Section } from './sections.ts';
 import { ThemeSwitch } from './theme-switch.ts';
 
+/** A name that is not broken over two lines. */
+const WHOLE = /^`\S{1,30}`$/;
+
 /** Words with `code` among them. */
-function prose(text: string): ReactNode {
-  return text.split(/(`[^`]+`)/).map((one, i) => (i % 2 ? h('code', { key: i }, one.slice(1, -1)) : one));
+export function prose(text: string): ReactNode {
+  return text.split(/(`[^`]+`)/).map((one, i) => (i % 2 ? h('code', { key: i, className: WHOLE.test(one) ? 'doc-whole' : undefined }, one.slice(1, -1)) : one));
 }
 
 const WORD = /^(?:or|to|…|—|type|drag|click|handle|corner)$/i;
@@ -27,7 +30,7 @@ export function keysIn(text: string): { keys?: string; word?: string }[] {
 
 const drawKeys = (text: string): ReactNode => h('span', { className: 'doc-keys' }, keysIn(text).map((one, i) => (one.keys ? h(KeyHint, { key: i, keys: one.keys, showOnTouch: true }) : h('span', { key: i }, one.word))));
 
-function drawBlock(block: Block): ReactElement {
+export function drawBlock(block: Block): ReactElement {
   switch (block.kind) {
     case 'text':
       return h('p', null, prose(block.text));
@@ -46,39 +49,59 @@ function drawBlock(block: Block): ReactElement {
   }
 }
 
-function Head(props: { here?: string }): ReactElement {
+/** The books of the site, in the order of its top bar. */
+const BOOKS = [['components', 'Components'], ['foundations', 'Foundations'], ['contracts', 'Contracts'], ['changelog', 'Changelog'], ['agents', 'Agents']] as const;
+
+/** The same bar on every page. `address` is the page's own, without its first stroke. */
+export function Head({ address }: { address: string }): ReactElement {
+  const [book] = address.split('/');
   return h('header', { className: 'doc-head' },
-    h('nav', { 'aria-label': 'POP UI' }, h('a', { href: '/' }, 'POP UI'), h('a', { href: '/components', 'aria-current': props.here ? undefined : 'page' }, 'Components')),
-    h('div', { className: 'doc-head__acts' }, h('a', { href: props.here ? `/components/${props.here}.md` : '/llms.txt' }, 'As text'), h(ThemeSwitch)));
+    h('a', { className: 'doc-head__home', href: '/' }, 'POP UI'),
+    h('nav', { 'aria-label': 'POP UI' }, BOOKS.map(([one, name]) => h('a', { key: one, href: `/${one}`, 'aria-current': one === address ? 'page' : one === book ? true : undefined }, name))),
+    h('div', { className: 'doc-head__acts' }, h('a', { href: address === 'components' ? '/llms.txt' : `/${address}.md` }, 'As text'), h(ThemeSwitch)));
 }
+
+/** A press copies `text`; what it says of itself stands in its own place (reader.ts, pages.css). */
+export const copies = (text: string, shown: ReactNode, className = ''): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text }, h('span', null, shown));
+
+/** Finds in what is on the page as a person types. It works by a script, and is not there without one. */
+export function Find({ label, within, one, many }: { label: string; within: string; one: string; many: string }): ReactElement {
+  return h('p', { className: 'doc-find', 'data-within': within, 'data-one': one, 'data-many': many }, h('input', { type: 'search', 'aria-label': label, placeholder: label, autoComplete: 'off', spellCheck: false }), h('span', { role: 'status' }));
+}
+
+/** To each part of a long page. */
+export const Jump = ({ to }: { to: readonly { id: string; name: string }[] }): ReactElement => h('nav', { className: 'doc-jump', 'aria-label': 'On this page' }, to.map((one) => h('a', { key: one.id, href: `#${one.id}` }, one.name)));
 
 const drawSection = (section: Section): ReactElement =>
   h('section', { key: section.id, className: 'doc-section', 'aria-labelledby': section.id }, h('h2', { id: section.id }, section.title), h('div', { className: 'doc-section__body' }, section.blocks.map((one, i) => h(Fragment, { key: i }, drawBlock(one)))));
 
-/** `stage` is the part itself, live (stage.ts), where it has one. */
-export function PartPage({ page, stage }: { page: Page; stage?: ReactElement | undefined }): ReactElement {
+/** `stage` is the part itself, live (stage.ts), where it has one; `agent` is what gives the part to an agent (agents-page.ts). */
+export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElement | undefined; agent?: ReactElement | undefined }): ReactElement {
   return h('div', { className: 'doc' },
-    h(Head, { here: page.slug }),
+    h(Head, { address: `components/${page.slug}` }),
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
       stage ?? null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
       stage ? null : drawCode(page.bring),
+      agent ?? null,
       page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
 }
 
 /** Every part in one list, under what it does in an editor. */
 export function ListPage({ parts }: { parts: readonly Part[] }): ReactElement {
   return h('div', { className: 'doc' },
-    h(Head),
+    h(Head, { address: 'components' }),
     h('main', null,
-      h('div', { className: 'doc-title' }, h('h1', null, 'Components'), h('p', { className: 'doc-lead' }, `${parts.length} parts of an editor, each with what it keeps to, its keys and its API.`)),
-      JOBS.map((job) => {
+      h('div', { className: 'doc-title' }, h('h1', null, 'Components'), h('p', { className: 'doc-lead' }, `${parts.length} parts of an editor, each with what it keeps to, its keys and its API.`), h(Find, { label: 'Find a part', within: 'parts-all', one: 'part', many: 'parts' })),
+      h(Jump, { to: JOBS.map((job) => ({ id: job.id, name: job.name })) }),
+      h('div', { id: 'parts-all' }, JOBS.map((job) => {
         const mine = parts.filter((one) => jobOf(one.spec) === job);
         return mine.length
           ? h('section', { key: job.id, className: 'doc-section', 'aria-labelledby': job.id },
               h('div', null, h('h2', { id: job.id }, job.name), h('p', { className: 'doc-section__says' }, job.says)),
-              h('dl', { className: 'doc-rows doc-rows--parts' }, mine.map((one) => h('div', { key: one.slug }, h('dt', null, h('a', { href: `/components/${one.slug}` }, one.spec.name)), h('dd', null, prose(shortOf(one.spec.purpose)))))))
+              // Found by its name, and by the name of anything it brings.
+              h('dl', { className: 'doc-rows doc-rows--parts' }, mine.map((one) => h('div', { key: one.slug, 'data-find': [one.spec.name, ...one.spec.exports].join(' ') }, h('dt', null, h('a', { href: `/components/${one.slug}` }, one.spec.name)), h('dd', null, prose(shortOf(one.spec.purpose)))))))
           : null;
-      })));
+      }))));
 }
