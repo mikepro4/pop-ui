@@ -20,6 +20,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
 import { toCSS } from '../time/css.ts';
@@ -372,34 +373,39 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return base;
   };
   /** One commit of moves made from the tracks as they are now; none while there are none to go by. */
-  const commitNow = (moves: readonly KeyMove[], what: string, kind: 'key' | 'menu' | 'set'): void => {
+  const commitNow = (moves: readonly KeyMove[], what: string, kind: 'key' | 'menu' | 'set'): unknown => {
     if (loading || moves.length === 0) return;
     const base = begin();
     const c = commitMoves(base, moves);
     if (c.value.length === 0) return;
-    sendCommit(base, { value: c.value, from: c.from, gesture: nextGesture(kind), label: what });
+    const answer = sendCommit(base, { value: c.value, from: c.from, gesture: nextGesture(kind), label: what }) as unknown;
     say(what);
+    return answer;
   };
   const row = track?.id ?? '';
 
   // ------------------------------------------------------------------------------------------- tried on
+  /** An easing whose rest ended for the keys it was on, with the pointer still over it: a move there begins another. */
+  const under = useRef<Ease | null>(null);
   const keysOf = (all: readonly CurveTrack[], id: string): readonly Key[] => all.find((t) => t.id === id)?.keys ?? [];
   /** What was rested on is put back, and told once: the easings, on the keys as they stand by now. */
   const endRest = (): void => {
     const r = rest.current;
     const now = new Map(r ? keysOf(baseNow(), r.row).map((k) => [k.id, k]) : []);
     rest.current = null;
+    under.current = null;
     setWorn(null);
     if (!r) return;
     const from = commitMoves(r.back(), r.moves).from.flatMap((move) => (now.has(move.key) ? { ...move, t: now.get(move.key)!.t, v: now.get(move.key)!.v } : []));
     latest.current.onCancel?.(from, r.gesture);
   };
   /** The rest is of these keys and no others. */
-  const restsOn = (ids: Iterable<string>): boolean => {
-    const [r, all] = [rest.current, [...ids]];
-    return r ? r.row === row && r.was.size === all.length && all.every((id) => r.was.has(id)) : all.length === 0;
+  const restsOn = (ids: ReadonlySet<string>): boolean => {
+    const r = rest.current;
+    return r !== null && r.row === row && r.was.size === ids.size && [...ids].every((id) => r.was.has(id));
   };
-  /** An easing of the library rested on: an input for every key it would be kept on, one gesture until it is left or kept. */
+  /** An easing of the library rested on: an input for every key it would be kept on, one gesture until it is left or kept,
+   *  or other keys are chosen. It begins only here, by the pointer moving or the focus arriving on one. */
   const wearEase = (e: Ease | null): void => {
     if (e === null) return endRest();
     if (loading || live.current) return;
@@ -409,19 +415,21 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     }
     const base = baseNow();
     const on = easeKeys(ordered({ id: row, keys: keysOf(base, row) }), chosenOrHand());
-    if (rest.current && !restsOn(on.map((k) => k.id))) endRest();
-    if (!rest.current && on.length) rest.current = { row, was: new Map(on.map((k) => [k.id, k])), back: kept.start(base), gesture: nextGesture('rest'), moves: [] };
+    if (!restsOn(new Set(on.map((k) => k.id)))) endRest();
+    under.current = null;
+    if (!on.length) return;
+    rest.current ??= { row, was: new Map(on.map((k) => [k.id, k])), back: kept.start(base), gesture: nextGesture('rest'), moves: [] };
     setWorn(e);
     const r = rest.current;
-    if (!r) return;
     r.moves = on.map((k) => easeMove(row, k, e));
     latest.current.onInput?.(r.moves, r.gesture);
   };
-  /** One of the library pressed: the commit of the gesture it was rested on in, or one of its own. */
+  /** One of the library pressed: the commit of the gesture it was rested on in; with no rest, of the keys chosen now, one of its own. */
   const keepEase = (e: Ease): unknown => {
     if (loading) return false;
     const r = rest.current;
     const said = easeTitle(e, words, PRESETS);
+    under.current = null;
     if (!r) return setEveryEase(e, said, 'set');
     const base = baseNow();
     r.moves = keysOf(base, r.row).filter((k) => r.was.has(k.id)).map((k) => easeMove(r.row, k, e));
@@ -842,16 +850,16 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   frameOf.current = frame;
 
   // ------------------------------------------------------------------------------------------- commands
-  const ease = (ends: Ends): void => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, 'key');
-  const setEveryEase = (e: Ease, what: string, kind: 'key' | 'menu' | 'set' = 'key'): void => commitNow(easeEvery(row, keys, chosenOrHand(), e), what, kind);
+  const ease = (ends: Ends): unknown => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, 'key');
+  const setEveryEase = (e: Ease, what: string, kind: 'key' | 'menu' | 'set' = 'key'): unknown => commitNow(easeEvery(row, keys, chosenOrHand(), e), what, kind);
   const hold = (kind: 'key' | 'menu' = 'key'): void => {
     if (loading) return;
     const r = toggleHold(row, keys, chosenOrHand(), held.current);
     held.current = r.kept;
     commitNow(r.moves, words.hold, kind);
   };
-  const doFlatten = (kind: 'key' | 'menu' = 'key'): void => commitNow(flatten(row, keys, chosenOrHand()), words.flatten, kind);
-  const doStronger = (by: 1 | -1): void => commitNow(strongerEvery(row, keys, chosenOrHand(), by), by > 0 ? words.stronger : words.softer, 'key');
+  const doFlatten = (kind: 'key' | 'menu' = 'key'): unknown => commitNow(flatten(row, keys, chosenOrHand()), words.flatten, kind);
+  const doStronger = (by: 1 | -1): unknown => commitNow(strongerEvery(row, keys, chosenOrHand(), by), by > 0 ? words.stronger : words.softer, 'key');
   const toggleJoinOf = (k: Key, kind: 'key' | 'menu' | 'set'): void => {
     const cannot: string[] = [];
     const moves = joinKey(row, keys, k.id, !k.tie, cannot);
@@ -871,7 +879,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!tl || !track || loading) return;
     const t = clamp(onFrame(tl.bus.now(), fps), 0, frame.length);
     const here = keys.find((x) => Math.abs(x.t - t) < 0.5 / fps);
-    if (here) return commitNow([{ row, key: here.id, t: here.t, deleted: true }], messages.deleteKeyframe, 'key');
+    if (here) return void commitNow([{ row, key: here.id, t: here.t, deleted: true }], messages.deleteKeyframe, 'key');
     const id = tl.newKey();
     const v = keys.length ? (props.model ?? tl.model).valueAt(track, t) : clamp(0, track.clip?.[0] ?? 0, track.clip?.[1] ?? 0);
     commitNow([{ row, key: id, t, v, ease: tl.newKeyEase }], messages.addKeyframe, 'key');
@@ -989,10 +997,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (keyRun.current) escaped.escaped();
     settleKeys();
   }, [row]);
-  // Other keys are chosen now, or another is in hand, under a pointer that still rests on an easing: what they were given
-  // is put back, and it is tried on by these.
+  // Other keys are chosen now, or another is in hand, under a pointer that still rests on an easing: the rest is over, and
+  // what it was tried on is put back. Nothing begins here: what is told may choose again.
   useBrowserLayoutEffect(() => {
-    if (wear && !loading && !restsOn(wear.keys)) wearEase(wear.ease);
+    if (!wear || restsOn(wear.keys)) return;
+    endRest();
+    under.current = wear.ease;
   });
   // Its tracks are waited for: what was going on in those there were is put back.
   useBrowserLayoutEffect(() => {
@@ -1498,7 +1508,13 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const library = canDock && libOpen && !touch
     ? h(
         'div',
-        { ref: libraryBox, className: 'pu-curves__library' },
+        {
+          ref: libraryBox,
+          className: 'pu-curves__library',
+          onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+            if (under.current !== null && event.pointerType !== 'touch' && (event.target as Element).closest('[data-pu-item]')) wearEase(under.current);
+          },
+        },
         h(EaseLibrary, {
           layout: 'dock',
           ...(seg ? { value: seg.b.ease } : {}),

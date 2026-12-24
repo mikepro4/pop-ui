@@ -5,7 +5,7 @@
 import { dom, drawAt, frame, key, pointer, wheel } from './dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Profiler, useState } from 'react';
+import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { bezierOf } from '../time/ease.ts';
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
@@ -668,7 +668,7 @@ test('an easing rested on in the library is told: an input for each, a cancel as
   }
 });
 
-test('another key chosen or in hand, or another value, while the pointer rests on an easing: it is put back on those it was tried on, and tried on, told and kept on these', async () => {
+test('another key chosen or in hand, or another value, while the pointer rests on an easing: the rest is over, one cancel, and nothing begins until the pointer moves; pressed before that, it is kept on these', async () => {
   const [B, C, S2] = ['cubic-bezier(0.25, 0.1, 0.25, 1)', 'cubic-bezier(0.4, 0, 0.6, 1)', 'spring(0.6, 0.3)'];
   type Way = { goes: string; from: string[]; to: string[]; go(t: { root: HTMLElement; set(more: Partial<CurveEditorProps>): void }): void };
   const pressed = (name: string, more: KeyboardEventInit = {}) => (t: { root: HTMLElement }): void => void key(t.root, 'keydown', name, more);
@@ -683,9 +683,9 @@ test('another key chosen or in hand, or another value, while the pointer rests o
     { goes: 'another value in the list', from: ['b'], to: ['s2'], go: (t) => (t.root.querySelectorAll('[role="option"].pu-curves__value')[1] as HTMLElement).click() },
   ];
   const was: Record<string, string> = { b: B, c: C, s2: S2 };
-  for (const follow of [true, false])
+  for (const [follow, moves] of [[true, false], [false, false], [true, true]] as const)
     for (const { goes, from, to, go } of ways) {
-      const why = `${goes}, ${follow ? 'inputs applied' : 'commits alone'}`;
+      const why = `${goes}, ${follow ? 'inputs applied' : 'commits alone'}${moves ? ', then a move' : ''}`;
       const told: string[] = [];
       const say = (what: string, moves: readonly KeyMove[], gesture: string): void => void told.push(`${what} ${moves.map((m) => `${m.key} ${m.ease}`).join(', ')} [${gesture}]`);
       let set: (more: Partial<CurveEditorProps>) => void = () => {};
@@ -719,18 +719,88 @@ test('another key chosen or in hand, or another value, while the pointer rests o
       const gesture = /\[(.*)\]/.exec(first!)![1];
       assert.equal(first, `input ${list(from, 'hold')} [${gesture}]`, why);
       await act(async () => go({ root: t.q<HTMLElement>('.pu-curves'), set }));
-      const [back, input, ...rest] = news();
-      const next = /\[(.*)\]/.exec(input!)![1];
-      assert.deepEqual([back, input, rest], [`back ${list(from)} [${gesture}]`, `input ${list(to, 'hold')} [${next}]`, []], why);
-      assert.notEqual(next, gesture, why);
-      // Drawn on the same ones: a dashed stretch for each.
-      assert.equal(t.q('.pu-curves__before').getAttribute('d')!.split('M').length - 1, to.length, why);
+      assert.deepEqual(news(), [`back ${list(from)} [${gesture}]`], why);
+      assert.ok(t.host.querySelector('.pu-curves__before') === null, `${why}: nothing is worn`);
+      let next = '';
+      if (moves) {
+        moveOver(option);
+        const [input, ...rest] = news();
+        next = /\[(rest:\d+)\]/.exec(input!)![1]!;
+        assert.deepEqual([input, rest], [`input ${list(to, 'hold')} [${next}]`, []], why);
+        // Drawn on the same ones: a dashed stretch for each.
+        assert.equal(t.q('.pu-curves__before').getAttribute('d')!.split('M').length - 1, to.length, why);
+        moveOver(option);
+        assert.deepEqual(news(), [], why);
+      }
       await act(async () => void (option as HTMLElement).click());
+      next ||= /\[(set:\d+)\]/.exec(told[0] ?? '')?.[1] ?? '';
+      assert.notEqual(next, gesture, why);
       assert.deepEqual(news(), [`commit ${list(to, 'hold')} [${next}]`, `from ${list(to)} [${next}]`], why);
       leave(option);
       assert.deepEqual(news(), [], why);
       for (const track of START)
         for (const k of track.keys) assert.equal(tracksNow.find(({ id }) => id === track.id)!.keys.find(({ id }) => id === k.id)!.ease, to.includes(k.id) ? 'hold' : k.ease, `${why}: ${k.id}`);
+      t.unmount();
+    }
+});
+
+test('an application that chooses in its onCancel, or in its onInput, settles: each rest is one cancel, in strict mode too', async () => {
+  const B = 'cubic-bezier(0.25, 0.1, 0.25, 1)';
+  for (const strict of [false, true])
+    for (const which of ['back to the keys', 'back to the value', 'on an input'] as const) {
+      const why = `${which}${strict ? ', strict' : ''}`;
+      const told: string[] = [];
+      let choose: () => void = () => {};
+      let now: { selected: string[]; active: string } = { selected: [], active: '' };
+      function App() {
+        const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
+        const [selected, setSelected] = useState(['b']);
+        const [active, setActive] = useState('opacity');
+        now = { selected, active };
+        choose = () => (which === 'back to the value' ? setActive('scale') : setSelected(['c']));
+        const apply = (moves: readonly KeyMove[]) => setTracks((had) => applyMoves(had, moves));
+        return h(CurveEditor, {
+          tracks,
+          length: 2.4,
+          fps: 24,
+          selected,
+          onSelect: setSelected,
+          active,
+          onActive: setActive,
+          onInput: (moves: readonly KeyMove[]) => {
+            told.push(`input ${moves.map((m) => `${m.key} ${m.ease}`)}`);
+            apply(moves);
+            if (which === 'on an input') setSelected(['c']);
+          },
+          onCommit: (c: Commit<readonly KeyMove[]>) => (told.push(`commit ${c.value.map((m) => `${m.key} ${m.ease}`)}`), apply(c.value)),
+          onCancel: (moves: readonly KeyMove[]) => {
+            told.push(`back ${moves.map((m) => `${m.key} ${m.ease}`)}`);
+            apply(moves);
+            if (which === 'back to the keys') setSelected(moves.map((m) => m.key));
+            if (which === 'back to the value') setActive(moves[0]!.row);
+          },
+        } as CurveEditorProps);
+      }
+      const t = mountTree(strict ? h(StrictMode, null, h(App)) : h(App));
+      const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-hold"]')!;
+      moveOver(option);
+      hover(option);
+      if (which !== 'on an input') {
+        assert.deepEqual(told.splice(0), ['input b hold'], why);
+        act(() => choose());
+        assert.deepEqual(told.splice(0), [`back b ${B}`], why);
+        assert.deepEqual(now, { selected: ['b'], active: 'opacity' }, why);
+        moveOver(option);
+        assert.deepEqual(told.splice(0), ['input b hold'], why);
+        await act(async () => void (option as HTMLElement).click());
+        assert.deepEqual(told.splice(0), ['commit b hold'], why);
+      } else {
+        assert.deepEqual(told.splice(0), ['input b hold', `back b ${B}`], why);
+        await act(async () => void (option as HTMLElement).click());
+        assert.deepEqual(told.splice(0), ['commit c hold'], why);
+      }
+      leave(option);
+      assert.deepEqual(told, [], why);
       t.unmount();
     }
 });
