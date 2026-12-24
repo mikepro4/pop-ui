@@ -116,6 +116,9 @@ export type ListItemsProps = {
    * leave after all, the keyboard goes to the one in its place.
    */
   onRemove?(ids: readonly string[]): void;
+  /** Whether these may be taken out: true, or why not in words, which are shown by the item and said; then neither onRemove
+   *  is called. */
+  mayRemove?(ids: readonly string[]): true | string;
   /** Items still coming: drawn as that many still rows. */
   loading?: number;
   children?: ReactNode;
@@ -151,7 +154,7 @@ const ROW = '.pu-listitem__row';
 const PRESSED = 'label, button, a[href], select, summary, input:is([type="checkbox"], [type="radio"]), [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="option"]';
 /** What takes the keyboard for a while, and gives it back. */
 const OVER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], .pu-sheet';
-/** How long (ms) the words of a refused move stay. */
+/** How long (ms) the words of what was refused stay. */
 const WHY_MS = 3000;
 /** Travel (px) past which a press on an item's control was a scrub, not a press. */
 const STILL = 3;
@@ -318,7 +321,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     el.textContent = why;
     if (why !== null) el.style.top = `${Math.max(0, Math.min(root.current!.offsetHeight - el.offsetHeight, y - el.offsetHeight / 2))}px`;
   };
-  /** A move that was refused: said, and its words stay a while. */
+  /** A move or a removing that was refused: said, and its words stay a while. */
   const refuse = (why: string): void => {
     announce(why, root.current?.ownerDocument);
     noteEnds.current = setTimeout(() => placeNote(null), WHY_MS);
@@ -374,6 +377,12 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const all = latest.current.order;
     const going = all.filter((id) => ids.includes(id) && removes(id) && !isAsked(id));
     if (!going.length) return;
+    const why = latest.current.mayRemove?.(going) ?? true;
+    if (why !== true) {
+      const row = entries.get(going[0]!)?.row;
+      placeNote(why, row ? row.parentElement!.offsetTop + row.offsetHeight / 2 : 0);
+      return refuse(why);
+    }
     for (const id of going) asked.set(id, performance.now());
     const asOne: ((ids: readonly string[]) => unknown) | undefined = latest.current.onRemove;
     const acts = going.map((id) => [id, entries.get(id)?.remove] as const);
@@ -726,7 +735,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
           )
         : props.children,
       h('i', { ref: line, className: 'pu-listitems__drop', hidden: true, 'aria-hidden': true }),
-      props.mayMove ? h('span', { ref: note, className: 'pu-listitems__why', hidden: true, 'aria-hidden': true }) : null,
+      props.mayMove || props.mayRemove ? h('span', { ref: note, className: 'pu-listitems__why', hidden: true, 'aria-hidden': true }) : null,
     ),
   );
 }

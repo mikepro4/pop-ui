@@ -436,7 +436,7 @@
     }
   }
 
-  /* Why it may not go there, in the line's place: over the rows, so that none of them moves. */
+  /* Why it may not go there, in the line's place, or may not be taken out, on its row: over the rows, so that none of them moves. */
   .pu-listitems__why {
     position: absolute;
     z-index: calc(var(--pu-z-raised) + 1);

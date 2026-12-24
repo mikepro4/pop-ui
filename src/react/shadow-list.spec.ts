@@ -102,7 +102,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'The choice can be yours: `chosen`, a place in the list or null for none, and `onChosen`, told at a press and, after an act on the list has been committed, where the chosen shadow is now.',
     'A shadow may hold less than a look’s, and more. A row whose value it has not is not drawn, and that value is never written; what the list does not know is kept. Give `fresh`, what Add puts in, and `eye: false` where yours cannot be hidden.',
     '`mayMove(from, to)` refuses a move in words, for a carry and for ⌥ ↑ ↓ alike: there is no line where it may not go, the words stand there, and nothing is committed.',
-    '`row` says of a row what stands after its value and under it, that it is `mixed` (what is set is then told also where it is the value given: `onRow` tells which row that was), or `disabled`, with its reason. Such a value still goes with its shadow when that is taken away: refuse that commit where it may not.',
+    '`row` says of a row what stands after its value and under it, that it is `mixed` (what is set is then told also where it is the value given: `onRow` tells which row that was), or `disabled`, with its reason. A shadow with a value that is not to be changed is not taken away either: the reason is shown on it and said.',
     '`rowsAfter` puts your own rows after the chosen shadow’s, and `colour` your own control in the colour’s row: it is given the colour, and tells inputs and one commit.',
   ],
   states: [

@@ -248,3 +248,39 @@ test('one’s own colour control has every colour’s row, by its name, the shad
   await enter(row(group(t, 'shadows'), 'Blur').querySelector('input')!, '20');
   assert.equal(probe.commits.length, 2, 'mixed, through the list and the editor');
 });
+
+test('a value that is not to be changed is not lost by another row’s choice: what would take it away is off, the rest is not', () => {
+  const locks = new Set<string>();
+  const row = (name: LookRow): LookRowSays | undefined => (locks.has(name) ? { disabled: 'Set by the theme' } : undefined);
+  const stops = [[0, '#000000'], [1, '#ffffff']] as const;
+  const at = (t: Tree, name: string, word: string): HTMLElement => Array.from(group(t, name).querySelectorAll<HTMLElement>('[role="radio"]')).find((one) => one.textContent!.startsWith(word))!;
+  const isOff = (t: Tree, name: string, ...of: string[]): boolean[] => of.map((word) => at(t, name, word).matches('[aria-disabled="true"], :disabled'));
+  locks.add('fill.colour').add('corners.radius').add('border.width');
+  const { t, probe } = shown({ rest: { ...REST, border: { width: 0.1, paint: { kind: 'solid', colour: '#ffffff' }, opacity: 1, style: 'solid' } } }, { row });
+  assert.deepEqual(isOff(t, 'fill', 'None', 'Gradient'), [true, true]);
+  assert.deepEqual(isOff(t, 'corners', 'Pill', 'Round', 'Circle'), [true, false, true]);
+  assert.deepEqual(isOff(t, 'border', 'None', 'Dashes'), [true, false], 'dashes keep the width');
+  for (const word of ['None', 'Gradient']) click(at(t, 'fill', word));
+  click(at(t, 'corners', 'Pill'));
+  assert.equal(probe.commits.length, 0);
+  click(at(t, 'border', 'Dashes'));
+  assert.equal(probe.commits.length, 1);
+  cleanup();
+  locks.clear();
+  locks.add('fill.angle');
+  const turned = shown({ rest: { ...REST, fills: [{ paint: { kind: 'linear', angle: 90, stops }, opacity: 1 }] } }, { row });
+  assert.deepEqual(isOff(turned.t, 'fill', 'None', 'Radial', 'Conic'), [true, true, false], 'a radial gradient has no angle');
+});
+
+test('with a shadow’s row that is not to be changed the shadows are not given back to rest', () => {
+  const own = { rest: REST, hover: { shadows: [REST.shadows[0]!, { ...REST.shadows[0]!, blur: 1 }] } };
+  const back = (t: Tree): HTMLElement => group(t, 'shadows').querySelector<HTMLElement>('.pu-lookeditor__head button')!;
+  // Of a shadow that is not the chosen one, whose rows are not drawn.
+  const held = shown(own, { state: 'hover', shadows: { row: (name, _, i) => (name === 'blur' && i === 1 ? { disabled: 'Set by the theme' } : undefined) } });
+  click(back(held.t));
+  assert.deepEqual([held.probe.commits.length, back(held.t).matches('[aria-disabled="true"], :disabled')], [0, true]);
+  cleanup();
+  const free = shown(own, { state: 'hover', shadows: { row: () => undefined } });
+  click(back(free.t));
+  assert.deepEqual(free.probe.value(), { rest: REST });
+});

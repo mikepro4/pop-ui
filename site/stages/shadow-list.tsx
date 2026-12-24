@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Select, ShadowList, ValueRow } from '@mikepro4/pop-ui/draft';
+import { Segmented, ShadowList, ValueRow } from '@mikepro4/pop-ui/draft';
 import type { ListedShadow, LookColourRow, ShadowRow } from '@mikepro4/pop-ui/draft';
 import { ChainIcon } from '@mikepro4/pop-ui/icons';
 import { IconButton } from '@mikepro4/pop-ui/react';
@@ -31,23 +31,15 @@ const said = (row: ShadowRow) => {
 const keepsFirst = (from: number, to: number) =>
   (from !== 0 && to !== 0) || 'The first shadow stays on top';
 
-const paint = ({ label, value, disabled, onInput, onCommit, onCancel }: LookColourRow) => (
-  <Select
-    label={label}
-    options={paints}
-    value={value}
-    disabled={disabled}
-    onInput={(next, gesture) => onInput(next ?? value, gesture)}
-    onCancel={(from, gesture) => onCancel(from ?? value, gesture)}
-    onCommit={(c) => onCommit({ ...c, value: c.value ?? value, from: value })}
-  />
+const paint = ({ row, alpha, ...colour }: LookColourRow) => (
+  <Segmented {...colour} options={paints} />
 );
 
 export default function Shadows() {
-  const [blend, setBlend] = useState<string | null>('normal');
+  const [blend, setBlend] = useState('normal');
   const blending = () => (
     <ValueRow.Custom label="Blend">
-      <Select
+      <Segmented
         label="Blend"
         options={blends}
         value={blend}

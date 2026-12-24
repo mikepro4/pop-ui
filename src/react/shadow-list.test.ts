@@ -243,3 +243,16 @@ test('the application’s own colour control stands in the row: many inputs and 
   cleanup();
   assert.ok(shown(three, { colour: () => undefined }).t.host.querySelector('.pu-colourvalue'));
 });
+
+test('a shadow with a value that is not to be changed is not taken away: the reason is said, or the list’s own words', async () => {
+  const said = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent;
+  const { t, probe } = shown(three, { row: (name, _, i) => (name === 'colour' && i < 2 ? { disabled: i === 0 ? 'Set by the theme' : true } : undefined) });
+  await press(items(t)[0]!, 'Backspace');
+  assert.deepEqual([probe.commits.length, said()], [0, 'Set by the theme']);
+  click(items(t)[1]!.querySelector('.pu-listitem__name')!);
+  await press(items(t)[1]!, 'Backspace');
+  assert.deepEqual([probe.commits.length, said()], [0, 'It has a value that is not to be changed']);
+  click(items(t)[2]!.querySelector('.pu-listitem__name')!);
+  await press(items(t)[2]!, 'Backspace');
+  assert.deepEqual(probe.value(), [NEAR, FAR]);
+});

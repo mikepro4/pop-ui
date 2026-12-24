@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Label, LookEditor, Segmented, ValueRow, iconByName } from '@mikepro4/pop-ui/draft';
+import { Label, LookEditor, Segmented, ValueRow } from '@mikepro4/pop-ui/draft';
 import type { LabelLook, LookState, LookStates } from '@mikepro4/pop-ui/draft';
 import type { LookColourRow, LookGroup, LookRow } from '@mikepro4/pop-ui/draft';
 import { ResetIcon } from '@mikepro4/pop-ui/icons';
@@ -42,7 +42,7 @@ const paint = ({ row, alpha, ...colour }: LookColourRow) => (
 );
 
 const card = (look: LabelLook, state: LookState, sample: string) => (
-  <span style={{ display: 'grid', gap: 10, padding: 14, background: '#f4f1ea', color: '#1b1b1b' }}>
+  <span style={{ display: 'grid', gap: 10, padding: 14, background: '#fff', color: '#000' }}>
     {state === 'off' ? 'No seats left' : 'Two seats left'}
     <Label look={look}>{sample}</Label>
   </span>
@@ -59,7 +59,6 @@ export default function ButtonLook() {
   return (
     <LookEditor
       {...knobs}
-      iconFor={iconByName}
       value={value}
       onInput={setValue}
       onCancel={setValue}
@@ -72,6 +71,6 @@ export const stage: StageOf = {
   start: { sample: 'Save' },
   first: ['sample', 'picture', 'row', 'rowsAfter', 'colour', 'preview', 'disabled'],
   knobs: { picture: { named: ['card'] }, row: { named: ['said'] }, rowsAfter: { named: ['texture'] }, colour: { named: ['paint'] } },
-  inCode: { shadows: 'What the list of shadows is given: see ShadowList.', value: 'The look with its states: the part changes it.', ground: 'The colour it sits on.', iconFor: 'Draws the icon a look names.', state: 'The state that is shown, where yours holds it.' },
+  inCode: { shadows: 'For its ShadowList.', value: 'The part changes it.', ground: 'The colour it sits on.', iconFor: 'Draws the icon a look names.', state: 'The state that is shown.' },
   width: 300,
 };

@@ -49,14 +49,14 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
   onStateChange?(state: LookState): void;
   /** The words on the look, over the values and held in sight as they scroll. false where your own picture shows it. Default true. */
   preview?: boolean;
-  /** Your own picture of the look in a state, drawn again as a gesture goes on: it has the whole frame, on the ground, and
-   *  stands in its middle; nothing in it is pressed. Where it answers nothing, the words on the look. */
+  /** Your own picture of the look, drawn again as a gesture goes on, in the middle of the whole frame; nothing in it is
+   *  pressed. Where it answers nothing, the words on the look. */
   picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
   /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. */
   row?(row: LookRow, state: LookState): LookRowSays | undefined;
   /** Rows of your own between the groups: after the one named. */
   rowsAfter?(group: LookGroup, state: LookState): ReactNode;
-  /** Your own control for a colour, in its row; where it answers nothing, the picker's field. The colours of a gradient are Stops' own. */
+  /** Your own control for a colour, but for a gradient's; where it answers nothing, the picker's field. */
   colour?(row: LookColourRow<LookRow | 'shadows.colour'>): ReactNode;
   /** Which row a gesture is made in, once, before anything else is told of it. */
   onRow?(row: LookRow, gesture: string, state: LookState): void;
@@ -94,6 +94,8 @@ export type LooksMessages = {
   hide: (name: string) => string;
   show: (name: string) => string;
   noShadows: string;
+  /** Why one is not taken away: it has a value that is not to be changed, for which no reason was given. */
+  keptShadow: string;
   /** Why no more can be added. */
   mostShadows: (most: number) => string;
   /** The two numbers of how far it falls, and their letters. */
@@ -154,24 +156,24 @@ export type LooksMessages = {
 };`,
   contract: [
     'The value is the look with its states (LookStates), whole. Each gesture, in whichever control, is many inputs and one commit of it; Esc gives onCancel, and commits nothing. Choosing a state is no change: it gives onStateChange alone.',
-    'What is changed goes into the state that is shown, and into rest when that is the one. A field a state has not of its own is drawn as at rest and follows it; a group with one of its own says “Its own”, and its button gives that back in one commit, after which the keyboard is on the group’s first control.',
-    'The state chosen is the one drawn. Until a state has a fill of its own it answers as every plate does (it lifts, deepens or dims by itself), the picture shows that, and the line under the choice says so.',
+    'What is changed goes into the state that is shown. A field a state has not of its own is drawn as at rest and follows it; a group with one of its own says so, and its button gives that back in one commit, after which the keyboard is on the group’s first control.',
+    'The state chosen is the one drawn. Until a state has a fill of its own it lifts, deepens or dims by itself, as every plate does; the line under the choice says so.',
     'What would move the words is set at rest alone: their size, weight, tracking and capitals, the room round them, and how the corners are drawn.',
     'Lengths are shown and typed in px at the words’ size, and kept in ems.',
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
-    '`row` says of a row, by its name (“fill.opacity”) and the state, what stands after its value and under it, that it is `mixed`, or `disabled` and why: its group is then not given back to rest either. A commit of a mixed row may change nothing in the look given: `onRow` tells which row it was.',
+    '`row` says of a row, by its name (“fill.opacity”) and the state, that it is `mixed`, or `disabled` and why. A disabled value is not lost by another act: a choice that would take it away (no border, a pill) is off for the same reason, and its group is not given back to rest. It still follows rest. `onRow` tells which row was set: a mixed one may change nothing.',
   ],
   states: [
-    { state: 'rest', shows: 'The look at rest; the groups with no word of what follows, since nothing does.' },
+    { state: 'rest', shows: 'The look at rest; its groups say nothing of what follows.' },
     { state: 'hover', shows: 'Each control’s own.' },
-    { state: 'following', shows: 'In another state, a group with nothing of its own: “As at rest” beside its name, in a quieter ink.' },
+    { state: 'following', shows: 'In another state, a group with nothing of its own: “As at rest” beside its name.' },
     { state: 'own', shows: '“Its own”, and the button that gives it back.' },
     { state: 'focus', shows: 'Each control’s own even accent ring.' },
-    { state: 'disabled', shows: 'Its states can still be looked at; no value can be changed. A reason given as words stands at the foot.' },
+    { state: 'disabled', shows: 'Its states can be looked at and no value changed; a reason in words stands at the foot.' },
   ],
   keys: [
-    { keys: '← →', does: 'On the choice of a state: the one before or after, shown at the release.' },
+    { keys: '← →', does: 'On the choice of a state: the one before or after.' },
     { keys: '⇥', does: 'From the choice of a state through the groups, control by control.' },
     { keys: 'Esc', does: 'During a gesture: put the look back as it was before it.' },
   ],
@@ -180,7 +182,7 @@ export type LooksMessages = {
     'The picture does not answer the pointer: the state it shows is the one chosen.',
   ],
   touch: [
-    'The same part, as wide as what holds it. A tap on a value’s row opens its Dial in a sheet, on a colour its picker, and the picture stays in sight over them (dimmed with the page while a Dial is open).',
+    'A tap on a value’s row opens its Dial in a sheet, on a colour its picker; the picture stays in sight over them (dimmed with the page under a Dial).',
   ],
   a11y: {
     role: 'A group named by `label`: the picture an img, the choice of a state a radiogroup, and each group of values a group.',
@@ -206,7 +208,7 @@ export type LooksMessages = {
   ],
   doDont: [
     { do: 'Give the person’s own words as `sample`, and the ground they will stand on.', dont: 'Judge a button for a white page on the panel’s dark ground.' },
-    { do: 'Change in a state the one thing that tells it apart.', dont: 'Set every group of every state: nothing then follows rest.' },
+    { do: 'Change in a state the one thing that tells it apart.', dont: 'Set every group of every state.' },
     { do: 'Write the commits into your own history, one step each.', dont: 'Keep the inputs: they are drawn, not kept.' },
   ],
   size: 107283,

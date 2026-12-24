@@ -26,6 +26,8 @@ export type LooksMessages = {
   hide: (name: string) => string;
   show: (name: string) => string;
   noShadows: string;
+  /** Why one is not taken away: it has a value that is not to be changed, for which no reason was given. */
+  keptShadow: string;
   /** Why no more can be added. */
   mostShadows: (most: number) => string;
   /** The two numbers of how far it falls, and their letters. */
@@ -100,6 +102,7 @@ export const LOOKS_MESSAGES: LooksMessages = {
   hide: (name) => `Hide ${name}`,
   show: (name) => `Show ${name}`,
   noShadows: 'No shadows',
+  keptShadow: 'It has a value that is not to be changed',
   mostShadows: (most) => `${most} at most`,
   offset: 'Offset',
   across: 'Offset across',

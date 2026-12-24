@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endOf } from '../ending.mjs';
 import { faults, NEEDED, sift, unlinked } from '../pages.mjs';
-import { readStages } from '../stages.mjs';
+import { readStages, sheetsFor } from '../stages.mjs';
 import { findParts } from './specs.ts';
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,4 +85,12 @@ test('how the build ends: a page left out is an error but for the host, no pages
   assert.match(endOf({ left }, true).says, /^!!! THE SITE IS WITHOUT ONE OF ITS PAGES\n!!! {3}\/components\/dial: it says “undefined”$/m);
   for (const host of [true, false]) assert.equal(endOf({ error: new Error('Next did not build the pages') }, host).code, 1);
   assert.match(endOf({ error: new Error('Next did not build the pages') }, true).says, /^!!! {3}Next did not build the pages\n!!! This build ends with an error, so that the site that is up stays up\.$/m);
+});
+
+test('a page takes the sheets of the parts it holds, and none of a part that only names one of them', async () => {
+  const of = async (part: string, entry: string) => (await sheetsFor(`export { ${part} } from '../src/${entry}/index.ts';`)).map((one) => one.slice('components/'.length, -'.css'.length));
+  const button = await of('Button', 'react');
+  assert.ok(button.includes('button') && button.includes('parts'), String(button));
+  for (const other of ['talk', 'steps', 'palette', 'command-palette']) assert.ok(!button.includes(other), other);
+  assert.ok((await of('Swatch', 'draft')).includes('colour') && (await of('Timeline', 'draft')).includes('cut-name'));
 });

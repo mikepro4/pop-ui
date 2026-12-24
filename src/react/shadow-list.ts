@@ -70,6 +70,16 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
 
 /** What Add puts in, and what a number's reset goes back to, where nothing else is given. */
 const NEW: LookShadow = { kind: 'drop', x: 0, y: 0.25, blur: 0.75, spread: 0, colour: '#000000', opacity: 0.3 };
+const ROWS = ['kind', 'offset', 'blur', 'spread', 'colour', 'opacity'] as const satisfies readonly ShadowRow[];
+/** Why a shadow has a value that is not to be changed, of those it has: true, or in words; false when it has none. */
+export function lockOf<S extends ListedShadow>(row: ShadowListProps<S>['row'], shadow: S, index: number): boolean | string {
+  for (const name of ROWS) {
+    const has = name === 'offset' ? (shadow.x ?? shadow.y) : shadow[name];
+    const why = has !== undefined && row?.(name, shadow, index)?.disabled;
+    if (why) return why;
+  }
+  return false;
+}
 const KINDS = ['drop', 'inner', 'glow'] as const;
 
 /** A length of a look (ems) as it is written, and back. */
@@ -251,6 +261,14 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
             onSelect: ([id]) => choose(id),
             ...(off || list.length < 2 ? {} : { onMove: (c: Commit<readonly string[]>) => move(c) as unknown as void }),
             ...(props.mayMove ? { mayMove: ({ ids: [id], value, from }: { ids: readonly string[]; value: readonly string[]; from: readonly string[] }) => props.mayMove!(from.indexOf(id!), value.indexOf(id!)) } : {}),
+            ...(props.row
+              ? {
+                  mayRemove: ([id]: readonly string[]) => {
+                    const why = lockOf(props.row, known.current.list[placeOf(id!)]!, placeOf(id!));
+                    return why === true ? words.keptShadow : why || true;
+                  },
+                }
+              : {}),
             ...(off ? {} : { onRemove: (gone: readonly string[]) => remove(gone) as unknown as void }),
           },
           list.map((one, i) => {

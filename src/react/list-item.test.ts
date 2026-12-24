@@ -222,6 +222,19 @@ test('a move the application refuses: its words where the line would be, asked o
   assert.equal(why().hidden, true, 'the words go');
 });
 
+test('a removing the application refuses: its words on the item and said, nothing taken out; asked again it may be', () => {
+  const g = got();
+  let keep = true;
+  mount(h(List, { got: g, selected: ['b'], list: { mayRemove: (ids) => !keep || `${ids.join('')} stays` } }));
+  act(() => row('b').focus());
+  press('Backspace');
+  const why = dom.document.querySelector<HTMLElement>('.pu-listitems__why')!;
+  assert.deepEqual([g.removes, drawn(), why.hidden, why.textContent, said(), dom.document.activeElement === row('b')], [[], 'abcde', false, 'b stays', 'b stays', true]);
+  keep = false;
+  press('Backspace');
+  assert.deepEqual([g.removes, drawn()], [[['b']], 'acde']);
+});
+
 test('Esc puts it back with no commit; so does a drop where it stood; the click after a drag chooses nothing', async () => {
   const g = got();
   mount(h(List, { got: g }));
