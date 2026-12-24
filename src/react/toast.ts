@@ -49,7 +49,7 @@ import { layersIn, OVER_LAYERS, watchLayers } from './layers.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useOverlaysMessages, type OverlaysMessages } from './overlays-messages.ts';
 import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, pressOnce } from './second-press.ts';
+import { guardHeldKey, guardPlace, guardSecondPress, IN_FLIGHT_MS, LIFTED_MS, pressOnce } from './second-press.ts';
 import { lessMotion, scopeAt } from './sheet.ts';
 import { Spinner } from './spinner.ts';
 import { layersSeen, standClear } from './toast-place.ts';
@@ -76,8 +76,6 @@ const CLOSE_MS = 100;
 /** The rest after which a line is read out: a first one, and one that was written over or said again (ms). */
 const HEARD_MS = 100;
 const AGAIN_MS = 500;
-/** How long after a finger's lift the stack is still held: its click has come by then (ms). */
-const LIFTED_MS = 300;
 /** A line pulled down this far goes (px). */
 const GONE_PX = 20;
 /** How long a hold shows a cut line whole (ms). */
@@ -100,7 +98,12 @@ export function useToast(): Toasts {
   throw new Error('POP UI: useToast has no Toaster over it. Put <Toaster> once near the root, round everything that shows toasts.');
 }
 
-/** Where toasts are drawn, and what useToast reads. Mount it once, near the root. Two of them keep two stacks. */
+/**
+ * Where toasts are drawn, and what useToast reads. Mount it once, near the root. Two of them keep two stacks.
+ *
+ * Its toasts stay in reach over an open Dialog, Sheet or popover, and a press on one closes none of them. A notice that you
+ * draw yourself does not: under a modal surface the rest of the page is inert, so a press on it lands on the scrim.
+ */
 export function Toaster(props: ToasterProps): JSX.Element {
   const { children, bottom = 0, label } = props;
   const home = useRef<HTMLSpanElement | null>(null);
@@ -372,7 +375,7 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
       createElement(
         'ol',
         { ref: list, className: 'pu-toasts__list', role: 'list', style: { '--pu-toasts': lines.filter((line) => line.gone === null).length } },
-        lines.map((line) => createElement(ToastItem, { key: line.key, line, said: line.said, place: line.place, closed: line.gone !== null, keyed: line === undoable, words, stack, undo, leave })),
+        lines.map((line) => createElement(ToastItem, { key: line.key, line, said: line.said, place: line.place, closed: line.gone !== null, late: line.late, keyed: line === undoable, words, stack, undo, leave })),
       ),
     ),
     home.current?.ownerDocument.body ?? document.body,
@@ -384,6 +387,8 @@ type ItemProps = {
   said: number;
   place: number;
   closed: boolean;
+  /** Its time ran out, and it is on its way out: a press still finds it. */
+  late: boolean;
   /** Its act is the last one: ⌘ Z is its Undo. */
   keyed: boolean;
   words: OverlaysMessages;
@@ -392,7 +397,7 @@ type ItemProps = {
   leave(): void;
 };
 
-function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave }: ItemProps): JSX.Element {
+function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo, leave }: ItemProps): JSX.Element {
   const { options, answer } = line;
   const back = options.undo && answer !== 'never';
   const action = options.undo ? undefined : options.action;
@@ -459,6 +464,15 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
     [drag.ref],
   );
 
+  // Its time ran out as a press was on its way to it: once it has gone, that press is not one on what stood under it (the
+  // scrim of a dialog, which would close).
+  useBrowserLayoutEffect(() => {
+    const el = item.current;
+    return () => {
+      if (el && line.late) guardPlace(el, false, IN_FLIGHT_MS);
+    };
+  }, [line]);
+
   const shut = (event?: ReactMouseEvent): void => {
     if (event) guardSecondPress(event.nativeEvent);
     if (item.current?.contains(item.current.ownerDocument.activeElement)) leave();
@@ -487,9 +501,13 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
       'data-state': closed ? 'closed' : 'open',
       'data-loading': loading || undefined,
       [TIP_CLEARS]: '',
-      inert: closed || undefined,
+      'data-late': late || undefined,
+      inert: (closed && !late) || undefined,
       style: { '--pu-toast-place': place },
-      onPointerDown: (event: ReactPointerEvent) => void (pointer.current = event.pointerId),
+      onPointerDown: (event: ReactPointerEvent): void => {
+        pointer.current = event.pointerId;
+        stack.caught(line);
+      },
     },
     loading ? createElement(Spinner, { size: 'md' }) : Icon ? createElement('span', { className: 'pu-toast__icon', 'aria-hidden': true }, createElement(Icon)) : null,
     createElement(

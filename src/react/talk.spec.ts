@@ -273,5 +273,5 @@ export function nextOf(turns: readonly Turn[]): readonly Suggestion[];`,
     { do: 'Make an answer one step: one Undo for all it changed.', dont: 'Offer an undo per change line: the person asked for one thing.' },
     { do: 'End a failed answer in place, with the way on.', dont: 'Show a toast or a dialog for a failed answer, away from where it was asked.' },
   ],
-  size: 50259,
+  size: 51874,
 };

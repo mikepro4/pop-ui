@@ -189,6 +189,10 @@ type Turn = {
 /** By a finger, or a pen. */
 const byFinger = (press: PointerEvent | undefined): boolean => press?.pointerType === 'touch' || press?.pointerType === 'pen';
 
+/**
+ * A question or a form over the page. While it is open the rest of the page is inert, a notice that you draw yourself with
+ * it: a press on that one lands on the scrim, which closes the dialog. What a Toaster shows stays in reach, over it.
+ */
 export function Dialog(props: DialogProps): JSX.Element {
   return createElement(DialogBase, props);
 }

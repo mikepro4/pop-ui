@@ -25,6 +25,10 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref, RefObject } from 'react';
 
+/**
+ * A question or a form over the page. While it is open the rest of the page is inert, a notice that you draw yourself with
+ * it: a press on that one lands on the scrim, which closes the dialog. What a Toaster shows stays in reach, over it.
+ */
 export function Dialog(props: DialogProps): JSX.Element;
 
 export type DialogProps = {
@@ -118,6 +122,7 @@ type DialogWays = {
 };`,
   contract: [
     'Modal: role dialog (or alertdialog) with aria-modal; while open everything else is inert and cannot be scrolled (the layer stack); focus moves in (initialFocus, else the surface) and ⇥ is held inside; closing returns focus to what had it when it opened or, with that gone, to the nearest thing left that can take it.',
+    'A notice that you draw yourself is inert with the rest of the page, so a press on it lands on the scrim and closes the dialog. What a Toaster shows stays in reach over it.',
     'Esc closes it as the top layer (onClose("esc")) when dismissible; a press that starts and ends on the scrim closes it (onClose("scrim")); a drag that starts inside and ends on the scrim does not. The close button and a pull down on its sheet are onClose("close").',
     'The dialog never closes itself: open is the consumer’s; onClose only asks.',
     'Confirm is an alertdialog, 400 px wide: Esc, the scrim, a pull down and Cancel answer no; the verb answers yes; with danger, Cancel has focus first and ↵ presses it; without, the verb has focus and ⌘ ↵ also answers yes. While busy both answers wait and Esc does nothing.',

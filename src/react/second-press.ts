@@ -12,6 +12,8 @@ export const SECOND_MS = 500;
 const NEAR = 12;
 /** A press this soon after a thing came, or moved, was on its way to what stood there before (ms). */
 export const IN_FLIGHT_MS = 350;
+/** How long after a lift a press is still waited for: its click has come by then (ms). */
+export const LIFTED_MS = 300;
 const STOPPED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const;
 
 const armed = new WeakMap<Window, () => void>();
@@ -60,36 +62,85 @@ export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
 
 /**
  * What acts goes by itself, or does another thing from now on: Stop, as the work it would stop has ended. A press that was
- * on its way to it is not one on what stands in its place then, so that place takes none for half a second. With `stays`
+ * on its way to it is not one on what stands in its place then, so that place takes none for half a second (`ms`). With `stays`
  * the button is still there, and a press of it by a key or by a screen reader was meant for what it was, too.
  *
  * What began elsewhere hears that it is let go of there (a drag of the page's own). With the whole talk gone the place is
  * another, and nobody was on the way to Stop in it.
  *
+ * A press that began in that time is stopped to its end, however long it is held: what stands there hears no click of it.
+ *
  * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
  */
-export function guardPlace(button: Element, stays = false): void {
+export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void {
   const view = button.ownerDocument.defaultView;
   const box = button.getBoundingClientRect();
   if (!view || !box.width) return;
   const talk = button.closest('.pu-talk');
   /** Whether the press that goes on began there. */
   let began = false;
+  /** The pointer of a press that was stopped as it began and has not ended; and whether it has lifted. */
+  let press: number | null = null;
+  let lifted = false;
+  /** The time is up: what is left is that press. */
+  let over = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = (): void => {
+    clearTimeout(timer);
+    for (const type of STOPPED) view.removeEventListener(type, heard, true);
+    view.removeEventListener('pointercancel', heard, true);
+  };
+  const ended = (): void => {
+    clearTimeout(timer);
+    press = null;
+    lifted = false;
+    if (over) off();
+  };
+  const endIn = (rest: number): void => {
+    clearTimeout(timer);
+    timer = setTimeout(ended, rest);
+  };
   const heard = (event: Event): void => {
-    const at = event as MouseEvent;
+    const at = event as PointerEvent;
+    const { type } = event;
+    if (type === 'pointercancel') {
+      if (at.pointerId === press) ended();
+      return;
+    }
+    if (over) {
+      // Another press is one of its own; and what was under way has ended unheard, if its pointer comes down anew.
+      if (type === 'pointerdown' && (lifted || at.pointerId === press)) off();
+      if (type === 'pointerdown' || (type === 'pointerup' && at.pointerId !== press) || (type === 'click' && !byPointer(at))) return;
+    }
+    if (press !== null) {
+      if (type === 'pointerup' && at.pointerId === press) {
+        lifted = true;
+        endIn(LIFTED_MS);
+        // Its dblclick, if any, comes with the click.
+      } else if (type === 'click' && lifted && byPointer(at)) endIn(0);
+    }
     // (Said to go, it is here still: React tries its refs so while an application is developed.)
     if (at.button > 0 || (!stays && button.isConnected) || talk?.isConnected === false) return;
     const there =
-      event.type === 'click' && !byPointer(at)
+      type === 'click' && !byPointer(at)
         ? button.contains(event.target as Node)
         : at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
-    if (event.type === 'pointerdown') began = there;
-    if (there && (began || !event.type.endsWith('up'))) quiet(event);
+    if (type === 'pointerdown') {
+      began = there;
+      if (there) {
+        clearTimeout(timer);
+        press = at.pointerId;
+        lifted = false;
+      }
+    }
+    if (there && (began || !type.endsWith('up'))) quiet(event);
   };
   for (const type of STOPPED) view.addEventListener(type, heard, true);
+  view.addEventListener('pointercancel', heard, true);
   setTimeout(() => {
-    for (const type of STOPPED) view.removeEventListener(type, heard, true);
-  }, SECOND_MS);
+    over = true;
+    if (press === null) off();
+  }, ms);
 }
 
 /** The ref of what acts and may go by itself. */
