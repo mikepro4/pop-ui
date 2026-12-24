@@ -24,9 +24,9 @@ import type { CanvasKit } from './canvas-context.ts';
 import { guideAt, guideSnapper, rulerSteps, sameGuides, sideOf, type Guide } from './canvas-guides.ts';
 import { boundsOf, clean, hold as within, type Size } from './canvas-math.ts';
 import { useCanvasMessages, type CanvasMessages } from './canvas-messages.ts';
-import { ORDER, type Cursor, type Grab, type Spot, type Taker } from './canvas-press.ts';
+import { ORDER, type Cursor, type Grab, type Presses, type Spot, type Taker } from './canvas-press.ts';
 import { SnapContext } from './canvas-snap.ts';
-import type { Drawn } from './canvas-surface.ts';
+import type { Drawn, Surface } from './canvas-surface.ts';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
@@ -41,8 +41,11 @@ import { useLatest } from './use-pointer-drag.ts';
 
 export type { Guide } from './canvas-guides.ts';
 
+/** What the rulers are drawn by, and who hears the presses on them: a CanvasView's own, or CanvasRulers' (canvas-rulers-alone.ts). */
+export type RulersKit = { surface: Pick<Surface, 'element' | 'drawn' | 'follow' | 'selected' | 'hearSelected'>; presses: Presses };
+
 export type RulersProps = {
-  kit: CanvasKit;
+  kit: RulersKit;
   frame: Size;
   rulers?: boolean | undefined;
   guides?: readonly Guide[] | undefined;
@@ -135,7 +138,7 @@ const withGuide = (guides: readonly Guide[], id: string, guide: Guide | null, in
 };
 
 /** What lives as long as the rulers do, outside React. */
-function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: RefObject<HTMLDivElement | null>) {
+function createRulers({ surface, presses }: RulersKit, now: () => Now, root: RefObject<HTMLDivElement | null>) {
   /** The guide in hand, by a pointer or the arrows. */
   let run: Run | null = null;
   /** The last key that was pressed on a guide. */
@@ -509,7 +512,7 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
   };
 }
 
-export function CanvasRulers(props: RulersProps): JSX.Element {
+export function RulersOver(props: RulersProps): JSX.Element {
   const { kit, frame, rulers = false } = props;
   const words = useCanvasMessages();
   const root = useRef<HTMLDivElement | null>(null);

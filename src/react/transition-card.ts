@@ -7,7 +7,8 @@ import { PlayIcon } from '../icons/icons.ts';
 import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { Button } from './button.ts';
-import { EaseLibrary, openAll, type EaseChoices, type EaseLibraryProps } from './ease-library.ts';
+import { namedEases, type LibraryChoices } from './ease-choices.ts';
+import { EaseLibrary, openAll, type EaseLibraryProps } from './ease-library.ts';
 import { EaseRow } from './ease-row.ts';
 import { easeTitle } from './ease-words.ts';
 import type { Anchor } from './parts.ts';
@@ -21,8 +22,8 @@ import { useEaseWords } from './use-ease-words.ts';
 import { ValueRow } from './value-row.ts';
 
 export type TransitionCardProps = {
-  /** Which easings it may have: the application's own among them, and none that it does not allow. */
-  easings: EaseChoices;
+  /** Which easings it may have: the application's own and the team's among them, and none that it does not allow. */
+  easings: LibraryChoices;
   what: 'card' | 'library';
   anchor: Anchor;
   touch: boolean;
@@ -64,7 +65,7 @@ export function TransitionCard(props: TransitionCardProps): JSX.Element {
   /** How long it was as this opened, which Reset goes back to. */
   const [first] = useState(frames);
   const picks = { value: ease, onPreview: props.onWear, onPick: props.onKeep as (ease: Ease) => void, ...props.shelves, ...easings };
-  const usual = USUAL.map((one) => ({ id: one, ease: one, name: easeTitle(one, easeWords, PRESETS, easings.own) }));
+  const usual = USUAL.map((one) => ({ id: one, ease: one, name: easeTitle(one, easeWords, PRESETS, namedEases(easings)) }));
   const children =
     what === 'library'
       ? h(EaseLibrary, { ...picks, layout: props.touch ? 'sheet' : 'dock', label: easeWords.easings })

@@ -124,7 +124,7 @@ const px = (n: number): string => `${Math.round(n * 1000) / 1000}px`;
 
 /** Where an element stands and how it is drawn. One laid out at 1000.5 px says 1001 as its own whole pixels: that is no
  *  scale, and the half is kept. */
-function areaOf(element: HTMLElement): Area | null {
+export function areaOf(element: HTMLElement): Area | null {
   const rect = element.getBoundingClientRect();
   if (!(rect.width > 0 && rect.height > 0)) return null;
   const scaled = (drawn: number, own: number): number => (own > 0 && Math.abs(drawn - own) >= 1 ? drawn / own : 1);

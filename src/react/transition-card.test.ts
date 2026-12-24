@@ -568,6 +568,18 @@ test('its words are the application’s where it gives them: the names, the reas
   assert.match(app.said(), /^Harter Schnitt/);
 });
 
+test('the easings a team keeps are on a shelf of the card’s library, by the team’s name, and are called by their names', async () => {
+  const brand = 'cubic-bezier(0.3, 0, 0.1, 1)';
+  const app = openLane({ lane: { house: [{ name: 'Brand', ease: brand }], houseName: 'Studio' } });
+  await app.focus('a');
+  await app.key('Enter');
+  await click(one('.pu-transitions__ease .pu-easelibrary__all'));
+  await click(all('.pu-easelibrary__shelf').find((shelf) => shelf.textContent === 'Studio')!);
+  await click(option('Brand'));
+  assert.deepEqual([plain(app.news()).at(-1), app.said()], [`Transition easing: a dissolve 12 ${brand}`, 'Transition easing, Brand']);
+  assert.equal(one('.pu-transitions__ease .pu-easerow__name').textContent, 'Brand');
+});
+
 test('the easings a transition may have: none but those are offered, in the card, in the library, in the menu or by a paste; the application’s own have their names', async () => {
   const brand = 'cubic-bezier(0.3, 0, 0.1, 1)';
   let clip = 'smooth';

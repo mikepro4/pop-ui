@@ -17,10 +17,15 @@
  *   focus      from the keyboard: the same as over
  *
  * Nothing here takes a press but the field a place is typed in: the area hears them all (canvas-rulers.ts).
+ *
+ * CanvasRulers, over a picture an application draws itself (canvas-rulers-alone.ts), hears them in place of that area: a
+ * strip over each ruler takes a press, and 9 px along a guide, for a pointer that hovers. A finger has a guide by its end on
+ * the ruler, and all the rest is the picture's under it.
  */
 
 @layer pop-ui.components {
-  .pu-rulers {
+  .pu-rulers,
+  .pu-canvas-rulers {
     --pu-rulers-size: 20px;
 
     position: absolute;
@@ -33,8 +38,36 @@
     direction: ltr;
   }
 
-  .pu-canvas:not([data-placed]) > .pu-rulers {
+  :is(.pu-canvas, .pu-canvas-rulers):not([data-placed]) > .pu-rulers {
     visibility: hidden;
+  }
+
+  /* It has the keyboard after a press and shows nothing of it, as a picture's area does. */
+  .pu-canvas-rulers {
+    outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-canvas-rulers__strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    touch-action: none;
+    pointer-events: auto;
+  }
+
+  .pu-canvas-rulers__strip[data-axis="x"] {
+    width: 100%;
+    height: var(--pu-rulers-size);
+  }
+
+  .pu-canvas-rulers__strip[data-axis="y"] {
+    width: var(--pu-rulers-size);
+    height: 100%;
   }
 
   /* ---------------------------------------------------------------------------------------------- the rulers */
@@ -75,7 +108,7 @@
     height: var(--pu-rulers-size);
   }
 
-  .pu-canvas:not([data-by-press]) .pu-rulers__ruler:focus-visible {
+  :is(.pu-canvas, .pu-canvas-rulers):not([data-by-press]) .pu-rulers__ruler:focus-visible {
     box-shadow: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
   }
 
@@ -176,8 +209,27 @@
     --pu-guide-line: 3px;
   }
 
-  .pu-canvas:not([data-by-press]) .pu-guide:focus-visible {
+  :is(.pu-canvas, .pu-canvas-rulers):not([data-by-press]) .pu-guide:focus-visible {
     --pu-guide-line: 3px;
+  }
+
+  /* Where a press is a guide's over a picture that takes the others itself: as near as one counts as on it. */
+  @media (any-hover: hover) {
+    .pu-canvas-rulers .pu-guide:not([aria-disabled], [data-out])::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      touch-action: none;
+      pointer-events: auto;
+    }
+
+    .pu-canvas-rulers .pu-guide[data-axis="x"]::after {
+      inset-block: 0;
+    }
+
+    .pu-canvas-rulers .pu-guide[data-axis="y"]::after {
+      inset-inline: 0;
+    }
   }
 
   .pu-guide[data-going]::before {
@@ -229,7 +281,7 @@
   }
 
   .pu-guide:is([data-over], [data-held], [data-holds]) > .pu-guide__at,
-  .pu-canvas:not([data-by-press]) .pu-guide:focus-visible > .pu-guide__at {
+  :is(.pu-canvas, .pu-canvas-rulers):not([data-by-press]) .pu-guide:focus-visible > .pu-guide__at {
     visibility: visible;
   }
 
@@ -244,6 +296,9 @@
     font-size: var(--pu-type-field);
     outline: var(--pu-focus-width) solid var(--pu-accent);
     pointer-events: auto;
+    /* Where no words can be selected, Safari takes no key either. */
+    user-select: text;
+    -webkit-user-select: text;
     cursor: text;
   }
 
