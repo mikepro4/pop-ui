@@ -19,7 +19,7 @@ export type LongPressHandlers = {
   onPointerUp(event: PointerEvent<HTMLElement>): void;
   onPointerCancel(event: PointerEvent<HTMLElement>): void;
   onPointerLeave(event: PointerEvent<HTMLElement>): void;
-  /** A right click calls onLong too, at once; the browser's menu never shows. */
+  /** A right click calls onLong too, at once, in place of the browser's menu (which shows while `disabled`, and for a finger's hold that `accept` refuses). */
   onContextMenu(event: MouseEvent<HTMLElement>): void;
 };
 

@@ -8,7 +8,7 @@
 // open come in; every change goes out. The tree never
 // keeps a copy of the nodes, so a host that ignores a move sees the rows go back. A move, a rename, a hide and a lock
 // are each one commit; choosing is never a step of history. A drag sends nothing until it ends (its line and the lifted
-// rows are drawn as it goes): React hears its start, each change of the row it would land on, and its end.
+// rows are drawn as it goes): React hears its start, each change of the group it would drop into, and its end.
 //
 // The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a

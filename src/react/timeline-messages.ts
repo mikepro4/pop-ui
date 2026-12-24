@@ -69,7 +69,7 @@ export type TimelineMessages = {
   framesShort: string;
   /** The playhead said: "2.17 seconds, frame 52". */
   atFrame: (seconds: string, frame: number) => string;
-  /** The FoldStrip said: "2.17 seconds of 12, scene 2 of 6". */
+  /** The FoldStrip said: "2.17 seconds of 12.00, part 2 of 6". */
   ofSpans: (seconds: string, length: string, span: number, spans: number) => string;
   secondsAndFrames: string;
   timecode: string;

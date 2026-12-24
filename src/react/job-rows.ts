@@ -69,7 +69,7 @@ export type JobRowsProps = {
   menu?(job: Job): readonly MenuEntry[] | false;
   /** Default messages.chat.working. */
   label?: string;
-  /** Draws this many still rows in place of `jobs`, for as long as they are on their way. */
+  /** Draws this many skeleton rows in place of `jobs`, for as long as they are on their way. */
   loading?: number;
 };
 

@@ -290,7 +290,7 @@ test('⌃ ⌘ C off a Mac: the easing parts say Ctrl C, which they answer; the T
 test('no key is written in a source that these stages do not walk', () => {
   const dir = new URL('./', import.meta.url);
   const missed: string[] = [];
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.includes('.test'))) {
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && !f.includes('.test'))) {
     if (file in ELSEWHERE) continue;
     const text = readFileSync(new URL(file, dir), 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '');
     const keys = new Set<string>();

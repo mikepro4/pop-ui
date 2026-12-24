@@ -69,7 +69,7 @@ export type SelectionBoxProps = {
   /** Whether it can be turned: by the places outside its corners, by a knob under a finger, by ⌥ ⌘ ↑ and ↓. `step`: the
    *  degrees ⇧ keeps to (15); `pivot`: what it turns about (its middle). */
   turn?: boolean | { step?: number; pivot?: Point };
-  /** Not yet: each comes with a part of its own. */
+  /** Not read: this part does not snap, draw an area or outline what the pointer is over. */
   snap?: { to: readonly ('edges' | 'middles' | 'frame' | 'things')[]; within: number };
   marquee?: boolean;
   hover?: boolean;

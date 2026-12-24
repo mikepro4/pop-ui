@@ -11,9 +11,9 @@ export type ScenesMessages = {
   acts: string;
   /** A scene said: "Scene 4, Opening, 3 seconds". */
   sceneAt: (n: number, name: string, seconds: number) => string;
-  /** An act said: "The crossing, 6 scenes, 42 seconds". */
+  /** An act said: "Opening, 6 scenes, 42 seconds". */
   act: (name: string, count: number, seconds: number) => string;
-  /** How many there are, beside the ruler: "45 scenes". */
+  /** How many there are, beside the ruler: "12 scenes". */
   scenesCount: (count: number) => string;
   /** How many scenes and how long, beside an act's name and beside the strip: "6 scenes · 0:42". */
   scenesHold: (count: number, length: string) => string;
@@ -21,13 +21,13 @@ export type ScenesMessages = {
   scenesChosen: (count: number, seconds: number) => string;
   /** The film's ruler, a slider whose value is the moment. */
   filmTime: string;
-  /** That moment said: "1:12.40, scene 7 of 45, The keeper". */
+  /** That moment said: "1:12.40, scene 7 of 12, Title". */
   filmAt: (moment: string, n: number, of: number, name: string) => string;
   /** A tile drawn wider than its scene lasts. */
   widened: string;
   /** The film has no scene. */
   noScenes: string;
-  /** Find: the field's name and its placeholder, what it kept ("2 of 45"), and that it kept none. */
+  /** Find: the field's name and its placeholder, what it kept ("2 of 12"), and that it kept none. */
   findScene: string;
   numberOrName: string;
   found: (count: number, of: number) => string;
@@ -45,7 +45,7 @@ export type ScenesMessages = {
   /** The same, on the row where it is typed. */
   lengthShort: string;
   moveScene: string;
-  /** Said after a move: "Opening moved, 3 of 45"; of several, "3 scenes moved, 5 to 7 of 45". */
+  /** Said after a move: "Title moved, 3 of 12"; of several, "3 scenes moved, 5 to 7 of 12". */
   sceneMoved: (name: string, count: number, place: number, of: number) => string;
   /** The menu of a scene, and of an act. */
   openScene: string;
@@ -64,7 +64,7 @@ export type ScenesMessages = {
     loading: (share: number | undefined) => string;
     failed: (reason: string | undefined) => string;
   };
-  /** The band under the ruler: "12 of 45 scenes ready". */
+  /** The band under the ruler: "4 of 12 scenes ready". */
   scenesReady: (count: number, of: number) => string;
   /** The Minimap: its name, and what it shows. */
   wholeLength: string;

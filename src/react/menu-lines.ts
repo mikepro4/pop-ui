@@ -20,7 +20,7 @@ export type MenuItem = {
   /** true, or the reason, said and shown on rest. */
   disabled?: boolean | string;
   danger?: boolean;
-  /** A tick line: choosing it flips the tick and the menu stays open. */
+  /** A tick line: choosing it calls `onSelect`, where you flip it, and the menu stays open. */
   checked?: boolean;
   /** A submenu. */
   items?: readonly MenuEntry[];

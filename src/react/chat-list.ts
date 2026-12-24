@@ -79,7 +79,7 @@ export type ChatListProps = {
   filter?(chat: ChatSummary, query: string): boolean;
   /** More lines for a chat's menu, after its own. */
   menu?(chat: ChatSummary): readonly MenuEntry[];
-  /** They are still coming: still rows stand where they will be. Those that are here already stay. */
+  /** They are still coming: skeleton rows stand where they will be. Those that are here already stay. */
   loading?: boolean;
   /** Its name to assistive technology. Default "Chats". */
   label?: string;

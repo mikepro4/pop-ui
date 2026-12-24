@@ -10,7 +10,7 @@
  *   focus      the ring inside a part; white inside Add…
  *   disabled   an add at 40%, its reason in its tooltip
  *
- * Under the touch scope: the phone's bar, 44 px, back, the title with its state under it, More, the first kept action.
+ * In the phone's form, which comes of its room: 44 px, back, the title with its state under it, More, the first kept action.
  */
 
 @layer pop-ui.components {

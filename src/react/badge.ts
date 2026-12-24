@@ -25,7 +25,7 @@ export type BadgeProps = {
   kind?: KindHue;
   /** Hung off its parent's top end, out of the flow (the parent sets position: relative): a tab, a button, a word. */
   on?: boolean;
-  /** The count is not known yet: a still well of the badge's least size stands in its place. */
+  /** The count is not known yet: a breathing well of the badge's least size stands in its place. */
   loading?: boolean;
   /** What it means, for a reader, when the words alone do not say it: "3 unread". It is said in place of them. */
   label?: string;

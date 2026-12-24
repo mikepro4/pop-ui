@@ -42,7 +42,7 @@ export type FrameMessages = {
   notSaved: string;
   saveToProject: string;
   rename: (title: string) => string;
-  /** The title as a reader hears it: "Spring launch, in Harbour, Saved". */
+  /** The title as a reader hears it: "Spring launch, in Harbour", and "Not saved" after it when visiting. */
   inPlace: (title: string, place: string, state: string) => string;
   more: string;
   back: string;

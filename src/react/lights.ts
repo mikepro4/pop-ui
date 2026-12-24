@@ -81,7 +81,7 @@ export type { Light, LightsValue } from '../lights/field.ts';
 export type { PictureMessages } from './picture-messages.ts';
 
 export type LightsProps = {
-  /** Draws its loading state (skeleton rows, or the picture's well breathing) until the consumer's data or renderer is ready; everything that already works keeps working. */
+  /** The picture's well breathes until your data or renderer is ready; everything that already works keeps working. */
   loading?: boolean;
   /** The value drawn. During a gesture, a value given that changes only what the gesture changes is read as your
    *  answer to it, and the next move goes on from the hand's place (see `onCancel`). */
@@ -137,7 +137,7 @@ export type LightsProps = {
   /** The sequence's editor (the draft's Stops); without it the bar only shows. Given the lights' tones as its ticks, Stops
    *  takes the bar's place. */
   renderSequence?(sequence: LightsValue['sequence']): ReactNode;
-  /** A light's colour editor until ColourValue ships (0.5); without it the swatch only shows. The ground's colour is asked for with the id "ground". */
+  /** Your editor for a light's colour (a bare ColourValue fits); without it the swatch only shows. The ground's colour is asked for with the id "ground". */
   renderColour?(id: string, colour: string): ReactNode;
   /** Your own buttons at the end of the tools, after a divider. */
   actions?: ReactNode;
