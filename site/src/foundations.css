@@ -1,0 +1,459 @@
+/*
+ * What the pages of the foundations show, after pages.css and the sheets of the few parts they draw. Every swatch, bar and
+ * lane is made of the variable it is of; this sheet gives it a place and no value.
+ */
+@import "../../src/styles/components/keyframe.css";
+@import "../../src/styles/components/value.css";
+@import "../../src/styles/components/value-row.css";
+@import "../../src/styles/components/segmented.css";
+@import "../../src/styles/components/toggle.css";
+
+@layer site {
+  .doc-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .doc-value {
+    color: var(--pu-ink-2);
+    font: 400 12px / 1.4 var(--pu-font-mono);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- tables */
+
+  .doc-tokens {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 14px;
+  }
+
+  .doc-tokens th {
+    padding: 9px 16px 9px 0;
+    font-weight: 400;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .doc-tokens thead th {
+    padding-block: 0 8px;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+  }
+
+  .doc-tokens thead th:first-child {
+    width: 38%;
+  }
+
+  .doc-tokens tbody tr {
+    border-top: 1px solid var(--pu-line-strong);
+  }
+
+  .doc-tokens td {
+    padding: 9px 16px 9px 0;
+    vertical-align: middle;
+  }
+
+  .doc-tokens code {
+    font-size: 13px;
+  }
+
+  .doc-tokens .doc-note {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  /* Dark and light are two columns of their own ground, whatever the page is in. */
+  .doc-tokens [data-theme] {
+    padding-inline: 14px;
+    background: var(--pu-ground-panel);
+    color: var(--pu-ink-1);
+  }
+
+  .doc-tokens:has(td[data-theme]) thead th:not(:first-child) {
+    padding-left: 14px;
+  }
+
+  .doc-tokens [data-theme] > * {
+    vertical-align: middle;
+  }
+
+  .doc-swatch {
+    display: inline-block;
+    flex: none;
+    width: 44px;
+    height: 28px;
+    margin-right: 12px;
+    border-radius: 7px;
+    corner-shape: var(--pu-corner-shape);
+    vertical-align: middle;
+  }
+
+  /* A colour near its ground is seen by its edge. */
+  .doc-swatch[style^="background"] {
+    box-shadow: inset 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.12);
+  }
+
+  .doc-swatch[style^="box-shadow"] {
+    margin-block: 6px;
+    background: var(--pu-ground-raised);
+  }
+
+  .doc-ink {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 28px;
+    margin-right: 12px;
+    border-radius: 7px;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .doc-tokens--type td,
+  .doc-tokens--words td,
+  .doc-tokens--sizes td {
+    overflow: hidden;
+  }
+
+  .doc-word {
+    display: block;
+    margin-bottom: 6px;
+    white-space: nowrap;
+  }
+
+  .doc-tokens--words .doc-word {
+    font-size: 17px;
+  }
+
+  .doc-tokens--sizes .doc-word {
+    line-height: 1;
+  }
+
+  .doc-bar {
+    display: inline-block;
+    height: 16px;
+    margin-right: 14px;
+    background: var(--pu-ink-1);
+    vertical-align: middle;
+  }
+
+  .doc-corner {
+    display: block;
+    width: 64px;
+    height: 48px;
+    margin-bottom: 6px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-fill-chosen);
+    box-shadow: inset 0 0 0 1px var(--pu-ink-3);
+  }
+
+  .doc-box {
+    display: block;
+    box-sizing: border-box;
+    margin-bottom: 6px;
+    background: var(--pu-fill-chosen);
+    box-shadow: inset 0 0 0 1px var(--pu-ink-3);
+  }
+
+  .doc-size-icon {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .doc-size-icon .pu-icon {
+    width: var(--doc-size);
+    height: var(--doc-size);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- motion */
+
+  .doc-curve {
+    display: block;
+    width: 168px;
+    margin-bottom: 8px;
+    overflow: visible;
+  }
+
+  .doc-curve path {
+    fill: none;
+  }
+
+  .doc-curve__arms {
+    stroke: var(--pu-ink-3);
+  }
+
+  .doc-curve__line {
+    stroke: var(--pu-ink-1);
+    stroke-width: 1.5px;
+  }
+
+  .doc-curve circle {
+    fill: var(--pu-ink-1);
+  }
+
+  .doc-play {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* What runs along a lane is timed by the variable itself, and stands at its end until it is asked to run. */
+  .doc-lane {
+    --doc-slow: 1;
+
+    display: block;
+    height: 12px;
+    max-width: 240px;
+    margin-bottom: 6px;
+    background: var(--pu-fill-1);
+  }
+
+  .doc-lane::after {
+    content: "";
+    display: block;
+    width: 12px;
+    height: 12px;
+    margin-left: auto;
+    background: var(--pu-ink-1);
+  }
+
+  [data-slowly] .doc-lane {
+    --doc-slow: 10;
+  }
+
+  [data-playing] .doc-lane::after {
+    animation: doc-run calc(var(--doc-time) * var(--doc-slow)) var(--pu-ease-out) backwards;
+  }
+
+  .doc-lane--curve {
+    max-width: 168px;
+  }
+
+  .doc-tokens--curves:hover .doc-lane::after {
+    animation: doc-run 1200ms var(--doc-ease);
+  }
+
+  @keyframes doc-run {
+    from {
+      margin-left: 0;
+    }
+
+    to {
+      margin-left: calc(100% - 12px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .doc-tokens--curves:hover .doc-lane::after {
+      animation: none;
+    }
+  }
+
+  @media (scripting: none) {
+    .doc-play {
+      display: none;
+    }
+  }
+
+  /* -------------------------------------------------------------------------------------------------- tiles */
+
+  .doc-tiles,
+  .doc-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    gap: 1px 20px;
+    font-size: 13px;
+  }
+
+  .doc-tiles li {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: 10px 0;
+    border-top: 1px solid var(--pu-line-strong);
+  }
+
+  .doc-tiles .doc-swatch {
+    width: 100%;
+    height: 36px;
+    margin: 0 0 6px;
+  }
+
+  .doc-icons {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 4px;
+  }
+
+  .doc-icons .doc-copy {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 18px 6px 12px;
+    border-radius: 10px;
+    corner-shape: var(--pu-corner-shape);
+    color: var(--pu-ink-2);
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .doc-icons .doc-copy:hover {
+    background: var(--pu-fill-1);
+    color: var(--pu-ink-1);
+  }
+
+  .doc-icons .pu-icon {
+    color: var(--pu-ink-1);
+  }
+
+  /* The icon stays: its name gives way. */
+  .doc-icons .doc-copy[data-said] > :first-child {
+    visibility: visible;
+  }
+
+  .doc-icons .doc-copy[data-said]::after {
+    inset: auto 0 12px;
+  }
+
+  /* -------------------------------------------------------------------------------------- samples and the stack */
+
+  .doc-samples {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .doc-samples--yours {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .doc-samples figure {
+    margin: 0;
+  }
+
+  .doc-samples figcaption {
+    padding-bottom: 8px;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    text-transform: capitalize;
+  }
+
+  .doc-sample {
+    padding: var(--pu-edge);
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line-strong);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+  }
+
+  .doc-sample__rows {
+    display: grid;
+    gap: var(--pu-gap);
+  }
+
+  .doc-sample__acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--pu-gap);
+  }
+
+  .doc-stack {
+    position: relative;
+    isolation: isolate;
+    height: 236px;
+    max-width: 520px;
+    margin-bottom: 8px;
+  }
+
+  .doc-stack span {
+    position: absolute;
+    top: calc(var(--doc-at) * 36px);
+    left: calc(var(--doc-at) * 13%);
+    box-sizing: border-box;
+    width: 46%;
+    height: 88px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  @media (width < 1000px) {
+    .doc-samples:not(.doc-samples--yours) {
+      grid-template-columns: minmax(0, 340px);
+    }
+  }
+
+  @media (width < 760px) {
+    .doc-samples.doc-samples--yours {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* A row's name over its values, and the heads once over them all. */
+    .doc-tokens tr {
+      display: grid;
+      grid-template-columns: repeat(var(--doc-across, 1), minmax(0, 1fr));
+    }
+
+    .doc-tokens[data-across="2"] {
+      --doc-across: 2;
+    }
+
+    .doc-tokens[data-across="3"] {
+      --doc-across: 3;
+    }
+
+    .doc-tokens,
+    .doc-tokens :is(thead, tbody) {
+      display: block;
+    }
+
+    .doc-tokens thead th:first-child {
+      display: none;
+    }
+
+    .doc-tokens tbody th {
+      grid-column: 1 / -1;
+      padding: 10px 0 10px;
+    }
+
+    .doc-tokens td {
+      padding: 0 8px 12px 0;
+    }
+
+    .doc-tokens td[data-theme] {
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .doc-tokens:has(td[data-theme]) thead th:not(:first-child) {
+      padding-left: 10px;
+    }
+
+    .doc-tokens .doc-copy {
+      padding-block: 4px;
+    }
+
+    .doc-tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .doc-icons {
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    }
+  }
+}

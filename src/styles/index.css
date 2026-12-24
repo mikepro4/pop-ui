@@ -1,13 +1,17 @@
 /*
  * POP UI's styles: every family's CSS in one file.
  *
- * Everything is in one layer, pop-ui, with four layers inside it: reset, tokens, base, components. Order it once
- * among your own layers: after what resets bare elements, before your components, so that they win without !important:
+ * Everything is in one layer, pop-ui, with four layers inside it: reset, tokens, base, components. The first sheet a page
+ * loads settles the order of its layers, and that may be this one, so it begins by naming what has to stand before pop-ui:
+ * a layer called reset, and Tailwind 4's theme and base. A reset that came after it would take the ground, the corners and
+ * the padding off its buttons.
  *
- *   @layer reset, base, pop-ui, components, utilities;
+ * A layer of another name that resets bare elements is named by the page, in a stylesheet of its own that is loaded before
+ * this one. So is what has to win over pop-ui, where it is not last anyway:
  *
- * A reset that comes after pop-ui (Tailwind's is in its base layer) would take the ground and corners off its buttons.
+ *   @layer my-reset, pop-ui, components, utilities;
  */
+@layer reset, theme, base, pop-ui;
 
 /* The same order as @layer pop-ui { @layer reset, tokens, base, components; }, written as one statement because
    only a statement may stand before an @import. */
