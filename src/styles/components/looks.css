@@ -49,10 +49,30 @@
   }
 
   .pu-shadowlist {
-    /* Two of a kind differ by the last letter of their names: in a narrow place the strength gives way first. */
-    --pu-listitem-name: 56px;
+    /* Two of a kind differ by the last letter of their names, and a strength that is cut reads as another one: each keeps
+       the room it needs, by the size of the scope's type. */
+    --pu-listitem-name: 49px;
+    --pu-listitem-control: max(72px, var(--pu-type-field) * 5.3);
+    --pu-listitem-control-least: calc(var(--pu-type-field) * 5);
 
     min-width: 0;
+    container: pu-shadowlist / inline-size;
+    font-size: var(--pu-type-field);
+  }
+
+  .pu-shadowlist .pu-listitem__control {
+    --pu-value-pad: calc(var(--pu-type-field) * 0.4);
+  }
+
+  /* Narrower than any phone (a panel under a finger): the sign goes before a figure does. */
+  @container pu-shadowlist (max-width: 18.2em) {
+    .pu-shadowlist .pu-listitems {
+      --pu-listitem-control-least: calc(var(--pu-type-field) * 3.8);
+    }
+
+    .pu-shadowlist .pu-listitem .pu-value__unit {
+      display: none;
+    }
   }
 
   .pu-shadowlist__colour {
