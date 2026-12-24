@@ -199,7 +199,8 @@
   }
 
   .pu-librarybrowser__kind[aria-current="true"] .pu-librarybrowser__icon {
-    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-1)) var(--pu-kind-tint), transparent);
+    /* On the raised ground and not on the row's fill, which took the icon under 3 : 1 in the light theme. */
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-1)) var(--pu-kind-tint), var(--pu-ground-raised));
     color: var(--pu-kind, var(--pu-ink-1));
   }
 
@@ -1112,7 +1113,7 @@
     justify-content: space-between;
     box-sizing: border-box;
     /* As tall as the consumer's controls, when those are taller. */
-    min-height: var(--pu-librarybrowser-foot);
+    min-height: var(--pu-librarybrowser-foot, 40px);
     padding: 4px var(--pu-librarybrowser-pad);
     /* A line over it alone, whole from side to side. */
     box-shadow: 0 0 0 var(--pu-hairline) var(--pu-line);

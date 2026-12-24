@@ -145,6 +145,8 @@
 
   /* The grabber: a 16 px strip a finger drags, its bar a true pill of 36 × 5, at 28% of the ink. */
   .pu-sheet__grab {
+    position: relative;
+    z-index: 1;
     display: grid;
     flex: none;
     place-items: center;
@@ -162,6 +164,26 @@
       corner-shape: round;
       background: rgb(var(--pu-ink-rgb) / 0.28);
     }
+
+    /* A finger's room, which moves nothing: down over the title, where nothing is pressed, 44 px in all. */
+    &:has(+ .pu-sheet__head)::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: calc(50% - 48px);
+      width: 96px;
+      height: 44px;
+    }
+  }
+
+  /* With no head, or at peek, what it holds stands there: its own room at the top and no more, and none once it scrolls. */
+  .pu-sheet[data-detent="peek"] > .pu-sheet__grab::after,
+  .pu-sheet[data-detent="half"] > .pu-sheet__grab:not(:has(+ .pu-sheet__head))::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    width: auto;
+    height: calc(100% + 8px);
   }
 
   .pu-sheet__head {
@@ -180,8 +202,11 @@
     display: none;
   }
 
+  /* Over the grabber's room, however wide their words are. */
   .pu-sheet__back,
   .pu-sheet__done {
+    position: relative;
+    z-index: 2;
     display: inline-grid;
     place-items: center;
     box-sizing: border-box;

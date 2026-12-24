@@ -377,6 +377,7 @@ type Lasting = {
   ],
   touch: [
     'Tiles at least 44 px; one finger on the strip puts the moment under itself and scrubs, two fingers are the view, a double tap shows the whole film.',
+    'The ruler, 28 px drawn, is pressed over 44 px: over the strip’s room above the tiles and their first 8 px.',
     'Acts as a sideways row of 44 px chips above the strip, the one holding the playhead pressed; a tap fits the act and puts the playhead at its start.',
     'Go to: the scenes as numbered keys of 44 px, as many across as fit, 8 px apart, each act’s beginning a row under a line. Find: a field in a sheet, the first six scenes that hold the words as rows under it.',
     'A long press on a tile (450 ms, under 8 px) lifts it; a drag then carries it along the strip, and lifting the finger puts it down (one commit). Without a drag, the long press opens its menu as a sheet of lines.',

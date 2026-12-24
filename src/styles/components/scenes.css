@@ -282,6 +282,15 @@
     cursor: var(--pu-cursor-resize-ew);
   }
 
+  /* A finger's room, down over the strip's own room and the first 8 px of the scenes. It moves nothing. */
+  .pu-scenes__ruler::after {
+    position: absolute;
+    inset: 0;
+    bottom: calc(100% - max(100%, var(--pu-target)));
+    display: var(--pu-touch-only);
+    content: "";
+  }
+
   .pu-scenes__counts {
     position: absolute;
     inset: 0;

@@ -15,7 +15,7 @@ export const SPEC: Spec = {
   purpose: 'The phone’s surface: a sheet from the foot of the screen with a grabber and resting heights (peek, half, full, or its content’s own), pulled down to close, with a stack of pages to drill into. Modal or not. It is what a panel, a menu and a popover become under the touch scope.',
   anatomy: [
     { part: 'Sheet', measure: 'Full width, and 560 px in the middle of a window of 640 px or more; top corners 20 px under touch; the sheet ground (#141416 in the dark theme) with its shadow (dark: a 1 px ring of the line, and 0 −16px 40px of black at 45%)' },
-    { part: 'Grabber', measure: 'A 16 px strip; its bar 36 × 5 px, a true pill, in the ink at 28%' },
+    { part: 'Grabber', measure: 'A 16 px strip; its bar 36 × 5 px, a true pill, in the ink at 28%', note: 'Pressed over 44 px from the sheet’s edge, 96 px wide, down over the title; with no head, or at peek, over 24 px, down to what the sheet holds, and at full with no head over its own 16 px, since the body scrolls there' },
     { part: 'Head', measure: '44 px: back (44) · the title 17 px weight 600 centred · Done (at least 44, 15 px weight 600)', note: 'Hidden at peek; none without a title or a Back' },
     { part: 'Body', measure: '8 px under the head, 16 px in from the sides under touch; its foot above the home strip by the safe inset and 8 px', note: 'Scrolls only at full or fit' },
     { part: 'Detents', measure: 'peek: 120 px over the home strip; half: half of what lies under a top bar of 44 px; full: all of that but a 120 px strip of the picture (modal: all of the screen but 12 px); fit: the content’s own height. None is taller than full; `heights` sets the first three' },
