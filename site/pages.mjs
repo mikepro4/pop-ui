@@ -34,7 +34,7 @@ import { firstScript } from './src/first-script.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart } from './src/foundations.ts';
 import { LIVES } from './src/lives.ts';
 import { pageOf } from './src/sections.ts';
-import { BUNDLE, readStages, sheetsFor, sheetsOf, startCode } from './stages.mjs';
+import { BUNDLE, readStages, SEEN, sheetsFor, sheetsOf, startCode } from './stages.mjs';
 import { findParts, readSetup } from './src/specs.ts';
 import { agentsTwin, startOf } from './src/start.ts';
 import { contractsTwin, foundationTwin, install, llmsOf, tokensTwin, twinOf } from './src/twin.ts';
@@ -155,7 +155,7 @@ export async function addPages(/** @type {string} */ out) {
   const { stages } = await readStages(parts);
   const pages = parts.map((part) => {
     const stage = stages.get(part.slug);
-    return pageOf(part, parts, stage && startCode(stage));
+    return pageOf(part, parts, stage && startCode(stage), SEEN[part.slug]);
   });
   const reader = await bundled('reader.ts');
   const tokens = { name: TOKENS_NAME, lead: TOKENS_LEAD, parts: tokensByPart(parts) };
@@ -248,5 +248,6 @@ export async function addPages(/** @type {string} */ out) {
   const largest = checked.reduce((a, b) => (b.bytes > a.bytes ? b : a));
   const smallest = checked.reduce((a, b) => (b.bytes < a.bytes ? b : a));
   console.log(books.map((name) => { const one = checked.find((page) => page.name === name); return `  /${name}: ${one?.bytes} bytes in ${one?.requests} requests`; }).join('\n'));
+  console.log(`  ${stages.size} of ${parts.length} parts can be tried on their own pages; ${Object.keys(SEEN).length} show nothing by themselves and say where they are seen: ${Object.keys(SEEN).join(', ')}`);
   return `${names.length} pages with their twins and llms.txt; the lightest /${smallest.name}, ${smallest.bytes} bytes in ${smallest.requests} requests, the heaviest /${largest.name}, ${largest.bytes} in ${largest.requests}`;
 }

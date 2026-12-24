@@ -58,7 +58,13 @@ export function panelOf(slug: string, spec: Spec, specs: readonly Spec[], stage:
     const { options: _, kind: __, ...more } = given ?? {};
     return [{ name: prop.name, kind: own.kind, says: short(prop.says), optional, ...(fallback === undefined ? {} : { fallback }), ...(own.kind === 'choice' ? { options: own.options } : {}), ...(auto ? { auto } : {}), ...more }];
   });
-  const has = new Set(props.map((one) => one.name));
+  for (const [name, { says, ...one }] of Object.entries(stage.own ?? {})) {
+    if (props.some((prop) => prop.name === name)) wrong.push(`own names ${name}, which is a prop of it`);
+    if (stage.start[name] === undefined) wrong.push(`${name} is always given: say it in start`);
+    if (!one.options && !one.kind) wrong.push(`${name} has no control: give its kind, or its options`);
+    knobs.push({ ...one, name, kind: one.options ? 'choice' : (one.kind ?? 'text'), says, optional: false });
+  }
+  const has = new Set([...props.map((one) => one.name), ...Object.keys(stage.own ?? {})]);
   for (const [where, names] of Object.entries({ start: Object.keys(stage.start), touch: Object.keys(stage.touch ?? {}), first: stage.first, defaults: Object.keys(stage.defaults ?? {}), knobs: Object.keys(stage.knobs ?? {}), inCode: Object.keys(stage.inCode ?? {}) }))
     for (const name of names) if (!has.has(name)) wrong.push(`${where} names ${name}, which is no prop of it`);
   for (const name of stage.first) if (has.has(name) && !knobs.some((one) => one.name === name)) wrong.push(`first names ${name}, which has no control`);

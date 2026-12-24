@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { BUDGETS, faults, still } from '../pages.mjs';
-import { readStages, startCode } from '../stages.mjs';
+import { readStages, SEEN, startCode } from '../stages.mjs';
 import { keysIn, ListPage, PartPage } from './part-page.ts';
 import { jobOf, pageOf, shortOf } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
@@ -32,10 +32,11 @@ test('a page and its twin each say everything its spec says, and nothing is left
   assert.ok(parts.length > 100);
   for (const part of parts) {
     const stage = stages.get(part.slug);
-    const page = pageOf(part, parts, stage && startCode(stage));
+    const page = pageOf(part, parts, stage && startCode(stage), SEEN[part.slug]);
     const html = plain(renderToString(createElement(PartPage, { page })));
     const twin = plainText(twinOf(page, setup));
-    for (const said of toldBy(part.spec).map(plainText)) {
+    const seen = SEEN[part.slug]?.split(/\{[^}]*\}/) ?? [];
+    for (const said of [...toldBy(part.spec), ...seen].map(plainText)) {
       assert.ok(html.includes(said), `/components/${part.slug} leaves out: ${said.slice(0, 120)}`);
       assert.ok(twin.includes(said), `/components/${part.slug}.md leaves out: ${said.slice(0, 120)}`);
     }
