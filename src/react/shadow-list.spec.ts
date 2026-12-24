@@ -66,7 +66,7 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
     'Right click an item, or press ⋯: Duplicate and Remove.',
   ],
   touch: [
-    'A strength is never cut: its field is wider there, and in a list narrower than a phone its % goes before a figure does.',
+    'A strength is never cut: its field is wider there, and in a list under 19 times its type’s size its % goes before a figure does.',
     'The same list with items 52 px tall; a finger held on an item lifts it to be moved, and let go in its place opens its menu.',
     'A tap on a value’s row opens its Dial in a sheet, on the colour its picker; each is one commit.',
   ],

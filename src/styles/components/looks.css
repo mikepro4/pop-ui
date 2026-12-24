@@ -64,10 +64,15 @@
     --pu-value-pad: calc(var(--pu-type-field) * 0.4);
   }
 
-  /* Narrower than any phone (a panel under a finger): the sign goes before a figure does. */
-  @container pu-shadowlist (max-width: 18.2em) {
+  /* The narrowest phone, or a panel under a finger: the sign goes before a figure does. */
+  @container pu-shadowlist (max-width: 19em) {
     .pu-shadowlist .pu-listitems {
-      --pu-listitem-control-least: calc(var(--pu-type-field) * 3.8);
+      --pu-listitem-name: 53px;
+      --pu-listitem-control-least: calc(var(--pu-type-field) * 3.5);
+    }
+
+    .pu-shadowlist .pu-listitem__control {
+      --pu-value-pad: calc(var(--pu-type-field) * 0.25);
     }
 
     .pu-shadowlist .pu-listitem .pu-value__unit {
