@@ -45,6 +45,11 @@ test('the phone bar’s title and its state are one 44 px target', () => {
   assert.equal(decl('&[data-under] > .pu-topbar__title', 'padding-block-end'), 'calc(1.2 * var(--pu-type-sm))');
 });
 
+test('the bar’s title leaves 2 px to what is pressed beside it: its margins take back less than the gap of 6', () => {
+  assert.equal(decl('.pu-topbar__start', 'gap'), '6px');
+  assert.equal(decl('.pu-topbar__title', 'margin-inline'), '-4px');
+});
+
 test('with no main menu, what stands first in the bar begins where the mark in its button does', () => {
   const first = [decl('.pu-topbar__menu', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__logo', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__place:first-child', 'padding-inline-start')];
   assert.deepEqual(first, ['4px', '4px', '4px']);

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SHEETS, STYLES_DIR, loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { PRELUDE, THEMES, blockOf, context } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
 const parts = sheets.filter((s) => s.file.startsWith('components/'));
@@ -405,6 +405,15 @@ test('a sheet and its title take the keyboard only to hold it: neither draws a r
     blocks.find((b) => b.file === 'components/sheet.css' && b.path.at(-1) === '&:focus-visible' && b.path.at(-2) === of)?.decls.find((d) => d.prop === 'box-shadow')?.value;
   assert.equal(held('.pu-sheet'), 'var(--pu-shadow-sheet)');
   assert.equal(held('.pu-sheet__title'), 'none');
+});
+
+test('a sheet’s grabber is pressed over a finger’s 44 px where a head is under it, and never over Back or Done; the FoldStrip’s knob has a shadow for each theme', () => {
+  const rooms = blocks.filter((b) => b.file === 'components/sheet.css' && b.prelude.endsWith('::after'));
+  assert.equal(rooms[0]?.decls.find((d) => d.prop === 'height')?.value, '44px');
+  assert.deepEqual(rooms.map((b) => b.decls.find((d) => d.prop === 'display')?.value), ['var(--pu-touch-only)', 'var(--pu-touch-only)'], 'and a mouse has the strip alone');
+  assert.ok(Number(decl('.pu-sheet__done', 'z-index')) > Number(decl('.pu-sheet__grab', 'z-index')));
+  const [dark, light] = THEMES.map((theme) => context(sheets, theme, 'touch').get('--pu-foldstrip-knob-shadow'));
+  assert.ok(dark && light && dark !== light);
 });
 
 test('a line that would delete and cannot now is in the disabled ink, as every line that is off: in a menu, its sheet and the palette', () => {

@@ -345,9 +345,8 @@
     --pu-markers-long: 0;
     --pu-markers-step: 0;
     --pu-markers-aside: 0px;
-    /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
+    /* The FoldStrip's playhead ring. */
     --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
-    --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     /* The film's strip: a tile's corner, the room between two tiles, an act's height, the shade under the words on a
        picture, the words' own room where they stand under it, the band of what is ready, and how much of a scene that Find leaves out still shows. The least a scene
        is drawn and the places of its parts change with density (scopes.css); the open act's fill follows the accent
@@ -686,6 +685,9 @@
     --pu-workarea-shade: rgb(0 0 0 / 0.28);
     --pu-markers-mark: 62%;
 
+    /* Under the FoldStrip's knob, which a finger has. */
+    --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+
     /* Over a picture: it stands on the work, so it is the same in both themes. */
     --pu-over-ground: rgb(0 0 0 / 0.6);
     --pu-over-ink: var(--pu-raw-white);
@@ -786,6 +788,8 @@
 
     --pu-workarea-shade: rgb(var(--pu-ink-rgb) / 0.08);
     --pu-markers-mark: 82%;
+
+    --pu-foldstrip-knob-shadow: 0 1px 4px rgb(var(--pu-ink-rgb) / 0.12);
 
     --pu-over-ground: rgb(0 0 0 / 0.6);
     --pu-over-ink: var(--pu-raw-white);

@@ -180,7 +180,8 @@ const shadow: Read<LookShadow> = (given, at) => ({
   spread: field(given, 'spread', at, within(LOOK_RANGES.spread)),
   colour: field(given, 'colour', at, colour),
   opacity: field(given, 'opacity', at, opacity),
-  ...((given as LookShadow).off === true ? { off: true } : {}),
+  // Left out, or false, it is drawn: only one that is hidden says so.
+  ...((given as LookShadow).off !== undefined && field(given, 'off', at, yes) ? { off: true } : {}),
 });
 const shape: Read<LookShape> = (given, at) => ({
   corners: field(given, 'corners', at, (one, path) => (typeof one === 'string' ? oneOf('pill', 'circle')(one, path) : within(LOOK_RANGES.corners)(one, path))),

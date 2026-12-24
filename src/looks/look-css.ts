@@ -171,8 +171,10 @@ export const PLATE_RULES = `@property --pu-plate-step {
   transition: --pu-plate-step var(--pu-duration-fast, 140ms) ease-out, scale var(--pu-duration-press, 90ms) ease-out;
 }
 
-.pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
-  --pu-plate-step: var(--pu-plate-hover);
+@media (hover: hover) {
+  .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+    --pu-plate-step: var(--pu-plate-hover);
+  }
 }
 
 .pu-plate:is(button, a):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {

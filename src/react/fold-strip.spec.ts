@@ -16,7 +16,7 @@ export const SPEC: Spec = {
     { part: 'Spans', measure: 'Each as wide as it is long, 1 px in from its neighbours (2 px apart; two groups 4 px apart), radius 4, the ink at 8% (11% under the pointer)', note: 'Without spans, one span: the whole length' },
     { part: 'Open span', measure: 'The accent at 18% with an even 1.5 px accent ring inside' },
     { part: 'Playhead', measure: '2 px of ink 1, 4 px beyond the strip above and below, with a 1 px ring of black at 50%' },
-    { part: 'Touch', measure: 'The play strip’s scrub: 44 px tall to the touch, the bar 6 px drawn, the knob 16 px (a true circle). The time beside it is the Transport’s' },
+    { part: 'Touch', measure: 'The play strip’s scrub: 44 px tall to the touch, the bar 6 px drawn, the knob 16 px (a true circle; its shadow black at 50% on dark and the ink at 12% on light). The time beside it is the Transport’s' },
   ],
   api: `import type { JSX } from 'react';
 // TimeClock: see Time model.

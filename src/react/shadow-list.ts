@@ -11,6 +11,7 @@ import { EyeIcon, EyeOffIcon, PlusIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { ColourValue } from './colour-value.ts';
 import { sameData } from './commit-hold.ts';
+import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
@@ -96,7 +97,7 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
         return answer as void;
       },
     },
-    label: (from, next) => (next.length > from.length ? words.addShadow : next.length < from.length ? words.removeShadow : label),
+    label: () => label,
     off,
     paint,
     say: () => {},
@@ -111,6 +112,18 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
   const known = useRef<{ list: Shadows; ids: readonly string[] }>({ list: [], ids: [] });
   if (known.current.list !== list) known.current = { list, ids: sameIds(known.current, list, () => `${own}${(count.current += 1)}`) };
   const { ids } = known.current;
+  type Row = readonly [id: string, shadow: LookShadow];
+  /** One act on the list, a commit of its own. The ids of what it leads to are known before it is told, so that each
+   *  shadow keeps its own even among twins, and with it its row and the keyboard in it. */
+  const act = (change: (rows: readonly Row[]) => readonly Row[], gesture: string, called: string): boolean => {
+    run.settle();
+    const was = known.current;
+    const next = change(run.now().map((shadow, i) => [was.ids[i]!, shadow]));
+    known.current = { list: next.map(([, shadow]) => shadow), ids: next.map(([id]) => id) };
+    const took = run.commit(known.current.list, gesture, called) !== false;
+    if (!took) known.current = was;
+    return took;
+  };
   const placeOf = (id: string): number => known.current.ids.indexOf(id);
 
   // The first is chosen until another is; one that has gone leaves the choice to what stands in its place.
@@ -122,10 +135,23 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
     if (chosen !== undefined && (choice?.id !== chosen || choice.at !== at)) setChoice({ id: chosen, at });
   }, [chosen, at]);
 
-  /** One put in at a place, and chosen: it is new to the list that comes, so the choice is left to its place. */
-  const putIn = (shadow: LookShadow, place: number, kind: 'set' | 'menu'): void => {
-    if (list.length < most && run.set((now) => [...now.slice(0, place), shadow, ...now.slice(place)], kind)) setChoice({ id: '', at: place });
+  /** One put in at a place, and chosen. */
+  const putIn = (shadow: LookShadow, place: number, kind: 'set' | 'menu', called: string): void => {
+    const id = `${own}${(count.current += 1)}`;
+    if (list.length < most && act((rows) => [...rows.slice(0, place), [id, shadow], ...rows.slice(place)], nextGesture(kind), called)) setChoice({ id, at: place });
   };
+  // The list gives the keyboard to the next of its items when one goes; when the last has gone, Add has it.
+  const add = useRef<HTMLButtonElement | null>(null);
+  const emptied = useRef(false);
+  const remove = (gone: readonly string[]): boolean => {
+    const took = act((rows) => rows.filter(([id]) => !gone.includes(id)), nextGesture('set'), words.removeShadow);
+    emptied.current = took;
+    return took;
+  };
+  useBrowserLayoutEffect(() => {
+    if (emptied.current && !list.length) add.current?.focus();
+    emptied.current = false;
+  });
   const change = <V>(id: string, put: (shadow: LookShadow, value: V) => LookShadow) =>
     eventsOf<Shadows, V>(run, (from, value) => {
       const i = placeOf(id);
@@ -151,8 +177,8 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
             multiple: false,
             selected: chosen === undefined ? [] : [chosen],
             onSelect: ([id]) => choose(id),
-            ...(off || list.length < 2 ? {} : { onMove: (c: Commit<readonly string[]>) => run.commit(c.value.map((id) => list[placeOf(id)]!), c.gesture, c.label) as void }),
-            ...(off ? {} : { onRemove: (gone: readonly string[]) => run.set((now) => now.filter((_, i) => !gone.includes(ids[i]!)), 'set') as unknown as void }),
+            ...(off || list.length < 2 ? {} : { onMove: (c: Commit<readonly string[]>) => act((rows) => c.value.map((id) => rows.find(([one]) => one === id)!), c.gesture, c.label) as unknown as void }),
+            ...(off ? {} : { onRemove: (gone: readonly string[]) => remove(gone) as unknown as void }),
           },
           list.map((one, i) => {
             const id = ids[i]!;
@@ -170,9 +196,9 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
                 label: hidden ? words.show(name) : words.hide(name),
                 pressed: hidden,
                 disabled: off,
-                onClick: () => void run.set((now) => now.map((was, n) => (n === placeOf(id) ? turned(was) : was)), 'set'),
+                onClick: () => void act((rows) => rows.map((row) => (row[0] === id ? [id, turned(row[1])] : row)), nextGesture('set'), hidden ? words.showShadow : words.hideShadow),
               }),
-              ...(off ? { menu: false as const } : { menu: [{ id: 'twice', label: words.duplicate, disabled: full, onSelect: () => putIn(one, placeOf(id) + 1, 'menu') }] }),
+              ...(off ? { menu: false as const } : { menu: [{ id: 'twice', label: words.duplicate, disabled: full, onSelect: () => putIn(one, placeOf(id) + 1, 'menu', words.duplicateShadow) }] }),
               children: h(Value, { label: `${name}, ${words.opacity}`, value: share(one.opacity), min: 0, max: 100, step: 1, unit: '%', resetValue: share(NEW.opacity), disabled, ...change<number>(id, (was, n) => ({ ...was, opacity: n / 100 })) }),
             });
           }),
@@ -181,7 +207,7 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
     h(
       'div',
       { className: 'pu-shadowlist__foot' },
-      h(Button, { tone: 'quiet', icon: PlusIcon, disabled: off || (full ? words.mostShadows(most) : false), onClick: () => putIn(NEW, 0, 'set'), children: words.addShadow }),
+      h(Button, { ref: add, tone: 'quiet', icon: PlusIcon, disabled: off || (full ? words.mostShadows(most) : false), onClick: () => putIn(NEW, 0, 'set', words.addShadow), children: words.addShadow }),
     ),
     shadow && chosen !== undefined ? h(Rows, { key: chosen, shadow, name: names[at]!, em, disabled, words, change: (put) => change(chosen, put) }) : null,
   );

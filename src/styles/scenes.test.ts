@@ -30,6 +30,11 @@ test('every scope sets the measures: scenes of 24 and 44 px at the least, the si
   }
 });
 
+test('the ruler is drawn 28 px and pressed over a finger’s 44, under touch alone', () => {
+  const room = '.pu-scenes__ruler::after';
+  assert.deepEqual([decl(room, 'inset'), decl(room, 'bottom'), decl(room, 'display')], ['0', 'calc(100% - max(100%, var(--pu-target)))', 'var(--pu-touch-only)']);
+});
+
 test('open, chosen and the keys are said by rings even all round, one stronger than the next; carried has a shadow and the open one’s ring', () => {
   const tile = '.pu-scenes__tile';
   assert.equal(decl(`${tile}[data-open]`, 'box-shadow'), '0 0 0 2px var(--pu-accent)');

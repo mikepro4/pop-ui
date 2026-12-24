@@ -13,8 +13,12 @@ export type LooksMessages = {
   /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
   shadowKind: string;
   shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
+  /** What is done to a shadow, as a commit is called; the first is the button's word too. */
   addShadow: string;
   removeShadow: string;
+  duplicateShadow: string;
+  hideShadow: string;
+  showShadow: string;
   duplicate: string;
   /** The eye's names: of a shadow that is drawn, and of one that is not. */
   hide: (name: string) => string;
@@ -44,6 +48,8 @@ export type LooksMessages = {
   byItself: Readonly<Record<Exclude<LookState, 'rest'>, string>>;
   /** What a commit is called: the group, what was changed, and the state it is of when it is not rest. */
   changed: (group: string, what: string, state: string | null) => string;
+  /** What was done to a shadow in a state, which says itself what it is: "Hide a shadow, hover". */
+  doneIn: (what: string, state: string) => string;
   /** Beside a group's name, in a state: it has nothing of its own; and it has. */
   asAtRest: string;
   itsOwn: string;
@@ -84,6 +90,9 @@ export const LOOKS_MESSAGES: LooksMessages = {
   shadowKinds: { drop: 'Outer', inner: 'Inner', glow: 'Glow' },
   addShadow: 'Add a shadow',
   removeShadow: 'Remove a shadow',
+  duplicateShadow: 'Duplicate a shadow',
+  hideShadow: 'Hide a shadow',
+  showShadow: 'Show a shadow',
   duplicate: 'Duplicate',
   hide: (name) => `Hide ${name}`,
   show: (name) => `Show ${name}`,
@@ -107,7 +116,8 @@ export const LOOKS_MESSAGES: LooksMessages = {
     press: 'It deepens by itself until it has a fill of its own',
     off: 'It dims by itself until it has a fill of its own',
   },
-  changed: (group, what, state) => [group, what.toLowerCase(), ...(state === null ? [] : [state.toLowerCase()])].join(', '),
+  changed: (group, what, state) => [group, ...(what === group ? [] : [what.toLowerCase()]), ...(state === null ? [] : [state.toLowerCase()])].join(', '),
+  doneIn: (what, state) => `${what}, ${state.toLowerCase()}`,
   asAtRest: 'As at rest',
   itsOwn: 'Its own',
   followRest: (group) => `${group}: as at rest`,
