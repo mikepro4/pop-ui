@@ -173,7 +173,7 @@ export function open(given: Given = {}): Page {
     tab: (id) => el(`.pu-markers__flag[data-pu-marker="${id}"] .pu-markers__tab`),
     end: (id) => el(`.pu-markers__flag[data-pu-marker="${id}"] .pu-markers__end`),
     loop: (piece) => el(`.pu-workarea [data-pu-moment="${piece}"]`),
-    guide: () => (el('.pu-timeline').style.getPropertyValue('--pu-timeline-guide-on') === '1' ? el('.pu-timeline__guide').dataset.to! : 'none'),
+    guide: () => (el('.pu-timeline__guide').style.getPropertyValue('--pu-timeline-guide-on') === '1' ? el('.pu-timeline__guide').dataset.to! : 'none'),
     drawn: (id) => m.all(`[data-pu-marker="${id}"]`).map((e) => number(e.style.left)),
     span: () => [number(el('.pu-workarea').style.left), number(el('.pu-workarea').style.width), number(el('.pu-workarea__shade[data-pu-loop="before"]').style.width), number(el('.pu-workarea__shade[data-pu-loop="after"]').style.left)],
   };
@@ -229,7 +229,7 @@ function boxOf(el: HTMLElement): Box | null {
   const flag = el.closest<HTMLElement>('.pu-markers__flag');
   const span = el.closest<HTMLElement>('.pu-workarea');
   if (el.classList.contains('pu-markers') || el.classList.contains('pu-timeline__ruler')) return { left: NAMES, top: 0, width: 760, height: 28 };
-  if (el.classList.contains('pu-timeline__flag')) return { left: NAMES + parseFloat(el.closest<HTMLElement>('.pu-timeline')!.style.getPropertyValue('--pu-timeline-at')) - 17, top: 5, width: 34, height: 16 };
+  if (el.classList.contains('pu-timeline__flag')) return { left: NAMES + parseFloat(el.style.getPropertyValue('--pu-timeline-at')) - 17, top: 5, width: 34, height: 16 };
   if (flag && el.classList.contains('pu-markers__tab')) {
     const style = (name: string): number => parseFloat(flag.style.getPropertyValue(name)) || 0;
     const off = style('--pu-markers-step') * NUB_PX + style('--pu-markers-aside');

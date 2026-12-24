@@ -88,7 +88,7 @@ function page(kind: Kind, children?: ReactNode, extra: Partial<TimelineProps> = 
         })(),
         ...extra,
       },
-      children ?? [h(Timeline.Ruler, { key: 'r' })],
+      children ?? [h(Timeline.Ruler, { key: 'r' }), h(Timeline.Playhead, { key: 'p' })],
     );
   }
   const m = mount(h(Page));
@@ -388,7 +388,7 @@ test('a held arrow whose key is taken away from outside: no more inputs for it; 
   const c = keyEl(m, 'c');
   await act(async () => c.focus());
   const holder = m.find<HTMLElement>('.pu-timeline')!;
-  const at = () => holder.style.getPropertyValue('--pu-timeline-at');
+  const at = () => holder.querySelector<HTMLElement>('.pu-timeline__playhead')!.style.getPropertyValue('--pu-timeline-at');
   await act(async () => key(c, 'keydown', 'ArrowRight'));
   assert.notEqual(tOf(out, 'b'), 1, 'b moving');
   await act(async () => gone(out, 'b'));

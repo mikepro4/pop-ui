@@ -37,10 +37,16 @@ const usable = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
 /** How long a scene holds the strip, for the axis: until it ends, or the next one comes over it. A length that is no length counts as none. */
 export const lasting = (scene: Lasting): number => usable(usable(scene.seconds) - usable(scene.under ?? 0));
 
-/** Scenes that run into one another by their transitions: each with the seconds of it the next is over, at most all of
- *  the shorter of the two. The last runs into nothing. */
-export function overlapped(scenes: readonly Scene[]): Lasting[] {
-  return scenes.map(({ seconds, join }, i) => ({ seconds, under: Math.min(usable(join ?? 0), usable(seconds), usable(scenes[i + 1]?.seconds ?? 0)) }));
+/** The most frames a transition between two scenes may last: half the shorter, in whole frames. */
+export function joinMost(seconds: number, nextSeconds: number, fps: number): number {
+  const most = Math.floor((Math.min(seconds, nextSeconds) / 2) * fps + HAIR);
+  return most > 0 && most < Infinity ? most : 0;
+}
+
+/** Scenes that run into one another by their transitions: each with the seconds of it the next is over, at most what a
+ *  transition's chip may last (`joinMost`). The last runs into nothing. */
+export function overlapped(scenes: readonly Scene[], fps: number): Lasting[] {
+  return scenes.map(({ seconds, join }, i) => ({ seconds, under: Math.min(usable(join ?? 0), joinMost(seconds, scenes[i + 1]?.seconds ?? 0, fps) / fps) }));
 }
 
 /**

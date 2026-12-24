@@ -248,7 +248,7 @@ test('a scrub: 90 moves and no React render between the press and the release; o
   assert.ok(inputs.length >= 90);
   const last = (xAt(0.2) + 450 - 212) / PPS;
   assert.equal(m.find('[data-pu-flag]')!.textContent, last.toFixed(2));
-  assert.equal(root.style.getPropertyValue('--pu-timeline-at'), `${12 + last * PPS}px`);
+  assert.equal(m.find('.pu-timeline__playhead')!.style.getPropertyValue('--pu-timeline-at'), `${12 + last * PPS}px`);
   await act(async () => pointer(dom, 'pointerup', xAt(0.2) + 450));
   assert.equal(log.times.length, 1);
   assert.deepEqual(log.times[0], [onFrame(last), 'scrub']);
@@ -269,6 +269,28 @@ test('Esc mid-scrub returns to the moment of the press and tells nothing', async
   assert.equal(inputs.at(-1), 0);
 });
 
+test('the moment, the peek and the guide are written on what stands there alone: nothing the rows would be styled by changes on the root or the sheet', async () => {
+  const { m } = harness();
+  const ruler = m.find('[data-pu-ruler]')!;
+  const [root, sheet] = [m.find('.pu-timeline')!, m.find('.pu-timeline__sheet')!];
+  const styles = (): string[] => [root, sheet].map((el) => el.getAttribute('style') ?? '');
+  const was = styles();
+  await act(async () => void sheet.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, buttons: 0, clientX: xAt(1), clientY: 60 })));
+  assert.deepEqual(styles(), was, 'the peek');
+  const set = (part: string, name: string): string => m.find(part)!.style.getPropertyValue(name);
+  assert.ok(root.hasAttribute('data-peek'));
+  assert.equal(set('.pu-timeline__peek', '--pu-timeline-peek'), set('.pu-timeline__pointer-time', '--pu-timeline-peek'));
+  await act(async () => pointer(ruler, 'pointerdown', xAt(0.2)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(2));
+    await frame();
+  });
+  assert.deepEqual(styles(), was, 'a scrub');
+  for (const part of ['.pu-timeline__flag', '.pu-timeline__playhead']) assert.equal(set(part, '--pu-timeline-at'), `${12 + 2 * PPS}px`, part);
+  assert.equal(root.style.getPropertyValue('--pu-timeline-guide-on'), '', 'the guide says on itself that it shows');
+  await act(async () => pointer(dom, 'pointerup', xAt(2)));
+});
+
 test('a clock playing moves the playhead with no React render', () => {
   let draw: (t: number) => void = () => undefined;
   const clock = { now: () => 0, listen: (fn: (t: number) => void) => ((draw = fn), () => undefined) };
@@ -276,7 +298,7 @@ test('a clock playing moves the playhead with no React render', () => {
   const renders = log.renders;
   for (let i = 1; i <= 60; i += 1) act(() => draw(i / 60));
   assert.equal(log.renders, renders);
-  assert.equal(m.find('.pu-timeline')!.style.getPropertyValue('--pu-timeline-at'), `${12 + PPS}px`);
+  assert.equal(m.find('.pu-timeline__playhead')!.style.getPropertyValue('--pu-timeline-at'), `${12 + PPS}px`);
   assert.equal(m.find('[data-pu-flag]')!.textContent, '1.00');
 });
 
@@ -1328,14 +1350,14 @@ test('two fingers zoom while it plays: a moment given anew leaves the lanes as n
     const told: number[] = [];
     const page = (time: number): ReactNode => h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time, onTime: () => {}, onZoom: (zoom: number) => void told.push(zoom) }, h(Timeline.Ruler), h(Timeline.Playhead));
     const m = mount(page(0));
-    const [root, sheet, body] = ['.pu-timeline', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
+    const [flag, sheet, body] = ['.pu-timeline__flag', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
     let near = 1;
     for (const n of [1, 2, 3]) {
       await act(async () => void wheel(body, { ctrlKey: true, deltaY: -20, x: 500, y: 60 }));
       near *= Math.exp(0.2);
       m.render(page(n / FPS));
       const pps = (760 * near - 24) / LENGTH;
-      const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), root.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+      const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), flag.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
       assert.ok(Math.abs(drawn[0] - pps) < 1e-6, `${drawn[0]} px a second for ${pps}`);
       assert.ok(Math.abs(drawn[1] - (12 + (n / FPS) * pps)) < 1e-6, `the playhead at ${drawn[1]}`);
     }
@@ -1357,7 +1379,7 @@ test('folded in the middle of a pinch, the lanes are back as near as it left the
       m.render(page(false));
       m.render(page(false, 1));
       const pps = (760 * (kept ? 1 : Math.exp(0.2)) - 24) / LENGTH;
-      const drawn = [m.find<HTMLElement>('.pu-timeline__sheet')!.style.getPropertyValue('--pu-timeline-pps'), m.find<HTMLElement>('.pu-timeline')!.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+      const drawn = [m.find<HTMLElement>('.pu-timeline__sheet')!.style.getPropertyValue('--pu-timeline-pps'), m.find<HTMLElement>('.pu-timeline__flag')!.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
       assert.ok(Math.abs(drawn[0] - pps) < 1e-6, `${drawn[0]} px a second for ${pps}`);
       assert.ok(Math.abs(drawn[1] - (12 + pps)) < 1e-6, `the playhead at ${drawn[1]}`);
       await tick(200);
@@ -1382,11 +1404,11 @@ test('an application that refuses a zoom, holds it to a limit or takes it late: 
         return h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time: 1, onTime: () => {}, zoom, onZoom: (next: number) => (asked = next, setZoom(answer(next))) }, h(Timeline.Ruler), h(Timeline.Playhead));
       };
       const m = mount(h(App));
-      const [root, sheet, body] = ['.pu-timeline', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
+      const [flag, sheet, body] = ['.pu-timeline__flag', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
       const before = sheet.style.width;
       const stands = (zoom: number, why: string): void => {
         const wide = 760 * zoom;
-        const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), root.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+        const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), flag.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
         assert.ok(Math.abs(drawn[0] - (wide - 24) / LENGTH) < 1e-6 && Math.abs(drawn[1] - (12 + (wide - 24) / LENGTH)) < 1e-6, `${how}, ${why}: ${drawn}`);
         assert.ok(sheet.style.width.includes(`${wide}px`), `${how}, ${why}: ${sheet.style.width} for ${wide}`);
       };

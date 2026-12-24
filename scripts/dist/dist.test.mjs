@@ -852,7 +852,8 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
   // add 4.1, 7.0 and 5.4 kB. PictureField again, with a picture dragged out of another page, which a chat's field takes by
   // the same hook (carried-files.ts), and the second line of a menu's line: 31820, 30921 before.
   // With what a press leaves to a Dial: 61075 for Focus, and some 4 per cent of room for each, as EaseLibrary's.
-  const ceilings = { PictureField: 34450, Focus: 63500, FontPicker: 47700 };
+  // Focus measured again: 63508.
+  const ceilings = { PictureField: 34450, Focus: 66000, FontPicker: 47700 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1402,10 +1403,10 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
-    // CurveEditor, which it is in a Timeline's lanes: 80799 by itself, 86786 measured with what joins the two; beside a
-    // Timeline and a CurveEditor 772. Some 4 per cent of room, as EaseLibrary, which it carries, has.
+    // CurveEditor, which it is in a Timeline's lanes: 80808 by itself, 86782 measured with what joins the two; beside a
+    // Timeline and a CurveEditor 794. Some 4 per cent of room, as EaseLibrary, which it carries, has.
     CurvesView: 90250,
-    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89347
+    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89388
     // measured; beside a ScenesView and those 12430.
     TransitionLane: 90600,
     // How long a transition may last: 126 measured.

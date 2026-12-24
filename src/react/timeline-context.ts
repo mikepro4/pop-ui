@@ -2,7 +2,7 @@
 // What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the context
 // the Timeline gives the parts drawn inside it (its scale, its words, the chosen keys and a bus that carries the
 // moment outside React).
-import { createContext, useContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefCallback } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import type { MenuEntry } from './menu.ts';
@@ -189,6 +189,9 @@ export type TimelineShared = {
   /** The item that holds the grid's one tab stop. */
   focusId: string | null;
   bus: TimeBus;
+  /** Refs for what stands at the playhead and at the peek: each is told its place itself, by --pu-timeline-at or -peek. */
+  playheadAt: RefCallback<HTMLElement>;
+  peekAt: RefCallback<HTMLElement>;
   clock: TimeClock | undefined;
   /** Rows by id. */
   rowOf(id: string): TimelineRow | undefined;

@@ -1,10 +1,11 @@
 'use client';
 // The Ruler (time written along the top of the lanes, at the piece's own rate) and the Playhead (the moment: a line
 // through the lanes with its flag on the ruler, and the peek line under the pointer). Both are drawn inside a
-// Timeline only. The playhead is placed by a CSS variable the Timeline writes on its root, so it moves at the rate of
-// the screen without React; the flag's text is written the same way.
-import { createElement as h, Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+// Timeline only. The playhead is placed by a CSS variable the Timeline writes on the line and on the flag, so it moves
+// at the rate of the screen without React; the flag's text is written the same way.
+import { createElement as h, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { beatLines, INSET, nominal, phaseOf, rulerLabel, rulerSteps, seconds, timecode } from './timeline-math.ts';
+import { joinRefs } from './parts.ts';
 import { at } from './timeline-rows.ts';
 import { PlaceContext, useTimeline } from './timeline-context.ts';
 
@@ -155,6 +156,7 @@ export function Playhead(props: PlayheadProps): JSX.Element | null {
   const tl = useTimeline();
   const place = useContext(PlaceContext);
   const flagText = useRef<HTMLSpanElement | null>(null);
+  const flagRef = useMemo(() => joinRefs<HTMLSpanElement | null>(flagText, tl?.playheadAt), [tl?.playheadAt]);
   const flag = props.flag ?? true;
   const peek = props.peek ?? true;
   useEffect(() => {
@@ -170,13 +172,13 @@ export function Playhead(props: PlayheadProps): JSX.Element | null {
     return h(
       Fragment,
       null,
-      peek ? h('span', { className: 'pu-timeline__pointer-time', 'data-pu-peek-text': '', 'aria-hidden': true }) : null,
-      flag ? h('span', { className: 'pu-timeline__flag', 'data-pu-flag': '', 'data-pu-ruler': '', ref: flagText, 'aria-hidden': true }, momentWords(tl.time, tl.fps, tl.rulerFormat)) : null,
+      peek ? h('span', { ref: tl.peekAt, className: 'pu-timeline__pointer-time', 'data-pu-peek-text': '', 'aria-hidden': true }) : null,
+      flag ? h('span', { className: 'pu-timeline__flag', 'data-pu-flag': '', 'data-pu-ruler': '', ref: flagRef, 'aria-hidden': true }, momentWords(tl.time, tl.fps, tl.rulerFormat)) : null,
     );
   return h(
     Fragment,
     null,
-    peek ? h('span', { className: 'pu-timeline__peek', 'aria-hidden': true }) : null,
-    h('span', { className: 'pu-timeline__playhead', 'aria-hidden': true }),
+    peek ? h('span', { ref: tl.peekAt, className: 'pu-timeline__peek', 'aria-hidden': true }) : null,
+    h('span', { ref: tl.playheadAt, className: 'pu-timeline__playhead', 'aria-hidden': true }),
   );
 }

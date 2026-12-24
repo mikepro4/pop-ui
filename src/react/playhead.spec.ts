@@ -88,5 +88,5 @@ export type PlayheadProps = {
     { do: 'Draw the picture from onTimeInput and the clock by writing styles.', dont: 'Put the time in React state on every frame.' },
     { do: 'Keep the peek where the pointer is, to the pixel.', dont: 'Smooth or ease the playhead toward the pointer.' },
   ],
-  size: 647,
+  size: 922,
 };
