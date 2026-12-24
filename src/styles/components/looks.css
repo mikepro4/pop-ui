@@ -128,10 +128,24 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
   }
 
+  .pu-lookeditor__states {
+    min-width: 0;
+  }
+
   .pu-lookeditor__group {
+    position: relative;
     min-width: 0;
     padding-block: var(--pu-space-1) var(--pu-space-3);
-    border-top: var(--pu-hairline) solid var(--pu-line);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: var(--pu-hairline);
+      background: var(--pu-line);
+    }
   }
 
   .pu-lookeditor__head {
