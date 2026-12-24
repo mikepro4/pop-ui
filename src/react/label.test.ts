@@ -13,6 +13,16 @@ const plain = (id: string) => PLAIN_LOOKS.find((one) => one.id === id)!.look;
 const label = () => document.querySelector('.pu-label') as HTMLElement;
 const box = () => [label().tagName, label().getAttribute('role'), label().getAttribute('tabindex'), label().getAttribute('aria-disabled')];
 
+test('a dot and an icon stand as far from the words as the look says, and touch them only where it says 0', () => {
+  for (const name of ['dot', 'plus']) {
+    for (const gap of [0.45, 0]) {
+      const at = mount(h(Label, { look: { ...plain('status'), icon: { ...plain('status').icon!, name, gap } }, iconFor: iconByName, children: 'Start' }));
+      assert.equal(label().style.getPropertyValue('--pu-label-gap'), `${gap}em`);
+      at.unmount();
+    }
+  }
+});
+
 test('words alone are a span nobody can press; with onClick a button; with href a link', () => {
   const tag = mount(h(Label, { look: plain('status'), children: 'New' }));
   assert.deepEqual([...box(), label().textContent], ['SPAN', null, null, null, 'New']);

@@ -5,18 +5,20 @@
 // The value is the list, whole: whichever control a gesture is made in, it is many inputs and one commit of all of them
 // (whole-value.ts). A shadow has no id of its own in a look, so the list gives each one while it is drawn, and finds it
 // again in the next value it is given: by what it is, else by its place.
-import { createElement as h, useId, useRef, useState, type JSX, type Ref } from 'react';
+//
+// An application's shadows may hold less than a look's, and more: a value one has not is not drawn and not written, and one
+// this list does not know is kept. What the application says of a row, and puts beside or under it, is in look-rows.ts.
+import { createElement as h, Fragment, useId, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { LOOK_MOST, LOOK_RANGES, type LookShadow } from '../looks/look.ts';
 import { EyeIcon, EyeOffIcon, PlusIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
-import { ColourValue } from './colour-value.ts';
 import { sameData } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
+import { colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { Pair } from './pair.ts';
-import type { LinkedColour } from './palette-context.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
 import type { Commit, ValueEvents } from './types.ts';
@@ -25,10 +27,15 @@ import { ValueRow } from './value-row.ts';
 import { eventsOf } from './whole-parts.ts';
 import { useWhole } from './whole-value.ts';
 
-type Shadows = readonly LookShadow[];
+/** A shadow of the list: a look's, or one that has not every value of it. */
+export type ListedShadow = { readonly [K in keyof LookShadow]?: LookShadow[K] | undefined };
+type Shadows<S> = readonly S[];
 
-export type ShadowListProps = Controlled<readonly LookShadow[]> &
-  ValueEvents<readonly LookShadow[]> & {
+/** A row of the chosen shadow by its name; `opacity` is the strength on every shadow's own line. */
+export type ShadowRow = 'kind' | 'offset' | 'blur' | 'spread' | 'colour' | 'opacity';
+
+export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<readonly S[]> &
+  ValueEvents<readonly S[]> & {
     /** Names the list, and is the label of a commit that has no better one. Not shown. Default "Shadows". */
     label?: string;
     /** The size of the words they are cast from, in px: offsets, blurs and spreads are then shown and typed in px. Left out,
@@ -36,13 +43,43 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> &
     em?: number;
     /** The most there can be. Default 8, which is the most a look holds. */
     most?: number;
+    /** The chosen shadow, by its place; null for none. Left out, the list keeps it, the first to begin with. */
+    chosen?: number | null;
+    /** Another shadow is chosen, or an act on the list has put the chosen one in another place: after the commit of that act. */
+    onChosen?(index: number | null): void;
+    /** What Add puts in, and what a number's reset goes back to. Give it where your shadows have not every value of a look's. */
+    fresh?: S;
+    /** The eye, which keeps a shadow without drawing it (`off`). false where yours cannot be hidden. Default true. */
+    eye?: boolean;
+    /** Whether the shadow at one place may go to another: true, or why not in words. Then it stays, and the words are shown
+     *  where it would have gone and said. */
+    mayMove?(from: number, to: number): true | string;
+    /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. `opacity` has
+     *  nothing under it: it stands on the shadow's own line, and what is after it stands before the eye. */
+    row?(row: ShadowRow, shadow: S, index: number): LookRowSays | undefined;
+    /** Rows of your own, after the chosen shadow's. */
+    rowsAfter?(shadow: S, index: number): ReactNode;
+    /** Your own control for the colour, in its row; where it answers nothing, the picker's field. */
+    colour?(row: LookColourRow<'colour'>): ReactNode;
+    /** Which row a gesture is made in, once, before anything else is told of it. */
+    onRow?(row: ShadowRow, gesture: string, index: number): void;
     /** true, or the reason as words. */
     disabled?: boolean | string;
     ref?: Ref<HTMLDivElement>;
   };
 
-/** What Add puts in, and what a number's reset goes back to. */
+/** What Add puts in, and what a number's reset goes back to, where nothing else is given. */
 const NEW: LookShadow = { kind: 'drop', x: 0, y: 0.25, blur: 0.75, spread: 0, colour: '#000000', opacity: 0.3 };
+const ROWS = ['kind', 'offset', 'blur', 'spread', 'colour', 'opacity'] as const satisfies readonly ShadowRow[];
+/** Why a shadow has a value that is not to be changed, of those it has: true, or in words; false when it has none. */
+export function lockOf<S extends ListedShadow>(row: ShadowListProps<S>['row'], shadow: S, index: number): boolean | string {
+  for (const name of ROWS) {
+    const has = name === 'offset' ? (shadow.x ?? shadow.y) : shadow[name];
+    const why = has !== undefined && row?.(name, shadow, index)?.disabled;
+    if (why) return why;
+  }
+  return false;
+}
 const KINDS = ['drop', 'inner', 'glow'] as const;
 
 /** A length of a look (ems) as it is written, and back. */
@@ -57,7 +94,7 @@ export function lengths(em: number | undefined) {
 }
 
 /** The ids of the next list: a shadow that is there still keeps its own, and one that was changed in its place does too. */
-function sameIds(was: { list: Shadows; ids: readonly string[] }, list: Shadows, made: () => string): readonly string[] {
+function sameIds<S>(was: { list: Shadows<S>; ids: readonly string[] }, list: Shadows<S>, made: () => string): readonly string[] {
   const left = new Set(was.ids.keys());
   const found = list.map((one) => {
     for (const same of [(i: number) => was.list[i] === one, (i: number) => sameData(was.list[i], one)]) {
@@ -75,18 +112,26 @@ function sameIds(was: { list: Shadows; ids: readonly string[] }, list: Shadows, 
   });
 }
 
-export function ShadowList(props: ShadowListProps): JSX.Element {
+// A look's own shadows first, so that an empty list is one of them; and last, where createElement and ComponentProps read.
+export function ShadowList(props: ShadowListProps): JSX.Element;
+export function ShadowList<S extends ListedShadow>(props: ShadowListProps<S>): JSX.Element;
+export function ShadowList(props: ShadowListProps): JSX.Element;
+export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowListProps<S>): JSX.Element {
   const words = useLooksMessages();
-  const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false } = props;
+  const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false, eye = true } = props;
+  const fresh = props.fresh ?? (NEW as ListedShadow as S);
   const off = Boolean(disabled);
   const root = useRef<HTMLDivElement | null>(null);
   const own = useId();
-  const [kept, setKept] = useState<Shadows>(props.defaultValue ?? []);
-  const paint = (list: Shadows): void => {
+  const [kept, setKept] = useState<Shadows<S>>(props.defaultValue ?? []);
+  const paint = (list: Shadows<S>): void => {
     const leads = root.current?.querySelectorAll<HTMLElement>('.pu-shadowlist__colour') ?? [];
-    leads.forEach((lead, i) => list[i] && lead.style.setProperty('--pu-shadowlist-colour', list[i].colour));
+    leads.forEach((lead, i) => list[i] && lead.style.setProperty('--pu-shadowlist-colour', list[i].colour ?? 'transparent'));
   };
-  const { run, value: list } = useWhole<Shadows>({
+  const { heard, mixed } = useRowsHeard<ShadowRow>((row, gesture) => props.onRow?.(row, gesture, spoken.current));
+  /** The shadow whose control speaks. */
+  const spoken = useRef(0);
+  const { run, value: list } = useWhole<Shadows<S>>({
     value: props.value ?? kept,
     events: {
       ...(props.onInput ? { onInput: props.onInput } : {}),
@@ -99,6 +144,9 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
     },
     label: () => label,
     off,
+    get mixed() {
+      return mixed.current;
+    },
     paint,
     say: () => {},
     view: () => root.current?.ownerDocument.defaultView,
@@ -109,10 +157,10 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
   });
 
   const count = useRef(0);
-  const known = useRef<{ list: Shadows; ids: readonly string[] }>({ list: [], ids: [] });
+  const known = useRef<{ list: Shadows<S>; ids: readonly string[] }>({ list: [], ids: [] });
   if (known.current.list !== list) known.current = { list, ids: sameIds(known.current, list, () => `${own}${(count.current += 1)}`) };
   const { ids } = known.current;
-  type Row = readonly [id: string, shadow: LookShadow];
+  type Row = readonly [id: string, shadow: S];
   /** One act on the list, a commit of its own. The ids of what it leads to are known before it is told, so that each
    *  shadow keeps its own even among twins, and with it its row and the keyboard in it. */
   const act = (change: (rows: readonly Row[]) => readonly Row[], gesture: string, called: string): boolean => {
@@ -128,17 +176,27 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
 
   // The first is chosen until another is; one that has gone leaves the choice to what stands in its place.
   const [choice, setChoice] = useState<{ id: string; at: number } | null>(null);
-  const at = Math.min(list.length - 1, Math.max(0, choice === null ? 0 : ids.includes(choice.id) ? ids.indexOf(choice.id) : choice.at));
+  const held = props.chosen;
+  const at = held === null ? -1 : Math.min(list.length - 1, Math.max(0, held !== undefined ? held : choice === null ? 0 : ids.includes(choice.id) ? ids.indexOf(choice.id) : choice.at));
   const chosen = ids[at];
-  const choose = (id: string | undefined): void => setChoice(id === undefined ? null : { id, at: placeOf(id) });
+  /** The choice as an act has left it: told when it is another shadow's, or the same one's in another place. */
+  const settleOn = (id: string | undefined, place: number): void => {
+    setChoice(id === undefined ? null : { id, at: place });
+    if (id !== chosen || place !== at) props.onChosen?.(id === undefined ? null : place);
+  };
+  const choose = (id: string | undefined): void => {
+    // Pressed out with ⌘: none where the application holds the choice, else the first again.
+    if (id === undefined && held === undefined) settleOn(ids[0], 0);
+    else settleOn(id, id === undefined ? -1 : placeOf(id));
+  };
   useBrowserLayoutEffect(() => {
     if (chosen !== undefined && (choice?.id !== chosen || choice.at !== at)) setChoice({ id: chosen, at });
   }, [chosen, at]);
 
   /** One put in at a place, and chosen. */
-  const putIn = (shadow: LookShadow, place: number, kind: 'set' | 'menu', called: string): void => {
+  const putIn = (shadow: S, place: number, kind: 'set' | 'menu', called: string): void => {
     const id = `${own}${(count.current += 1)}`;
-    if (list.length < most && act((rows) => [...rows.slice(0, place), [id, shadow], ...rows.slice(place)], nextGesture(kind), called)) setChoice({ id, at: place });
+    if (list.length < most && act((rows) => [...rows.slice(0, place), [id, shadow], ...rows.slice(place)], nextGesture(kind), called)) settleOn(id, place);
   };
   // The list gives the keyboard to the next of its items when one goes; when the last has gone, Add has it.
   const add = useRef<HTMLButtonElement | null>(null);
@@ -146,21 +204,45 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
   const remove = (gone: readonly string[]): boolean => {
     const took = act((rows) => rows.filter(([id]) => !gone.includes(id)), nextGesture('set'), words.removeShadow);
     emptied.current = took;
+    if (took) follow();
+    return took;
+  };
+  /** The chosen one after an act on the order: where it is now, else what stands in its place. */
+  const follow = (): void => {
+    if (chosen === undefined) return;
+    const { ids: next } = known.current;
+    const place = next.includes(chosen) ? next.indexOf(chosen) : Math.min(at, next.length - 1);
+    settleOn(next[place], place);
+  };
+  const move = (c: Commit<readonly string[]>): boolean => {
+    const took = act((rows) => c.value.map((id) => rows.find(([one]) => one === id)!), c.gesture, c.label);
+    if (took) follow();
     return took;
   };
   useBrowserLayoutEffect(() => {
     if (emptied.current && !list.length) add.current?.focus();
     emptied.current = false;
   });
-  const change = <V>(id: string, put: (shadow: LookShadow, value: V) => LookShadow) =>
-    eventsOf<Shadows, V>(run, (from, value) => {
-      const i = placeOf(id);
-      return from.map((one, n) => (n === i ? put(one, value) : one));
-    });
+  const change = <V>(id: string, row: ShadowRow, says: LookRowSays | undefined, put: (value: V) => ListedShadow): Required<ValueEvents<V>> => {
+    const told = heard<V>(
+      row,
+      says,
+      eventsOf<Shadows<S>, V>(run, (from, value) => {
+        const i = placeOf(id);
+        return from.map((one, n) => (n === i ? { ...one, ...put(value) } : one));
+      }),
+    );
+    const speak = <A extends unknown[], B>(tell: (...all: A) => B) => (...all: A): B => {
+      spoken.current = placeOf(id);
+      return tell(...all);
+    };
+    return { onInput: speak(told.onInput), onCommit: speak(told.onCommit), onCancel: told.onCancel };
+  };
 
   const names = list.map(({ kind }, i) => {
+    const name = kind === undefined ? words.shadow : words.shadowKinds[kind];
     const alike = list.filter((one) => one.kind === kind).length > 1;
-    return alike ? words.numbered(words.shadowKinds[kind], list.slice(0, i + 1).filter((one) => one.kind === kind).length) : words.shadowKinds[kind];
+    return alike ? words.numbered(name, list.slice(0, i + 1).filter((one) => one.kind === kind).length) : name;
   });
   const full = list.length >= most;
   const shadow = chosen === undefined ? undefined : list[at];
@@ -177,13 +259,33 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
             multiple: false,
             selected: chosen === undefined ? [] : [chosen],
             onSelect: ([id]) => choose(id),
-            ...(off || list.length < 2 ? {} : { onMove: (c: Commit<readonly string[]>) => act((rows) => c.value.map((id) => rows.find(([one]) => one === id)!), c.gesture, c.label) as unknown as void }),
+            ...(off || list.length < 2 ? {} : { onMove: (c: Commit<readonly string[]>) => move(c) as unknown as void }),
+            ...(props.mayMove ? { mayMove: ({ ids: [id], value, from }: { ids: readonly string[]; value: readonly string[]; from: readonly string[] }) => props.mayMove!(from.indexOf(id!), value.indexOf(id!)) } : {}),
+            ...(props.row
+              ? {
+                  mayRemove: ([id]: readonly string[]) => {
+                    const why = lockOf(props.row, known.current.list[placeOf(id!)]!, placeOf(id!));
+                    return why === true ? words.keptShadow : why || true;
+                  },
+                }
+              : {}),
             ...(off ? {} : { onRemove: (gone: readonly string[]) => remove(gone) as unknown as void }),
           },
           list.map((one, i) => {
             const id = ids[i]!;
             const name = names[i]!;
             const hidden = one.off === true;
+            const says = one.opacity === undefined ? undefined : props.row?.('opacity', one, i);
+            const toggle = eye
+              ? h(IconButton, {
+                  key: 'eye',
+                  icon: hidden ? EyeOffIcon : EyeIcon,
+                  label: hidden ? words.show(name) : words.hide(name),
+                  pressed: hidden,
+                  disabled: off,
+                  onClick: () => void act((rows) => rows.map((row) => (row[0] === id ? [id, turned(row[1])] : row)), nextGesture('set'), hidden ? words.showShadow : words.hideShadow),
+                })
+              : null;
             return h(ListItem, {
               key: id,
               id,
@@ -191,15 +293,24 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
               off: hidden,
               disabled,
               lead: h('span', { className: 'pu-shadowlist__colour', 'data-kind': one.kind, 'aria-hidden': true }),
-              actions: h(IconButton, {
-                icon: hidden ? EyeOffIcon : EyeIcon,
-                label: hidden ? words.show(name) : words.hide(name),
-                pressed: hidden,
-                disabled: off,
-                onClick: () => void act((rows) => rows.map((row) => (row[0] === id ? [id, turned(row[1])] : row)), nextGesture('set'), hidden ? words.showShadow : words.hideShadow),
-              }),
+              actions: isThere(says?.after) ? h(Fragment, null, says!.after, toggle) : toggle,
               ...(off ? { menu: false as const } : { menu: [{ id: 'twice', label: words.duplicate, disabled: full, onSelect: () => putIn(one, placeOf(id) + 1, 'menu', words.duplicateShadow) }] }),
-              children: h(Value, { label: `${name}, ${words.opacity}`, value: share(one.opacity), min: 0, max: 100, step: 1, unit: '%', resetValue: share(NEW.opacity), disabled, ...change<number>(id, (was, n) => ({ ...was, opacity: n / 100 })) }),
+              ...(one.opacity === undefined
+                ? {}
+                : {
+                    children: h(Value, {
+                      label: `${name}, ${words.opacity}`,
+                      value: share(one.opacity),
+                      min: 0,
+                      max: 100,
+                      step: 1,
+                      unit: '%',
+                      resetValue: share(fresh.opacity ?? NEW.opacity),
+                      mixed: says?.mixed === true,
+                      disabled: disabled || says?.disabled || false,
+                      ...change<number>(id, 'opacity', says, (n) => ({ opacity: n / 100 })),
+                    }),
+                  }),
             });
           }),
         )
@@ -207,58 +318,102 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
     h(
       'div',
       { className: 'pu-shadowlist__foot' },
-      h(Button, { ref: add, tone: 'quiet', icon: PlusIcon, disabled: off || (full ? words.mostShadows(most) : false), onClick: () => putIn(NEW, 0, 'set', words.addShadow), children: words.addShadow }),
+      h(Button, { ref: add, tone: 'quiet', icon: PlusIcon, disabled: off || (full ? words.mostShadows(most) : false), onClick: () => putIn(fresh, 0, 'set', words.addShadow), children: words.addShadow }),
     ),
-    shadow && chosen !== undefined ? h(Rows, { key: chosen, shadow, name: names[at]!, em, disabled, words, change: (put) => change(chosen, put) }) : null,
+    shadow && chosen !== undefined
+      ? h(
+          'div',
+          { key: chosen, className: 'pu-shadowlist__rows', role: 'group', 'aria-label': names[at] },
+          rowsOf({
+            shadow,
+            fresh,
+            em,
+            disabled,
+            words,
+            slots: props.row !== undefined,
+            says: (row) => props.row?.(row, shadow, at),
+            change: (row, says, put) => change(chosen, row, says, put),
+            colour: props.colour,
+          }),
+          props.rowsAfter?.(shadow, at),
+        )
+      : null,
   );
 }
 
 const share = (opacity: number): number => Number((opacity * 100).toFixed(1));
 /** Drawn, or kept without being drawn: one that is drawn does not say so. */
-const turned = ({ off, ...shadow }: LookShadow): LookShadow => (off ? shadow : { ...shadow, off: true });
+const turned = <S extends ListedShadow>({ off, ...shadow }: S): S => (off ? shadow : { ...shadow, off: true }) as S;
 
-type RowsProps = {
-  shadow: LookShadow;
-  name: string;
+type Rows = {
+  shadow: ListedShadow;
+  fresh: ListedShadow;
   em: number | undefined;
   disabled: boolean | string;
   words: LooksMessages;
-  change<V>(put: (shadow: LookShadow, value: V) => LookShadow): Required<ValueEvents<V>>;
+  slots: boolean;
+  says(row: ShadowRow): LookRowSays | undefined;
+  change<V>(row: ShadowRow, says: LookRowSays | undefined, put: (value: V) => ListedShadow): Required<ValueEvents<V>>;
+  colour: ((row: LookColourRow<'colour'>) => ReactNode) | undefined;
 };
 
-/** The chosen shadow's own values. */
-function Rows({ shadow, name, em, disabled, words, change }: RowsProps): JSX.Element {
+/** The chosen shadow's own values: those it has. */
+function rowsOf({ shadow, fresh, em, disabled, words, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
   const { unit, step, out, back } = lengths(em);
   const length = (which: 'x' | 'y' | 'blur' | 'spread') => {
     const [least, most] = LOOK_RANGES[which === 'x' || which === 'y' ? 'offset' : which];
-    return { step, unit, min: out(least), max: out(most), resetValue: out(NEW[which]) };
+    return { step, unit, min: out(least), max: out(most), resetValue: out(fresh[which] ?? NEW[which]) };
   };
-  const row = (which: 'blur' | 'spread'): JSX.Element =>
-    h(ValueRow, { label: words[which], value: out(shadow[which]), disabled, ...length(which), ...change<number>((was, n) => ({ ...was, [which]: back(n) })) });
-  return h(
-    'div',
-    { className: 'pu-shadowlist__rows', role: 'group', 'aria-label': name },
-    h(ValueRow.Custom, {
-      label: words.shadowKind,
-      disabled,
-      children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: KINDS.map((kind) => ({ value: kind, label: words.shadowKinds[kind] })), value: shadow.kind, ...change<LookShadow['kind']>((was, kind) => ({ ...was, kind })) }),
-    }),
-    // A glow falls nowhere.
-    h(ValueRow.Custom, {
-      label: words.offset,
-      disabled: disabled || shadow.kind === 'glow',
-      children: h(Pair, {
-        label: words.offset,
-        sides: [
-          { label: words.across, prefix: words.letters.across, ...length('x') },
-          { label: words.down, prefix: words.letters.down, ...length('y') },
-        ],
-        value: [out(shadow.x), out(shadow.y)],
-        ...change<readonly [number, number]>((was, [x, y]) => ({ ...was, x: back(x), y: back(y) })),
-      }),
-    }),
-    row('blur'),
-    row('spread'),
-    h(ColourValue, { label: words.colour, value: { value: shadow.colour }, disabled, ...change<LinkedColour>((was, { value }) => ({ ...was, colour: value })) }),
-  );
+  /** One row, with what is said of it: `draw` is given whether it is mixed, and whether it is off. */
+  const row = (name: ShadowRow, draw: (said: LookRowSays | undefined, mixed: boolean, off: boolean | string) => JSX.Element): JSX.Element => {
+    const said = says(name);
+    return withSlots(slots, said, name, draw(said, said?.mixed === true, disabled || said?.disabled || false));
+  };
+  const number = (name: 'offset' | 'blur' | 'spread', which: 'x' | 'y' | 'blur' | 'spread', label: string): JSX.Element | null => {
+    const value = shadow[which];
+    if (value === undefined) return null;
+    return row(name, (said, mixed, off) =>
+      h(ValueRow, { key: name, label, value: out(value), mixed, disabled: off || (name === 'offset' && shadow.kind === 'glow'), ...length(which), ...change<number>(name, said, (n) => ({ [which]: back(n) })) }),
+    );
+  };
+  const { kind, x, y, colour: painted } = shadow;
+  return [
+    kind === undefined
+      ? null
+      : row('kind', (said, mixed, off) =>
+          h(ValueRow.Custom, {
+            key: 'kind',
+            label: words.shadowKind,
+            disabled: off,
+            children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: KINDS.map((one) => ({ value: one, label: words.shadowKinds[one] })), value: kind, mixed, ...change<LookShadow['kind']>('kind', said, (to) => ({ kind: to })) }),
+          }),
+        ),
+    // A glow falls nowhere. A shadow that falls one way alone has one number.
+    x === undefined
+      ? number('offset', 'y', words.down)
+      : y === undefined
+        ? number('offset', 'x', words.across)
+        : row('offset', (said, mixed, off) =>
+            h(ValueRow.Custom, {
+              key: 'offset',
+              label: words.offset,
+              disabled: off || kind === 'glow',
+              children: h(Pair, {
+                label: words.offset,
+                sides: [
+                  { label: words.across, prefix: words.letters.across, ...length('x') },
+                  { label: words.down, prefix: words.letters.down, ...length('y') },
+                ],
+                value: [out(x), out(y)],
+                mixed: [mixed, mixed],
+                ...change<readonly [number, number]>('offset', said, ([across, down]) => ({ x: back(across), y: back(down) })),
+              }),
+            }),
+          ),
+    number('blur', 'blur', words.blur),
+    number('spread', 'spread', words.spread),
+    painted === undefined
+      ? null
+      : row('colour', (said, mixed, off) => colourRow(colour, { row: 'colour', label: words.colour, value: painted, alpha: false, mixed, disabled: off, ...change<string>('colour', said, (to) => ({ colour: to })) })),
+  ];
 }

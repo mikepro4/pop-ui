@@ -87,6 +87,14 @@ test('a look that was never read is still written safely: no text of it reaches 
   assert.ok(lookCss(look, '#fff', 'a b{}').startsWith('.look {'));
 });
 
+test('a circle keeps the room across at both sides, and is never less than one line and the room down', () => {
+  const round = { ...plain('round'), shape: { ...plain('round').shape, padX: 0.7, padY: 0.5 } } as Look;
+  const read = (look: Look) => (['pad-x', 'pad-y', 'least', 'ratio'] as const).map((one) => lookVars(look)[`--pu-plate-${one}`]);
+  assert.deepEqual(read(round), ['0.7em', '0px', '2.2em', '1']);
+  assert.ok(lookCss(round, '#000').includes('--pu-plate-pad-x: 0.7em;'));
+  assert.deepEqual(read({ ...round, shape: { ...round.shape, corners: 'pill' } }), ['0.7em', '0.5em', '0', 'auto']);
+});
+
 test('readable takes the worst colour a gradient passes through, not the worst of its stops', () => {
   const grey = { ...plain('ink'), fills: [BLACK_TO_WHITE], words: { ...plain('ink').words, colour: '#767676' }, icon: null } as unknown as Look;
   assert.ok(readable(grey, '#ffffff').words < 1.2);

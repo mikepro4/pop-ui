@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { LookEditor, iconByName, type LookStates } from '@mikepro4/pop-ui/draft';
+import { Label, LookEditor, Segmented, ValueRow } from '@mikepro4/pop-ui/draft';
+import type { LabelLook, LookState, LookStates } from '@mikepro4/pop-ui/draft';
+import type { LookColourRow, LookGroup, LookRow } from '@mikepro4/pop-ui/draft';
+import { ResetIcon } from '@mikepro4/pop-ui/icons';
+import { IconButton } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const button: LookStates = {
@@ -22,13 +26,39 @@ const button: LookStates = {
   press: { shadows: [] },
 };
 
+const paints = [
+  { value: '#1f3a5f', label: 'Sea' },
+  { value: '#ffffff', label: 'Paper' },
+];
+
+const said = (row: LookRow) => {
+  if (row === 'fill.opacity') return { after: <IconButton icon={ResetIcon} label="As in the theme" /> };
+  if (row === 'corners.radius') return { mixed: true };
+  return row === 'words.weight' ? { disabled: 'The theme keeps this one' } : undefined;
+};
+
+const paint = ({ row, alpha, ...colour }: LookColourRow) => (
+  <Segmented {...colour} options={paints} />
+);
+
+const card = (look: LabelLook, state: LookState, sample: string) => (
+  <span style={{ display: 'grid', gap: 10, padding: 14, background: '#fff', color: '#000' }}>
+    {state === 'off' ? 'No seats left' : 'Two seats left'}
+    <Label look={look}>{sample}</Label>
+  </span>
+);
+
+const texture = (group: LookGroup) =>
+  group === 'fill' ? (
+    <ValueRow label="Grain" defaultValue={0} resetValue={0} step={1} onCommit={() => {}} />
+  ) : null;
+
 export default function ButtonLook() {
-  const knobs = useKnobs();
+  const knobs = useKnobs({ said, paint, card, texture });
   const [value, setValue] = useState(button);
   return (
     <LookEditor
       {...knobs}
-      iconFor={iconByName}
       value={value}
       onInput={setValue}
       onCancel={setValue}
@@ -39,7 +69,8 @@ export default function ButtonLook() {
 
 export const stage: StageOf = {
   start: { sample: 'Save' },
-  first: ['sample', 'preview', 'disabled'],
-  inCode: { value: 'The look with its states: the part changes it.', ground: 'The colour it sits on.', iconFor: 'Draws the icon a look names.', state: 'The state that is shown, where yours holds it.' },
+  first: ['sample', 'picture', 'row', 'rowsAfter', 'colour', 'preview', 'disabled'],
+  knobs: { picture: { named: ['card'] }, row: { named: ['said'] }, rowsAfter: { named: ['texture'] }, colour: { named: ['paint'] } },
+  inCode: { shadows: 'For its ShadowList.', value: 'The part changes it.', ground: 'The colour it sits on.', iconFor: 'Draws the icon a look names.', state: 'The state that is shown.' },
   width: 300,
 };

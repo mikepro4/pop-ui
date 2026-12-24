@@ -16,6 +16,7 @@ import {
   Fragment,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -96,6 +97,12 @@ export type ListItemsProps = {
   order: readonly string[];
   /** One commit per move: value the new order, from the order before. Left out, no grips and no drag. */
   onMove?(commit: Commit<readonly string[]>): void;
+  /**
+   * Whether these may go there: `value`, the order they would leave, from the order before. true, or why not in words:
+   * then nothing moves, and the words are shown where they would have gone and said. Asked as a carry goes on, once for
+   * each place it comes to, and once for a move by the keys.
+   */
+  mayMove?(move: { ids: readonly string[]; value: readonly string[]; from: readonly string[] }): true | string;
   /** Selecting: an item pressed, ⇧ a range, ⌘ one in or out. */
   selected?: readonly string[];
   onSelect?(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
@@ -109,6 +116,9 @@ export type ListItemsProps = {
    * leave after all, the keyboard goes to the one in its place.
    */
   onRemove?(ids: readonly string[]): void;
+  /** Whether these may be taken out: true, or why not in words, which are shown by the item and said; then neither onRemove
+   *  is called. */
+  mayRemove?(ids: readonly string[]): true | string;
   /** Items still coming: drawn as that many still rows. */
   loading?: number;
   children?: ReactNode;
@@ -144,6 +154,8 @@ const ROW = '.pu-listitem__row';
 const PRESSED = 'label, button, a[href], select, summary, input:is([type="checkbox"], [type="radio"]), [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="option"]';
 /** What takes the keyboard for a while, and gives it back. */
 const OVER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], .pu-sheet';
+/** How long (ms) the words of what was refused stay. */
+const WHY_MS = 3000;
 /** Travel (px) past which a press on an item's control was a scrub, not a press. */
 const STILL = 3;
 
@@ -164,6 +176,9 @@ type Press = {
   scale: number;
   ids: string[];
   drop: Drop | null;
+  /** Why it may not go there, and the place that was asked of. */
+  why: string | null;
+  asked: string;
   edge: number;
   frame: number;
 };
@@ -286,6 +301,31 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const now = chosenNow();
     return now.includes(id) ? now : entries.get(id)?.disabled ? [] : [id];
   };
+  /** Why a move is refused, in the application's words; null when it may be made. */
+  const whyNot = (next: readonly LayerNode[] | null, ids: readonly string[]): string | null => {
+    const from = orderNow();
+    const value = next?.map((n) => n.id);
+    if (!latest.current.mayMove || !value || value.every((id, i) => id === from[i])) return null;
+    const answer = latest.current.mayMove({ ids, value, from });
+    return answer === true ? null : answer;
+  };
+  const note = useRef<HTMLElement | null>(null);
+  const noteEnds = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(noteEnds.current), []);
+  /** Shows why at a height of the list, inside it; null: no more. */
+  const placeNote = (why: string | null, y = 0): void => {
+    clearTimeout(noteEnds.current);
+    const el = note.current;
+    if (!el) return;
+    el.hidden = why === null;
+    el.textContent = why;
+    if (why !== null) el.style.top = `${Math.max(0, Math.min(root.current!.offsetHeight - el.offsetHeight, y - el.offsetHeight / 2))}px`;
+  };
+  /** A move or a removing that was refused: said, and its words stay a while. */
+  const refuse = (why: string): void => {
+    announce(why, root.current?.ownerDocument);
+    noteEnds.current = setTimeout(() => placeNote(null), WHY_MS);
+  };
   /** Sends a move, if anything moved, and says where the first of them stands now. */
   const commitMove = (next: readonly LayerNode[] | null, ids: readonly string[], gesture: string): boolean => {
     const { onMove, label: name } = latest.current;
@@ -311,6 +351,10 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   }, [said]);
   const nudge = (id: string, ids: readonly string[], by: -1 | 1): void => {
     const next = stepLayers(asNodes(orderNow()), ids, by, never);
+    const why = whyNot(next, ids);
+    const row = entries.get(id)?.row;
+    placeNote(why, row ? row.parentElement!.offsetTop + (by > 0 ? row.offsetHeight : 0) : 0);
+    if (why !== null) return refuse(why);
     if (commitMove(next, ids, nextGesture('key'))) follow.current = { id, order: next!.map((n) => n.id).join('\n') };
   };
 
@@ -333,6 +377,12 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const all = latest.current.order;
     const going = all.filter((id) => ids.includes(id) && removes(id) && !isAsked(id));
     if (!going.length) return;
+    const why = latest.current.mayRemove?.(going) ?? true;
+    if (why !== true) {
+      const row = entries.get(going[0]!)?.row;
+      placeNote(why, row ? row.parentElement!.offsetTop + row.offsetHeight / 2 : 0);
+      return refuse(why);
+    }
     for (const id of going) asked.set(id, performance.now());
     const asOne: ((ids: readonly string[]) => unknown) | undefined = latest.current.onRemove;
     const acts = going.map((id) => [id, entries.get(id)?.remove] as const);
@@ -364,7 +414,9 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     // Nothing carried is left: no line.
     if (!p.ids.length) {
       p.drop = null;
+      p.why = null;
       placeLine(null);
+      placeNote(null);
       return;
     }
     const rows = latest.current.order.flatMap((id) => {
@@ -379,7 +431,13 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const last = rows.slice(0, i).findLast(stays);
     p.drop = next ? { target: next.id, where: 'before' } : last ? { target: last.id, where: 'after' } : null;
     const y = i < rows.length ? rows[i]!.box.top : rows[i - 1]!.box.bottom;
-    placeLine(p.drop ? (y - list.getBoundingClientRect().top) / p.scale : null);
+    const height = (y - list.getBoundingClientRect().top) / p.scale;
+    // A place it may not go to has no line: the reason stands there.
+    const place = p.drop ? `${p.drop.where} ${p.drop.target}\n${latest.current.order.join('\n')}` : '';
+    if (place !== p.asked) p.why = p.drop && whyNot(moveLayers(asNodes(orderNow()), p.ids, p.drop), p.ids);
+    p.asked = place;
+    placeLine(p.drop && p.why === null ? height : null);
+    placeNote(p.why, height);
   };
   // Items changed from outside under a drag: aimed again at what is under the pointer now, the line drawn there in the
   // same frame, so it still says where the drop lands. What it aimed at gone, or what is carried: the line goes.
@@ -403,7 +461,9 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       return;
     }
     p.drop = null;
+    p.why = null;
     placeLine(null);
+    placeNote(null);
   }, [said]);
   const carrying = useRef(false);
   const endDrag = (): void => {
@@ -456,11 +516,15 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       const p = pressed.current;
       if (moved && p) {
         swallowClick.current = true;
-        if (p.drop && p.ids.length) commitMove(moveLayers(asNodes(orderNow()), p.ids, p.drop), p.ids, point.gesture);
+        if (p.why !== null) refuse(p.why);
+        else if (p.drop && p.ids.length) commitMove(moveLayers(asNodes(orderNow()), p.ids, p.drop), p.ids, point.gesture);
       }
       endDrag();
     },
-    onCancel: () => endDrag(),
+    onCancel: () => {
+      endDrag();
+      placeNote(null);
+    },
   });
   // The list's element, and the drag's listeners on it: bound once (a ref made anew each render would bind them again).
   const bindDrag = dragging.ref;
@@ -503,6 +567,8 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       scale: list.offsetHeight > 0 && box.height > 0 ? box.height / list.offsetHeight : 1,
       ids: [],
       drop: null,
+      why: null,
+      asked: '',
       edge: 24,
       frame: 0,
     };
@@ -669,6 +735,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
           )
         : props.children,
       h('i', { ref: line, className: 'pu-listitems__drop', hidden: true, 'aria-hidden': true }),
+      props.mayMove || props.mayRemove ? h('span', { ref: note, className: 'pu-listitems__why', hidden: true, 'aria-hidden': true }) : null,
     ),
   );
 }

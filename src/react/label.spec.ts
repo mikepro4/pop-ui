@@ -13,10 +13,10 @@ export const SPEC: Spec = {
   ],
   purpose: 'Words and an icon on a plate: a tag or a status when it only says something, a real button when it does something, a real link when it goes somewhere. Its states are worked out from its look, and its words stand in the middle. The interface’s own quiet buttons stay Button and IconButton; a Label is for words that carry a brand’s look.',
   anatomy: [
-    { part: 'Plate', measure: 'The look’s room round the content (`padX` and `padY`, in ems of the words); a circle as tall as wide, at least 1.2 em plus twice the room down' },
+    { part: 'Plate', measure: 'The look’s room round the content (`padX` and `padY`, in ems of the words); a circle as tall as wide: the content and the room across, at least 1.2 em plus twice the room down' },
     { part: 'Words', measure: 'The look’s size, line-height 1.2, one line, never wrapped; longer words widen the plate' },
-    { part: 'Icon', measure: 'Before or after the words, at the look’s own size and gap (in ems), in its own colour; centred with the words as one', note: 'Drawn by `iconFor` (iconByName draws POP UI’s own); left out without it' },
-    { part: 'Dot', measure: '0.38 em, hanging off the words outside the flow; the room each side is at least the dot, its gap and 0.62 em, so the words keep the middle' },
+    { part: 'Icon', measure: 'Before or after the words, at the look’s own size and gap (in ems), in its own colour; centred with the words as one. A gap of 0 is none: a drawing often has room of its own round it', note: 'Drawn by `iconFor` (iconByName draws POP UI’s own); left out without it' },
+    { part: 'Dot', measure: '0.38 em, the look’s gap from the words, which it touches at 0, hanging off them outside the flow; the room each side is at least the dot, its gap and 0.62 em, so the words keep the middle' },
     { part: 'Busy', measure: 'A ring of 1 em, 0.12 em thick, in the middle, a light going round it; the words at 0, the width held' },
     { part: 'Focus', measure: 'An even 1.5 px outline, 2 px outside the plate and its ring; the theme’s accent, or by `ground`: #8F7DFF on a dark one, #5B45E0 on a light one' },
     { part: 'Target', measure: 'As a button or a link, at least the scope’s target (20 px compact, 32 comfortable, 44 under touch): an invisible box centred on the plate, out of the flow; the drawn plate keeps its size' },

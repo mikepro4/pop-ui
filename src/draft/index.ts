@@ -334,9 +334,10 @@ export type { LookChange, LookState, LookStates } from '../looks/look-states.ts'
 export { LookTiles } from '../react/look-tiles.ts';
 export type { LookItem, LookTilesProps } from '../react/look-tiles.ts';
 export { ShadowList } from '../react/shadow-list.ts';
-export type { ShadowListProps } from '../react/shadow-list.ts';
+export type { ListedShadow, ShadowListProps, ShadowRow } from '../react/shadow-list.ts';
 export { LookEditor } from '../react/look-editor.ts';
-export type { LookEditorProps } from '../react/look-editor.ts';
+export type { LookEditorProps, LookGroup, LookRow } from '../react/look-editor.ts';
+export type { LookColourRow, LookRowSays } from '../react/look-rows.ts';
 export { LOOKS_MESSAGES } from '../react/looks-messages.ts';
 export type { LooksMessages } from '../react/looks-messages.ts';
 export { iconByName } from '../react/icon-by-name.ts';

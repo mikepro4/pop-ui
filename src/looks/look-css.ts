@@ -79,7 +79,7 @@ export function lookVars(look: Look, ground?: LookColour): LookVars {
     '--pu-plate-glass': glass ? `blur(${em(Math.max(0, glass.blur))}) saturate(${num(Math.max(0, glass.saturate))}) brightness(${num(Math.max(0, glass.brightness))})` : 'none',
     '--pu-plate-radius': radius,
     '--pu-plate-corner': round || !shape.smooth ? 'round' : 'superellipse(1.6)',
-    '--pu-plate-pad-x': circle ? '0px' : `${num(Math.max(0, shape.padX))}em`,
+    '--pu-plate-pad-x': `${num(Math.max(0, shape.padX))}em`,
     '--pu-plate-pad-y': circle ? '0px' : `${num(Math.max(0, shape.padY))}em`,
     '--pu-plate-ratio': circle ? '1' : 'auto',
     '--pu-plate-least': circle ? `${num(1.2 + 2 * Math.max(0, shape.padY))}em` : '0',

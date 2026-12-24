@@ -117,17 +117,26 @@ let turn = 0;
 /** The code of a stage as it begins: what the page's text for programs shows. */
 export const startCode = (/** @type {Staged} */ stage) => printed(stage.code, stage.knobs.map((one) => one.name), stage.start);
 
-/** The package's component sheets in the order it brings them, each with the classes that are its own: those no other sheet names as often. */
+/**
+ * The package's component sheets in the order it brings them, each with the classes that are its own. A class that several
+ * name (a button inside another part) is of the one that names most of its part's classes, or, where they name as many, of
+ * the one of whose names it is the largest share.
+ */
 const sheets = (() => {
   const files = [...readFileSync(path.join(src, 'styles', 'index.css'), 'utf8').matchAll(/@import "\.\/(components\/[^"]+)"/g)].map(([, file = '']) => file);
-  /** @type {Map<string, { file: string, times: number }>} */
+  const partOf = (/** @type {string} */ one) => one.split('__')[0];
+  /** @type {Map<string, { file: string, of: number, share: number }>} */
   const owner = new Map();
   for (const file of files) {
     const css = readFileSync(path.join(src, 'styles', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    /** @type {Map<string, number>} */
-    const times = new Map();
-    for (const [, one = ''] of css.matchAll(/\.(pu-[a-z][a-z_-]*)/g)) times.set(one, (times.get(one) ?? 0) + 1);
-    for (const [one, n] of times) if (n > (owner.get(one)?.times ?? 0)) owner.set(one, { file, times: n });
+    const named = [...css.matchAll(/\.(pu-[a-z][a-z_-]*)/g)].map(([, one = '']) => one);
+    const classes = [...new Set(named)];
+    for (const one of classes) {
+      const of = classes.filter((other) => partOf(other) === partOf(one)).length;
+      const share = named.filter((other) => other === one).length / named.length;
+      const now = owner.get(one);
+      if (!now || of > now.of || (of === now.of && share > now.share)) owner.set(one, { file, of, share });
+    }
   }
   return { files, owner };
 })();

@@ -188,6 +188,53 @@ test('the grip dragged two places down: a line where it lands, the item lifted, 
   assert.equal(said(), 'Alpha moved to 3 of 5');
 });
 
+test('a move the application refuses: its words where the line would be, asked once a place, no commit; by the keys alike', async () => {
+  const g = got();
+  const asked: string[] = [];
+  const why = () => dom.document.querySelector<HTMLElement>('.pu-listitems__why')!;
+  const mayMove: ListItemsProps['mayMove'] = ({ ids, value, from }) => {
+    asked.push(`${ids.join('')} ${from.join('')} ${value.join('')}`);
+    return value.indexOf('a') < 2 || 'Alpha stays near the top';
+  };
+  mount(h(List, { got: g, list: { mayMove } }));
+  assert.equal(why().hidden, true);
+  await down(grip('a'), 14);
+  await to(20);
+  await to(50);
+  assert.deepEqual([line().hidden, why().hidden, asked], [false, true, ['a abcde bacde']]);
+  await to(75);
+  await to(78);
+  assert.deepEqual([line().hidden, why().hidden, why().textContent, asked.length], [true, false, 'Alpha stays near the top', 2]);
+  await up(78);
+  assert.deepEqual([g.moves.length, drawn(), lifted(), said(), why().hidden], [0, 'abcde', [], 'Alpha stays near the top', false]);
+  await down(grip('a'), 14);
+  await to(20);
+  await to(78);
+  press('Escape', {}, dom.document.body);
+  assert.equal(why().hidden, true, 'put back, nothing is left to say');
+  await up(78);
+  act(() => row('a').focus());
+  press('ArrowDown', { altKey: true });
+  assert.deepEqual([g.moves.length, drawn(), said()], [1, 'bacde', 'Alpha moved to 2 of 5']);
+  press('ArrowDown', { altKey: true });
+  assert.deepEqual([g.moves.length, drawn(), said(), why().hidden], [1, 'bacde', 'Alpha stays near the top', false]);
+  await act(async () => void (await new Promise((done) => setTimeout(done, 3100))));
+  assert.equal(why().hidden, true, 'the words go');
+});
+
+test('a removing the application refuses: its words on the item and said, nothing taken out; asked again it may be', () => {
+  const g = got();
+  let keep = true;
+  mount(h(List, { got: g, selected: ['b'], list: { mayRemove: (ids) => !keep || `${ids.join('')} stays` } }));
+  act(() => row('b').focus());
+  press('Backspace');
+  const why = dom.document.querySelector<HTMLElement>('.pu-listitems__why')!;
+  assert.deepEqual([g.removes, drawn(), why.hidden, why.textContent, said(), dom.document.activeElement === row('b')], [[], 'abcde', false, 'b stays', 'b stays', true]);
+  keep = false;
+  press('Backspace');
+  assert.deepEqual([g.removes, drawn()], [[['b']], 'acde']);
+});
+
 test('Esc puts it back with no commit; so does a drop where it stood; the click after a drag chooses nothing', async () => {
   const g = got();
   mount(h(List, { got: g }));

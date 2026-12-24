@@ -436,6 +436,28 @@
     }
   }
 
+  /* Why it may not go there, in the line's place, or may not be taken out, on its row: over the rows, so that none of them moves. */
+  .pu-listitems__why {
+    position: absolute;
+    z-index: calc(var(--pu-z-raised) + 1);
+    inset-inline: var(--pu-space-3);
+    box-sizing: border-box;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 2 * var(--pu-space-3));
+    margin-inline: auto;
+    padding: 4px 7px;
+    border-radius: calc(var(--pu-tooltip-radius) * var(--pu-radius-scale));
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
   /* ------------------------------------------------------------------------------------------- less motion */
 
   @media (prefers-reduced-motion: reduce) {
