@@ -250,3 +250,23 @@ test('a click on the name opens at once; a double-click there opens once and ren
   typeKey(press$, 'F2');
   assert.deepEqual(log.at(-1), 'rename');
 });
+
+test('the tooltip shows only where a line is cut: the name with the facts, or the facts alone; by the keyboard too', async () => {
+  let short = '';
+  const sizes = ['scrollWidth', 'clientWidth'].map((name) => [name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name)] as const);
+  Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 100 });
+  Object.defineProperty(dom.HTMLElement.prototype, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return short && this.matches(short) ? 200 : 100; } });
+  const { host } = mount(h(Card, { name: 'Evening over the harbour', facts: 'Film', picture: 'a.webp' }));
+  const target = host.querySelector<HTMLElement>('.pu-card__press')!;
+  const tips = () => [...dom.document.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent);
+  const came = (type: string) => fire(target, new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
+  for (const [cut, says] of [['', []], ['.pu-card__name', ['Evening over the harbourFilm']], ['.pu-card__facts', ['Film']]] as const) {
+    short = cut;
+    came('pointerover');
+    await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
+    assert.deepEqual(tips(), says, cut);
+    came('pointerout');
+    await act(async () => void (await new Promise((done) => setTimeout(done, 300))));
+  }
+  for (const [name, had] of sizes) had ? Object.defineProperty(dom.HTMLElement.prototype, name, had) : delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+});

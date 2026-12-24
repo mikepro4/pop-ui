@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Kind', measure: '20 × 20 px tile, 2 px after the twist, radius 5 as a superellipse, its hue at 14% with the kind’s icon at 14 px in the hue (touch 28 and 20)' },
     { part: 'Name', measure: '6 px after the kind, 12 px weight 450 in ink 2 (ink 1 on hover and chosen; touch 15); cut in the middle: a name over 16 letters keeps its last 11 letters (or from a space near there), the start ends in an ellipsis' },
     { part: 'Marks', measure: '6 px apart before the actions, in this order: “#1”, “#2” in ink 3 where a name repeats among its neighbours (ordinal); each tag its 12 px icon and count at 10 px weight 600 in its hue; the key diamond 12 px in the key colour, or without keys a 6 px ring in ink 3 for moves; a 12 px ring filling by its share for loading; a 6 px danger dot for failed' },
-    { part: 'Actions', measure: 'The lock and the eye, 20 × 20 px, 2 px apart, 4 px from the end (touch 44 × 44, 8 px apart, always shown); at a desk hidden until the row is hovered or has the keyboard’s focus, their space always kept; shown at rest when on (locked, hidden, solo), and at 40% when a group round it is hidden or locked' },
+    { part: 'Actions', measure: 'The lock and the eye, 20 × 20 px, 2 px apart, 4 px from the end (touch 44 × 44, 8 px apart, the eye always shown, the lock only when closed); at a desk hidden until the row is hovered or has the keyboard’s focus, their space always kept; shown at rest when on (locked, hidden, solo), and at 40% when a group round it is hidden or locked' },
     { part: 'Mark', measure: 'While several are being chosen (`choosing`, draft): a round 18 px mark in the eye’s place; the lock shows only on a locked row and takes no press' },
   ],
   api: `import type { HTMLAttributes, JSX, Ref } from 'react';
@@ -117,7 +117,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
     'Rest 350 ms on a name of more than 16 letters: the whole name; on the lock or the eye: what it does and its key.',
   ],
   touch: [
-    'A 52 px row: the twist a 44 px target, the kind 28, the name 15 px, the eye and the lock always shown at 44 px, 8 px apart.',
+    'A 52 px row: the twist a 44 px target, the kind 28, the name 15 px, the eye always shown at 44 px and the lock only when closed, 8 px apart: an open lock would take the name’s room, and is in the row’s menu.',
     'A long press (450 ms) lifts the row where onLift is given, and a release without moving then opens its menu; without onLift the menu opens at once.',
     'With `onHold` (draft), a finger or a pen held on the row calls it in place of its menu: at the hold itself, or where onLift is given, as it is let go without moving.',
   ],

@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { arithmetic, blockOf, context, PRELUDE, resolve } from '../../scripts/styles/contrast.ts';
+import { contrast } from '../../scripts/styles/colour.ts';
+import { arithmetic, blockOf, colourOf, context, PRELUDE, resolve } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
 const blocks = sheets.find((s) => s.file === 'components/chat-button.css')!.blocks;
@@ -53,6 +54,17 @@ test('it is lifted by a shadow alone, soft on a light page: a line of light roun
     if (theme === 'light') for (const m of layers.join().matchAll(/\/ ([\d.]+)\)/g)) assert.ok(Number(m[1]) <= 0.12, m[0]);
   }
   assert.equal(decl(`${button}:focus-visible`, 'box-shadow'), 'var(--pu-focus-ring), var(--pu-chatbutton-shadow)', 'and with the keyboard on it the ring is inside');
+});
+
+test('its ground is its own: seen on every ground it stands on, and what is on it is seen too, in both themes, at rest and under a pointer', () => {
+  for (const [theme, least] of [['dark', 1.5], ['light', 1.1]] as const)
+    for (const where of [button, `${button}:hover`]) {
+      const map = new Map([...context(sheets, theme, 'compact'), ['--own', decl(where, '--pu-chatbutton-ground')!]]);
+      const own = colourOf(map, '--own');
+      for (const ground of ['--pu-ground', '--pu-ground-panel', '--pu-ground-sheet']) assert.ok(contrast(own, colourOf(map, ground)) >= least, `${theme} ${where} on ${ground}: ${contrast(own, colourOf(map, ground)).toFixed(2)}`);
+      assert.ok(contrast(colourOf(map, '--pu-ink-1'), own) >= 7, `${theme}: the icon`);
+      assert.ok(contrast(colourOf(map, '--pu-accent'), own) >= 3, `${theme} ${where}: the ring and the dot, ${contrast(colourOf(map, '--pu-accent'), own).toFixed(2)}`);
+    }
 });
 
 test('in a contrast theme it has a border, and its dot is there to be seen', () => {

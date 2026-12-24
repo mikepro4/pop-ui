@@ -50,6 +50,10 @@ export type EaseRowProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the row's library, and what that shelf is called: as EaseLibrary's. */
   house?: EaseLibraryProps['house'];
   houseName?: string;
+  /** Draft, and may still change. Of the library it opens, as EaseLibrary's: whether All holds those and the person's own too,
+   *  and whether one press on a tile takes it. */
+  ownInAll?: boolean;
+  tapKeeps?: boolean;
   /** The row's name. Default the easing words' easing ("Easing"). */
   label?: string;
   ease: Ease;
@@ -377,6 +381,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       ...(props.own ? { own: props.own } : {}),
       ...(props.house ? { house: props.house } : {}),
       ...(props.houseName !== undefined ? { houseName: props.houseName } : {}),
+      ...(props.ownInAll ? { ownInAll: true } : {}),
+      ...(props.tapKeeps ? { tapKeeps: true } : {}),
       ...(props.allows ? { allows: props.allows } : {}),
       layout,
       value: rest.current?.from ?? ease,

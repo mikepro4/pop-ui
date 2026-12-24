@@ -68,7 +68,8 @@ export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
  * What began elsewhere hears that it is let go of there (a drag of the page's own). With the whole talk gone the place is
  * another, and nobody was on the way to Stop in it.
  *
- * A press that began in that time is stopped to its end, however long it is held: what stands there hears no click of it.
+ * A press that began in that time is stopped to its end, however long it is held and wherever it is let go: nothing hears a
+ * click of it.
  *
  * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
  */
@@ -100,6 +101,9 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
     clearTimeout(timer);
     timer = setTimeout(ended, rest);
   };
+  /** Whether a pointer that comes down says that the press that was stopped is over: it has lifted, or its lift was never heard,
+   *  for its own pointer comes down again or the first of a new touch does. A second finger beside it says nothing. */
+  const isAnew = (at: PointerEvent): boolean => lifted || at.pointerId === press || at.isPrimary;
   const heard = (event: Event): void => {
     const at = event as PointerEvent;
     const { type } = event;
@@ -108,12 +112,14 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
       return;
     }
     if (over) {
-      // Another press is one of its own; and what was under way has ended unheard, if its pointer comes down anew.
-      if (type === 'pointerdown' && (lifted || at.pointerId === press)) off();
+      // Another press is one of its own; and what was under way has ended, heard or not (isAnew).
+      if (type === 'pointerdown' && isAnew(at)) off();
       if (type === 'pointerdown' || (type === 'pointerup' && at.pointerId !== press) || (type === 'click' && !byPointer(at))) return;
     }
     if (press !== null) {
-      if (type === 'pointerup' && at.pointerId === press) {
+      // The last press is over, whether its click came or not.
+      if (type === 'pointerdown' && isAnew(at)) ended();
+      else if (type === 'pointerup' && at.pointerId === press) {
         lifted = true;
         endIn(LIFTED_MS);
         // Its dblclick, if any, comes with the click.
@@ -133,7 +139,9 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
         lifted = false;
       }
     }
-    if (there && (began || !type.endsWith('up'))) quiet(event);
+    // What is left of a press that was stopped goes with it. (Another finger's lift is its own.)
+    const its = press !== null && type !== 'pointerdown' && (type !== 'pointerup' || at.pointerId === press) && (type !== 'click' || byPointer(at));
+    if (its || (there && (began || !type.endsWith('up')))) quiet(event);
   };
   for (const type of STOPPED) view.addEventListener(type, heard, true);
   view.addEventListener('pointercancel', heard, true);
