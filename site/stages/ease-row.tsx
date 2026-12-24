@@ -24,7 +24,7 @@ export default function Arrives() {
 
 export const stage: StageOf = {
   start: { label: 'Arrives', ease: 'cubic-bezier(0.2, 0.9, 0.1, 1)', own: { named: 'house' } },
-  first: ['label', 'ease', 'own', 'allows', 'mixed', 'disabled'],
+  first: ['label', 'ease', 'own', 'ownInAll', 'tapKeeps', 'allows', 'mixed', 'disabled'],
   knobs: { own: { named: ['house'] }, allows: { named: ['calm'] }, ease: { kind: 'text' } },
   inCode: { house: 'The easings a team keeps.', houseName: 'What their shelf is called.', open: 'That the library your onOpenLibrary docked is open.' },
   width: 280,

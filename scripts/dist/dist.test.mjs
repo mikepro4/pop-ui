@@ -924,10 +924,11 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it. Confirm is
   // 32581 and useConfirm, which holds it, 33008: what a key pressed in what they hold may do, a change of its own, takes
   // nearly all the room they had, so both have 3 per cent more.
-  // The Toaster is 36929 with a press caught as a toast's time runs out, and stopped to its end just after.
+  // The Toaster is 36929 with a press caught as a toast's time runs out, and stopped to its end just after; 37349
+  // with a text under the title and toasts of more than one height.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 37300, Badge: 1450, EmptyState: 820 };
+  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 37700, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1127,8 +1128,9 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
     // on its way to Stop followed to its end: 11871.
     Steps: 12100,
     // Its button; the tooltip of a title that is cut, and its menu: 30807 measured, 2.7 kB of it JobRows alone.
-    // With one answer to a finger held still, and keys that end at a button: 32003.
-    JobRows: 33700,
+    // With one answer to a finger held still, and keys that end at a button: 32003. With a press followed to
+    // its end wherever it is let go: 33643.
+    JobRows: 33800,
     // RestOptions (29989), and over it the window, the strip under a finger, the matcher of keys and the words: 36505
     // measured.
     ChoiceTurn: 39600,
@@ -1327,7 +1329,7 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
   const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  for (const name of ['CanvasView', 'CanvasViewProvider', 'CanvasViewZoom', 'useCanvasView', 'SelectionBox', 'TurnHandle', 'createBoxHitTest', 'transformBox', 'boxFromShares']) assert.equal(typeof draft[name], 'function', name);
+  for (const name of ['CanvasView', 'CanvasRulers', 'CanvasViewProvider', 'CanvasViewZoom', 'useCanvasView', 'SelectionBox', 'TurnHandle', 'createBoxHitTest', 'transformBox', 'boxFromShares']) assert.equal(typeof draft[name], 'function', name);
   assert.ok(draft.CanvasView.Zoom === draft.CanvasViewZoom);
   const hit = draft.createBoxHitTest([{ id: 'title', box: { x: 100, y: 100, w: 400, h: 80 } }]);
   assert.equal(hit.at({ x: 120, y: 110 }, false, 0), 'title');
@@ -1342,10 +1344,11 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // 39231, 12918 and 1515. The view carries the button, the menu with its sheet of lines, the wheel, the fingers, the keys'
   // one matcher and the hold (29.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
   // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338,
-  // and again for its rulers and guides, with the field a place is typed in and its sums (7.4 kB): 49766.
+  // and again for its rulers and guides, with the field a place is typed in and its sums (7.4 kB): 49766. The rulers and
+  // guides by themselves, with the presses, the drag and the menu of a guide: 40168.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 52250, SelectionBox: 42600, TurnHandle: 13500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 52250, CanvasRulers: 42200, SelectionBox: 42600, TurnHandle: 13500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

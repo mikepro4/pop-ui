@@ -725,6 +725,14 @@ test('each value says what it is at the playhead, as it moves, without a render'
   assert.equal(said()[0]!.replace(/\s/g, ''), '30%');
 });
 
+test('the easings a team keeps are on a shelf of the docked library, by the team’s name, and are called by their names', async () => {
+  open({ library: true, house: [{ name: 'Gentle stop', ease: SMOOTH }], houseName: 'Studio' });
+  assert.equal($('.pu-curves__ease-name')!.textContent, 'Gentle stop');
+  const shelf = all('.pu-easelibrary__shelf').find((one) => one.textContent === 'Studio') as HTMLElement;
+  await act(async () => shelf.click());
+  assert.deepEqual(all('.pu-easelibrary__option .pu-easelibrary__name').map((one) => one.textContent), ['Gentle stop']);
+});
+
 test('the library is docked in the lanes: they give it its room and keep their scale; where they have none it is not drawn', async () => {
   open({ library: true, timeline: { defaultZoom: 3 } });
   const width = $('.pu-curves__svg')!.getAttribute('width');

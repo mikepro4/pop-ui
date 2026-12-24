@@ -1133,6 +1133,16 @@ test('server: every state is drawn whole without a page, and the browser takes i
   assert.deepEqual(errors, []);
 });
 
+test('the easings a team keeps are on a shelf of its whole library, by the team’s name, and a pace of theirs is called by its name', async () => {
+  const brand = 'cubic-bezier(0.3, 0, 0.1, 1)';
+  const s = mountStagger('C', { ...START, pace: 'out' }, { house: [{ name: 'Brand', ease: brand }], houseName: 'Studio' });
+  await act(async () => s.t.q<HTMLButtonElement>('.pu-easelibrary__all').click());
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__shelf')].find((one) => one.textContent === 'Studio')!.click());
+  await act(async () => dom.document.querySelector<HTMLElement>('.pu-easelibrary__option')!.click());
+  assert.equal(s.probe.commits.at(-1)!.value.pace, brand);
+  assert.match(said(), /, brand$/);
+});
+
 test('an application’s own paces and the ones it allows: on their shelf and called by their names, and nothing else is offered', async () => {
   const own = [{ name: 'Brand', ease: 'cubic-bezier(0.3, 0, 0.1, 1)' }];
   const allows = (ease: Ease): boolean => ease !== 'in' && !ease.startsWith('steps');

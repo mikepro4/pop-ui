@@ -57,6 +57,13 @@ test('the actions keep their room at every state: hidden by visibility, never ta
   assert.ok(blocks.some((b) => b.prelude.includes('.pu-layerrow:hover .pu-layerrow__act') && b.decls.some((d) => d.prop === 'visibility' && d.value === 'visible')));
 });
 
+test('under a finger an open lock is not on the row, whose name has its room; a closed one is, and the eye', () => {
+  const act = blocks.filter((b) => b.prelude.includes('[data-act="lock"]:not([data-on])') && b.decls.some((d) => d.prop === 'display'));
+  assert.deepEqual(act.map((b) => b.decls.find((d) => d.prop === 'display')!.value), ['var(--pu-desk-only)']);
+  assert.ok(!blocks.some((b) => b.prelude.includes('[data-act="eye"]') && b.decls.some((d) => d.prop === 'display')));
+  assert.deepEqual((['compact', 'comfortable', 'touch'] as const).map((scope) => props(blockOf(sheets, PRELUDE[scope])).get('--pu-desk-only')), ['block', 'block', 'none']);
+});
+
 test('hidden or locked by a group: the row drawn as a hidden one, the sign faint at rest and only while the row’s own switch is off', () => {
   for (const part of ['__name', '__kind']) assert.ok(rule(`.pu-layerrow:is([data-hidden], [data-hidden-by-group]) .pu-layerrow${part}`).length, part);
   for (const [group, act] of [['hidden', 'eye'], ['locked', 'lock']]) {

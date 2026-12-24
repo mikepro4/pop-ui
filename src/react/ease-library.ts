@@ -65,6 +65,12 @@ export type EaseLibraryProps = EaseChoices & {
   house?: readonly OwnEase[];
   /** What that shelf is called: the team's name, a short one. Default "House". */
   houseName?: string;
+  /** Draft, and may still change. All holds the `house` shelf and the person's `own` easings too, before the groups, and so
+   *  what is typed in the find field finds them there. Left out, All is the standard ones alone. */
+  ownInAll?: boolean;
+  /** Draft, and may still change. In the sheet of tiles one press takes an easing, with no first press that shows it and no
+   *  Keep button. (A row takes it at one press anyway.) */
+  tapKeeps?: boolean;
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
   /** The easing in hand: its row or tile is chosen. */
@@ -125,7 +131,7 @@ function Runner(props: { ease: Ease; run: boolean }): JSX.Element {
 }
 
 export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
-  const { value, layout = 'dock', loading = false, allows } = props;
+  const { value, layout = 'dock', loading = false, allows, ownInAll = false, tapKeeps = false } = props;
   const may = <T extends { ease: Ease }>(list: readonly T[]): readonly T[] => (allows ? list.filter(({ ease }) => allows(ease)) : list);
   const own = may(props.own ?? NONE);
   const house = may(props.house ?? NONE);
@@ -175,24 +181,27 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       const preset = presets.find((p) => p.ease === ease);
       return { ...(preset ? ofPreset(preset) : { ease }), id: `r-${i}`, name: easeTitle(ease, words, presets, [...own, ...house]) };
     };
+    const ofHouse = (extra = ''): Section => ({ id: 'house', title: shelfName('house'), items: house.map((o, i) => ({ id: `h-${i}`, ease: o.ease, name: o.name })).filter((item) => hit(item, extra)) });
+    const ofYours = (extra = ''): Section => ({ id: 'yours', title: words.shelves.yours, items: loading ? [] : own.map((o, i) => ({ id: `o-${i}`, ease: o.ease, name: o.name, own: o })).filter((item) => hit(item, extra)) });
     if (shelf === 'all') {
-      return EASE_GROUPS.filter((g) => layout !== 'sheet' || group === 'all' || g.id === group)
+      // Found by their shelf's name too, as the others are by their group's.
+      const kept = ownInAll && (layout !== 'sheet' || group === 'all') ? [ofHouse(shelfName('house')), ofYours(words.shelves.yours)] : [];
+      const standard = EASE_GROUPS.filter((g) => layout !== 'sheet' || group === 'all' || g.id === group)
         .map((g) => ({
           id: g.id,
           title: groupName(g.id),
           about: words.groupAbout[g.id],
           items: presets.filter((p) => p.group === g.id).map(ofPreset).filter((item) => hit(item, groupName(g.id))),
-        }))
-        .filter((s) => s.items.length > 0);
+        }));
+      return [...kept, ...standard].filter((s) => s.items.length > 0);
     }
     if (shelf === 'starred') {
       const items = presets.filter((p) => starred.includes(p.id)).map(ofPreset).filter((item) => hit(item, item.preset ? groupName(item.preset.group) : ''));
       return [{ id: 'starred', title: words.shelves.starred, items }];
     }
     if (shelf === 'recent') return [{ id: 'recent', title: words.shelves.recent, items: recent.slice(0, RECENT_KEPT).map(ofEase).filter((item) => hit(item)) }];
-    if (shelf === 'house') return [{ id: 'house', title: shelfName('house'), items: house.map((o, i) => ({ id: `h-${i}`, ease: o.ease, name: o.name })).filter((item) => hit(item)) }];
-    return [{ id: 'yours', title: words.shelves.yours, items: loading ? [] : own.map((o, i) => ({ id: `o-${i}`, ease: o.ease, name: o.name, own: o })).filter((item) => hit(item)) }];
-  }, [shelf, query, group, layout, presets, starred, recent, own, house, props.houseName, loading, words]);
+    return [shelf === 'house' ? ofHouse() : ofYours()];
+  }, [shelf, query, group, layout, presets, starred, recent, own, house, props.houseName, ownInAll, loading, words]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   // When the list changes (a letter typed, a shelf or a group chosen), a row may come to lie under a pointer that has
@@ -424,7 +433,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && !parked.current) reach(item, 'pointer');
         },
         onClick: () => {
-          if (tile && shown !== item.id) {
+          if (tile && !tapKeeps && shown !== item.id) {
             setShown(item.id);
             setActive({ id: item.id, by: 'pointer' });
             preview(item.ease);
@@ -601,7 +610,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           },
           // Under a finger the field would raise the keyboard over the list: it is one tap away.
           initialFocus: touch ? 'first' : { get current() { return root.current?.ownerDocument.querySelector<HTMLElement>(`[data-pu-library-of="${id}"] .pu-easelibrary__find`) ?? null; } },
-          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all', ...pressKeys }, words.allEasings(presets.length)),
+          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all', ...pressKeys }, words.allEasings(presets.length + (ownInAll ? own.length + house.length : 0))),
           children: h('div', { 'data-pu-library-of': id }, h(EaseLibrary, { ...withoutRef(props), layout: 'dock' })),
         }),
       ),
@@ -639,7 +648,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             own.length || shelf === 'yours' ? h('button', { type: 'button', className: 'pu-easelibrary__chip', ...pressKeys, 'aria-pressed': shelf === 'yours', onClick: () => setShelf('yours') }, words.shelves.yours) : null,
           ),
           findField,
-          h(
+          tapKeeps ? null : h(
             'button',
             {
               type: 'button',

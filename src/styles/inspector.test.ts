@@ -104,7 +104,8 @@ test('a rail’s flyout is as wide inside as the panel at rest, and is measured 
 test('beside a long name what it is stands whole, and the name gives way in its middle', () => {
   assert.equal(decl('inspector', '.pu-inspector__what', 'flex'), 'none');
   assert.equal(decl('inspector', '.pu-inspector__word', 'flex'), '0 1 auto');
-  assert.equal(decl('cut-name', '.pu-cut__tail', 'flex'), 'none');
+  assert.equal(decl('cut-name', '.pu-cut__tail', 'flex'), '0 1 auto');
+  assert.equal(decl('cut-name', '.pu-cut__head:has(+ .pu-cut__tail)', 'flex-shrink'), '10000', 'the end gives way only after the start');
   assert.equal(decl('cut-name', '.pu-cut__head', 'text-overflow'), 'ellipsis');
   // A half with nothing round it to give it a line of its own would stand in no line that gives way.
   for (const [file, where] of [['inspector', '.pu-inspector__word'], ['timeline', '.pu-timeline__title']] as const) assert.equal(decl(file, where, 'display'), 'flex');

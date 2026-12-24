@@ -25,9 +25,9 @@ export default function Letters() {
 
 export const stage: StageOf = {
   start: { count: 9 },
-  first: ['count', 'each', 'own', 'allows', 'label', 'mixed', 'disabled'],
+  first: ['count', 'each', 'own', 'house', 'houseName', 'allows', 'label', 'mixed', 'disabled'],
   defaults: { each: 0.6 },
-  knobs: { own: { named: ['house'] }, allows: { named: ['calm'] }, count: { min: 1, max: 40, step: 1 }, each: { min: 0.1, max: 2, step: 0.1, unit: 's' } },
+  knobs: { own: { named: ['house'] }, house: { named: ['house'] }, allows: { named: ['calm'] }, count: { min: 1, max: 40, step: 1 }, each: { min: 0.1, max: 2, step: 0.1, unit: 's' } },
   inCode: { value: 'The gap, the order and the pace.' },
   width: 280,
 };

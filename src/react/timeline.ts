@@ -1883,7 +1883,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // A view takes the rows' place: a drag of theirs is over (a cancel), a held arrow's nudge ends as its release would.
   // When it goes, the lanes are drawn anew: they stand where they were left, or, if that no longer shows the moment
   // (another scene was opened meanwhile), with the moment in the middle.
-  const leftAt = useRef<{ x: number; y: number; back: boolean }>({ x: 0, y: 0, back: false });
+  const leftAt = useRef<{ x: number; y: number; first: boolean; back: boolean }>({ x: 0, y: 0, first: true, back: false });
   useBrowserLayoutEffect(() => {
     const was = leftAt.current;
     if (standing) {
@@ -1895,7 +1895,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const sc = scroller.current;
     if (!sc) return;
     if (was.back) {
-      const x = was.x + live.current.dock;
+      const x = was.first ? 0 : was.x + live.current.dock;
       sc.scrollTop = was.y;
       sc.scrollLeft = x;
       const at = xOf(live.current.t, live.current.pps) - x;
@@ -1905,6 +1905,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // Along the lanes themselves, whatever a part has docked at their start meanwhile.
     const note = (): void => {
       was.x = sc.scrollLeft - live.current.dock;
+      was.first = sc.scrollLeft <= 0;
       was.y = sc.scrollTop;
     };
     sc.addEventListener('scroll', note, { passive: true });
@@ -2714,7 +2715,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (sc) {
             const start = sc.scrollLeft;
             const at = xOf(t, p);
-            const left = start + width - was;
+            // What began at the beginning begins there still, beside what is docked.
+            const left = start > 0 ? start + width - was : 0;
             sc.scrollLeft = Math.max(0, at >= start && at < left ? at - INSET : left);
           }
           tellLanes();

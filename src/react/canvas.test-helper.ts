@@ -11,12 +11,12 @@ export const FRAME: Size = { width: 1920, height: 1080 };
 /** The area's place in the window: not its corner, so that a place of the page is never one of the area's. */
 export const AREA: Area = { left: 40, top: 20, scaleX: 1, scaleY: 1, width: 1000, height: 600 };
 
-/** Every CanvasView's area is laid out as told, drawn at its scale. Change `now` and call the resize observer for another.
+/** Every CanvasView's area, and CanvasRulers' own, is laid out as told, drawn at its scale. Change `now` and call the resize observer for another.
  *  `asked` counts how often its place was measured. */
 export function layArea(now: Area = { ...AREA }): { now: Area; asked: number; undo(): void } {
   const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
   const before = proto.getBoundingClientRect;
-  const mine = (el: Element): boolean => Boolean(el.classList?.contains('pu-canvas'));
+  const mine = (el: Element): boolean => ['pu-canvas', 'pu-canvas-rulers'].some((name) => el.classList?.contains(name));
   proto.getBoundingClientRect = function (this: HTMLElement) {
     if (!mine(this)) return before.call(this);
     laid.asked += 1;

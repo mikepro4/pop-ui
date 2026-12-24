@@ -4,7 +4,7 @@
 // place of every part, for what no stage names. The last test reads the sources, so that a part written later is
 // walked too.
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, mount, rightClick } from './render.test-helper.ts';
+import { cleanup, mount, rightClick, sizeAll } from './render.test-helper.ts';
 import { runFrame, useTestClock } from './clock.test-helper.ts';
 import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +13,7 @@ import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
 import { AnswererChip } from './answerer-chip.ts';
 import { BezierPad } from './bezier-pad.ts';
+import { CanvasRulers } from './canvas-rulers-alone.ts';
 import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
@@ -146,6 +147,9 @@ const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, o
 const STOPS = (): ReactNode => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onInput: acts, onCommit: acts });
 const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h: 50 } }]), selected: ['a'], onSelect: acts, onInput: acts, onCommit: acts };
 const PICTURE = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own' }, h(CanvasView.Zoom), h(SelectionBox, { ...CHOSEN, turn: true }));
+/** Laid out, so that a finger at 20 px is on its guide. */
+after(sizeAll('pu-canvas-rulers', 300, 100));
+const TOLD = (): ReactNode => h(CanvasRulers, { frame: { width: 100, height: 100 }, look: { scale: 0.4, x: 0, y: 0 }, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
 const GUIDED = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own', rulers: true, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
 function Says(): ReactNode {
   const { show } = useToast();
@@ -178,6 +182,8 @@ const STAGES: Stage[] = [
   { part: 'CanvasView', file: 'canvas-view.ts', on: '.pu-canvas', opens: 'row', tree: PICTURE },
   // The picture hears every press, by where its guides are drawn: canvas-guides.test.ts lays one out.
   { part: 'CanvasView, a guide', file: 'canvas-rulers.ts', on: '[data-guide]', keys: null, opens: 'row', tree: GUIDED },
+  // The right click comes where the rulers meet: it is let by to the row.
+  { part: 'CanvasRulers, a guide', file: 'canvas-rulers-alone.ts', on: '[data-guide]', right: 'row', tree: TOLD },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: acts, onRename: acts }) },
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: acts }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: acts }) },
