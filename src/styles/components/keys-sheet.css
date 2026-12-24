@@ -79,6 +79,7 @@
 
   .pu-keyssheet__title {
     flex: none;
+    color: inherit;
     margin: 0;
     font: var(--pu-weight-title) var(--pu-type) / 1 var(--pu-font-sans);
     white-space: nowrap;

@@ -139,6 +139,15 @@ test('closed it is one hidden element; open, a modal dialog said by its title an
   assert.equal(layersOpen(dom.document), 0);
 });
 
+test('the application’s own attributes stand on it, in a window and in a sheet, and take none of its own', () => {
+  for (const density of ['compact', 'touch']) {
+    opened({ density, dialog: { scope: { 'data-app': '', 'data-state': 'mine' } } });
+    assert.deepEqual([dialog().getAttribute('data-app'), dialog().getAttribute('data-state')], ['', 'open'], density);
+    assert.ok(dialog().querySelector('h2') !== null, 'its title is inside');
+    cleanup();
+  }
+});
+
 test('its widths, a role of its own, and a dialog without a sentence, a foot or anything in it', () => {
   const m = mount(h(Page, { start: true, dialog: { width: 'wide', role: 'alertdialog', description: undefined, footer: undefined, children: undefined } }));
   assert.equal(dialog().getAttribute('data-width'), 'wide');

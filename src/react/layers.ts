@@ -46,6 +46,19 @@ export type LayerHandlers = {
 /** Written on something inside a layer's surface: Esc is that layer's at once, not a tooltip's shown over it first. */
 export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
+/** Written on something inside a layer: one Esc gives back the picture a part in it previews and closes the layer. */
+export const ESC_WITH_PREVIEW = 'data-pu-esc-with-preview';
+
+/** Written on a part that shows what is rested on in it: a layer that Esc closes with the picture has it before the tooltips. */
+export const PREVIEWS = 'data-pu-previews';
+
+const BEFORE_TIPS = `[${ESC_BEFORE_TIPS}], [${ESC_WITH_PREVIEW}] [${PREVIEWS}]`;
+
+/** When a layer last answered Esc, on the event's own clock. */
+let escaped = Number.NEGATIVE_INFINITY;
+/** Whether a layer has just answered Esc: what goes back to its place after it (the keyboard, once a sheet is down). */
+export const justEscaped = (now: number): boolean => now - escaped < 1000;
+
 /** Written on what stands over every layer and belongs to none (the toasts): a press in it is outside no layer. */
 export const OVER_LAYERS = 'data-pu-over-layers';
 
@@ -118,7 +131,7 @@ function listen(doc: Document, stack: Stack): void {
     // A tooltip over a surface that asks for Esc before the tooltips shown from it: both hear it, in one press.
     if (layer?.passive) {
       const under = stack.entries.findLast((entry) => !entry.read().passive && answers(entry))?.read();
-      if (under?.escape && under.surface()?.querySelector(`[${ESC_BEFORE_TIPS}]`)) {
+      if (under?.escape && under.surface()?.querySelector(BEFORE_TIPS)) {
         for (const entry of stack.entries.filter((e) => e.read().passive)) entry.read().escape?.(event);
         layer = under;
       }
@@ -126,6 +139,7 @@ function listen(doc: Document, stack: Stack): void {
     if (!layer?.escape) return;
     event.preventDefault();
     event.stopPropagation();
+    escaped = event.timeStamp;
     layer.escape(event);
   };
   const press = (event: PointerEvent): void => {

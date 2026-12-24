@@ -4,6 +4,7 @@
 // from then on; what moves is the frame drawn in it, which sets off from where the window was last seen and comes to
 // rest in the root. So a window that is sent on, or taken hold of, while it is still under way goes on from there.
 import type { ChatPlace } from './chat-place.ts';
+import { durationOf } from './leaving.ts';
 
 /** How many of the page's pixels one of the root's own is: a window may be drawn at a scale. */
 function scaleOf(root: HTMLElement, box: DOMRect): number {
@@ -15,12 +16,6 @@ export function seenIn(root: HTMLElement, seen: DOMRect): ChatPlace {
   const box = root.getBoundingClientRect();
   const k = scaleOf(root, box);
   return { x: (seen.left - box.left) / k, y: (seen.top - box.top) / k, w: seen.width / k, h: seen.height / k };
-}
-
-/** How long, in milliseconds, a token of time is where `el` stands: "0.36s" and "360ms" are one. */
-export function durationOf(el: HTMLElement, token: string): number {
-  const said = el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue(token).trim() ?? '';
-  return (Number.parseFloat(said) || 0) * (/[\d.]s$/.test(said) ? 1000 : 1);
 }
 
 /** Two numbers a person cannot tell apart on a screen. */

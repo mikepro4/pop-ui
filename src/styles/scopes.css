@@ -990,6 +990,15 @@
     }
   }
 
+  /* What is typed is 16 px for a phone's sake: it zooms the page to a field whose letters are smaller. The touch scope asked for
+     where no finger is (a narrow window at a desk) has its fields in the size of its other text. */
+  @media not all and (any-pointer: coarse) {
+    [data-density="touch"] {
+      --pu-type-field: 15px;
+      --pu-composer-type: 15px;
+    }
+  }
+
   /* A touch screen beside a trackpad (a fine first pointer, a coarse one also present): compact stays, and the
      handles a finger reaches for grow to a finger's size. */
   @media (pointer: fine) and (any-pointer: coarse) {

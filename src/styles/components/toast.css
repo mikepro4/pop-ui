@@ -2,8 +2,9 @@
  * Toast: one line on the raised ground, as wide as its words, in the middle of the window's foot, over a dock or a tab bar
  * and the phone's home strip. Three at most, the newest nearest the edge.
  *
- *   coming     rises 8 px into its place in 200 ms; the ones over it move up
- *   going      100 ms; a finger's swipe carries it on down
+ *   coming     rises 8 px into its place in 200 ms, seen once the ones over it are on their way out of that place: they set
+ *              off slowly and come to rest slowly, all together, and never leap a third of the way in one frame
+ *   going      100 ms; one that is pushed out by a fourth goes up with the others; a finger's swipe carries it on down
  *   hover      its time stands still (toast.ts); its buttons take their own fills
  *   focus      its buttons' own rings
  *   loading    a whole ring in place of the icon
@@ -77,8 +78,8 @@
     touch-action: none;
     translate: 0 var(--pu-toast-y);
     transition:
-      translate var(--pu-duration-open) var(--pu-ease-out),
-      opacity var(--pu-duration-open) var(--pu-ease-out);
+      translate var(--pu-duration-open) var(--pu-ease-colour),
+      opacity calc(var(--pu-duration-open) * 0.7) var(--pu-ease-colour) calc(var(--pu-duration-open) * 0.3);
 
     @starting-style {
       opacity: 0;
@@ -92,7 +93,8 @@
     &[data-state="closed"] {
       opacity: 0;
       translate: 0 calc(var(--pu-toast-y) + 4px);
-      transition-duration: var(--pu-duration-close);
+      transition-duration: var(--pu-duration-open), var(--pu-duration-close);
+      transition-delay: 0s;
       pointer-events: none;
     }
 

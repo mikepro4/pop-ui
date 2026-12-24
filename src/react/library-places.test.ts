@@ -47,6 +47,29 @@ test('a kind with no groups has no chips; one kind whose groups are chips has no
 
 /** The names of the heads, each with its count. */
 const heads = () => all('.pu-librarybrowser__group').map((g) => [...g.querySelectorAll('span')].slice(0, 2).map((x) => x.textContent).join(' '));
+
+test('a name is said once: one kind is no row of kinds, and one head called as the kind or the chosen chip is not written', () => {
+  const show = (more: object, touch = false) => (cleanup(), mount(h(Page, { got: got(), touch, startKind: 'rings', more })));
+  for (const [form, touch] of [['window', true], ['popover', false]] as const) {
+    show({ form, kinds: KINDS.slice(1) }, touch);
+    assert.equal(all('.pu-librarybrowser__chips').length, 0, form);
+  }
+  const RINGS_IN = (label: string, more: object = {}) => ({ items: [item(1, 'r', 'rings')], groups: [{ id: 'r', label, ...more }] });
+  show(RINGS_IN('Rings'));
+  assert.deepEqual([heads(), q('[data-item="rings-1"]') !== null], [[], true]);
+  show({ items: [item(1, 'soft')], groups: HEADS.map((g) => ({ ...g, label: 'Soft' })), kind: 'boxes', group: 'soft' });
+  assert.deepEqual(heads(), []);
+  for (const [more, wanted] of [[RINGS_IN('Large'), ['Large 1']], [RINGS_IN('Rings', { about: 'Drawn by hand' }), ['Rings 1']], [{ ...RINGS_IN('Rings'), defaultQuery: 'item' }, ['Rings 1']], [{ ...RINGS_IN('Rings'), items: [] }, []]] as const) {
+    show(more);
+    assert.deepEqual(heads(), wanted);
+  }
+});
+
+test('while a window’s things come their places fill it; a popover, as high as what is in it, has two rows of them', () => {
+  const places = (form: 'window' | 'popover') => (cleanup(), mount(h(Page, { got: got(), startKind: 'rings', more: { form, loading: true, items: [] } })), all('.pu-librarybrowser__tile--coming').length);
+  assert.deepEqual([places('window') >= 4 * 6, q('.pu-librarybrowser__grid')!.hasAttribute('data-fills')], [true, true]);
+  assert.deepEqual([places('popover'), q('.pu-librarybrowser__grid')!.hasAttribute('data-fills')], [6, false]);
+});
 const HEADS: LibraryGroup[] = [{ id: 'soft', label: 'Soft ones' }, { id: 'hard', label: 'Hard ones' }];
 
 for (const [form, touch] of [['window', false], ['popover', false], ['window', true], ['popover', true]] as const) {

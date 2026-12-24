@@ -75,6 +75,7 @@
 
   .pu-popover__title {
     flex: 1;
+    color: inherit;
     min-width: 0;
     overflow: hidden;
     font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);

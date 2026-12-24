@@ -23,6 +23,8 @@ export type ConfirmOptions = {
   cancel?: string;
   /** It takes something away: the danger tone, and the focus on the other answer. */
   danger?: boolean;
+  /** Attributes of yours that your stylesheet starts from, as a Dialog's. */
+  scope?: Readonly<Record<`data-${string}`, string>>;
 };
 
 export type ConfirmProps = ConfirmOptions & {
@@ -81,6 +83,7 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
     onKey,
     next,
     ...(onGone ? { onGone } : {}),
+    ...(props.scope ? { scope: props.scope } : {}),
     footer: createElement(
       Fragment,
       null,

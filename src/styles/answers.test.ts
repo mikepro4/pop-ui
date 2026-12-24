@@ -106,3 +106,11 @@ test('in a contrast theme a badge keeps an edge, a dot is the theme’s text, an
   assert.equal(badge.decl('.pu-badge > .pu-badge__dot.pu-badge__dot', 'background', forced), 'CanvasText');
   for (const file of ['dialog', 'toast']) assert.ok(reader(file).blocks.some((b) => b.path.includes(forced)), file);
 });
+
+test('toasts that make room for one more go up together and set off slowly, the one pushed out too; the new one is seen once they are on their way', () => {
+  const { decl } = reader('toast');
+  const going = decl('.pu-toast', 'transition')!;
+  assert.match(going, /translate var\(--pu-duration-open\) var\(--pu-ease-colour\)/);
+  assert.match(going, /opacity calc\(var\(--pu-duration-open\) \* 0\.7\) var\(--pu-ease-colour\) calc\(var\(--pu-duration-open\) \* 0\.3\)/);
+  assert.equal(decl('.pu-toast[data-state="closed"]', 'transition-duration'), 'var(--pu-duration-open), var(--pu-duration-close)');
+});

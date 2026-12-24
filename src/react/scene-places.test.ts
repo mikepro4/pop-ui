@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTS, FILM, FILM_LAYERS, FILM_SECONDS, HARD_NAMES, longFilm } from './film.test-helper.ts';
-import { actRuns, filmAxis, filmT, filmX, placeAt, placeScenes, sceneHits, widthAt, scaleToFill } from './scene-places.ts';
+import { actRuns, filmAxis, filmT, filmX, overlapped, placeAt, placeScenes, sceneHits, widthAt, scaleToFill } from './scene-places.ts';
 
 const sum = (ns: readonly number[]): number => ns.reduce((a, b) => a + b, 0);
 const near = (a: number, b: number, by: number, what: string): void => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} for ${b}`);
@@ -204,4 +204,21 @@ test('a search keeps a scene by its number, or by the words of its name whatever
   assert.deepEqual(hits('ruckkehr', hard), [3]);
   assert.deepEqual(hits('ÉCUME', hard), [6]);
   assert.deepEqual(hits('lamp 4', hard), [7], 'a number beside a word is a word');
+});
+
+test('scenes that run into one another: the film is shorter by every transition, a moment under the next scene stands in it, and there and back agree', () => {
+  const scenes = [{ id: 'a', name: '', seconds: 4, join: 1 }, { id: 'b', name: '', seconds: 3, join: 9 }, { id: 'c', name: '', seconds: 2, join: 0.5 }];
+  const timed = overlapped(scenes);
+  assert.deepEqual(timed.map((s) => s.under), [1, 2, 0], 'never more than the shorter of the two, and the last into nothing');
+  const places = placeScenes(timed, 600, 0);
+  const axis = filmAxis(timed, places);
+  assert.deepEqual([...axis.starts], [0, 3, 4, 6]);
+  assert.deepEqual(places.w.map(Math.round), [300, 100, 200]);
+  // Half a second into the transition: the first scene's own 3.5 is the film's 3.5, half a second into the second.
+  assert.equal(axis.timeOf({ i: 0, t: 3.5 }), 3.5);
+  near(axis.place(0, 3.5), axis.place(1, 0.5), 1e-9, 'the same place');
+  near(axis.place(1, 3), 600, 1e-9, 'the second scene ends where the third does');
+  assert.deepEqual(axis.momentAt(3.5), { i: 1, t: 0.5 });
+  assert.deepEqual(axis.step({ i: 0, t: 3.5 }, 1, 10), { i: 1, t: 0.6 });
+  for (let t = 0; t <= 6; t += 0.1) near(axis.timeOf(axis.momentUnder(axis.place(axis.momentAt(t).i, axis.momentAt(t).t))), t, 1e-9, 'there and back');
 });

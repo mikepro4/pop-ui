@@ -67,6 +67,9 @@ export type CommandPaletteProps = {
   registry?: MenuRegistry | null;
   /** Where each command lives, by id: { duplicate: 'Edit' }. */
   where?: Readonly<Record<string, string>>;
+  /** The commands stand in sections by where each lives, in the order they come in, each with its chip; those that `where` does not
+   *  name stand under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
+  sections?: boolean;
   /** What else it finds: layers, pages. */
   sources?: readonly PaletteSource[];
   /** Ids run lately, the newest first: what stands first before anything is typed. */
@@ -90,7 +93,6 @@ type MenusAbove = ReturnType<typeof useMenusAbove>;
 
 /** A row: the application's, or a command worked out for what had the keyboard. */
 type Line = PaletteItem & {
-  checked?: boolean;
   danger?: boolean;
   /** A command's: worked out once more, as it is run; none if it throws by then. */
   anew?(): Line | undefined;
@@ -297,7 +299,16 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
       flushSync(workOutAnew);
     });
   }, []);
-  const titles = useMemo(() => [...(commands.length ? [{ id: COMMANDS, title: words.commands }] : []), ...sources.map(({ id: one, title }) => ({ id: one, title }))], [commands.length > 0, sources, words]);
+  /** The commands' own sections: one, or one for each place that they live in. */
+  const own = useMemo((): readonly Part<Line>[] => {
+    const by = new Map<string | undefined, Line[]>();
+    for (const line of commands) {
+      const at = props.sections ? line.where : undefined;
+      by.set(at, [...(by.get(at) ?? []), line]);
+    }
+    return [...by].map(([at, rows]) => ({ id: at === undefined ? COMMANDS : `${COMMANDS} ${at}`, title: at ?? words.commands, rows, most: MOST, came: 0, commands: !props.sections }));
+  }, [commands, props.sections, words]);
+  const titles = useMemo(() => [...own.map(({ id: one, title }) => ({ id: one, title })), ...sources.map(({ id: one, title }) => ({ id: one, title }))], [own, sources]);
   /** The sections to choose from, every one first; none where there is only one. */
   const choices: readonly (string | null)[] = titles.length > 1 ? [null, ...titles.map((one) => one.id)] : NONE;
   const [chosen, setChosen] = useState<string | null>(null);
@@ -309,9 +320,8 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const byHand = taken.current.asked === asked && taken.current.byHand;
   const kept = byHand ? taken.current.kept : NONE;
   const stand = useMemo(() => {
-    const own: Part<Line> = { id: COMMANDS, title: words.commands, rows: commands, most: MOST, came: 0, commands: true };
-    return standSections<Line>(commands.length ? [own, ...parts] : parts, { typed: said, within, recent, title: words.recent });
-  }, [commands, parts, said, within, recent, words]);
+    return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent });
+  }, [own, parts, said, within, recent, words]);
   const sections = useMemo(() => standOn(kept, stand, (one) => parts.some((part) => part.id === one)), [kept, stand, parts]);
   const trail = said && trailing ? trailing(said) : null;
   const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, within: one.id, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, within: one.id, line }))));
@@ -509,9 +519,9 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
 
   // ------------------------------------------------------------------------------------------------ what is drawn
   const optionAt = (key: string): OptionProps => ({ id: idOf(key), at: placeOf.get(key)!, of: stops.length, inHand: hand?.key === key });
-  const drawn = (line: Line, key: string, keys = line.keys, otherKeys = line.otherKeys): ReactNode =>
+  const drawn = (line: Line, key: string, keys = line.keys, otherKeys = line.otherKeys, titled = false): ReactNode =>
     // (The letters are marked where they found a row. The line that is always last was not found.)
-    h(Row, { key: line.id, ...optionAt(key), line, keys: touch ? undefined : keys, otherKeys, typed: key === TRAIL ? '' : said, byKeys: hand?.key === key && taken.current.byKeys, touch });
+    h(Row, { key: line.id, ...optionAt(key), line, titled, keys: touch ? undefined : keys, otherKeys, typed: key === TRAIL ? '' : said, byKeys: hand?.key === key && taken.current.byKeys, touch });
   const panel = h(
     'div',
     {
@@ -604,7 +614,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
             h('div', { id: titled, className: 'pu-command__title', dir: 'auto' }, one.title),
             one.failed
               ? h(Failed, { key: 'failed', ...optionAt(`${one.id}\n`), words: words.notSearched(one.title), again: words.tryAgain })
-              : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`)),
+              : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`, line.keys, line.otherKeys, props.sections && line.where === one.title)),
             Array.from({ length: one.coming }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, one.over ? null : h('span', { className: 'pu-skeleton' }))),
           );
         }),
@@ -642,6 +652,8 @@ function Failed({ words, again, ...option }: OptionProps & { words: string; agai
 
 type RowProps = OptionProps & {
   line: Line;
+  /** Where it lives is the title that it stands under: not written again beside it. */
+  titled: boolean | undefined;
   keys: string | undefined;
   otherKeys: string | undefined;
   typed: string;
@@ -661,8 +673,9 @@ function marked(text: string, runs: readonly Run[]): ReactNode[] {
   return [...out, text.slice(at)];
 }
 
-const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...option }: RowProps): JSX.Element {
-  const { label, where, icon, picture, hue, disabled, danger, checked } = line;
+const Row = memo(function Row({ line, titled, keys, otherKeys, typed, byKeys, touch, ...option }: RowProps): JSX.Element {
+  const { label, icon, picture, hue, disabled, danger, checked } = line;
+  const where = titled ? undefined : line.where;
   const platform = usePlatform();
   const names = useKeyMessages();
   const why = typeof disabled === 'string' ? disabled : undefined;

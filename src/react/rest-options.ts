@@ -30,6 +30,7 @@ import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { drawPicture, useLive, type PictureSlot } from './live-limit.ts';
 import { useLookingMessages } from './looking-messages.ts';
+import { PREVIEWS } from './layers.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
@@ -369,6 +370,7 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     {
       ref: joinRefs<HTMLDivElement | null>(root, ref),
       className: 'pu-restoptions',
+      [PREVIEWS]: '',
       role: 'group',
       'aria-label': label,
       'aria-busy': (loading ?? 0) > 0 || undefined,

@@ -79,6 +79,10 @@ export type DialogProps = {
   role?: 'dialog' | 'alertdialog';
   /** What has the focus as it opens. Default the dialog itself. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Attributes of yours that your stylesheet starts from ({ 'data-app': '' }). It is drawn at the end of the body, where they
+   *  are not in force, and what the page round your application gives a heading would be its title's: it carries them itself.
+   *  Theme and density come along by themselves. */
+  scope?: Readonly<Record<`data-${string}`, string>>;
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -472,6 +476,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
 
   const theirRef = useMemo(() => joinRefs(surface, ref), [ref]);
   const says = {
+    ...props.scope,
     role,
     'aria-label': whole ? title : undefined,
     'aria-labelledby': whole ? undefined : `${id}-title`,

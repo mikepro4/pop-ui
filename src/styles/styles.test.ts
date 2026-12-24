@@ -119,6 +119,13 @@ test('every density scope sets the same tokens, and the coarse pointer’s block
   assert.equal(touch.get('--pu-type-field'), '16px');
 });
 
+test('in the touch scope what is typed is 16 px where a finger is, and as large as the other text where none is', () => {
+  const touch = props(blockOf(sheets, PRELUDE.touch));
+  const desk = props(blockOf(sheets, PRELUDE.touch, ['@media not all and (any-pointer: coarse)']));
+  const [field, message] = ['--pu-type-field', '--pu-composer-type'].map((name) => [touch.get(name), desk.get(name)]);
+  assert.deepEqual([field, message, desk.size], [['16px', touch.get('--pu-type')], ['16px', touch.get('--pu-type')], 2]);
+});
+
 test('the roles a scope and a theme make together are worked out wherever either is declared', () => {
   const derived = blockOf(sheets, PRELUDE.derived);
   assert.deepEqual(selectors(derived.prelude), [':root', '[data-theme]', '[data-density]']);

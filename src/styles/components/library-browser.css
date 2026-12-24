@@ -478,6 +478,11 @@
     position: relative;
   }
 
+  .pu-librarybrowser__grid[data-fills] {
+    height: 100%;
+    overflow: hidden;
+  }
+
   /* Its columns, written by the script from the grid's own room. */
   .pu-librarybrowser__row {
     --pu-librarybrowser-cols: 1;

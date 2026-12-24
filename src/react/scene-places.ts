@@ -24,7 +24,9 @@ export type ScenePlaces = { x: readonly number[]; w: readonly number[]; total: n
 /** A scene's length, as a drag of its end leaves it. */
 export type SceneLength = { scene: string; seconds: number };
 
-type Lasting = { seconds: number };
+/** What the axis reads of a scene: how long it lasts, and the seconds at its end that the next one is over (0 or none: they stand
+ *  one after the other). It holds the strip only up to there, and is seen on under the next. */
+type Lasting = { seconds: number; under?: number };
 
 /** A scene's least width where none is asked for. */
 export const SCENE_LEAST = 24;
@@ -32,8 +34,14 @@ export const SCENE_LEAST = 24;
 const HAIR = 1e-6;
 
 const usable = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
-/** How long a scene lasts, for the axis: a length that is no length counts as none. */
-const lasting = (scene: Lasting): number => usable(scene.seconds);
+/** How long a scene holds the strip, for the axis: until it ends, or the next one comes over it. A length that is no length counts as none. */
+export const lasting = (scene: Lasting): number => usable(usable(scene.seconds) - usable(scene.under ?? 0));
+
+/** Scenes that run into one another by their transitions: each with the seconds of it the next is over, at most all of
+ *  the shorter of the two. The last runs into nothing. */
+export function overlapped(scenes: readonly Scene[]): Lasting[] {
+  return scenes.map(({ seconds, join }, i) => ({ seconds, under: Math.min(usable(join ?? 0), usable(seconds), usable(scenes[i + 1]?.seconds ?? 0)) }));
+}
 
 /**
  * The pixels a second at which scenes of these lengths, none narrower than `least`, are `width` wide together.
@@ -144,9 +152,14 @@ export function filmAxis(scenes: readonly Lasting[], places: ScenePlaces): FilmA
   const length = starts[count]!;
   const none: FilmMoment = { i: 0, t: 0 };
 
+  /** Whole, with what of each is under the next. */
+  const wholes = scenes.slice(0, count).map((scene) => usable(scene.seconds));
+
   const place = (i: number, t: number): number => {
     const s = lengths[i];
     if (s === undefined) return 0;
+    // Under the next scene, it stands where the next is by then.
+    if (t > s && wholes[i]! > s && i < count - 1) return place(i + 1, Math.min(wholes[i]!, t) - s);
     const share = s > 0 ? Math.min(1, Math.max(0, t / s)) : 0;
     return places.x[i]! + share * places.w[i]!;
   };
@@ -181,13 +194,16 @@ export function filmAxis(scenes: readonly Lasting[], places: ScenePlaces): FilmA
     length,
     place,
     momentAt,
-    timeOf: ({ i, t }) => (starts[Math.min(count, i)] ?? 0) + Math.min(lengths[i] ?? 0, Math.max(0, t)),
+    timeOf: ({ i, t }) => (starts[Math.min(count, i)] ?? 0) + Math.min(wholes[i] ?? 0, Math.max(0, t)),
     momentUnder,
     onFrame,
     step: (from, by, fps) => {
       if (!count) return none;
       let i = Math.min(count - 1, Math.max(0, from.i));
-      let frame = frameOf({ i, t: from.t }, fps) + Math.round(by);
+      let { t } = from;
+      // Already under the next one, it goes on from there.
+      for (; i < count - 1 && wholes[i]! > lengths[i]! && t >= lengths[i]!; i += 1) t -= lengths[i]!;
+      let frame = frameOf({ i, t }, fps) + Math.round(by);
       while (frame < 0 && i > 0) {
         i -= 1;
         frame += framesIn(lengths[i]!, fps);
