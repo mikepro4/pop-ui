@@ -90,7 +90,8 @@
       }
     }
 
-    &[data-danger] {
+    /* One that is off is in the disabled ink, as every other. */
+    &[data-danger]:not([aria-disabled]) {
       color: var(--pu-danger);
 
       & .pu-menu__icon {
@@ -282,7 +283,7 @@
       }
     }
 
-    &[data-danger] {
+    &[data-danger]:not([aria-disabled]) {
       color: var(--pu-danger);
 
       & .pu-sheetmenu__icon {

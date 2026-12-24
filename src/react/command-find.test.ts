@@ -297,3 +297,14 @@ test('a section with nothing in it is not there', () => {
   assert.deepEqual(stood([part('Commands', ['Lock']), part('Pages', ['Home'])], { typed: 'zz' }), []);
   assert.deepEqual(stood([part('Pages', [])]), []);
 });
+
+test('a section in which nothing can be done stands after those in which something can, in the order it came among its like; what comes late is under it still', () => {
+  const off = (one: Part<Findable>): Part<Findable> => ({ ...one, rows: one.rows!.map((r) => ({ ...r, disabled: 'Choose a layer first' })) });
+  const [edit, arrange, view, file] = [part('Edit', ['Duplicate', 'Delete']), part('Arrange', ['Bring forward']), part('View', ['Grid']), part('File', ['Export'])];
+  assert.deepEqual(stood([off(edit), off(arrange), view, file]), ['View: Grid', 'File: Export', 'Edit: Duplicate, Delete', 'Arrange: Bring forward']);
+  const some = { ...edit, rows: edit.rows!.map((r, i) => (i ? r : { ...r, disabled: true })) };
+  assert.deepEqual(stood([some, view]), ['Edit: Delete, Duplicate', 'View: Grid'], 'one row that can be run is enough');
+  assert.deepEqual(stood([off(edit), off(arrange)]), ['Edit: Duplicate, Delete', 'Arrange: Bring forward']);
+  assert.deepEqual(stood([off(view), part('Pages', ['Grids'])], { typed: 'grid' }), ['Pages: Grids', 'View: Grid'], 'with words too');
+  assert.deepEqual(stood([off(edit), part('Pages', ['Home'], { came: 1 })]), ['Edit: Duplicate, Delete', 'Pages: Home'], 'nothing that stands is moved by what comes late');
+});

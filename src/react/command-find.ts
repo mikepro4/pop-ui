@@ -245,7 +245,8 @@ export const RECENT = ':recent';
 
 /**
  * The sections as they stand, the empty ones left out. With words typed, the one that has the best row is first, so that the first
- * row is the best answer there is. With none, what was run lately stands in place of the commands.
+ * row is the best answer there is. With none, what was run lately stands in place of the commands. A section in which nothing can be
+ * done, every row of it off, stands after those in which something can.
  *
  * What comes late stands under what was there, in the order it came, and what is still coming under that: nothing that is there
  * already is moved. Asked anew, a section keeps its place and its height: what it said before stands in it, as far as that answers
@@ -277,10 +278,11 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     const shown = rows ? shownOf(part, rows, now, true) : before && words ? shownOf(part, before.rows, now, false) : [];
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
     const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
-    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, at };
+    const off = shown.length > 0 && shown.every((row) => row.disabled);
+    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, at };
   });
   // (Of two that are both still coming the first is no number, and the rest decides.)
-  standing.sort((a, b) => a.came - b.came || b.best - a.best || a.at - b.at);
+  standing.sort((a, b) => a.came - b.came || b.best - a.best || Number(a.off) - Number(b.off) || a.at - b.at);
   const there = standing.filter((one) => one.rows.length || one.coming || one.failed);
   const next = standing.find((one) => one.waits);
   if (next && !there.length && !lately.length) there.push({ ...next, coming: 1 });

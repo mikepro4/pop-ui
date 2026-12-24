@@ -67,8 +67,8 @@ export type CommandPaletteProps = {
   registry?: MenuRegistry | null;
   /** Where each command lives, by id: { duplicate: 'Edit' }. */
   where?: Readonly<Record<string, string>>;
-  /** The commands stand in sections by where each lives, in the order they come in, each with its chip; those that `where` does not
-   *  name stand under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
+  /** The commands stand in sections by where each lives, in the order they come in, each with its chip; one whose commands are
+   *  all off stands after the others. Those that `where` does not name stand under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
   sections?: boolean;
   /** What else it finds: layers, pages. */
   sources?: readonly PaletteSource[];

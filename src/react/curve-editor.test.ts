@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { bezierOf } from '../time/ease.ts';
 import { applyMoves } from '../time/moves.ts';
-import type { KeyMove } from '../time/types.ts';
+import type { Ease, KeyMove } from '../time/types.ts';
 import { CurveEditor, type CurveEditorProps, type CurveTrack } from './curve-editor.ts';
 import type { Commit } from './types.ts';
 import { hover, leave, mountTree } from './render.test-helper.ts';
@@ -827,4 +827,57 @@ test('a key moved from outside while an easing is tried on it stays where it was
     assert.deepEqual([b.t, b.v, b.ease], [1, 80, kept ? 'hold' : 'cubic-bezier(0.25, 0.1, 0.25, 1)']);
     t.unmount();
   }
+});
+
+test('easings of an application’s own are called by their names; one it does not allow is nowhere to be chosen, and a curve made by hand is told as ever', async () => {
+  let clip = 'hold';
+  const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+  const had = Object.getOwnPropertyDescriptor(dom.navigator, 'clipboard');
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: async () => clip, writeText: async () => {} } });
+  const BRAND = { name: 'Brand', ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' as Ease };
+  const IN_EXPO = 'cubic-bezier(0.7, 0, 0.84, 0)';
+  const allows = (ease: Ease): boolean => ease !== 'hold' && ease !== 'linear' && ease !== IN_EXPO && !ease.startsWith('steps');
+  const t = editor({ own: [BRAND, { name: 'Clock', ease: 'steps(60)' as Ease }], allows });
+  const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
+  const ease = (): Ease => keyOf(t.log.tracks(), 'b').ease;
+  const press = (name: string, more = {}): Promise<void> =>
+    act(async () => {
+      key(b, 'keydown', name, more);
+      key(b, 'keyup', name, more);
+      await tick();
+    });
+  assert.equal(t.q('.pu-curves__ease-name').textContent, 'Brand');
+  const named = (one: string): boolean => t.host.querySelector(`.pu-curves__tools [aria-label^="${one}"]`) !== null;
+  assert.deepEqual(['Easy ease', 'Linear', 'Hold', 'Flatten'].map(named), [true, false, false, true]);
+  assert.deepEqual([...t.host.querySelectorAll('.pu-easelibrary [role="option"] .pu-easelibrary__name')].filter((n) => ['Linear', 'Hold', 'In, expo'].includes(n.textContent!)).length, 0);
+  // Neither a key, nor a paste, nor a step along the family.
+  await press('h');
+  await press('v', { ctrlKey: true });
+  assert.deepEqual([t.log.commits.length, ease()], [0, BRAND.ease]);
+  clip = 'cubic-bezier(0.64, 0, 0.78, 0)';
+  await press('v', { ctrlKey: true });
+  const kept = t.log.commits.length;
+  assert.equal(kept, 1);
+  await press(']');
+  assert.equal(t.log.commits.length, kept, 'the next of its family is not allowed: it stays');
+  await press('[');
+  assert.equal(t.log.commits.length, kept + 1);
+  await press('ContextMenu');
+  const lines = [...dom.document.querySelectorAll('[role="menu"] [role="menuitem"] .pu-menu__word')].map((l) => l.textContent);
+  assert.ok(lines.includes('Easy ease') && !lines.includes('Linear') && !lines.includes('Hold'), lines.join(', '));
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  await press('F9');
+  assert.equal(t.log.commits.length, kept + 2, 'what shapes the curve is the application’s to refuse');
+  t.unmount();
+  if (had) Object.defineProperty(dom.navigator, 'clipboard', had);
+  else delete (dom.navigator as { clipboard?: unknown }).clipboard;
+});
+
+test('under a finger the library of the curve editor has the application’s own easings too', async () => {
+  const t = mountTree(h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['b'], own: [{ name: 'Brand', ease: 'cubic-bezier(0.2, 0, 0, 1)' as Ease }], onCommit() {} })));
+  await act(async () => {});
+  await act(async () => t.host.querySelector<HTMLElement>('.pu-curves__touch-tools [aria-label^="Every easing"]')!.click());
+  const chips = [...dom.document.querySelectorAll('.pu-sheet .pu-easelibrary__chip')].map((one) => one.textContent);
+  assert.equal(chips.at(-1), 'Yours');
+  t.unmount();
 });

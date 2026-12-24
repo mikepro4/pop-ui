@@ -402,3 +402,16 @@ test('a sheet and its title take the keyboard only to hold it: neither draws a r
   assert.equal(held('.pu-sheet'), 'var(--pu-shadow-sheet)');
   assert.equal(held('.pu-sheet__title'), 'none');
 });
+
+test('a line that would delete and cannot now is in the disabled ink, as every line that is off: in a menu, its sheet and the palette', () => {
+  const within = (line: string): Block[] => blocks.filter((b) => b.path.includes(line));
+  for (const line of ['.pu-menu__line', '.pu-sheetmenu__line']) {
+    const red = within(line).filter((b) => b.decls.some((d) => d.prop === 'color' && d.value === 'var(--pu-danger)'));
+    assert.equal(red.length, 2, `${line}: its words and its icon`);
+    for (const b of red) assert.ok(b.path.includes('&[data-danger]:not([aria-disabled])'), b.path.join(' > '));
+  }
+  // As many classes in each, so the later wins.
+  const row = within('.pu-command__row').map((b) => b.prelude);
+  const [red, off] = [row.findIndex((p) => p.startsWith('&[data-danger]')), row.findIndex((p) => p.startsWith('&[aria-disabled]'))];
+  assert.ok(red >= 0 && off > red);
+});
