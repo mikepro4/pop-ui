@@ -167,3 +167,35 @@ test('with rulers={false} the guides stand alone; with nothing to tell, they are
   await drag(line('up'), [at(1000, 500), at(1100, 500)]);
   assert.deepEqual([told.inputs, told.now], [[], GUIDES]);
 });
+
+test('a drag given up by Esc leaves no click behind, wherever it is let go of and however late; the next press has its own', async () => {
+  for (const by of [{}, FINGER])
+    for (const inView of [false, true]) {
+      let clicks = 0;
+      const guides = { guides: GUIDES, onGuidesCommit() {} };
+      mount(
+        h('div', { className: 'app', onClick: () => void (clicks += 1) }, h('i', { className: 'picture' }), inView ? h(CanvasView, { frame: FRAME, defaultView: { zoom: 1, x: 0.5, y: 0.5 }, rulers: true, ...guides }) : h(CanvasRulers, { frame: FRAME, look: LOOK, ...guides })),
+      );
+      const on = inView ? dom.document.querySelector<HTMLElement>('.pu-canvas')! : own();
+      const round = dom.document.querySelector<HTMLElement>('.app')!;
+      const to = at(700, 500);
+      /** The click a browser makes of a release elsewhere than the press: on what is round both. */
+      const click = (more: { detail?: number } = { detail: 1 }): void => act(() => void round.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, ...more })));
+      const from = { x: AREA.left + 18, y: to.y };
+      await down(from, by, inView ? on : strip('y'));
+      for (const one of [at(300, 500), to]) await move(one, by, on);
+      await press(dom.document.body, 'Escape');
+      await wait(2000);
+      click({ detail: 0 });
+      assert.equal(clicks, 1, 'the keyboard’s goes on');
+      await up(to, by, dom.document.querySelector('.picture')!);
+      click();
+      assert.equal(clicks, 1, 'the release’s own is nobody’s');
+      await wait(10);
+      await down(to, by, dom.document.querySelector('.picture')!);
+      await up(to, by, dom.document.querySelector('.picture')!);
+      click();
+      assert.equal(clicks, 2, 'the next press has its own');
+      cleanup();
+    }
+});

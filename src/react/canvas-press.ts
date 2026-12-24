@@ -19,6 +19,7 @@ import { pressedAway } from './layers.ts';
 import { guardLift } from './lift-guard.ts';
 import { hasCommand } from './match-keys.ts';
 import type { MenuPlace } from './part-menu.ts';
+import { guardGivenUp } from './second-press.ts';
 import { leaveTyped } from './typing.ts';
 import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
 
@@ -162,6 +163,8 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
     stop(): void;
   };
   let press: Press | null = null;
+  /** The picture is being taken off the page. */
+  let isGoing = false;
   let coming: PointerEvent | null = null;
   /** The pen on the picture, and what listens for its lift: while it is down, fingers are a palm. */
   let pen: { id: number; stop(): void } | null = null;
@@ -446,6 +449,9 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
       if (press === p) over();
     },
     onCancel(gesture) {
+      // Its pointer is down still, and the release would be a click on what is round the picture. (Gone, it leaves nothing.)
+      const view = area?.ownerDocument.defaultView;
+      if (press && view && !isGoing) guardGivenUp(view, press.id);
       // What the hand has moved is given back first, as it found it; then the picture goes where it has been asked to.
       press?.owner?.cancel?.(gesture);
       over();
@@ -584,7 +590,9 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
         if (rests) point(now);
       });
       return () => {
+        isGoing = true;
         cancel();
+        isGoing = false;
         unfollow();
         drag.dispose();
         view?.cancelAnimationFrame(frameAsked);

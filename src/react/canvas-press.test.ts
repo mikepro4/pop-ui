@@ -831,6 +831,8 @@ test('a part that goes gives back what it has in hand; the view that goes, all o
     assert.deepEqual(s.heard, ['thing start', 'thing move', 'thing cancel', 'thing done']);
     assert.equal(gestureNow(), null);
     await up({ x: 340, y: 300 });
+    // (The click of that release is waited for a moment.)
+    await wait(400);
     assert.deepEqual(watch.byType(), { 'window keydown': 1 }, 'only what waits for a key, to bring the ring');
     s.heard.length = 0;
     s.take({ press: () => noted(s, 'thing') });

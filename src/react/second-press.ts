@@ -151,6 +151,42 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
   }, ms);
 }
 
+/**
+ * A drag was given up while its pointer is still down (Esc, or what was dragged has gone): the click its release makes is
+ * nobody's, wherever it lands. It is known by its press, not by its place. The next press takes this off, and so does the end
+ * of this one, heard or not.
+ */
+export function guardGivenUp(view: Window, pointerId: number): void {
+  const types = ['pointerdown', 'pointerup', 'pointercancel', 'click', 'dblclick'] as const;
+  let lifted = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = (): void => {
+    clearTimeout(timer);
+    for (const type of types) view.removeEventListener(type, heard, true);
+  };
+  const endIn = (rest: number): void => {
+    clearTimeout(timer);
+    timer = setTimeout(off, rest);
+  };
+  const heard = (event: Event): void => {
+    const at = event as PointerEvent;
+    if (event.type === 'pointerdown') {
+      // A second finger beside it says nothing of it.
+      if (lifted || at.pointerId === pointerId || at.isPrimary) off();
+    } else if (event.type === 'pointerup' || event.type === 'pointercancel') {
+      if (at.pointerId !== pointerId) return;
+      if (event.type === 'pointercancel') return off();
+      lifted = true;
+      endIn(LIFTED_MS);
+    } else if (lifted && byPointer(at)) {
+      quiet(event);
+      // Its dblclick, if any, comes with it.
+      if (event.type === 'click') endIn(0);
+    }
+  };
+  for (const type of types) view.addEventListener(type, heard, true);
+}
+
 /** The ref of what acts and may go by itself. */
 export const quietAsItGoes = (element: Element | null): (() => void) => () => guardPlace(element!);
 
