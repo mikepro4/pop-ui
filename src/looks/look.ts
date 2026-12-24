@@ -20,7 +20,8 @@ export type LookFill = { paint: LookPaint; opacity: number };
 /** Dashed takes one colour: CSS has no dashed line that runs through several. */
 export type LookLine = { width: number; paint: LookPaint; opacity: number; style: 'solid' | 'dashed' };
 export type LookRing = { width: number; gap: number; paint: LookPaint; opacity: number };
-export type LookShadow = { kind: 'drop' | 'inner' | 'glow'; x: number; y: number; blur: number; spread: number; colour: LookColour; opacity: number };
+/** `off`: kept and not drawn. */
+export type LookShadow = { kind: 'drop' | 'inner' | 'glow'; x: number; y: number; blur: number; spread: number; colour: LookColour; opacity: number; off?: boolean };
 export type LookShape = { corners: 'pill' | 'circle' | number; smooth: boolean; padX: number; padY: number };
 export type LookWords = { size: number; weight: number; tracking: number; caps: boolean; family: 'sans' | 'mono'; colour: LookColour };
 export type LookGlass = { blur: number; saturate: number; brightness: number };
@@ -179,6 +180,7 @@ const shadow: Read<LookShadow> = (given, at) => ({
   spread: field(given, 'spread', at, within(LOOK_RANGES.spread)),
   colour: field(given, 'colour', at, colour),
   opacity: field(given, 'opacity', at, opacity),
+  ...((given as LookShadow).off === true ? { off: true } : {}),
 });
 const shape: Read<LookShape> = (given, at) => ({
   corners: field(given, 'corners', at, (one, path) => (typeof one === 'string' ? oneOf('pill', 'circle')(one, path) : within(LOOK_RANGES.corners)(one, path))),

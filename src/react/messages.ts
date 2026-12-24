@@ -21,6 +21,7 @@ import type { MomentsMessages } from './moments-messages.ts';
 import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
+import type { LooksMessages } from './looks-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
 import type { ScenesMessages } from './scenes-messages.ts';
@@ -111,6 +112,8 @@ export type Messages = {
   feedback?: Partial<FeedbackMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
+  /** The words of LookEditor and ShadowList; theirs are in looks-messages.ts. */
+  looks?: Partial<LooksMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
   motion?: Partial<MotionMessages>;
   /** The words of the surfaces that answer (Dialog, Confirm, Toast), and of the command palette; theirs are in overlays-messages.ts

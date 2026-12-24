@@ -34,6 +34,7 @@ export const WITHOUT = {
   'hit-test': 'Sums, with nothing drawn: at work in SelectionBox.',
   'key-table': 'A table and its checks, with nothing drawn: KeysSheet shows one.',
   look: 'A type and its sums, with nothing drawn: Label and Plate draw one.',
+  'look-states': 'A type and its sums, with nothing drawn: LookEditor makes one.',
   'safe-area': 'Room for a notch and a keyboard, which a stage in the middle of a page does not have.',
   scrollbars: 'One script for the head of a whole page: this site has it.',
   'time-model': 'Sums, with nothing drawn: Timeline and CurveEditor show them.',

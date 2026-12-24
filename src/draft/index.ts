@@ -327,6 +327,18 @@ export { Plate } from '../react/plate.ts';
 export type { PlateProps } from '../react/plate.ts';
 export { Label } from '../react/label.ts';
 export type { LabelBase, LabelProps } from '../react/label.ts';
+// Looks made and chosen by hand: a look in its states as plain data, looks to choose from on one's own words, a look's shadows
+// as a list, and one look made in each of its states.
+export { lookIn, lookStatesCss, readLookStates } from '../looks/look-states.ts';
+export type { LookChange, LookState, LookStates } from '../looks/look-states.ts';
+export { LookTiles } from '../react/look-tiles.ts';
+export type { LookItem, LookTilesProps } from '../react/look-tiles.ts';
+export { ShadowList } from '../react/shadow-list.ts';
+export type { ShadowListProps } from '../react/shadow-list.ts';
+export { LookEditor } from '../react/look-editor.ts';
+export type { LookEditorProps } from '../react/look-editor.ts';
+export { LOOKS_MESSAGES } from '../react/looks-messages.ts';
+export type { LooksMessages } from '../react/looks-messages.ts';
 export { iconByName } from '../react/icon-by-name.ts';
 // A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
 // it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
