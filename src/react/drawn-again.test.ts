@@ -21,6 +21,7 @@ import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
 import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { CurvesView } from './curves-view.ts';
 import { Dial } from './dial.ts';
 import { Dialog } from './dialog.ts';
 import { EaseGlyph } from './ease-glyph.ts';
@@ -87,6 +88,7 @@ import { Timeline } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
 import { ToolRail } from './tool-rail.ts';
 import { Tooltip } from './tooltip.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { TopBar } from './top-bar.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
 import { joinRefs } from './parts.ts';
@@ -230,6 +232,8 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   StaggerPad: (n, ref) => h(StaggerPad, { value: { gap: 0.05 + n / 1000, order: 'forward', pace: 'in' }, count: 5, onInput: () => on(), onCommit: () => on(), ref } as never),
   Steps: (n, ref) => h(Steps, { steps: [{ id: 's', label: `Drew ${n} of 40`, state: 'now' }], onStop: () => on(), ref } as never),
   Stops: (n, ref) => h(Stops, { label: 'Colours', value: [[0, '#101418'], [0.5, `#d246${10 + n}`], [1, '#f0c04a']], onInput: () => on(), onCommit: () => on(), ref } as never),
+  CurvesView: (n) => h(Timeline, { length: 3, fps: 24, time: n / 24, onTime: () => on(), rows: [] } as never, h(Timeline.Ruler), h(CurvesView, { tracks: [{ id: 'o', name: `Opacity ${n}`, unit: '%', keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }, { id: 'b', t: 1.5, v: 100, ease: 'out' }] }], onCommit: () => on() } as never)),
+  TransitionLane: (n) => h(ScenesView, { scenes: [{ id: 'a', name: `The harbour ${n}`, seconds: 4 }, { id: 'b', name: 'Home', seconds: 12 }], open: 'a', onOpen: () => on() } as never, h(TransitionLane, { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit: () => on() } as never)),
   Swatch: (n, ref) => h(Swatch, { value: '#3cb4c8', label: `Half ${n}`, onClick: () => on(), ref } as never),
   TabBar: (n, ref) => h(TabBar, { value: 'a', items: [{ id: 'a', label: 'Start', icon: Icon, badge: n }, { id: 'b', label: 'Drafts', icon: Icon, href: '#b' }], onSelect: () => on(), ref } as never),
   Tabs: (_, ref) => h(Tabs, { label: 'Parts', tabs: TABS, value: 'a', onChange: () => on(), ref } as never),
@@ -250,7 +254,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'ProgressRing', 'ReadinessBadge', 'ReadinessList', 'Scrollbars', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'CurvesView', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'ProgressRing', 'ReadinessBadge', 'ReadinessList', 'Scrollbars', 'TopBar', 'TransitionLane'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 

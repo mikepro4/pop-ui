@@ -31,6 +31,8 @@ export type Whole<T> = {
   now(): T;
   /** Whether a pointer has hold of the value. */
   dragged(): boolean;
+  /** Puts back what is in hand, if anything is: the application no longer takes what it would come to. */
+  giveUp(): void;
   /** Where the gesture in hand began; undefined with none (one with no input yet is none). */
   begun(): T | undefined;
 };
@@ -42,6 +44,9 @@ export type WholeSource<T> = {
   /** What a change from one to the other is called. */
   label(from: T, next: T): string;
   off: boolean;
+  /** For a value of several things, of which a gesture changes one: `on`, the gesture's own, with what is otherwise in
+   *  `now` than in `was`, the application's as it began and as it is. Without it a gesture's end is of the whole value. */
+  onto?(on: T, was: T, now: T): T;
   /** Several values at once: a change is told also when it is to the one given. */
   mixed?: boolean;
   /** Draws what a gesture has reached, outside React. */
@@ -76,23 +81,31 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
   const fresh = useRef<{ value: T } | null>(null);
   fresh.current = null;
   const latest = useLatest({ source, hold });
+  /** The gesture in hand: what the application gave as its first input came, and what its last one was. */
+  const course = useRef<{ was: T; at: T } | null>(null);
+  const onto = (value: T): T => {
+    const { source: s } = latest.current;
+    return s.onto && course.current ? s.onto(value, course.current.was, s.value) : value;
+  };
   const over = useRef<string[]>([]);
 
   const now = (): T => (fresh.current ? fresh.current.value : latest.current.hold.read(latest.current.source.value));
   const close = (gesture: string): void => {
     over.current = [...over.current.slice(-15), gesture];
+    course.current = null;
     reached.current = null;
   };
   const ends: GestureEnds<T> = useGestureEnds<T>({
     get label() {
       const at = now();
-      return latest.current.source.label(ends.begun() ?? at, reached.current ?? at);
+      return latest.current.source.label(onto(ends.begun() ?? at), course.current ? onto(course.current.at) : at);
     },
     get value() {
       return now();
     },
     given: source.value,
     hold,
+    onto,
     events: {
       onInput: (next, gesture) => {
         reached.current = next;
@@ -126,14 +139,16 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
         return ends.begun() ?? now();
       },
       input(next, gesture) {
-        if (own.take(gesture) !== null) ends.input(next, gesture);
+        if (own.take(gesture) === null) return;
+        course.current = { was: ends.begun() === undefined ? latest.current.source.value : course.current!.was, at: next };
+        ends.input(next, gesture);
       },
       commit(next, gesture, label) {
         const from = own.take(gesture);
         if (from === null) return false;
         holder = null;
         // One that came back where it began, or was held there by a limit, is told as a cancel, if it was told at all.
-        if (!latest.current.source.mixed && sameData(next, from)) {
+        if (!latest.current.source.mixed && sameData(onto(next), onto(from))) {
           if (ends.begun() !== undefined) ends.cancel(from, gesture);
           return false;
         }
@@ -161,6 +176,12 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
         return ends.commit({ value: to, from, gesture: nextGesture(kind), label: s.label(from, to) }) !== false;
       },
       now: () => now(),
+      giveUp() {
+        const last = holder;
+        holder = null;
+        if (last && ends.begun() !== undefined) ends.cancel(latest.current.source.value, last.gesture);
+        last?.letGo?.();
+      },
       dragged: () => holder !== null && HELD.test(holder.gesture) && ends.begun() !== undefined,
       begun: () => ends.begun(),
     };

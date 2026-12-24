@@ -487,7 +487,7 @@ function placeOf(text = ''): Written {
  * Empty when it has no two, and when a colour of it cannot be read (a variable's), or anything else that is not known: the
  * rest would be another gradient.
  */
-function fromGradient(inside: string, radial = false): ColourStop[] {
+function fromGradient(inside: string, radial?: boolean): ColourStop[] {
   const given = partsOf(inside, /,/).map((part) => partsOf(part, /\s/));
   // A list written by hand may have each place before its colour, `0% red`, where CSS has it after. With a variable there it is
   // a colour that is not known, or a size, of a radial gradient's beginning, unless the others are written so.
@@ -495,7 +495,7 @@ function fromGradient(inside: string, radial = false): ColourStop[] {
   const byHand = given.filter((words, i) => ahead[i]! > 0 && isColour(words[ahead[i]!]!));
   // An angle before one colour alone is no place: it is the way the gradient runs, the comma after it left out.
   if (byHand.filter(([place]) => ANGLE.test(place!)).length === 1) return [];
-  const size = (words: readonly string[], i: number): boolean => radial && i === 0 && !byHand.length && ANYTHING.test(words[ahead[i]!]!);
+  const size = (words: readonly string[], i: number): boolean => radial === true && i === 0 && !byHand.length && ANYTHING.test(words[ahead[i]!]!);
   const all = given.map((words, i) => (ahead[i]! > 0 && !size(words, i) ? [...words.slice(ahead[i]), ...words.slice(0, ahead[i])] : words));
   // What is passed over before the first of them has no colour in it.
   const first = all.findIndex(([word, ...rest]) => (!PRELUDE.test(word!) && placeOf(word) === undefined) || rest.some(isColour));

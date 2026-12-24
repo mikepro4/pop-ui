@@ -64,6 +64,7 @@ import { Timeline, type TimelineRow } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
 import { ToolRail } from './tool-rail.ts';
 import { TopBar } from './top-bar.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -100,6 +101,7 @@ const chat = (housing: 'floating' | 'folded'): ReactNode => h(Chat, { housing, o
 const waits = createReadiness({ showAfter: 0 });
 waits.set({ id: 'a', kind: 'k', name: 'Night harbour', state: 'failed' });
 const film = h(ScenesView, { scenes: [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Home', seconds: 8 }], open: 'a', onOpen: tell, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] });
+const lane = h(ScenesView, { scenes: [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Home', seconds: 8 }], open: 'a', onOpen: tell }, h(TransitionLane, { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit: tell, onPlay: tell }));
 const menu = h(Menu, { label: 'Layer', anchor: { x: 9, y: 9 }, open: true, items: [{ id: 'a', label: 'Rename', onSelect: tell }] });
 
 type Key = ' ' | 'Enter';
@@ -192,6 +194,7 @@ const LINES: readonly Line[] = [
   { of: 'stops', at: '.pu-stops__stop', part: h(Stops, { label: 'Colours', defaultValue: ramp, onCommit: tell }), itself: true, keys: ['Enter'] },
   { of: 'curve-editor', at: '.pu-curves__key', part: curves, itself: true },
   { of: 'timeline', at: '[data-pu-key]', part: timeline(), itself: true, keys: ['Enter'] },
+  { of: 'transition-chip', at: '[data-pu-join]', part: lane, itself: true },
   { of: 'markers-drawn', at: '.pu-markers__tab, .pu-markers__end, .pu-workarea__grip, .pu-workarea__foot', part: timeline(h(Markers, { key: 'm', markers: [{ id: 'm', t: 1, long: 0.5, name: 'Drop' }], onMarkersCommit: tell, workArea: { from: 0.5, to: 1.5 }, onWorkAreaCommit: tell })), itself: true },
   { of: 'library-browser', at: '[data-item]', part: library(), itself: true },
   { of: 'library-tile', at: '.pu-librarybrowser__name', part: library(), itself: true },

@@ -46,10 +46,12 @@ const HALVINGS = 4;
  * than a quarter pixel from the curve, in halves again (at most four times), its height in pixels given by `y` of the
  * eased share. Jumps are two points at one x: the height it comes from, then the height it lands on. A read that is
  * not a finite number (a model of one's own) holds the last finite one: nothing but numbers is ever written.
+ * `seen` draws only what stands between two x of its own (and the read either side), at the very same reads.
  */
-export function traceEase(read: ReadEase, ease: Ease, left: number, right: number, y: (eased: number) => number, span?: number): Traced {
+export function traceEase(read: ReadEase, ease: Ease, left: number, right: number, y: (eased: number) => number, span?: number, seen?: readonly [number, number]): Traced {
   const width = right - left;
   const count = Math.max(2, Math.ceil(Math.abs(width) / READ_EVERY));
+  const [first, last] = readsIn(left, right, count, seen);
   const jumps = jumpsOf(ease);
   let held = 0;
   const at = (p: number): number => {
@@ -74,7 +76,7 @@ export function traceEase(read: ReadEase, ease: Ease, left: number, right: numbe
   };
   let next = 0;
   let prev: { p: number; y: number } | null = null;
-  for (let i = 0; i <= count; i++) {
+  for (let i = first; i <= last; i++) {
     const p = i / count;
     let jumped = false;
     while (next < jumps.length && jumps[next]! <= p) {
@@ -91,6 +93,13 @@ export function traceEase(read: ReadEase, ease: Ease, left: number, right: numbe
     prev = { p, y: py };
   }
   return { d: polyline(points), points };
+}
+
+/** Of a stretch's reads (0 to `count`, from x = left to x = right), the first and the last that `seen` needs. */
+export function readsIn(left: number, right: number, count: number, seen?: readonly [number, number]): [number, number] {
+  if (!seen || !(right > left)) return [0, count];
+  const at = (x: number): number => ((x - left) / (right - left)) * count;
+  return [Math.min(count, Math.max(0, Math.floor(at(seen[0])))), Math.max(0, Math.min(count, Math.ceil(at(seen[1]))))];
 }
 
 export function polyline(points: readonly (readonly [number, number])[]): string {

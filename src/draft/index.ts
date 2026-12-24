@@ -241,6 +241,12 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+
+// The curves of a Timeline's values, in place of its rows and in their lanes: the curve editor (in the react entry)
+// under the timeline's own ruler, playhead and zoom.
+export { CurvesView } from '../react/curves-view.ts';
+export type { CurvesViewProps } from '../react/curves-view.ts';
+
 // What a large piece still waits for: a store that every loader tells, the badge and the list that read it, and the ring
 // for any part that knows its share. The store needs neither React nor a page. Their words are FEEDBACK_MESSAGES,
 // replaced through MessagesProvider's `feedback`.
@@ -293,6 +299,15 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+
+// The transitions between a film's scenes, on the cuts of a ScenesView's strip: how long each is, where its cut falls
+// and how it eases; the kinds, and what plays, are yours. Its words are TRANSITIONS_MESSAGES, replaced through
+// MessagesProvider's `transitions`.
+export { TransitionLane } from '../react/transition-lane.ts';
+export type { CutMove, Join, JoinKind, TransitionLaneProps } from '../react/transition-lane.ts';
+export { joinMost } from '../react/transition-math.ts';
+export { TRANSITIONS_MESSAGES } from '../react/transitions-messages.ts';
+export type { TransitionsMessages } from '../react/transitions-messages.ts';
 // A look: how a label is painted, as plain data (stored, pasted, checked for contrast, written out as CSS and as JSX, all
 // without React or a page); Plate, any element painted by one; and Label, words that are a tag, a button or a link by what
 // they are given. A look's type has a longer name here: Look is where a CanvasView looks (canvas-math.ts).

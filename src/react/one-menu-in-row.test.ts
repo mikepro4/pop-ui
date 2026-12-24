@@ -24,6 +24,7 @@ import { ChatList } from './chat-list.ts';
 import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { CurvesView } from './curves-view.ts';
 import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
 import { EaseRow } from './ease-row.ts';
@@ -70,6 +71,7 @@ import type { Turn } from './talk-model.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ToolRail } from './tool-rail.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { TurnHandle } from './turn-handle.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
@@ -165,6 +167,10 @@ const THINGS = [{ id: 'things', title: 'Things', find: () => [{ id: 'a', label: 
 const FOUND = (): ReactNode => h(CommandPalette, { open: true, onOpenChange: acts, sources: THINGS });
 const FILM = { scenes: ['a', 'b', 'c'].map((id) => ({ id, name: `Scene ${id}`, seconds: 2 })), open: 'b', onOpen: acts, acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }] };
 const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
+const JOINS = { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Own' }], selected: 'a' } as const;
+const TRANSITIONS = (): ReactNode => h(ScenesView, FILM, h(TransitionLane, { ...JOINS, onJoinsCommit: acts, onCutCommit: acts }));
+const TRANSITIONS_SHOWN = (): ReactNode => h(ScenesView, FILM, h(TransitionLane, JOINS));
+const CURVES_IN_TIME = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(CurvesView, { tracks: [TRACK], defaultSelected: ['b'], library: false, onCommit: acts }));
 const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: acts, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: acts, onLengthCommit: acts }, h(Minimap)));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onInput: acts, onCommit: acts }) },
@@ -177,6 +183,7 @@ const STAGES: Stage[] = [
   { part: 'CurveEditor', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', tree: EDITOR },
   { part: 'CurveEditor, a number of it', file: 'curve-editor.ts', on: '.pu-curves .pu-value', keys: '.pu-curves .pu-value [role="spinbutton"]', desk: true, tree: EDITOR },
   { part: 'CurveEditor, an easing of its library', file: 'curve-editor.ts', on: '.pu-curves [data-pu-item]', keys: null, desk: true, tree: EDITOR_AND_EASINGS },
+  { part: 'CurvesView', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', desk: true, tree: CURVES_IN_TIME },
   { part: 'Dial', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'asks', tree: () => h(Dial, { ...NUMBER, onMenu: () => void (asked += 1) }) },
   { part: 'Dial that is off, its name', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'row', tree: DIAL_OFF },
   { part: 'Dial that is off, its figure', file: 'dial.ts', on: '.pu-dial__figure', keys: null, opens: 'row', tree: DIAL_OFF },
@@ -254,6 +261,9 @@ const STAGES: Stage[] = [
   { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
   { part: 'ToolRail', file: 'foot-row.ts', on: '.pu-toolrail__chip', keys: null, opens: 'name', right: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
   { part: 'ToolRail, beside its tools', file: 'foot-row.ts', on: '.pu-toolrail', keys: null, opens: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
+  { part: 'TransitionLane', file: 'transition-lane.ts', on: '[data-pu-join="a"]', tree: TRANSITIONS },
+  { part: 'TransitionLane, the edge of the one that is chosen', file: 'transition-lane.ts', on: '[data-pu-join="a"] [data-pu-edge]', tree: TRANSITIONS },
+  { part: 'TransitionLane that is only shown, a plain cut', file: 'transition-lane.ts', on: '[data-pu-join="b"]', opens: 'row', tree: TRANSITIONS_SHOWN },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onInput: acts, onCommit: acts }) },
   { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
@@ -330,6 +340,8 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: acts, menu: () => [] } as never, h(Timeline.Ruler)) },
   { part: 'Timeline, its markers only read', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Ruler), h(Markers, MARKS)) },
   { part: 'TabBar, a link, news and a reason', tree: () => h(TabBar, { items: [{ ...PLACE, href: '/a' }, { ...PLACE, id: 'b', badge: 2 }, { ...PLACE, id: 'c', disabled: 'Not now' }], value: 'a', onSelect: acts }) },
+  // None is chosen: one that is goes with a finger that moves on after a hold nothing answered, a tick to each frame.
+  { part: 'TransitionLane, a menu with no lines', tree: () => h(ScenesView, FILM, h(TransitionLane, { ...JOINS, selected: null, onSelect: acts, onJoinsCommit: acts, onCutCommit: acts, menu: () => [] })) },
   { part: 'TurnHandle', tree: () => h('div', { 'data-density': 'touch' }, h(CanvasView, { frame: { width: 100, height: 100 } }, h(TurnHandle, { box: { x: 10, y: 10, w: 50, h: 50 }, onInput: acts, onCommit: acts }))) },
   { part: 'ToolRail, what it is for, a way down and one to take away', tree: () => h(ToolRail, { label: 'Tools', where: PLACE, tools: [{ ...TOOL, tools: [TOOL] }, { ...PLACE, id: 'b', disabled: 'Not now' }, { ...PLACE, id: 'c', tone: 'danger' }], onPick: acts }) },
   { part: 'Timeline, folded', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }], folded: true } as never, h(Timeline.Transport)) },

@@ -2,8 +2,9 @@
 // (Esc cancels, a drag back commits nothing, a key landing on another replaces it), snapping, ⌥ stretching, a scrub
 // with no React render between the press and the release, the keys of the key table, the popover, the menus, virtual
 // rows, and nothing left behind at rest or after unmounting mid-gesture.
-import { dom, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
+import { dom, frame, implicitCapture, key, pointer, wheel } from './dom.test-helper.ts';
 import { cleanup, mount, watchListeners } from './render.test-helper.ts';
+import { withTimers } from './scenes.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadSheets } from '../../scripts/styles/css.ts';
@@ -1321,6 +1322,101 @@ test('H while an arrow is held: the nudge is committed first and the easing is g
   assert.equal(b.t, Math.round((1 + 2 / FPS) * 1e6) / 1e6, 'not taken back to where it was');
   assert.equal(out.steps, 2);
 });
+
+test('two fingers zoom while it plays: a moment given anew leaves the lanes as near as the fingers have them, and it is their zoom that is told', () =>
+  withTimers(async (tick) => {
+    const told: number[] = [];
+    const page = (time: number): ReactNode => h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time, onTime: () => {}, onZoom: (zoom: number) => void told.push(zoom) }, h(Timeline.Ruler), h(Timeline.Playhead));
+    const m = mount(page(0));
+    const [root, sheet, body] = ['.pu-timeline', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
+    let near = 1;
+    for (const n of [1, 2, 3]) {
+      await act(async () => void wheel(body, { ctrlKey: true, deltaY: -20, x: 500, y: 60 }));
+      near *= Math.exp(0.2);
+      m.render(page(n / FPS));
+      const pps = (760 * near - 24) / LENGTH;
+      const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), root.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+      assert.ok(Math.abs(drawn[0] - pps) < 1e-6, `${drawn[0]} px a second for ${pps}`);
+      assert.ok(Math.abs(drawn[1] - (12 + (n / FPS) * pps)) < 1e-6, `the playhead at ${drawn[1]}`);
+    }
+    await tick(200);
+    assert.deepEqual(told.map((zoom) => zoom.toFixed(6)), [near.toFixed(6)]);
+  }));
+
+test('folded in the middle of a pinch, the lanes are back as near as it left them, or as near as the application keeps them', () =>
+  withTimers(async (tick) => {
+    for (const kept of [false, true]) {
+      const told: number[] = [];
+      const page = (folded: boolean, time = 0): ReactNode =>
+        h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time, onTime: () => {}, folded, ...(kept ? { zoom: 1 } : {}), onZoom: (zoom: number) => void told.push(zoom) }, h(Timeline.Ruler), h(Timeline.Playhead));
+      const m = mount(page(false));
+      const body = (): HTMLElement => m.find<HTMLElement>('.pu-timeline__body')!;
+      const pinch = () => act(async () => void wheel(body(), { ctrlKey: true, deltaY: -20 }));
+      await pinch();
+      m.render(page(true));
+      m.render(page(false));
+      m.render(page(false, 1));
+      const pps = (760 * (kept ? 1 : Math.exp(0.2)) - 24) / LENGTH;
+      const drawn = [m.find<HTMLElement>('.pu-timeline__sheet')!.style.getPropertyValue('--pu-timeline-pps'), m.find<HTMLElement>('.pu-timeline')!.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+      assert.ok(Math.abs(drawn[0] - pps) < 1e-6, `${drawn[0]} px a second for ${pps}`);
+      assert.ok(Math.abs(drawn[1] - (12 + pps)) < 1e-6, `the playhead at ${drawn[1]}`);
+      await tick(200);
+      assert.deepEqual(told.map((zoom) => zoom.toFixed(6)), [Math.exp(0.2).toFixed(6)]);
+      // The next begins anew: about the playhead where it stands by then, a second on.
+      await pinch();
+      const next = (760 * (kept ? 1 : Math.exp(0.2)) * Math.exp(0.2) - 24) / LENGTH;
+      assert.ok(Math.abs(body().scrollLeft - (next - pps)) < 0.01, `scrolled to ${body().scrollLeft}`);
+      m.unmount();
+    }
+  }));
+
+test('an application that refuses a zoom, holds it to a limit or takes it late: the lanes are drawn as near as they are given once the pinch ends', () =>
+  withTimers(async (tick) => {
+    const answers: Record<string, (asked: number) => number> = { refused: () => 1, capped: (asked) => Math.min(asked, 1.5), late: () => 1 };
+    for (const [how, answer] of Object.entries(answers)) {
+      let give: (zoom: number) => void = () => {};
+      let asked = 0;
+      const App = (): ReactNode => {
+        const [zoom, setZoom] = useState(1);
+        give = setZoom;
+        return h(Timeline, { length: LENGTH, fps: FPS, rows: ROWS, time: 1, onTime: () => {}, zoom, onZoom: (next: number) => (asked = next, setZoom(answer(next))) }, h(Timeline.Ruler), h(Timeline.Playhead));
+      };
+      const m = mount(h(App));
+      const [root, sheet, body] = ['.pu-timeline', '.pu-timeline__sheet', '.pu-timeline__body'].map((part) => m.find<HTMLElement>(part)!) as [HTMLElement, HTMLElement, HTMLElement];
+      const before = sheet.style.width;
+      const stands = (zoom: number, why: string): void => {
+        const wide = 760 * zoom;
+        const drawn = [sheet.style.getPropertyValue('--pu-timeline-pps'), root.style.getPropertyValue('--pu-timeline-at')].map(parseFloat) as [number, number];
+        assert.ok(Math.abs(drawn[0] - (wide - 24) / LENGTH) < 1e-6 && Math.abs(drawn[1] - (12 + (wide - 24) / LENGTH)) < 1e-6, `${how}, ${why}: ${drawn}`);
+        assert.ok(sheet.style.width.includes(`${wide}px`), `${how}, ${why}: ${sheet.style.width} for ${wide}`);
+      };
+      for (let n = 0; n < 4; n += 1) await act(async () => void wheel(body, { ctrlKey: true, deltaY: -20, x: 500, y: 60 }));
+      stands(asked || Math.exp(0.8), 'under the fingers');
+      await tick(200);
+      assert.ok(Math.abs(asked - Math.exp(0.8)) < 1e-9);
+      stands(answer(asked), 'answered');
+      if (answer(asked) === 1) assert.equal(sheet.style.width, before);
+      // What the pinch was about stays where it was, here the playhead: the lanes go by as much as it is farther along them.
+      const pps = (760 * answer(asked) - 24) / LENGTH;
+      assert.ok(Math.abs(body.scrollLeft - (pps - 736 / LENGTH)) < 0.5, `${how}: scrolled to ${body.scrollLeft}`);
+      if (how === 'late') {
+        act(() => give(asked));
+        stands(asked, 'taken');
+        assert.ok(Math.abs(body.scrollLeft - (760 * (asked - 1)) / LENGTH) < 0.5, `scrolled to ${body.scrollLeft}`);
+        // A zoom of the application's own is about nothing.
+        const at = body.scrollLeft;
+        act(() => give(3));
+        stands(3, 'its own');
+        assert.equal(body.scrollLeft, at);
+      }
+      // The next pinch goes on from what is drawn.
+      const from = how === 'late' ? 3 : answer(asked);
+      await act(async () => void wheel(body, { ctrlKey: true, deltaY: -5, x: 500, y: 60 }));
+      stands(from * Math.exp(0.05), 'the next');
+      await tick(200);
+      m.unmount();
+    }
+  }));
 
 test('a run keeps the key of it that has the keyboard: a zoom that joins it and parts it again leaves focus on that key', async () => {
   const rows = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, t: 0.5 + 1 / FPS } : k)) } : r));

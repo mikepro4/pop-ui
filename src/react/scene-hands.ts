@@ -5,6 +5,7 @@
 // a finger held still lifts the scene under it, and then carries it. Each gesture that begins is told as it goes and
 // ends once, in its last word or in a cancel. Near a side of the view the strip runs on under the hand. All of it is
 // before any click: what is typed elsewhere on the page is kept first, and each begins from the film as it then is.
+import { laneThing, type CutRule } from './film-lane.ts';
 import { lengthWords } from './film-words.ts';
 import { onceLifted, wasAnswered } from './hold.ts';
 import { hasCommand } from './match-keys.ts';
@@ -46,6 +47,8 @@ export type HandsNow = {
   language: string;
   /** The scenes carried when this one is: every chosen one when it is among several, else itself. */
   taken(i: number): readonly number[];
+  /** What a lane over the strip asks of the scenes' ends; null with none. */
+  rule: CutRule | null;
   onPress(i: number, how: PressHow): void;
   /** And let go where it went down: it was not the start of a drag that takes every chosen one along. */
   onStill(i: number): void;
@@ -60,10 +63,13 @@ export type HandsNow = {
   onOrder(ids: readonly string[] | null, carried: readonly number[], gesture: string): void;
 };
 
-/** A length on a frame, as near to `seconds` as it may be: never under a frame nor under the transitions it takes part in. */
-export function lengthOnFrame(scenes: readonly Scene[], i: number, seconds: number, fps: number): number {
+/**
+ * A length on a frame, as near to `seconds` as it may be: never under a frame, nor under the transitions it takes part
+ * in, nor under the fewest frames a lane over the strip leaves it.
+ */
+export function lengthOnFrame(scenes: readonly Scene[], i: number, seconds: number, fps: number, fewest = 0): number {
   const joins = Math.max(scenes[i]?.join ?? 0, scenes[i - 1]?.join ?? 0, 0);
-  const least = Math.max(1, Math.ceil(joins * fps - 1e-6));
+  const least = Math.max(1, fewest, Math.ceil(joins * fps - 1e-6));
   return Math.max(least, Math.round(seconds * fps)) / fps;
 }
 
@@ -169,9 +175,11 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
     // The end in hand is where the next scene comes in: before its own last moment, by what of it is under that one.
     const start = (camera.axis.starts[g.scene] ?? 0) - (camera.drawn[g.scene]?.under ?? 0);
     const under = start + g.from + (sheetX(at) - g.startX) / g.pps;
-    const asked = snapped(under, { what: 'cut', scene: g.id, pps: g.pps, px: (other) => Math.abs(other - under) * g.pps }, at) - start;
+    const own = snapped(under, { what: 'cut', scene: g.id, pps: g.pps, px: (other) => Math.abs(other - under) * g.pps }, at);
+    // Where the application's own snapping leaves it alone, a lane over the strip may have something for it to land on.
+    const asked = (own === under && now.rule ? now.rule.lands(g.scene, under, { pps: g.pps, keys: at }) : own) - start;
     // A length between two frames is left as it is until the hand asks for another frame.
-    const next = Math.round(asked * now.fps) === Math.round(g.from * now.fps) ? g.from : lengthOnFrame(now.scenes, g.scene, asked, now.fps);
+    const next = Math.round(asked * now.fps) === Math.round(g.from * now.fps) ? g.from : lengthOnFrame(now.scenes, g.scene, asked, now.fps, now.rule?.least(g.scene));
     if (next === g.at) return;
     g.at = next;
     drawLength(g);
@@ -265,8 +273,9 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
   const isMoment = (p: Press): boolean => p.ruler || (p.finger && !p.lifted);
   /** Let go where it went down. */
   const tap = (p: Press, at: DragAt): void => {
-    // A hold has opened a menu: held this long it is no press on the strip, whoever answered it.
-    if (wasAnswered(p.pointer)) return;
+    // A hold has opened a menu: held this long it is no press on the strip, whoever answered it. Nor is a tap on what a
+    // lane draws over it.
+    if (wasAnswered(p.pointer) || laneThing(p.on)) return;
     const under = camera.under(sheetX(at));
     const scene = keepFirst(p.on, p.finger ? under.i : p.scene);
     if (scene < 0) return;

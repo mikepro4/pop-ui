@@ -21,6 +21,7 @@ import { CommandPalette } from './command-palette.ts';
 import { Confirm } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { CurvesView } from './curves-view.ts';
 import { Dialog } from './dialog.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
@@ -46,6 +47,7 @@ import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ToolRail } from './tool-rail.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -99,6 +101,7 @@ const STAGES: Stage[] = [
   { part: 'StaggerPad, its curve', files: ['stagger-pad.ts'], at: '.pu-staggerpad .pu-bezierpad__handle', menu: '.pu-staggerpad .pu-bezierpad__pad', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
   { part: 'CurveEditor', files: ['curve-editor.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop }) },
   { part: 'CurveEditor, its ground', files: ['curve-editor.ts'], at: '.pu-curves [data-pu-key]', menu: '.pu-curves__svg', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, onCommit: noop }) },
+  { part: 'CurvesView in a Timeline', files: ['curve-editor.ts', 'timeline.ts', 'transport.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1.5, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }] } as never, h(Timeline.Ruler), h(Timeline.Transport, { playing: false, onPlay: noop, loop: false, onLoop: noop }), h(CurvesView, { tracks: TRACKS, defaultSelected: ['b'], onCommit: noop })) },
   { part: 'Timeline, a key', files: ['timeline-lines.ts', 'timeline.ts'], at: '[data-pu-key="b"]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], defaultSelected: ['b'], onKeysCommit: noop } as never) },
   { part: 'Timeline, a lane', files: ['timeline-lines.ts'], at: '[data-pu-key="b"]', menu: '[data-pu-lane]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop } as never) },
   { part: 'Timeline, a bar', files: ['timeline-lines.ts'], at: '[data-pu-key="b"]', menu: '[data-pu-bar]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [BAR, { kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' })] } as never) },
@@ -124,6 +127,7 @@ const STAGES: Stage[] = [
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'ScenesView in a Timeline', files: ['scenes-view.ts', 'timeline.ts'], keyboard: true, at: '.pu-scenes__strip', tree: () => h(Timeline, { length: 3, fps: 24, time: 1, onTime: noop, rows: [] }, h(ScenesView, FILM)) },
   { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
+  { part: 'TransitionLane', files: ['transition-lines.ts'], menuOnly: true, keyboard: true, at: '[data-pu-join="a"]', tree: () => h(ScenesView, FILM, h(TransitionLane, { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit: noop, onCutCommit: noop, onPlay: noop })) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'Chat', files: ['chat.ts', 'chat-parts.ts'], at: '.pu-chat .pu-composer__input', menu: '.pu-chat__head', tree: () => chat() },

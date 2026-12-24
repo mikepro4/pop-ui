@@ -1,6 +1,6 @@
 'use client';
 // One tooltip for the whole strip: what a scene or an act has no room to write, said whole after a rest of the pointer
-// on it. One, and not one for each: a film has hundreds of them.
+// on it. One, and not one for each: a film has hundreds of them. What stands over the strip has another, of its own.
 import { createElement as h, useEffect, useRef, useState, type CSSProperties, type JSX, type RefObject } from 'react';
 import { Tooltip } from './tooltip.ts';
 import { useLatest } from './use-pointer-drag.ts';
@@ -10,6 +10,8 @@ export type TipWords = { label: string; more: readonly string[] };
 
 export type SceneTipProps = {
   area: RefObject<HTMLElement | null>;
+  /** What it is of: a selector. */
+  of: string;
   /** What to say of an element, or null when all of it is written on it. */
   read(element: Element): TipWords | null;
   /** Something is open over the strip: nothing shows. */
@@ -47,7 +49,7 @@ export function SceneTip(props: SceneTipProps): JSX.Element | null {
       }, REST_MS);
     };
     const over = (event: PointerEvent): void => {
-      if (event.pointerType === 'mouse') rest(event.buttons ? null : (event.target as Element).closest('[data-pu-scene], [data-pu-act]'));
+      if (event.pointerType === 'mouse') rest(event.buttons ? null : (event.target as Element).closest(latest.current.of));
     };
     // Pressed, scrolled or left: what it was over is no longer rested on.
     const off = (): void => rest(null);
