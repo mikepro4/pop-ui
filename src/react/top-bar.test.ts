@@ -145,6 +145,9 @@ test('the place takes a press of its own: a button named by its words, a line on
   assert.equal(place.textContent, 'Harbour');
   act(() => place.click());
   same(at[0], place);
+  assert.ok(!place.hasAttribute('aria-haspopup'), 'what it opens is the application’s to say');
+  bar(1440, { onPlace, placeOpens: 'listbox' });
+  assert.equal([...dom.document.querySelectorAll('.pu-topbar__place')].at(-1)!.getAttribute('aria-haspopup'), 'listbox');
   // Shed, and in the phone's form, the first line of the menu presses it, and is given a button that is still there.
   for (const [width, more, button] of [
     [1099, {}, '.pu-topbar__menu'],

@@ -52,7 +52,10 @@ export function HeldValues<T>(props: HeldValuesProps<T>): JSX.Element | null {
     if (!busy) before.current = props.held;
   });
   useBrowserLayoutEffect(() => {
-    if (!inside.current) return;
+    if (!inside.current || root.current?.contains(root.current.ownerDocument.activeElement)) return;
+    // They went with the keyboard on one of them, and nothing says so of a thing that is gone. It is given on once: from
+    // then on where it is is the page's own doing.
+    inside.current = false;
     const to = root.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? focusable();
     const doc = to?.ownerDocument;
     if (!to || (doc?.activeElement && doc.activeElement !== doc.body)) return;

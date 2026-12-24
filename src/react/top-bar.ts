@@ -82,6 +82,8 @@ export type TopBarProps = {
    *  given the button, to open a menu or a list at it. Once the place has left the bar, and in the phone's form, it is
    *  the first line of the main menu, and what is given is that menu's button. */
   onPlace?(button: HTMLElement): void;
+  /** What that press opens, for a reader to say of the button (its aria-haspopup). Left out, nothing is said of it. */
+  placeOpens?: 'menu' | 'listbox' | 'dialog';
   title: string;
   /** Renamed in place (a press on the title): one commit. */
   onRename?(commit: Commit<string>): void;
@@ -191,7 +193,7 @@ function MainMenuButton(props: { logo: ReactNode; label: string; more: string | 
 }
 
 export function TopBar(props: TopBarProps): JSX.Element {
-  const { logo, menu, place, onPlace, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className, form } = props;
+  const { logo, menu, place, onPlace, placeOpens, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className, form } = props;
   const words = useFrameMessages();
   const messages = useMessages();
   const provider = useMenuProvider();
@@ -627,7 +629,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
               Fragment,
               null,
               onPlace
-                ? h('button', { type: 'button', className: 'pu-topbar__place', ...pressKeys, onClick: (event: ReactMouseEvent<HTMLButtonElement>) => onPlace(event.currentTarget) }, place)
+                ? h('button', { type: 'button', className: 'pu-topbar__place', ...pressKeys, 'aria-haspopup': placeOpens, onClick: (event: ReactMouseEvent<HTMLButtonElement>) => onPlace(event.currentTarget) }, place)
                 : h('span', { className: 'pu-topbar__place' }, place),
               h('span', { className: 'pu-topbar__slash', 'aria-hidden': true }, '/'),
             )

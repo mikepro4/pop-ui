@@ -104,7 +104,8 @@ export type TimelineProps = {
   /**
    * Where the peek line stands, over the ruler or the lanes, in seconds: a mouse only, at most once a frame, and only as
    * it changes. null at once as the mouse leaves or a press begins. It draws nothing anew by itself: show the picture of
-   * that moment here, outside React, and put back the playhead's at null.
+   * that moment here, outside React, and put back the playhead's at null. An \`onPeek\` that is taken away while the mouse
+   * rests there hears no null: whoever takes it away puts back the playhead's itself.
    */
   onPeek?(t: number | null): void;
   /** A player's moment (createClock): the playhead follows it without React while it plays. */
