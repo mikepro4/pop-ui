@@ -101,6 +101,9 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
     clearTimeout(timer);
     timer = setTimeout(ended, rest);
   };
+  /** Whether a pointer that comes down says that the press that was stopped is over: it has lifted, or its lift was never heard,
+   *  for its own pointer comes down again or the first of a new touch does. A second finger beside it says nothing. */
+  const isAnew = (at: PointerEvent): boolean => lifted || at.pointerId === press || at.isPrimary;
   const heard = (event: Event): void => {
     const at = event as PointerEvent;
     const { type } = event;
@@ -109,13 +112,13 @@ export function guardPlace(button: Element, stays = false, ms = SECOND_MS): void
       return;
     }
     if (over) {
-      // Another press is one of its own; and what was under way has ended unheard, if its pointer comes down anew.
-      if (type === 'pointerdown' && (lifted || at.pointerId === press)) off();
+      // Another press is one of its own; and what was under way has ended, heard or not (isAnew).
+      if (type === 'pointerdown' && isAnew(at)) off();
       if (type === 'pointerdown' || (type === 'pointerup' && at.pointerId !== press) || (type === 'click' && !byPointer(at))) return;
     }
     if (press !== null) {
-      // The pointer comes down anew: the last press is over, whether its click came or not.
-      if (type === 'pointerdown' && (lifted || at.pointerId === press)) ended();
+      // The last press is over, whether its click came or not.
+      if (type === 'pointerdown' && isAnew(at)) ended();
       else if (type === 'pointerup' && at.pointerId === press) {
         lifted = true;
         endIn(LIFTED_MS);

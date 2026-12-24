@@ -1680,6 +1680,28 @@ test('a press stopped where one stood is stopped wherever it is let go; the next
   undoBoxes();
 });
 
+test('a finger stopped there whose lift is never heard stops no later press: a new touch ends it, a second finger does not', async () => {
+  const undoBoxes = placed({ '.pu-toast': [100, 788, 200, 48] });
+  let pressed = 0;
+  const t = stage({ page: h('button', { id: 'under', onClick: () => void (pressed += 1) }) });
+  const send = (type: string, more: object = {}) => fire(q('#under'), new dom.PointerEvent(type, { ...finger, detail: 1, ...more }));
+  for (const late of [0, 400]) {
+    pressed = 0;
+    t.show({ title: 'A' });
+    await pass(5200);
+    send('pointerdown', { buttons: 1 });
+    await pass(late);
+    send('pointerdown', { buttons: 1, pointerId: 6, isPrimary: false, clientY: 600 });
+    send('click');
+    assert.equal(pressed, 0, `beside it, after ${late} ms`);
+    // Neither has a pointerup, nor a pointercancel.
+    for (const type of ['pointerdown', 'pointerup', 'click']) send(type, { pointerId: 7, clientY: 600 });
+    assert.equal(pressed, 1, `anew, after ${late} ms`);
+    await pass(1000);
+  }
+  undoBoxes();
+});
+
 test('a text under the title is said with it, is part of what is the same line, and makes a toast as tall as it is', async () => {
   const sizes = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, 'offsetHeight');
   Object.defineProperty(dom.HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.matches('.pu-toast') ? (this.hasAttribute('data-text') ? 50 : 36) : 0; } });

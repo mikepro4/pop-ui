@@ -31,7 +31,7 @@ export type EaseRowProps = EaseChoices & {
   houseName?: string;
   /** Draft, and may still change. Of the library it opens, as EaseLibrary's: whether All holds those and the person's own too,
    *  and whether one press on a tile takes it. */
-  shelvesInAll?: boolean;
+  ownInAll?: boolean;
   tapKeeps?: boolean;
   /** The row's name. Default the easing words' easing ("Easing"). */
   label?: string;
