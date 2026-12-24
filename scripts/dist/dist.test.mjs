@@ -1436,9 +1436,10 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     scorePaletteItem: 2250,
-    // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel: 51523
-    // measured. Its ceiling is held close over that, not a tenth.
-    CommandPalette: 53850,
+    // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel; with the
+    // closing with motion of what it opens, and the sections in which nothing can be done put last, 53854 measured. Its ceiling
+    // is held close over that, a hundredth.
+    CommandPalette: 54400,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

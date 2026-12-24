@@ -676,10 +676,10 @@ test('in a low sheet the title, the kinds and the lines are in what scrolls with
       for (const part of ['.pu-librarybrowser__groups', '.pu-librarybrowser__head', '.pu-librarybrowser__scroll', '.pu-librarybrowser__foot']) assert.ok(main.contains(q(part)), `${form}: ${part}`);
       assert.equal(q('.pu-sheet')!.getAttribute('aria-label'), 'Library');
       const done = q('.pu-sheet__done');
-      assert.equal(done !== null, form === 'popover', 'a turned popover has no grabber: it is closed by its Done');
-      assert.equal(q('.pu-sheet')!.getAttribute('data-side'), done ? 'end' : null, 'and it stands at the side');
-      if (done) press(done);
-      assert.deepEqual(g.opens, done ? [false] : []);
+      assert.ok(done, `${form}: closed by its Done, as every sheet is`);
+      assert.equal(q('.pu-sheet')!.getAttribute('data-side'), form === 'popover' ? 'end' : null, 'a popover stands at the side');
+      press(done);
+      assert.deepEqual(g.opens, [false]);
     });
   for (const form of ['window', 'popover'] as const)
     tall(844, () => {
@@ -688,9 +688,9 @@ test('in a low sheet the title, the kinds and the lines are in what scrolls with
       assert.ok(!q('.pu-librarybrowser__body')!.hasAttribute('data-low'));
       assert.ok(q('.pu-sheet__head') !== null && q('.pu-librarybrowser__titlerow') === null);
       const done = q('.pu-sheet__head .pu-sheet__done');
-      assert.equal(done !== null, form === 'popover', 'a popover has its Done in the head');
-      if (done) press(done);
-      assert.deepEqual(g.opens, done ? [false] : []);
+      assert.ok(done, `${form}: its Done is in the head`);
+      press(done);
+      assert.deepEqual(g.opens, [false]);
     });
 });
 

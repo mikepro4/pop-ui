@@ -523,8 +523,8 @@ test('an overlay that says a press beside it leaves it open, as a palette does, 
         }
         once(chips().at(-1)!);
         assert.deepEqual(g.groups, ['hard'], `${where}: a chip`);
-        const closes = by === 'mouse' ? q('.pu-librarybrowser [aria-label="Close"], .pu-popover__head button')! : form === 'popover' ? q('.pu-sheet__done')! : null;
-        if (closes) once(closes);
+        const closes = by === 'mouse' ? q('.pu-librarybrowser [aria-label="Close"], .pu-popover__head button')! : q('.pu-sheet__done')!;
+        once(closes);
         // The dimmed page round the window, or behind the sheet: a popover has none.
         const dim = by === 'touch' ? q('.pu-sheet__scrim')! : form === 'window' ? q('.pu-librarybrowser')! : null;
         if (dim) once(dim);

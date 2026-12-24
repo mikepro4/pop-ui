@@ -38,7 +38,7 @@ export const SPEC: Spec = {
     { part: 'Details', measure: 'In place of the grid: Back, where the item is from and its bookmark; the item large (16:9, radius 10) from renderDetails or renderPicture, its name, its text and facts, then `renderMore`', note: 'What can be done with it stands at the end of the foot: More like it, your `actions`, and Add with ↵' },
     { part: 'Foot', measure: 'At least 40 px: your `foot` at the start, the keys at the end (↵ Add, Space Details, Esc Close) in the window form at a desk' },
     { part: 'Popover', measure: 'form="popover": 320 px beside `anchor`: the title when given, the search, the kinds as chips, cards two a row, your `foot`' },
-    { part: 'Touch', measure: 'A Sheet, full or half: the kinds as a sideways row of chips, cards two a row (a list one), a tap shows the details, Add there' },
+    { part: 'Touch', measure: 'A Sheet, full or half: the kinds as a sideways row of chips, cards two a row (a list one), a tap shows the details, Add there; Done at the end of its head' },
   ],
   api: `import type { JSX, ReactElement, ReactNode, RefObject } from 'react';
 // IconComponent: see Icons.
@@ -441,8 +441,9 @@ function AddShapes({ shapes, add }: { shapes: readonly Shape[]; add: (shape: Sha
   ],
   touch: [
     'A Sheet that opens full, on its title and not in the search, so the keyboard stays down: the kinds as a sideways row of 44 px chips over the search, cards two a row, a tap shows the details with the item large, Add (44 px) there.',
+    'Done at the end of its head closes it (onOpenChange(false, "button")), and so do a pull down, a press on the dimmed page and the system’s Back.',
     'With tap="add" a tap adds at once; the details are under a tap on the name and in the menu.',
-    'In a sheet lower than 480 px (a phone turned) the title, the kinds and the chips scroll away with the grid; the search stays.',
+    'In a sheet lower than 480 px (a phone turned) the title with Done, the kinds and the chips scroll away with the grid; the search stays.',
     'Live: only the details’ picture (no hover); the grid is stills.',
     'A long press on a card opens its menu as a sheet of lines.',
   ],

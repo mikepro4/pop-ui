@@ -263,6 +263,18 @@ test('what stands there is left out below by what it is, and not by its id: a pa
   assert.deepEqual(sections.map(({ title, rows }) => [title, ...rows.map(({ label }) => label)]), [['Recent', 'home'], ['Pages', 'Home']]);
 });
 
+test('asked the same words again the sections stand as they stood, whatever has come on or gone off; one that was not there stands under them', () => {
+  const off = (id: string): Part<Findable> => ({ ...part(id, []), rows: [row(`Row ${id}`, { disabled: true })] });
+  const on = (id: string, more?: Partial<Part<Findable>>): Part<Findable> => part(id, [`Row ${id}`], more);
+  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were }).map(({ id }) => id).join('');
+  for (const typed of ['', 'row']) {
+    assert.equal(order([off('A'), on('B'), on('C')], [], typed), 'BCA');
+    assert.equal(order([on('A'), off('B'), on('C')], ['B', 'C', 'A'], typed), 'BCA');
+    assert.equal(order([on('N'), on('A'), on('B'), on('C')], ['B', 'C', 'A'], typed), 'BCAN');
+    assert.equal(order([on('N'), on('A', { came: 2 }), on('B', { came: 1 }), part('W', null, { came: Infinity })], ['B', 'A'], typed), 'BANW');
+  }
+});
+
 test('what was run lately is held to six, off ones last; and is not moved by a source that comes late', () => {
   const commands = part('Commands', ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'], { commands: true });
   const off = { ...commands, rows: commands.rows!.map((one) => (one.label === 'One' ? { ...one, disabled: true } : one)) };
@@ -296,4 +308,15 @@ test('once a row is taken by hand what stood down to it stays: what a source say
 test('a section with nothing in it is not there', () => {
   assert.deepEqual(stood([part('Commands', ['Lock']), part('Pages', ['Home'])], { typed: 'zz' }), []);
   assert.deepEqual(stood([part('Pages', [])]), []);
+});
+
+test('a section in which nothing can be done stands after those in which something can, in the order it came among its like; what comes late is under it still', () => {
+  const off = (one: Part<Findable>): Part<Findable> => ({ ...one, rows: one.rows!.map((r) => ({ ...r, disabled: 'Choose a layer first' })) });
+  const [edit, arrange, view, file] = [part('Edit', ['Duplicate', 'Delete']), part('Arrange', ['Bring forward']), part('View', ['Grid']), part('File', ['Export'])];
+  assert.deepEqual(stood([off(edit), off(arrange), view, file]), ['View: Grid', 'File: Export', 'Edit: Duplicate, Delete', 'Arrange: Bring forward']);
+  const some = { ...edit, rows: edit.rows!.map((r, i) => (i ? r : { ...r, disabled: true })) };
+  assert.deepEqual(stood([some, view]), ['Edit: Delete, Duplicate', 'View: Grid'], 'one row that can be run is enough');
+  assert.deepEqual(stood([off(edit), off(arrange)]), ['Edit: Duplicate, Delete', 'Arrange: Bring forward']);
+  assert.deepEqual(stood([off(view), part('Pages', ['Grids'])], { typed: 'grid' }), ['Pages: Grids', 'View: Grid'], 'with words too');
+  assert.deepEqual(stood([off(edit), part('Pages', ['Home'], { came: 1 })]), ['Edit: Duplicate, Delete', 'Pages: Home'], 'nothing that stands is moved by what comes late');
 });

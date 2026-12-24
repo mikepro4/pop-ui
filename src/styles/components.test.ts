@@ -139,12 +139,16 @@ test('a menu’s sheet going down keeps its scrim under the finger: a quick seco
   assert.equal(decl('.pu-sheet-layer[data-closing] > .pu-sheet__scrim:has(+ .pu-sheetmenu-sheet)', 'pointer-events'), 'auto');
 });
 
-test('in a contrast theme a disabled line of the sheet of lines is GrayText, its reason too', () => {
+test('in a contrast theme a disabled line of a menu, and of its sheet, is GrayText, with all that has an ink of its own in it', () => {
   const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
   const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled]'), 'GrayText');
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why'), 'GrayText', 'the reason does not keep its own ink');
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more'), 'GrayText', 'nor what it does');
+  for (const [menu, parts] of [
+    ['.pu-menu', ['icon', 'mark', 'keys', 'hint', 'more']],
+    ['.pu-sheetmenu', ['icon', 'mark', 'why', 'more']],
+  ] as const) {
+    assert.equal(colour(`${menu}__line[aria-disabled]`), 'GrayText');
+    for (const part of parts) assert.equal(colour(`${menu}__line[aria-disabled] ${menu}__${part}`), 'GrayText', `${menu}: ${part}`);
+  }
 });
 
 test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {
@@ -401,4 +405,17 @@ test('a sheet and its title take the keyboard only to hold it: neither draws a r
     blocks.find((b) => b.file === 'components/sheet.css' && b.path.at(-1) === '&:focus-visible' && b.path.at(-2) === of)?.decls.find((d) => d.prop === 'box-shadow')?.value;
   assert.equal(held('.pu-sheet'), 'var(--pu-shadow-sheet)');
   assert.equal(held('.pu-sheet__title'), 'none');
+});
+
+test('a line that would delete and cannot now is in the disabled ink, as every line that is off: in a menu, its sheet and the palette', () => {
+  const within = (line: string): Block[] => blocks.filter((b) => b.path.includes(line));
+  for (const line of ['.pu-menu__line', '.pu-sheetmenu__line']) {
+    const red = within(line).filter((b) => b.decls.some((d) => d.prop === 'color' && d.value === 'var(--pu-danger)'));
+    assert.equal(red.length, 2, `${line}: its words and its icon`);
+    for (const b of red) assert.ok(b.path.includes('&[data-danger]:not([aria-disabled])'), b.path.join(' > '));
+  }
+  // As many classes in each, so the later wins.
+  const row = within('.pu-command__row').map((b) => b.prelude);
+  const [red, off] = [row.findIndex((p) => p.startsWith('&[data-danger]')), row.findIndex((p) => p.startsWith('&[aria-disabled]'))];
+  assert.ok(red >= 0 && off > red);
 });

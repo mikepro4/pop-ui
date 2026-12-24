@@ -447,8 +447,8 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         modal: true,
         title: low ? undefined : title,
         label: name,
-        // Picking one thing beside a page: turned, it stands at the side, and its Done is in the head.
-        ...(form === 'popover' ? { side: 'auto' as const } : { done: false as const }),
+        // Picking one thing beside a page: turned, it stands at the side.
+        ...(form === 'popover' ? { side: 'auto' as const } : {}),
         className: 'pu-librarybrowser-sheet',
         children: open ? createElement(Browse<T>, { props, words, touch, form, low, title, close, chosen, backRef, onDetails }) : null,
       })),
@@ -1492,18 +1492,16 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         { className: 'pu-librarybrowser__titlerow' },
         createElement('span', null),
         createElement('h2', { className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, b.title),
-        form === 'popover'
-          ? createElement('button', {
-              type: 'button',
-              className: 'pu-sheet__done',
-              ...pressKeys,
-              // As the sheet's own Done: what is being typed is left first, so it is kept.
-              onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-                leaveFocus(event.currentTarget.closest<HTMLElement>('.pu-sheet'));
-                b.close('button');
-              },
-            }, doneWord)
-          : createElement('span', null),
+        createElement('button', {
+          type: 'button',
+          className: 'pu-sheet__done',
+          ...pressKeys,
+          // As the sheet's own Done: what is being typed is left first, so it is kept.
+          onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+            leaveFocus(event.currentTarget.closest<HTMLElement>('.pu-sheet'));
+            b.close('button');
+          },
+        }, doneWord),
       )
     : null;
 
