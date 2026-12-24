@@ -21,12 +21,14 @@ export const SPEC: Spec = {
   ],
   api: `import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from 'react';
 // LabelLook, LookColour: see Look.
+// LookStates: see LookStates.
 // RenderProp: see Value.
 
 export function Plate(props: PlateProps): JSX.Element;
 
 export type PlateProps = Omit<HTMLAttributes<HTMLElement>, 'children' | 'style'> & {
-  look: LabelLook;
+  /** One look, or a look with its states: as a button or a link it then shows each of them as it is in it. */
+  look: LabelLook | LookStates;
   /** The colour it sits on, against which its hover, its press and its focus outline are worked out. Default the theme's. */
   ground?: LookColour;
   children?: ReactNode;
@@ -43,6 +45,7 @@ export type PlateProps = Omit<HTMLAttributes<HTMLElement>, 'children' | 'style'>
     'The border and the ring are masked lines: even all the way round, following the corners, over glass as over a colour; never a line along one edge.',
     'A line is at least 1 px wide: at 14 px words a border of 0.03 em would be 0.4 px, and a straight edge that thin vanishes while its curves still show.',
     'Glass blurs only what is under the plate: a picture, a film, a page. Over a plain ground it shows its tint and nothing more.',
+    'Given a look with its states (LookStates) it is drawn as at rest, and as a button or a link in the state it is in.',
     'It has no state and takes no press of its own. Drawn as a button or a link (render) it has a Label’s hover, press, focus outline and 40% when off, worked out from the look and `ground`; for words that are pressed use Label.',
     'Never: a canvas, a WebGL context or a picture file; a shadow by default (a plate lies flat unless the look says it floats).',
   ],
@@ -81,5 +84,5 @@ export type PlateProps = Omit<HTMLAttributes<HTMLElement>, 'children' | 'style'>
     { do: 'Draw a card, a price box or a callout on a Plate when it should share a label’s look.', dont: 'Draw a plate with a canvas to get a gradient border: the mask does it in CSS.' },
     { do: 'Put glass over a picture that is dark or light enough under the words.', dont: 'Rely on glass to make words readable over a busy picture: it only blurs it.' },
   ],
-  size: 5585,
+  size: 5978,
 };

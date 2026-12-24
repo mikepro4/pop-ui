@@ -587,7 +587,7 @@ test('looks, from dist: they are read, checked and written with no page and no R
   assert.match(html, /<a class="pu-plate pu-label"[^>]* href="\/start"/);
   const states = { rest: look, hover: { ink: '#ffe9a8' } };
   assert.deepEqual(draft.readLookStates(JSON.stringify(states)).states, states);
-  assert.match(draft.lookStatesCss(states, '#ffffff', 'buy'), /\.buy:is\(button, a\):hover[^{]*\{\n {2}--pu-plate-ink: #ffe9a8;/);
+  assert.match(draft.lookStatesCss(states, '#ffffff', 'buy'), /\.buy:is\(button, a\):hover[^{]*\{\n {4}--pu-plate-ink: #ffe9a8;/);
   const byHand = renderToString(h('div', null, h(draft.LookTiles, { label: 'Look', items: draft.PLAIN_LOOKS, sample: 'Save', value: 'ink', onCommit() {} }), h(draft.LookEditor, { value: states, onCommit() {} })));
   assert.match(byHand, /class="pu-looktiles__look"/);
   assert.match(byHand, /class="pu-lookeditor__picture" role="img" aria-label="Look, at rest"/);

@@ -72,8 +72,10 @@
     transition: --pu-plate-step var(--pu-duration-fast, 140ms) ease-out, scale var(--pu-duration-press, 90ms) ease-out;
   }
 
-  .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
-    --pu-plate-step: var(--pu-plate-hover);
+  @media (hover: hover) {
+    .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+      --pu-plate-step: var(--pu-plate-hover);
+    }
   }
 
   .pu-plate:is(button, a):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
@@ -109,5 +111,39 @@
     .pu-plate::after {
       display: none;
     }
+  }
+}
+
+/*
+ * A plate whose look has states holds, in each property that differs, a value for every one of them (stateVars): the one
+ * whose mark is `initial` is read, and an empty mark leaves its value out. Not in PLATE_RULES: lookStatesCss writes a
+ * page's states as rules.
+ */
+
+@layer pop-ui.components {
+  .pu-plate {
+    --pu-plate-at-rest: initial;
+    --pu-plate-at-hover: ;
+    --pu-plate-at-press: ;
+    --pu-plate-at-off: ;
+  }
+
+  /* Where a pointer can rest: what a finger tapped would keep the state until it taps elsewhere. */
+  @media (hover: hover) {
+    .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+      --pu-plate-at-rest: ;
+      --pu-plate-at-hover: initial;
+    }
+  }
+
+  .pu-plate:is(button, a):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+    --pu-plate-at-rest: ;
+    --pu-plate-at-hover: ;
+    --pu-plate-at-press: initial;
+  }
+
+  .pu-plate:is(:disabled, [aria-disabled="true"]) {
+    --pu-plate-at-rest: ;
+    --pu-plate-at-off: initial;
   }
 }
