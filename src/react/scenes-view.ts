@@ -65,7 +65,7 @@ export type ScenesViewProps = {
    * than its scenes together by every one of them, and the strip, its ruler, the map and every moment told are that film's.
    * A scene then holds the strip up to where the next comes in; its own length is still all of it. A `join` counts for at
    * most half the shorter of its two scenes, as a transition's chip does (`joinMost`), and a scene is made no shorter than
-   * twice its own. Default: they stand one after the other, and a `join` only keeps a scene from being made too short.
+   * twice its transitions. Default: they stand one after the other, and a `join` only keeps a scene from being made too short.
    */
   overlap?: boolean;
   /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */

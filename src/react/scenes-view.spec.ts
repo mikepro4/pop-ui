@@ -103,8 +103,9 @@ export type ScenesViewProps = {
   /**
    * The scenes run into one another: each \`join\` is a stretch where the next scene is already there, so the film is shorter
    * than its scenes together by every one of them, and the strip, its ruler, the map and every moment told are that film's.
-   * A scene then holds the strip up to where the next comes in; its own length is still all of it. Default: they stand one
-   * after the other, and a \`join\` only keeps a scene from being made too short.
+   * A scene then holds the strip up to where the next comes in; its own length is still all of it. A \`join\` counts for at
+   * most half the shorter of its two scenes, as a transition's chip does (\`joinMost\`), and a scene is made no shorter than
+   * twice its transitions. Default: they stand one after the other, and a \`join\` only keeps a scene from being made too short.
    */
   overlap?: boolean;
   /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */
@@ -336,7 +337,7 @@ type Lasting = {
     'The film’s ruler and the playhead are read through each scene’s own scale (filmX, filmT), so a widened scene keeps its true time where time is read; the Timeline’s length and time stay the open scene’s, and the flag says the film’s moment.',
     'A press on a tile opens its scene (onOpen) and leaves the strip where it is; ⇧ Click chooses every scene up to it and ⌘ Click adds or takes one (onSelect), and the side says how many and how long. A scrub on the film’s ruler crosses scenes, told by onTimeInput in seconds of the film; on release the scene it stops in is opened first, then the Timeline’s onTime gives the moment in that scene, on a frame.',
     'An act pressed fits it to the view: the zoom that makes its scenes fill the lanes, its first scene at the start; a zoom is never history. Acts change nothing that plays: they are how a long film is held.',
-    'With overlap, each `join` is a stretch where the next scene is already there: the strip, its ruler, the map and every moment told are those of the film as it plays, shorter by every one of them. Without it the scenes stand one after the other, and a `join` only keeps a scene from being made too short.',
+    'With overlap, each `join` is a stretch where the next scene is already there: the strip, its ruler, the map and every moment told are those of the film as it plays, shorter by every one of them. A `join` counts for at most half the shorter of its two scenes, as on a TransitionLane’s chip, and a scene’s end stops at twice its transition. Without it the scenes stand one after the other, and a `join` only keeps a scene from being made too short.',
     'A TransitionLane as its child stands over the seams of the strip; with a tempo it sets each cut against the beat, and a cut moved near a beat lands on it.',
     'Find: digits are the scene of that number, words dim every scene whose name does not hold them all; ↵ goes to the first kept, or to the one ↑ ↓ reached; Esc empties the field and gives the keyboard to the strip. What is typed there reaches no key of the page.',
     'With onLengthCommit a tile’s end drags its scene’s length on frames: onLengthInput each frame, one onLengthCommit on release (gesture "drag:n", label messages.scenes.sceneLength); the scenes after it move with it; Esc cancels. No scene goes under a frame, nor under the transitions at its ends.',
