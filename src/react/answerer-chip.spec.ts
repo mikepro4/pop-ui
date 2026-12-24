@@ -41,12 +41,6 @@ export type AnswererChipProps = {
   side?: Side;
   ref?: Ref<HTMLElement>;
 };`,
-  example: `function WhoAnswers({ state }: { state: AnswererState }) {
-  return (
-    <AnswererChip name="Ada" detail="Large model" state={state}
-      sheet={<p>Answers on this computer. Change the model here.</p>} />
-  );
-}`,
   contract: [
     'The chip always names who answers (`name`); the detail or the state word follows it and is cut first.',
     'Each state has one dot and one word (messages.chat.answerer): connected and working show the detail instead of a word; the others show their word (“Connecting…”, “Not connected”, “Update needed”, “Offline”).',

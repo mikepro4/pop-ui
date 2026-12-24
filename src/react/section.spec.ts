@@ -56,20 +56,6 @@ export type SectionProps = {
     open: boolean;
   }>;
 };`,
-  example: `function Groups() {
-  const [glow, setGlow] = useState(20);
-  const [shadow, setShadow] = useState(0);
-  return (
-    <Section.Group>
-      <Section title="Glow" hint={glow + ' px'}>
-        <ValueRow label="Spread" unit="px" value={glow} min={0} max={100} step={1} resetValue={20} onInput={setGlow} onCommit={(c) => setGlow(c.value)} />
-      </Section>
-      <Section title="Shadow" hint={shadow ? shadow + ' px' : 'Off'} defaultOpen={false}>
-        <ValueRow label="Drop" unit="px" value={shadow} min={0} max={100} step={1} resetValue={0} onInput={setShadow} onCommit={(c) => setShadow(c.value)} />
-      </Section>
-    </Section.Group>
-  );
-}`,
   contract: [
     'The whole head (but its actions) is the toggle. A press folds or opens; ⌥ with a click folds or opens every section of its Section.Group to match (alone, just this one).',
     'Controlled by open and onOpenChange, or uncontrolled by defaultOpen; storageKey remembers a person’s choice on this device (localStorage) and, uncontrolled, applies it after the first paint so the server’s markup and the first client render agree.',

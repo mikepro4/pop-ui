@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { BUDGETS, faults, still } from '../pages.mjs';
+import { readStages, startCode } from '../stages.mjs';
 import { keysIn, ListPage, PartPage } from './part-page.ts';
 import { jobOf, pageOf, shortOf } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
@@ -13,6 +14,7 @@ import { llmsOf, twinOf } from './twin.ts';
 
 const parts = await findParts();
 const setup = readSetup();
+const { stages } = await readStages(parts);
 
 /** A page's words alone, without its marks and with every space one. */
 const plain = (html: string): string =>
@@ -29,7 +31,8 @@ function toldBy(value: unknown, key = ''): string[] {
 test('a page and its twin each say everything its spec says, and nothing is left unfilled', () => {
   assert.ok(parts.length > 100);
   for (const part of parts) {
-    const page = pageOf(part, parts);
+    const stage = stages.get(part.slug);
+    const page = pageOf(part, parts, stage && startCode(stage));
     const html = plain(renderToString(createElement(PartPage, { page })));
     const twin = plainText(twinOf(page, setup));
     for (const said of toldBy(part.spec).map(plainText)) {
@@ -73,9 +76,10 @@ test('keys are parted from the words between them', () => {
   assert.deepEqual(keysIn('⌥ Drag handle'), [{ keys: '⌥' }, { word: 'Drag' }, { word: 'handle' }]);
 });
 
-test('a page that is read runs nothing of Next’s, and keeps its own script and its styles', () => {
+test('what Next would run is taken out of a page, and kept apart in its order for a page with a stage', () => {
   const page = '<head><link rel="preload" as="script" href="/_next/a.js"/><link rel="stylesheet" href="/_next/a.css"/><script src="/first.js"></script><script src="/_next/a.js" async=""></script></head><body><p>a</p><script>one()</script><script id="x">two("$&")</script></body>';
-  assert.equal(still(page), '<head><link rel="stylesheet" href="/_next/a.css"/><script src="/first.js"></script></head><body><p>a</p></body>');
+  assert.deepEqual(still(page), { html: '<head><link rel="stylesheet" href="/_next/a.css"/><script src="/first.js"></script></head><body><p>a</p></body>', inline: 'one();\ntwo("$&")', files: ['/_next/a.js'] });
+  assert.deepEqual(still('<script src="/_next/old.js" noModule=""></script>').files, []);
 });
 
 test('a page that must not go out is stopped, and told why', () => {
@@ -91,6 +95,7 @@ test('a page that must not go out is stopped, and told why', () => {
   assert.match(said(page('<img src="/a.png">')), /picture/);
   assert.match(said(page('<p>Its size is undefined</p>')), /undefined/);
   assert.match(said(page('<pre>Default 100 (an estimate)</pre>')), /of itself/);
+  assert.match(said(page('', '<meta name="robots" content="noindex"/><meta name="later" content="/a.js /large.js"/>')), /it costs .* in 3 requests/);
   assert.match(said(page('<script src="/gone.js"></script>')), /does not have/);
   assert.match(said(page('<script src="/large.js"></script>')), /it costs/);
   assert.match(said(page(Array.from({ length: BUDGETS.reading.requests }, (_, i) => `<script src="/${i}.js"></script>`).join(''))), /in 21 requests/);

@@ -76,16 +76,6 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   onLift?(): void;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function OneRow() {
-  const [node, setNode] = useState<LayerNode>({ id: 'title', kind: 'text', name: 'Title', marks: { keyed: true } });
-  return (
-    <div role="tree" aria-label="Layers">
-      <LayerRow node={node} kind={{ name: 'Text', icon: TextIcon, hue: 1 }} depth={0} level={1} setSize={1} posInSet={1} focused
-        onEye={() => setNode((now) => ({ ...now, hidden: !now.hidden }))}
-        onLock={() => setNode((now) => ({ ...now, locked: !now.locked }))} />
-    </div>
-  );
-}`,
   contract: [
     'A row draws; the tree decides. Every press goes out through its callbacks, to its Layers or to a tree of your own; the row never changes the node.',
     'The name is cut in the middle by default: the end of a name tells layers apart (“Background light left”, “Background light right”), so it is kept whole and the start gives way; the whole name is the row’s accessible name, and the tooltip of a name of more than 16 letters. While a find marks its words (query), or with nameCut="end", a name gives way at its end.',

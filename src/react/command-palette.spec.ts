@@ -149,21 +149,6 @@ type Findable = {
   words?: string | undefined;
   disabled?: boolean | string | undefined;
 };`,
-  example: `function FindAnything({ registry }: { registry: MenuRegistry }) {
-  const [open, setOpen] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
-  const pages = [
-    { id: 'page-home', label: 'Home', run: () => window.location.assign('/') },
-    { id: 'page-docs', label: 'Docs', run: () => window.location.assign('/docs') },
-  ];
-  return (
-    <CommandPalette open={open} onOpenChange={setOpen} registry={registry} where={{ duplicate: 'Edit' }}
-      recent={recent}
-      onRun={(item) => setRecent([item.id, ...recent.filter((id) => id !== item.id)].slice(0, 5))}
-      sources={[{ id: 'pages', title: 'Pages', find: () => pages }]}
-      trailing={(words) => ({ id: 'docs', label: 'Search the docs for “' + words + '”', run: () => window.location.assign('/docs?q=' + encodeURIComponent(words)) })} />
-  );
-}`,
   contract: [
     'Its commands are the registry’s: each command’s label (worked out for the target), its keys, its icon, enabled and checked, read for the target of the element that had the keyboard when the palette opened (registry.resolve on it, how “keyboard”), or the window’s menu target when nothing had it. That thing is made the selection first, as its own menu does. A command off for that target is listed after the rest, off, its reason on rest; ↵ or a press on it runs nothing and says the reason.',
     'Running a row closes the palette, returns focus to what had it, then runs the row (a command with its target), so a dialog it opens returns focus there; for a second messages.overlays.livesIn(where) is said, and shown where the panel stood, for a command that `where` names. The line that is always last is not told to onRun.',

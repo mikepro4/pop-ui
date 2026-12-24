@@ -70,16 +70,6 @@ export type LongPressOptions = {
 // Not exported: what the types above are made of.
 
 type Kind = 'mouse' | 'pen' | 'touch';`,
-  example: `function LayerName({ name, items }: { name: string; items: readonly MenuEntry[] }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const hold = useLongPress(({ x, y }) => setAt({ x, y }));
-  return (
-    <>
-      <div {...hold.handlers} style={{ userSelect: 'none', WebkitTouchCallout: 'none' }}>{name}</div>
-      {at ? <Menu label={name} anchor={at} open onOpenChange={(open) => !open && setAt(null)} items={items} /> : null}
-    </>
-  );
-}`,
   contract: [
     'A touch or pen press held still (under 8 px) for 450 ms calls onLong once, with the press’s place; `fired` is true until the next press.',
     'A right click (contextmenu from a mouse) calls onLong at once with pointerType mouse, and prevents the browser’s menu. The timer runs for touch and pen only by default (`pointers`), so a mouse held still on a row does not open a menu.',

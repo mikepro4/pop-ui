@@ -120,13 +120,6 @@ type LightsCanvas = {
   clientHeight?: number;
   getContext(kind: '2d'): unknown;
 };`,
-  example: `function Still({ value }: { value: LightsValue }) {
-  return (
-    <div style={{ aspectRatio: '16 / 9' }}>
-      <PlainLights value={value} ratio={16 / 9} label="The ground of the title card" />
-    </div>
-  );
-}`,
   contract: [
     'It draws exactly the field named in its anatomy and nothing else: no engine, shader, noise or grain; worked out by arithmetic alone, so the same value gives the same cells in a page, a worker and Node. A light with a number that is not finite is left out, and said once in development.',
     'It draws after mount into a box of its final size (server markup holds the empty canvas), so nothing jumps and nothing mismatches.',

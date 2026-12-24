@@ -42,20 +42,6 @@ export type TurnHandleProps = {
   /** Its name, and what a commit is called. Default "Turn". */
   label?: string;
 };`,
-  example: `function Turning({ src }: { src: string }) {
-  const [turn, setTurn] = useState(0);
-  const history = useHistory({ keys: true });
-  const box = { x: 380, y: 170, w: 200, h: 200, turn };
-  return (
-    <div style={{ height: 480 }}>
-      <CanvasView label="Poster" frame={{ width: 960, height: 540 }}>
-        <img src={src} alt="" style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, rotate: turn + 'deg' }} />
-        <TurnHandle box={box} onInput={(next) => setTurn(next)} onCancel={(_, back) => setTurn(back)}
-          onCommit={(c) => { setTurn(c.value); history.record(c, setTurn); }} />
-      </CanvasView>
-    </div>
-  );
-}`,
   contract: [
     'A press in a zone and 3 px of travel (8 under a finger) starts a turn about `pivot` (the box’s middle by default): the angle is the turn at the press plus what the pointer has gone round, in whole degrees, unbounded (a full turn and more is kept, never wrapped to 0); ⇧ keeps it to steps of 15° (`step`) from 0, ⌥ to tenths of a degree, both read as it goes.',
     'onInput(turn, gesture) at most once a frame: draw your box by it. One onCommit({ value, from, gesture: "drag:n", label }) on release; a turn that ends where it began commits nothing; Esc, a lost pointer or a second finger: onCancel(gesture, back), `back` the turn to draw again.',

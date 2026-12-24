@@ -145,15 +145,6 @@ export type LookingMessages = {
 };
 
 export const LOOKING_MESSAGES: LookingMessages;`,
-  example: `function Others({ options, show, keep }: { options: readonly RestOption[]; show: (id: string | null) => void; keep: (id: string | null) => void }) {
-  const [kept, setKept] = useState<string | null>(null);
-  return (
-    <RestOptions label="Others like this piece" options={options} kept={kept} layout="tray"
-      onPreview={(o) => show(o ? o.id : kept)}
-      onKeep={(o) => { setKept(o.id); keep(o.id); }}
-      onUnkeep={() => { setKept(null); keep(null); }} />
-  );
-}`,
   contract: [
     'Rest (the pointer moving onto an option, or focus) calls onPreview(option) at once; an option that comes under a pointer lying still is not rested on. Leaving the whole set calls onPreview(null), so moving from one option to the next never flashes the original between them; while the keyboard is on an option, that one is shown again instead.',
     'A press calls onKeep(option, index); a press on the kept one does nothing. Undo this calls onUnkeep. The component never applies anything itself.',

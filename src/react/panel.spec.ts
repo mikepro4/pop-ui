@@ -79,17 +79,6 @@ export type PanelProps = {
   /** Marks of your own, on its element in either of its forms. */
   [mark: \`data-\${string}\`]: string | number | boolean | undefined;
 };`,
-  example: `function LightPanel() {
-  const [glow, setGlow] = useState(0.64);
-  return (
-    <Panel id="light" title="Light" actions={<IconButton icon={ResetIcon} label="Reset the glow" onClick={() => setGlow(0)} />}>
-      <Section title="Glow" hint={glow + ' s'}>
-        <ValueRow label="Glow" unit="s" value={glow} min={0} max={2} step={0.01} resetValue={0}
-          onInput={setGlow} onCommit={(c) => setGlow(c.value)} />
-      </Section>
-    </Panel>
-  );
-}`,
   contract: [
     'A Panel is a region landmark named by its title (or `label`, needed when the head holds tabs); its head’s title is a heading.',
     'The body is its one scroller; the head, `under` and the foot stay put.',

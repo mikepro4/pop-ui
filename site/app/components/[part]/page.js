@@ -1,6 +1,7 @@
 import { createElement as h, Fragment } from 'react';
 import { PartPage } from '../../../src/part-page.ts';
 import { firstSentence } from '../../../src/sections.ts';
+import { LiveStage } from '../../live-stage.js';
 import { made } from '../../made.js';
 
 export const dynamicParams = false;
@@ -18,5 +19,6 @@ export async function generateMetadata({ params }) {
 
 export default async function Part({ params }) {
   const page = await find(params);
-  return h(Fragment, null, h('link', { rel: 'alternate', type: 'text/markdown', href: `/components/${page.slug}.md` }), h(PartPage, { page }));
+  const stage = made().stages[page.slug];
+  return h(Fragment, null, h('link', { rel: 'alternate', type: 'text/markdown', href: `/components/${page.slug}.md` }), h(PartPage, { page, stage: stage && h(LiveStage, { slug: page.slug, name: page.name, ...stage }) }));
 }

@@ -43,14 +43,6 @@ export type BadgeProps = {
   label?: string;
   ref?: Ref<HTMLSpanElement>;
 };`,
-  example: `function ChatTab({ unread }: { unread: number }) {
-  return (
-    <span style={{ position: 'relative' }}>
-      Chat
-      <Badge on count={unread} label={unread + ' unread'} />
-    </span>
-  );
-}`,
   contract: [
     'A badge says; it never acts: no press, no focus, no hover of its own. Something pressable that looks like a badge is a Button or a chip.',
     'The word is in the middle of its pill: equal padding both sides; a dot or a count never takes room at one side of a word.',

@@ -16,7 +16,16 @@
     "checkJs": true,
     "types": ["node"],
     "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@mikepro4/pop-ui/react": ["./src/react/index.ts"],
+      "@mikepro4/pop-ui/draft": ["./src/draft/index.ts"],
+      "@mikepro4/pop-ui/icons": ["./src/icons/index.ts"],
+      "@mikepro4/pop-ui/icons/shapes": ["./src/icons/shapes.ts"],
+      "@mikepro4/pop-ui/lights": ["./src/lights/index.ts"],
+      "@mikepro4/pop-ui/time": ["./src/time/index.ts"]
+    },
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "scripts/**/*", "site/src/**/*", "site/build.mjs", "site/pages.mjs", "site/serve.mjs"]
+  "include": ["src/**/*", "scripts/**/*", "site/src/**/*", "site/stages/**/*", "site/stages.mjs", "site/build.mjs", "site/pages.mjs", "site/serve.mjs"]
 }

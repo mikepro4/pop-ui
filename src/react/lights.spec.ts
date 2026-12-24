@@ -212,14 +212,6 @@ export type PictureMessages = {
 };
 
 export const PICTURE_MESSAGES: PictureMessages;`,
-  example: `function Ground({ start }: { start: LightsValue }) {
-  const [value, setValue] = useState(start);
-  const history = useHistory({ keys: true });
-  return (
-    <Lights value={value} onInput={(v) => setValue(v)} onCancel={(from) => setValue(from)}
-      onCommit={(c) => { setValue(c.value); history.record(c, setValue); }} />
-  );
-}`,
   contract: [
     'Places are the arrangement’s: a light’s x runs from 0 to aspect and y from 0 to 1 in heights of the arrangement; the arrangement covers the frame (scaled by the greater of ratio ÷ aspect and 1, times zoom), turned by turn about its middle and shifted by x and y. The picture and PlainLights read the same geometry.',
     'Every gesture is input and one commit of the whole value: a handle’s drag (Move, Length, Width, Angle, Bend; the whole’s Shift, Zoom, Turn), a number’s change, a list’s line, a tool. onInput(value, gesture) at most once a frame while it goes on (a switch, a menu’s line and a tool give only the commit); onCommit({ value, from, gesture, label }) once, its label the words Undo shows (messages.picture); onCancel(from, gesture) on Esc, a lost pointer, a second finger, or an end where it began.',

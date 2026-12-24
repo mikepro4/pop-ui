@@ -31,16 +31,6 @@ export type RulerProps = {
   format?: 'seconds' | 'timecode';
   onFormat?(format: 'seconds' | 'timecode'): void;
 };`,
-  example: `function Film({ rows }: { rows: readonly TimelineRow[] }) {
-  const [format, setFormat] = useState<'seconds' | 'timecode'>('seconds');
-  const [time, setTime] = useState(0);
-  return (
-    <Timeline length={12} fps={25} tempo={128} time={time} onTime={setTime} rows={rows}>
-      <Timeline.Ruler format={format} onFormat={setFormat} />
-      <Timeline.Playhead />
-    </Timeline>
-  );
-}`,
   contract: [
     'The steps follow the piece’s rate: a major step is the least divisor of the rate whose numbers stand at least 150 px apart, or else the least step of whole seconds that puts them at least 110 px apart; a minor step is the finest divisor of the major that is 5 px wide or more. A rate such as 23.976 is counted as 24.',
     'A press anywhere on the ruler is a scrub of the playhead (Playhead’s contract), the same as a press on the flag.',

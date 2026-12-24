@@ -39,11 +39,12 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** The same on every answer. The site is one origin's files: nothing may frame it, and it loads nothing from elsewhere. */
+/** The same on every answer. The site is one origin's files: nothing may frame it, and it loads nothing from elsewhere.
+ *  `blob:` is for pictures alone: one made in the page itself, a file its reader chose (PictureField) or a drawn cursor (TurnHandle). */
 const ALWAYS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
-  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
   // Kept out of search results until the documentation is launched, the texts for programs as well as the pages.
   'x-robots-tag': 'noindex',

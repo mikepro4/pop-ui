@@ -185,24 +185,6 @@ type SideNavShellApi = {
   /** Folds the side or opens it, as its own button does: kept until the shell's width crosses into another range. */
   fold(folded: boolean): void;
 };`,
-  example: `function App({ children, go }: { children: ReactNode; go: (id: string) => void }) {
-  const [current, setCurrent] = useState<string | null>('home');
-  const visit = (id: string) => { setCurrent(id); go(id); };
-  const places = [{ id: 'home', label: 'Home', icon: HomeIcon }, { id: 'templates', label: 'Templates', icon: GridIcon }];
-  return (
-    <SideNav.Shell phone={<TabBar items={places} value={current} onSelect={visit} />} side={
-      <SideNav label="Studio" current={current} onNavigate={visit}
-        find={{ label: 'Find', onFind: () => go('find') }}
-        groups={[
-          { id: 'places', items: places },
-          { id: 'projects', label: 'Projects', grow: true, add: { label: 'New project', onAdd: () => go('new') },
-            items: [{ id: 'northwind', label: 'Northwind', icon: FolderIcon, count: 42 }] },
-        ]} />
-    }>
-      {children}
-    </SideNav.Shell>
-  );
-}`,
   contract: [
     'SideNav.Shell stands by its own width, never the window’s: the side whole from wholeFrom (1220 px), a rail under it, the phone’s part under phoneUnder (640 px). The stylesheet works it out, so a server’s page is right before a script has run.',
     'A person’s own fold (the fold button, or useSideNavShell().fold) wins until the shell crosses into another range; then the width decides again. folded given forces it.',

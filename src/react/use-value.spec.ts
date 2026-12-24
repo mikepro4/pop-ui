@@ -335,18 +335,6 @@ export type HoldCommitsProps = {
  * does nothing.
  */
 export function keepEdits(page?: Document | undefined): void;`,
-  example: `// A control of your own on the same contract.
-function SizeSlider() {
-  const [size, setSize] = useState(50);
-  const v = useValue({ label: 'Size', value: size, step: 1, min: 0, max: 100, resetValue: 50, unit: 'px',
-    onInput: setSize, onCancel: setSize, onCommit: (c) => setSize(c.value) });
-  return (
-    <div role="slider" tabIndex={0} style={{ touchAction: 'pan-y' }} aria-label="Size"
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={size} aria-valuetext={v.said} {...v.trackProps}>
-      {v.shown}
-    </div>
-  );
-}`,
   contract: [
     'A gesture is many inputs and exactly one commit. onInput(value, gesture) per move; onCommit({ value, from, gesture, label }) once at the end; onCancel(from, gesture) instead of the commit when Esc, pointercancel or a lost capture ends it. A gesture that ends where it began commits nothing.',
     'Gestures: a scrub (press, slop, travel, release); a track drag; one key press, or a held key’s repeats and the arrows held with it (one commit when the last is let go); a typing session (focus to ↵, ⇥ or blur); reset; set; a menu line.',

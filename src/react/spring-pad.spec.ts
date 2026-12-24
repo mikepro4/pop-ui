@@ -68,14 +68,6 @@ export type SpringFacts = {
   within2: number;
   feltShare: number;
 };`,
-  example: `function Bounce({ span }: { span: number }) {
-  const [ease, setEase] = useState<Ease>('spring(0.6, 0.3)');
-  const history = useHistory();
-  return (
-    <SpringPad ease={ease} span={span} onInput={setEase} onCancel={setEase}
-      onCommit={(c) => { setEase(c.value); history.record(c, setEase); }} />
-  );
-}`,
   contract: [
     'The spring is the time model’s: damping ratio ζ = 1 − bounce; in time measured in its settling durations, u is the least root of e^(−u) × min(1 + u, 1 ÷ √(1 − ζ²)) = 0.001 (found by halving, 60 rounds); the free spring is 1 − e^(−uq)(cos(ω q) + (u ÷ ω) sin(ω q)) with ω = (u ÷ ζ)√(1 − ζ²), and 1 − e^(−uq)(1 + uq) when ζ is 1; the thousandth it lacks at q = 1 is carried in as q², so it is exactly 1 at its settling time.',
     'Feels is how long the spring seems to take: felt = settles × 2πζ ÷ u. A person sets Feels and Bounce; the stored spelling is spring(settles, bounce) with settles = felt ÷ (2πζ ÷ u), held to 0.05 to 10 s and written to four decimals by spellSpring, so a felt length set comes back within 0.0001 s times the felt share.',

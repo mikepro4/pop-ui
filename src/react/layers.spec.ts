@@ -233,35 +233,6 @@ export type LayerFlag = {
 };
 
 export const LAYERS_MESSAGES: LayersMessages;`,
-  example: `const place = (nodes: readonly LayerNode[], places: readonly LayerPlace[]): LayerNode[] => {
-  const taken = new Map<string, LayerNode>();
-  const take = (list: readonly LayerNode[]): LayerNode[] => list.flatMap((n) =>
-    places.some((p) => p.id === n.id) ? (taken.set(n.id, n), []) : [n.children ? { ...n, children: take(n.children) } : n]);
-  const put = (list: readonly LayerNode[], parent: string | null): LayerNode[] => {
-    const out = list.map((n) => (n.children ? { ...n, children: put(n.children, n.id) } : n));
-    for (const p of places) if (p.parent === parent) out.splice(p.index, 0, taken.get(p.id)!);
-    return out;
-  };
-  return put(take(nodes), null);
-};
-const change = (nodes: readonly LayerNode[], id: string, to: Partial<LayerNode>): LayerNode[] =>
-  nodes.map((n) => ({ ...n, ...(n.children && { children: change(n.children, id, to) }), ...(n.id === id && to) }));
-
-function LayersPanel({ start, kinds }: { start: readonly LayerNode[]; kinds: Readonly<Record<string, LayerKind>> }) {
-  const [nodes, setNodes] = useState(start);
-  const [selected, setSelected] = useState<string[]>([]);
-  const history = useHistory({ keys: true });
-  const move = (places: readonly LayerPlace[]) => setNodes((now) => place(now, places));
-  const hide = (flags: readonly LayerFlag[]) => setNodes((now) => flags.reduce((all, f) => change(all, f.id, { hidden: f.on }), now));
-  return (
-    <Panel id="layers" title="Layers" flush>
-      <Layers nodes={nodes} kinds={kinds} selected={selected} onSelect={setSelected}
-        onRename={(id, c) => { setNodes((now) => change(now, id, { name: c.value })); history.record(c, (name) => setNodes((now) => change(now, id, { name }))); }}
-        onMove={(c) => { move(c.value); history.record(c, move); }}
-        onHide={(c) => { hide(c.value); history.record(c, hide); }} />
-    </Panel>
-  );
-}`,
   contract: [
     'Controlled: nodes and selected come in, and open, find, finding and renaming where you give them (left out, the tree keeps them); every change goes out (onSelect, onOpenChange, onRename, onMove, onHide, onLock, onDelete, onSolo). The tree never keeps a copy of the nodes: a host that ignores a move sees the rows go back.',
     'Choosing: a press chooses one (replace); ⇧ a range of the rows drawn, from the anchor (range); ⌘ toggles one (toggle); a press on the one chosen row sends nothing; ↑ ↓ move the choice, ⇧ ↑ ↓ grow or shrink the range from the anchor one row at a time. Choosing is never a step of history. A right click chooses the row first unless it is already chosen, then opens its menu.',

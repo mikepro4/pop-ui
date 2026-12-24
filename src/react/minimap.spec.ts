@@ -83,17 +83,6 @@ export type MinimapProps = {
 type TimelinePlace = 'moments' | 'view' | 'rows' | 'over';
 
 type KindSlot = '1' | '2' | '3' | '4' | '5' | '6' | '7' | 'group';`,
-  example: `function Zoomed({ rows }: { rows: readonly TimelineRow[] }) {
-  const [time, setTime] = useState(0);
-  const [zoom, setZoom] = useState(4);
-  return (
-    <Timeline length={12} fps={24} time={time} onTime={setTime} rows={rows} zoom={zoom} onZoom={setZoom}>
-      <Timeline.Ruler />
-      <Timeline.Playhead />
-      <Minimap />
-    </Timeline>
-  );
-}`,
   contract: [
     'The map is the whole length at true scale; the window is the part in view, painted outside React by two custom properties, at most once a frame as the view scrolls or zooms.',
     'A press inside the window and a drag moves the view by the travel (relative: nothing jumps); a press outside the window first brings the window’s middle under the pointer, then drags. The pointer is divided by the scale the map is drawn at, as everywhere in the time family.',

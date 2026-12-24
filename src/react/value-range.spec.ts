@@ -45,16 +45,6 @@ export type ValueRangeProps = Omit<ValueSpec, 'value' | 'resetValue' | 'min' | '
   name?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function LevelsRow() {
-  const [levels, setLevels] = useState<readonly [number, number]>([0.1, 0.9]);
-  return (
-    <ValueRow.Custom label="Levels" onReset={() => setLevels([0, 1])}>
-      <ValueRange label="Levels" min={0} max={1} step={0.01} resetValue={[0, 1]} value={levels}
-        track="linear-gradient(90deg, #000, #fff)"
-        onInput={setLevels} onCancel={setLevels} onCommit={(c) => setLevels(c.value)} />
-    </ValueRow.Custom>
-  );
-}`,
   contract: [
     'The value is [from, to] with min ≤ from ≤ to − gap ≤ max. Every onInput and onCommit carries both numbers.',
     'An end drags relatively: it moves by the travel’s share of the track’s width times the range, from where it was (nothing jumps to the press); 3 px of slop (8 for a finger); ⇧ keeps the way it has gone and holds the value to every tenth step, ⌥ makes the drag ten times finer. A dragged end stops at the other end less the gap; it never passes it.',

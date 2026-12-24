@@ -84,22 +84,6 @@ export type PanelGroupDockProps = {
   /** The consumer's own component, which draws the Panel. */
   children: ReactNode;
 };`,
-  example: `function Workspace({ src }: { src: string }) {
-  const [glow, setGlow] = useState(20);
-  const reset = <IconButton icon={ResetIcon} label="Reset the glow" onClick={() => setGlow(20)} />;
-  return (
-    <div style={{ height: 480 }}>
-      <PanelGroup label="Workspace" storageKey="workspace">
-        <Panel id="light" title="Light" dock={{ side: 'start', min: 200, max: 360, rest: 240, rail: reset }}>
-          <ValueRow label="Glow" unit="px" value={glow} min={0} max={100} step={1} resetValue={20} onInput={setGlow} onCommit={(c) => setGlow(c.value)} />
-        </Panel>
-        <PanelGroup.Fill label="Picture">
-          <img src={src} alt="The picture" style={{ objectFit: 'contain', filter: 'drop-shadow(0 0 ' + glow + 'px white)' }} />
-        </PanelGroup.Fill>
-      </PanelGroup>
-    </div>
-  );
-}`,
   contract: [
     'A Panel inside a PanelGroup honours its dock: side, min, max and rest (all four required together, Panel’s rule). The group draws one edge on each docked panel’s inner side.',
     'Dragging an edge (usePointerDrag: 3 px of slop, the scale the group is drawn at divided out): the panel’s size is written to a CSS variable on its slot at most once a frame, the picture following in the same frame; React hears the start and the end. Below 120 px the tag says “Fold” and the drag shows the rail; released there, the panel folds. Between 120 px and min it is shown at min. Released elsewhere it keeps the size, held to min and max: one onLayout(layout, "person"), or none when nothing changed.',

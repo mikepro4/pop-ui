@@ -38,14 +38,6 @@ export type PlateProps = Omit<HTMLAttributes<HTMLElement>, 'children' | 'style'>
   }>;
   ref?: Ref<HTMLElement>;
 };`,
-  example: `function Price({ look }: { look: LabelLook }) {
-  return (
-    <Plate look={look} ground="#0A0A0B" render={<section />}>
-      <h3>Pro</h3>
-      <p>Everything in Starter, and the team.</p>
-    </Plate>
-  );
-}`,
   contract: [
     'It draws only from the look’s custom properties; nothing per look is a rule, so every look shares one stylesheet. `style` is laid over them.',
     'The border and the ring are masked lines: even all the way round, following the corners, over glass as over a colour; never a line along one edge.',

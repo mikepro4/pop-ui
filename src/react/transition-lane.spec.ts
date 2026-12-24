@@ -148,18 +148,6 @@ export type TransitionsMessages = {
   /** The length, on the row where it is typed. */
   length: string;
 };`,
-  example: `function Film({ scenes, start }: { scenes: readonly Scene[]; start: readonly Join[] }) {
-  const [open, setOpen] = useState(scenes[0]?.id ?? '');
-  const [joins, setJoins] = useState(start);
-  const history = useHistory({ keys: true });
-  return (
-    <ScenesView scenes={scenes} open={open} onOpen={setOpen}>
-      <TransitionLane joins={joins} kinds={[{ id: 'dissolve', name: 'Dissolve' }, { id: 'push', name: 'Push' }]}
-        onJoinsInput={setJoins} onJoinsCancel={setJoins}
-        onJoinsCommit={(c) => { setJoins(c.value); history.record(c, setJoins); }} />
-    </ScenesView>
-  );
-}`,
   contract: [
     'A child of a ScenesView, which gives it its scenes, where they stand and the frames a second. Outside one, and in a film of one scene, it draws nothing.',
     'The transitions are one value, `joins`: a drag, a key held down, the menu and the card each go through onJoinsInput and end in one onJoinsCommit or one onJoinsCancel. Without onJoinsCommit they are only shown.',

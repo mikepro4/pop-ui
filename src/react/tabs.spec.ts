@@ -79,23 +79,6 @@ export function TabsPanel(props: {
 // Not exported: what the types above are made of.
 
 function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`,
-  example: `function LightPanel() {
-  const [view, setView] = useState<'spread' | 'colour'>('spread');
-  const [spread, setSpread] = useState(20);
-  return (
-    <Panel id="light" label="Light" head={
-      <Tabs id="light-views" label="Light views" value={view} onChange={setView} tabs={[
-        { id: 'spread', label: 'Spread', icon: StarIcon },
-        { id: 'colour', label: 'Colour', icon: PaletteIcon, count: 1 },
-      ]} />}>
-      <Tabs.Panel of="light-views" id={view}>
-        {view === 'spread'
-          ? <ValueRow label="Spread" unit="px" value={spread} min={0} max={100} step={1} resetValue={20} onInput={setSpread} onCommit={(c) => setSpread(c.value)} />
-          : <p>One colour, white.</p>}
-      </Tabs.Panel>
-    </Panel>
-  );
-}`,
   contract: [
     'Choosing another tab calls onChange(id); a view change is not a step of history and not a commit. Uncontrolled, it begins at defaultValue, else at the first tab that is not disabled.',
     'The arrows move focus and the view together; one tab stop, the chosen tab.',

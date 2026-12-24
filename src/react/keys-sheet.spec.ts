@@ -47,26 +47,6 @@ export type KeysSheetProps = {
 };
 
 export const KEYS_MESSAGES: KeyMessages;`,
-  example: `const table = defineKeys({
-  places: ['Everywhere', 'Picture', 'Layers'],
-  everywhere: 'Everywhere',
-  groups: ['Edit', 'View'],
-  rows: [
-    { keys: '⌘ D', does: 'Duplicate', where: 'Everywhere', group: 'Edit' },
-    { keys: '⇧ 1', does: 'Zoom to fit', where: 'Picture', group: 'View' },
-    { keys: '⌥ ⌘ 1', does: 'Fold the layers', where: 'Layers', group: 'View' },
-  ],
-});
-
-function KeysHelp() {
-  const [open, setOpen] = useState(false);
-  return (
-    <KeysProvider table={table}>
-      <Button onClick={() => setOpen(!open)}>Keys</Button>
-      <KeysSheet open={open} onOpenChange={setOpen} place="Picture" />
-    </KeysProvider>
-  );
-}`,
   contract: [
     'It lists the table’s rows of the chosen place with the everywhere rows, grouped in the table’s order of groups, rows in the table’s order; with no place chosen, those of every place offered. A place left out of `places` has neither a chip nor its rows.',
     'Find filters as each letter is typed, by words (any case) and by keys, written as glyphs or as this platform writes them (“ctrl d” finds ⌘ D on Windows); a group with nothing left goes; nothing found says messages.keys.noKey(words). The columns stay as wide as they were with every row in them.',

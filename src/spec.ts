@@ -19,8 +19,8 @@ export type Spec = {
   anatomy: readonly { part: string; measure: string; note?: string }[];
   /** Its API: the declarations of the code, with their comments. */
   api: string;
-  /** The shortest honest usage, as code. */
-  example: string;
+  /** The shortest honest usage, as code. Left out where the part has a stage on the site (site/stages): its code is the example. */
+  example?: string;
   /** The rules of its behaviour: what is an input and what a commit, what it never does. */
   contract: readonly string[];
   /** Every state it has and what each looks like. */

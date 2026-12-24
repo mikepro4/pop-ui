@@ -329,23 +329,6 @@ type Shared = (typeof SHARED)[number];
 
 /** The easing parts' words the timeline says too. */
 const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase', 'fit', 'hold', 'keyAt', 'keyValue', 'linear', 'moveKeys', 'nextKey', 'pasteEasing', 'previousKey', 'secondsShort', 'selectEveryKey', 'snappingOff', 'snappingOn', 'softer', 'speed', 'stronger'];`,
-  example: `function Motion({ start }: { start: readonly TimelineRow[] }) {
-  const [rows, setRows] = useState(start);
-  const [time, setTime] = useState(0);
-  const player = useMemo(() => createClock({ length: 3, fps: 24, loop: true }), []);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => player.onStop((t) => { setPlaying(false); setTime(t); }), [player]);
-  const history = useHistory({ keys: true });
-  const apply = (moves: readonly KeyMove[]) => setRows((now) => applyMoves(now, moves));
-  return (
-    <Timeline length={3} fps={24} time={time} onTime={(t) => { setTime(t); player.seek(t); }} clock={player} rows={rows}
-      onKeysCommit={(c) => { apply(c.value); history.record(c, apply); }}>
-      <Timeline.Ruler />
-      <Timeline.Playhead />
-      <Timeline.Transport playing={playing} onPlay={(on) => { setPlaying(on); if (on) player.play(); else player.pause(); }} />
-    </Timeline>
-  );
-}`,
   contract: [
     'Controlled: rows, time, selected (or defaultSelected), zoom (or defaultZoom), snapping, folded. The Timeline never writes rows: every change of keys or bars goes out as input and one Commit, and nothing stays moved after a gesture unless the rows change (a consumer that ignores a commit sees the keys go back).',
     'A key drag starts after 3 px of travel (8 for a finger, and only on what is chosen); all chosen keys move together, drawn by a translate at most once a frame, on frames of fps, and stop together at 0 and at length; onKeysInput(moves, gesture) each frame; on release one onKeysCommit({ value, from, gesture: "drag:n", label: messages.ease.moveKeys }). A drag that ends where it began commits nothing, and tells onKeysCancel if inputs were sent; a press without travel chooses the key and moves the playhead to it (onTime(t, "key")).',

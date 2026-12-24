@@ -159,20 +159,6 @@ export type MotionMessages = {
   /** Said after a commit: "Stagger, 12 pieces over 0.48 seconds, from the middle, slowing". */
   staggerSaid: (name: string, pieces: string, seconds: string, order: StaggerOrder, pace: string) => string;
 };`,
-  example: `function Letters({ word }: { word: string }) {
-  const [stagger, setStagger] = useState<Stagger>({ gap: 0.04, order: 'forward', pace: 'linear' });
-  const [shown, setShown] = useState(true);
-  const history = useHistory();
-  const starts = staggerStarts(stagger, word.length);
-  return (
-    <div>
-      <p>{[...word].map((c, i) => <span key={i} style={{ opacity: shown ? 1 : 0, transition: 'opacity 0.4s ' + (starts[i] ?? 0) + 's' }}>{c}</span>)}</p>
-      <Button onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</Button>
-      <StaggerPad value={stagger} count={word.length} each={0.4} onInput={setStagger} onCancel={setStagger}
-        onCommit={(c) => { setStagger(c.value); history.record(c, setStagger); }} />
-    </div>
-  );
-}`,
   contract: [
     'Ranks: forward is the index, backward count − 1 − index, middle |index − (count − 1) ÷ 2| and ends (count − 1) ÷ 2 − that, so pieces equally far share a start; random a shuffle of the indices by a seeded generator (the same seed, the same order each time), its seed kept in the value.',
     'Starts: spread = gap × (the greatest rank − the least), held to most when given; a piece’s share is (its rank − the least) ÷ that, and it starts easeAt(pace, share) × spread after the first, never before it; with one piece, or a gap of 0, every piece starts at once. The pace is any easing of the time model: linear is even, in slowing, out quickening.',

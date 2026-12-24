@@ -48,18 +48,6 @@ export type KeyEasingSlot = {
   onPick(ease: Ease): void;
   onPreview(ease: Ease | null): void;
 };`,
-  example: `// The Timeline opens it by itself (a double-click or ↵ on a key). Opened from a control of your own, at the key:
-function FirstKey({ rows, onKeys }: { rows: readonly TimelineRow[]; onKeys: (c: Commit<readonly KeyMove[]>) => void }) {
-  const [open, setOpen] = useState(false);
-  const [time, setTime] = useState(0);
-  return (
-    <Timeline length={3} fps={24} time={time} onTime={setTime} rows={rows} onKeysCommit={onKeys}
-      head={{ start: <Button tone="quiet" onClick={() => setOpen(true)}>First key</Button> }}>
-      <Timeline.Ruler />
-      <Timeline.KeyPopover row="opacity" keys={['a']} open={open} onOpenChange={setOpen} />
-    </Timeline>
-  );
-}`,
   contract: [
     'Stands inside a Timeline, which opens one by itself; outside it, or with no such key, it draws nothing.',
     'Built on Popover: focus moves to Value on opening and returns to the key on closing; Esc closes it after a field inside has used its own Esc; a press outside closes it.',

@@ -24,6 +24,8 @@ export type Page = {
   facts: readonly Row[];
   /** The line that brings it into a file. */
   bring: string;
+  /** The part is live at the head of its page, with its code: the page leaves its first section to that. */
+  live: boolean;
   sections: readonly Section[];
 };
 
@@ -94,13 +96,15 @@ function keysOf(spec: Spec): Block | false {
   return spec.keys.length > 0 && { kind: 'rows', heads: ['Keys', 'What they do'], keys: true, rows: spec.keys.map((one) => ({ name: one.keys, text: one.does })) };
 }
 
-export function pageOf(part: Part, all: readonly Part[]): Page {
+/** `staged` is the code of the part's stage as it begins, where it has one: it stands for the spec's example. */
+export function pageOf(part: Part, all: readonly Part[], staged?: string): Page {
+  if (!staged && !part.spec.example) throw new Error(`${part.spec.name} has neither a stage (site/stages/${part.slug}.tsx) nor an example`);
   const { slug, spec } = part;
   const job = jobOf(spec);
   const beside = all.filter((one) => one !== part && jobOf(one.spec) === job);
   const styles = spec.entry === '/styles.css';
   const sections = [
-    says('usage', 'In use', { kind: 'code', language: styles ? 'css' : 'tsx', code: spec.example }),
+    says('usage', 'In use', { kind: 'code', language: styles ? 'css' : 'tsx', code: staged ?? spec.example ?? '' }),
     says('contract', 'What it keeps to', list(spec.contract, true)),
     says('anatomy', 'What it is made of', spec.anatomy.length > 0 && { kind: 'rows', heads: ['Part', 'Measure'], rows: spec.anatomy.map((one) => ({ name: one.part, text: one.measure, ...(one.note ? { note: one.note } : {}) })) }),
     says('states', 'Its states', spec.states.length > 0 && { kind: 'rows', heads: ['State', 'What it shows'], rows: spec.states.map((one) => ({ name: one.state, text: one.shows })) }),
@@ -126,6 +130,7 @@ export function pageOf(part: Part, all: readonly Part[]): Page {
     slug,
     name: spec.name,
     purpose: spec.purpose,
+    live: staged !== undefined,
     bring: bringOf(part),
     facts: [
       { name: 'Status', text: spec.entry === '/draft' ? 'A draft: it may change in any release.' : 'Out of the drafts: a break is written in the changelog.' },

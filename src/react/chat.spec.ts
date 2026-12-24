@@ -264,24 +264,6 @@ export type ChatDock = {
   max?: number;
   rest?: number;
 };`,
-  example: `function Assistant({ turns, onSend, onStop }: { turns: readonly Turn[]; onSend: (message: ComposerSend) => void; onStop: () => void }) {
-  const [housing, setHousing] = useState<ChatHousing>('floating');
-  const [text, setText] = useState('');
-  const working = turns.some((t) => (t.kind === 'answer' && t.state === 'arriving') || t.kind === 'steps');
-  return (
-    <Chat housing={housing} onHousing={setHousing} title="A calmer opening"
-      composer={
-        <>
-          <Suggestions items={text || working ? [] : nextOf(turns)} onPick={(s) => onSend({ text: s.text, attachments: [] })} />
-          <Composer value={text} onChange={setText} working={working} onStop={onStop}
-            onSend={(message) => { onSend(message); setText(''); }}
-            end={<AnswererChip name="Ada" state={working ? 'working' : 'connected'} />} />
-        </>
-      }>
-      <Talk turns={turns} onStop={onStop} />
-    </Chat>
-  );
-}`,
   contract: [
     'One component, three housings. The head, the body and the composer area stay mounted at the same place in the tree when the housing changes, so the conversation, the scroll position, the draft and the caret stay. Only between a window and a sheet, as the touch scope comes or goes, are they made anew; a draft the Composer keeps itself goes along.',
     'The housing is controlled. Fold (the − button, ⌘ J, the window’s menu) calls onHousing("folded"); Open (the folded line, the field’s Open button, ⌘ J, the menu, the ChatButton) calls onHousing with the housing it was folded from, or `openTo` when it was never open. Without onHousing there is no Fold and no key.',

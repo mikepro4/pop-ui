@@ -93,20 +93,6 @@ export type HandleProps = {
 
 /** A corner of a handle's mark, where its tag stands. */
 export type TagCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';`,
-  example: `function Turn() {
-  const [angle, setAngle] = useState(-30);
-  const middle = { x: 0.5, y: 0.5 };
-  const turn = (angle * Math.PI) / 180;
-  const toAngle = (p: { x: number; y: number }) => Math.round((Math.atan2(p.y - middle.y, p.x - middle.x) * 180) / Math.PI);
-  return (
-    <Frame title="Turn" ratio={1}>
-      <Handle kind="knob" label="Angle" value={angle + ' degrees'} stalk={middle}
-        x={middle.x + Math.cos(turn) * 0.3} y={middle.y + Math.sin(turn) * 0.3}
-        onInput={(p) => setAngle(toAngle(p))} onCancel={(from) => setAngle(toAngle(from))}
-        onCommit={(c) => setAngle(toAngle(c.value))} />
-    </Frame>
-  );
-}`,
   contract: [
     'It owns its drag (usePointerDrag, units of the picture’s shares through the Frame’s view, the scale divided out): onPress at the press; after 3 px (8 for a finger) onInput(at, mods, gesture) at most once a frame with ⇧ ⌥ ⌘ read on every move; one onCommit({ value, from, gesture: "drag:n", label: action }) on release; onCancel(from) on Esc, a lost pointer or a second finger. A drag that ends where it began commits nothing and is told as onCancel. It stands in a Frame, and not inside anything turned: there it would drift by the turn.',
     'The arrows move it by step (0.01 of the picture), ⇧ ten times, ⌥ a tenth; each press is one commit (gesture "key:n"), a held key one commit on key up. A bar, and any handle with an `axis` of x or y, moves only along it.',

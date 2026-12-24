@@ -58,18 +58,6 @@ export type TransportReady = {
   share: number;
   left: number | null;
 };`,
-  example: `function Player({ length }: { length: number }) {
-  const player = useMemo(() => createClock({ length, fps: 30, loop: true }), [length]);
-  const [playing, setPlaying] = useState(false);
-  const [loop, setLoop] = useState(true);
-  const [time, setTime] = useState(0);
-  useEffect(() => player.onStop((t) => { setPlaying(false); setTime(t); }), [player]);
-  return (
-    <Transport playing={playing} onPlay={(on) => { setPlaying(on); if (on) player.play(); else player.pause(); }}
-      loop={loop} onLoop={(on) => { setLoop(on); player.setLoop(on); }}
-      time={time} length={length} fps={30} clock={player} onTime={(t) => { setTime(t); player.seek(t); }} />
-  );
-}`,
   contract: [
     'Play calls onPlay(!playing) and turns into Pause in the same place at the same size; nothing beside it moves (the clock has a fixed width, the figures are tabular).',
     'The clock: typed (sums and units as Value takes them, “1.5”, “+12f”, “90f”), stepped (↑ ↓ a frame, ⇧ ten) or scrubbed sideways (1 frame per 4 px, after 3 px of travel, 8 for a finger). ↵ keeps what was typed (onTime(t, "jump")); Esc, or leaving the field, drops it. A step calls onTime(t, "step"), a scrub onTime(t, "scrub") once when it ends; while playing it is written from the clock outside React.',

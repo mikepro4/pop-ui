@@ -73,20 +73,6 @@ export type NumbersMessages = {
   /** Both numbers of a range written together: on a row under a finger, and over the span while it is moved. */
   span: (from: string, to: string) => string;
 };`,
-  example: `function SizeRow() {
-  const [size, setSize] = useState<readonly [number, number]>([1080, 1350]);
-  const [linked, setLinked] = useState(true);
-  return (
-    <ValueRow.Custom label="Size" onReset={() => setSize([1080, 1350])}>
-      <Pair label="Size" value={size} linked={linked} onLink={setLinked}
-        sides={[
-          { label: 'Width', prefix: 'W', unit: 'px', step: 1, min: 1, resetValue: 1080 },
-          { label: 'Height', prefix: 'H', unit: 'px', step: 1, min: 1, resetValue: 1350 },
-        ]}
-        onInput={setSize} onCancel={setSize} onCommit={(c) => setSize(c.value)} />
-    </ValueRow.Custom>
-  );
-}`,
   contract: [
     'The value is both numbers: every onInput and onCommit carries the pair, so a linked change is one commit ({ value: [w, h], from: [w0, h0], gesture, label }) and one undo step.',
     'Each side is a Value field with its own step, range, unit and letter; each keeps Value’s gestures (a scrub on its letter, keys, typed sums, Esc). A gesture on either side is a gesture of the pair.',

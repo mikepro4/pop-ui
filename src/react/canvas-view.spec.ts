@@ -146,17 +146,6 @@ export type Drawn = {
 export type HowSeen = 'pinch' | 'pan' | 'keys' | 'fit' | 'resize';
 
 export const CANVAS_MESSAGES: CanvasMessages;`,
-  example: `function Stage({ src }: { src: string }) {
-  const [view, setView] = useState<View>({ zoom: 1, x: 0.5, y: 0.5 });
-  return (
-    <div style={{ height: 480 }}>
-      <CanvasView label="Poster" frame={{ width: 1920, height: 1080 }} view={view} onView={(next) => setView(next)}>
-        <img src={src} alt="" width={1920} height={1080} />
-        <CanvasView.Zoom />
-      </CanvasView>
-    </div>
-  );
-}`,
   contract: [
     'The view is { zoom, x, y } as Frame’s: zoom 1 is fitted, x and y the middle shown in shares of the frame. The true scale (screen pixels per frame unit, what the read-out says) is zoom times the fitted scale; useCanvasView gives both.',
     'Fitted means the largest scale that leaves 24 px of air at the sides and 28 px above and below, never above 100%: a small frame is shown at its own pixels, centred.',

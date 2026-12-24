@@ -111,18 +111,6 @@ export type ShapeGlyphProps = {
   label?: string;
   className?: string;
 };`,
-  example: `import { ShapeGlyph, shapePath } from '@mikepro4/pop-ui/icons';
-
-const outline = shapePath({ form: 'star', points: 5, inside: 0.4 }, { x: 0, y: 0, w: 320, h: 320 });
-
-function Star() {
-  return (
-    <figure>
-      <svg viewBox="0 0 320 320" width={320} height={320} aria-hidden="true"><path d={outline} fill="currentColor" /></svg>
-      <figcaption><ShapeGlyph id="star" size="sm" /> Star</figcaption>
-    </figure>
-  );
-}`,
   contract: [
     'Every glyph is a form with its numbers set (the star is star 5 at inside 0.4, the sparkle star 4 at 0.28, the seal star 20 at 0.86); shapePath draws the same outline at any box, so a consumer’s shape layer and its glyph never differ.',
     'The stroke is 1.5 px on screen whatever the size (non-scaling), as every icon’s; a glyph is aria-hidden unless given a label.',

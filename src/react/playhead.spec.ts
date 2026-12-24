@@ -27,15 +27,6 @@ export type PlayheadProps = {
   /** The peek line where the pointer rests. Default true (never under touch). */
   peek?: boolean;
 };`,
-  example: `function Scrubbed({ rows, draw }: { rows: readonly TimelineRow[]; draw: (t: number) => void }) {
-  const [time, setTime] = useState(0);
-  return (
-    <Timeline length={3} fps={24} time={time} onTime={setTime} onTimeInput={draw} rows={rows}>
-      <Timeline.Ruler />
-      <Timeline.Playhead />
-    </Timeline>
-  );
-}`,
   contract: [
     'While scrubbed (a press on the ruler or the flag) the line, the flag and the clock move at most once a frame, by --pu-timeline-at and a few text writes; no React render per move.',
     'The scrub reports onTimeInput(t) at most once a frame and onTime(t, "scrub") once on release, on a frame of fps, or on a marker, an end of the loop, a cut or a beat within 6 px, where Markers or Beats bring one; ⌃ frees it. Esc during a scrub returns it to where it was, with onTimeInput of that moment and no onTime (nothing changed).',

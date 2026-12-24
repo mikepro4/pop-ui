@@ -143,6 +143,136 @@
     text-wrap: pretty;
   }
 
+  /*
+   * The part, live, with its props beside it and its code under both. The stage is as tall as its part and its props ask, and
+   * the part stays in sight while more of its props are changed; a wide part has the whole width and its props under it.
+   */
+  .doc-stage {
+    margin: 0 0 40px;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .doc-stage__live {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 316px;
+  }
+
+  .doc-stage__part {
+    position: sticky;
+    top: 0;
+    display: grid;
+    align-self: start;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 200px;
+    padding: 40px 24px;
+  }
+
+  /* As tall as its props while they are few; past that it is its own height, and stays. */
+  .doc-stage:not([data-wide]) .doc-stage__part {
+    min-height: clamp(200px, 100%, 320px);
+  }
+
+  .doc-stage__part[data-tall] {
+    position: static;
+  }
+
+  .doc-stage__held {
+    display: flow-root;
+    max-width: 100%;
+  }
+
+  .doc-stage__panel {
+    min-width: 0;
+    padding: 12px 8px;
+    border-left: 1px solid var(--pu-line);
+    font-size: var(--pu-type);
+  }
+
+  /* No prop has a key: the column of the keys is not kept. */
+  .doc-stage__panel .pu-value-row {
+    --pu-row-key: 0px;
+  }
+
+  .doc-stage__rows {
+    display: grid;
+    gap: 4px;
+    padding: 0 8px 12px;
+  }
+
+  .doc-stage[data-wide] .doc-stage__live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .doc-stage[data-wide] .doc-stage__part {
+    position: static;
+    padding: 24px;
+  }
+
+  .doc-stage[data-wide] .doc-stage__held {
+    width: 100%;
+  }
+
+  .doc-stage[data-wide] .doc-stage__panel {
+    border-top: 1px solid var(--pu-line);
+    border-left: 0;
+  }
+
+  .doc-stage[data-wide] :is(.doc-stage__rows, .pu-section__rows) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 4px 24px;
+  }
+
+  .doc-stage[data-wide] :is(.doc-stage__rows, .pu-section__rows) > * {
+    margin-block: 0;
+  }
+
+  .doc-stage__bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--pu-line);
+  }
+
+  .doc-stage__bar .pu-select {
+    width: 148px;
+  }
+
+  .doc-stage__bar > :last-child {
+    min-width: 72px;
+    margin-left: auto;
+  }
+
+  .doc-stage__says {
+    margin: 0;
+    padding: 0 18px 4px;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+  }
+
+  .doc-stage__caught {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 0;
+    font-size: var(--pu-type);
+  }
+
+  .doc-stage__code .doc-code {
+    padding-top: 4px;
+    border-radius: 0 0 var(--doc-corner) var(--doc-corner);
+    background: none;
+    box-shadow: none;
+  }
+
   .doc-facts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -344,6 +474,66 @@
     .doc-facts > div {
       display: grid;
       grid-template-columns: 88px minmax(0, 1fr);
+    }
+
+    /* The stage first, from edge to edge, and it stays in sight while its props are changed under it. */
+    .doc-stage {
+      margin-inline: calc(-1 * var(--doc-edge));
+      border-radius: 0;
+      box-shadow: 0 -1px var(--pu-line), 0 1px var(--pu-line);
+    }
+
+    .doc-stage .doc-stage__live {
+      display: block;
+    }
+
+    .doc-stage .doc-stage__part {
+      z-index: 1;
+      min-height: 200px;
+      padding: 24px 16px;
+      background: var(--pu-ground-panel);
+      box-shadow: 0 1px var(--pu-line);
+    }
+
+    .doc-stage[data-wide] .doc-stage__part {
+      padding: 16px 0;
+    }
+
+    .doc-stage[data-wide] .doc-stage__part:not([data-tall]) {
+      position: sticky;
+    }
+
+    .doc-stage__panel {
+      border: 0;
+    }
+
+    /* Each prop with its sentence is one thing, and one measure apart from the next, whatever stands in it. */
+    .doc-stage .doc-stage__live :is(.doc-stage__rows, .pu-section__rows) {
+      gap: 20px;
+    }
+
+    .doc-stage__panel .pu-value-row {
+      margin: 0;
+    }
+
+    .doc-stage__panel .pu-value-row__grid {
+      min-height: 0;
+      row-gap: 8px;
+    }
+
+    /* A switch and a number stand at the end of their name's line; the finger's room of a number reaches into the gap. */
+    .doc-stage__panel .pu-value-row:has(.pu-switch) .pu-value-row__grid {
+      grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+      grid-template-areas: "head control key";
+    }
+
+    .doc-stage__panel .pu-value-row:is([data-dial], :has(.pu-switch)) .pu-value-row__control {
+      margin-right: calc(-1 * var(--pu-row-gap));
+    }
+
+    .doc-stage__panel .pu-value-row__readout {
+      margin-block: -11px;
+      padding-right: 0;
     }
 
     .doc-section {

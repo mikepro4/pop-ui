@@ -117,16 +117,6 @@ export function useFrame(): {
     y: number;
   };
 };`,
-  example: `function Spot({ src }: { src: string }) {
-  const [at, setAt] = useState({ x: 0.5, y: 0.5 });
-  return (
-    <Frame title="Spot" ratio={16 / 9} picture={<img src={src} alt="" style={{ inlineSize: '100%', blockSize: '100%', objectFit: 'cover' }} />}
-      foot={<ValueRow label="Across" value={at.x} min={0} max={1} step={0.01} resetValue={0.5} onInput={(x) => setAt({ ...at, x })} onCommit={(c) => setAt({ ...at, x: c.value })} onCancel={(x) => setAt({ ...at, x })} />}>
-      <Handle kind="point" label="Spot" x={at.x} y={at.y} value={'across ' + at.x.toFixed(2) + ', down ' + at.y.toFixed(2)}
-        onInput={setAt} onCommit={(c) => setAt(c.value)} onCancel={setAt} />
-    </Frame>
-  );
-}`,
   contract: [
     'The handles (`children`) and the foot’s rows are yours over one value: apply the inputs of both to it, and a drag on a handle shows in its row at once and a typed number moves the handle. Each commits once a gesture.',
     'View: a pinch or ⌘ with the wheel zooms about the fingers (useTrackpad; useTouchView under touch), two fingers pan it; zoom held from 1 to 8; onView once when the gesture ends (180 ms after the wheel’s last event) and after a key; ⇧ 1 fits. A plain wheel scrolls the page unless the view is zoomed, and again from the view’s edge. A view is never a step of history.',

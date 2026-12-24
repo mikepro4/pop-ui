@@ -62,20 +62,6 @@ export type StyleTilesProps<T extends StyleItem = StyleItem> = Controlled<string
   loading?: boolean;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function Styles({ items, words }: { items: readonly (StyleItem & { family: string; weight: number })[]; words: string }) {
-  const [style, setStyle] = useState<string | null>(null);
-  const [trying, setTrying] = useState<string | null>(null);
-  const worn = items.find((item) => item.id === (trying ?? style));
-  return (
-    <>
-      <p style={{ fontFamily: worn?.family, fontWeight: worn?.weight }}>{words}</p>
-      <StyleTiles label="Text style" items={items} sample={words} value={style}
-        render={(item, sample) => <span style={{ fontFamily: item.family, fontWeight: item.weight }}>{sample}</span>}
-        onInput={(id) => setTrying(id)} onCancel={() => setTrying(null)}
-        onCommit={(c) => { setTrying(null); setStyle(c.value); }} />
-    </>
-  );
-}`,
   contract: [
     'It is Tiles with the consumer’s styles: a press on a tile is one commit (gesture "set:n"), a press on the chosen one commits nothing; resting on a tile or bringing the keyboard to it calls onInput(id, "rest:n"), leaving the grid without a press calls onCancel(from), and preview={false} does neither; arrows move the choice as the radio pattern asks, one commit at the release.',
     'Each style is drawn by render(item, sample) on the words of `sample` (each style’s own name when there is none), scaled down as a whole to fit its picture, never cut and never scaled up. While render gives nothing, a face still coming, the tile shows a still bar and can be pressed already.',
