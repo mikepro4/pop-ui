@@ -19,8 +19,8 @@ export type Goes = readonly { at: string; shrinks?: boolean }[];
 const UNSEEN = /^(script|link|meta|base)$/;
 /** What would run, load or sound again if there were a second one: a page in a frame, a player, an element of your own. */
 const ALIVE = /^(iframe|frame|fencedframe|audio|embed|object|applet)$|-/;
-/** What stands still as it is, and goes along itself once it is free: a second canvas would be blank, a second image asked for. */
-const STILL = /^(canvas|img)$/;
+/** What a copy of would be blank, or asked for again: a still stands for it. */
+const STILL = /^(canvas|img|video)$/;
 /** What an attribute would do, or what may be there only once: an id, one of a set of radio buttons, focus as it comes in. */
 const DOES = /^(on.*|name|autofocus|autoplay)$/;
 
@@ -39,22 +39,48 @@ function inPlaceOf(was: HTMLElement, tag: string, home: Document): HTMLElement {
   return el;
 }
 
-/** The frame a film stands at, no larger than it is seen; null where it has none yet. */
-function stillOf(film: HTMLVideoElement): HTMLElement | null {
-  const { videoWidth, videoHeight, offsetWidth, offsetHeight, ownerDocument: page } = film;
-  if (film.readyState < 2 || !videoWidth || !videoHeight || !offsetWidth) return null;
-  const still = inPlaceOf(film, 'canvas', page) as HTMLCanvasElement;
-  const by = Math.min(1, Math.max(offsetWidth / videoWidth, offsetHeight / videoHeight) * (page.defaultView!.devicePixelRatio || 1));
-  still.width = Math.round(videoWidth * by);
-  still.height = Math.round(videoHeight * by);
-  const pen = still.getContext('2d');
-  pen?.drawImage(film, 0, 0, still.width, still.height);
-  return pen && still;
+/** What is seen of a film or a canvas, drawn into a canvas of the picture's own, no larger than it is seen; null where
+ *  there is nothing to draw, or it cannot be drawn. */
+function drawn(was: HTMLElement & CanvasImageSource, width: number, height: number): HTMLElement | null {
+  const { offsetWidth, offsetHeight, ownerDocument: page } = was;
+  if (!width || !height || !offsetWidth) return null;
+  const still = inPlaceOf(was, 'canvas', page) as HTMLCanvasElement;
+  const by = Math.min(1, Math.max(offsetWidth / width, offsetHeight / height) * (page.defaultView!.devicePixelRatio || 1));
+  still.width = Math.ceil(width * by);
+  still.height = Math.ceil(height * by);
+  try {
+    const pen = still.getContext('2d');
+    pen?.drawImage(was, 0, 0, still.width, still.height);
+    return pen && still;
+  } catch {
+    return null;
+  }
+}
+
+/** The same image again, where the page has it already and asks for nothing; else drawn. */
+function imageOf(was: HTMLImageElement): HTMLElement | null {
+  if (!was.complete || !was.naturalWidth) return null;
+  const image = inPlaceOf(was, 'img', was.ownerDocument) as HTMLImageElement;
+  image.alt = was.alt;
+  image.crossOrigin = was.crossOrigin;
+  image.src = was.currentSrc;
+  if (image.complete) return image;
+  image.removeAttribute('src');
+  return drawn(was, was.naturalWidth, was.naturalHeight);
+}
+
+/** What stands still for an element that no copy shows: null where only its room is left. */
+function stillOf(was: HTMLElement): HTMLElement | null {
+  if (was.localName === 'img') return imageOf(was as HTMLImageElement);
+  if (was.localName === 'canvas') return drawn(was as HTMLCanvasElement, (was as HTMLCanvasElement).width, (was as HTMLCanvasElement).height);
+  const film = was as HTMLVideoElement;
+  return film.readyState < 2 ? null : drawn(film, film.videoWidth, film.videoHeight);
 }
 
 /** A copy of an element that says nothing to a reader, to a form or to what looks an id up, and in which nothing runs. It
  *  is built in a document that is shown nowhere: what would begin by being copied has nowhere to, and what would begin as
- *  the copy comes into the page is not in it by then. */
+ *  the copy comes into the page is not in it by then. The part itself is only read, never changed and nothing taken out of
+ *  it: what an application put there is its own, to take out again as it closes. */
 function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
   const home = el.ownerDocument.implementation.createHTMLDocument('');
   const after: (() => void)[] = [];
@@ -64,18 +90,9 @@ function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
     const was = node as HTMLElement;
     const kind = was.localName;
     if (UNSEEN.test(kind)) return null;
-    if (STILL.test(kind)) {
-      const room = home.createElement('span');
-      after.unshift(() => {
-        if (was.isConnected || !el.contains(was)) return;
-        plain(was);
-        room.replaceWith(was);
-      });
-      return room;
-    }
-    if (kind === 'video' || ALIVE.test(kind) || was.hasAttribute('is') || was.shadowRoot) {
+    if (STILL.test(kind) || ALIVE.test(kind) || was.hasAttribute('is') || was.shadowRoot) {
       const box = inPlaceOf(was, 'div', home);
-      const still = kind === 'video' ? stillOf(was as HTMLVideoElement) : null;
+      const still = STILL.test(kind) ? stillOf(was) : null;
       if (still) after.unshift(() => box.replaceWith(still));
       return box;
     }
