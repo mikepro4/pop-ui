@@ -63,22 +63,20 @@ export function setRefs<T>(value: T, ...refs: (Ref<T> | undefined)[]): () => voi
 
 const joined = new WeakMap<object, { refs: readonly unknown[]; ref: RefCallback<never> }>();
 /**
- * One ref over several. Made here and not in `joinRefs`: there it would keep the refs joined before it as well (all the
- * functions of one call share what any of them reads), those the ones before them, and none of a session's would be let go.
- */
-function refOf<T>(refs: readonly (Ref<T> | undefined)[]): RefCallback<T> {
-  return (value) => setRefs(value, ...refs);
-}
-
-/**
  * A callback ref that writes to all the refs given. It is the same one from draw to draw for as long as they are the same:
  * React lets go of a ref that is new and takes it again, so what a page does in its own would be done at every draw.
+ *
+ * The refs joined before are read by no function made in here: what any of them reads, all of them keep, the ref given
+ * back too, and each would hold the one before it and with it every draw there was. A function of its own for that ref does
+ * not mend it, since a minifier puts it back in here; so they are compared in a loop.
  */
 export function joinRefs<T>(...given: (Ref<T> | undefined)[]): RefCallback<T> {
   const refs = given.filter((ref) => !!ref);
   const had = refs[0] && joined.get(refs[0]);
-  if (had && had.refs.length === refs.length && refs.every((ref, i) => ref === had.refs[i])) return had.ref as RefCallback<T>;
-  const ref = refOf(refs);
+  let same = had?.refs.length === refs.length;
+  for (let i = 0; same && i < refs.length; i += 1) same = had!.refs[i] === refs[i];
+  if (had && same) return had.ref as RefCallback<T>;
+  const ref: RefCallback<T> = (value) => setRefs(value, ...refs);
   if (refs[0]) joined.set(refs[0], { refs, ref });
   return ref;
 }
