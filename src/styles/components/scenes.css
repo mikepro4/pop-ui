@@ -486,6 +486,9 @@
     position: absolute;
     top: var(--pu-space-2);
     bottom: var(--pu-space-2);
+    /* Its own stacking context: its edge, its grips and its picture are painted together, and not in turns with those of
+       every other tile. In a zoom every tile moves each frame, and this is the less to paint. */
+    isolation: isolate;
     /* Clipped and not hidden: a tile is no scroller, so its words can stay in view as the strip goes by. */
     overflow: clip;
     border-radius: var(--pu-scenes-tile-radius);
@@ -739,6 +742,12 @@
     opacity: 1;
   }
 
+  /* With transitions over the strip a chip stands on the cut, in the middle of its height or at its foot: the mark is over
+     the first, where the end can be pressed. */
+  .pu-scenes__sheet[data-cuts] .pu-scenes__grip::before {
+    top: max(2px, calc(50% - var(--pu-transition-chip) / 2 - 20px));
+  }
+
   .pu-scenes__more {
     position: absolute;
     top: 4px;
@@ -753,6 +762,11 @@
     color: var(--pu-over-ink);
     opacity: 0;
     transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* And the ⋯ leaves the end its whole width there. */
+  .pu-scenes__sheet[data-cuts] .pu-scenes__grip[data-pu-grip="end"] ~ .pu-scenes__more {
+    right: 10px;
   }
 
   .pu-scenes__more > svg {

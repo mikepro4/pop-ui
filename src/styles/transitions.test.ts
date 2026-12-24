@@ -113,3 +113,13 @@ test('a contrast theme: a chip, chosen and the keys each their own outline; the 
   // On the beat and off it are two shapes where there are no two hues.
   assert.deepEqual([decl(`${CUT}[data-beat="off"] > .pu-transitions__beat`, 'background', FORCED), decl(`${CUT}[data-beat="off"] > .pu-transitions__beat`, 'box-shadow', FORCED)], ['Canvas', 'inset 0 0 0 1px CanvasText']);
 });
+
+test('the mark of a scene’s end stands over the chip on its cut, and the ⋯ beside it, so that each is pressed where it is seen', () => {
+  const sheet = '.pu-scenes__sheet[data-cuts]';
+  const grip = '.pu-scenes__grip';
+  assert.equal(decl(`${grip}::before`, 'height'), '14px');
+  // The chip begins at half the height less half its own: the mark ends 6 px before it.
+  assert.equal(decl(`${sheet} ${grip}::before`, 'top'), 'max(2px, calc(50% - var(--pu-transition-chip) / 2 - 20px))');
+  assert.equal(decl(grip, 'width'), 'min(8px, 25%)');
+  assert.ok(px(decl(`${sheet} ${grip}[data-pu-grip="end"] ~ .pu-scenes__more`, 'right')) >= 8);
+});

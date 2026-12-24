@@ -306,6 +306,8 @@
     position: sticky;
     top: 0;
     display: grid;
+    /* What stands there may be laid out wider than it is seen (a picture drawn small): the page never grows with it. */
+    grid-template-columns: minmax(0, 1fr);
     align-self: start;
     place-items: center;
     box-sizing: border-box;
@@ -413,6 +415,12 @@
     border-radius: 0 0 var(--doc-corner) var(--doc-corner);
     background: none;
     box-shadow: none;
+  }
+
+  /* In the place of a stage, for a part that shows nothing by itself. */
+  .doc-seen {
+    max-width: 40em;
+    margin: 0 0 40px;
   }
 
   .doc-facts {

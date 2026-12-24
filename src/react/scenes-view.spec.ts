@@ -343,7 +343,7 @@ type Lasting = {
   ],
   states: [
     { state: 'rest', shows: 'Tiles with their pictures, numbers and names as width allows; the open tile ringed in the accent; acts over them, the open act filled with the accent at 26%.' },
-    { state: 'hover', shows: 'A tile’s ⋯ (from 56 px of width) and, with onLengthCommit, its end grips (2 × 14 px) appear in 140 ms; an act one step of fill; after 350 ms a tooltip with the name, number and length a tile has no room for.' },
+    { state: 'hover', shows: 'A tile’s ⋯ (from 56 px of width) and, with onLengthCommit, its end grips (2 × 14 px) appear in 140 ms, in the middle of its height, or over the chips of a TransitionLane; an act one step of fill; after 350 ms a tooltip with the name, number and length a tile has no room for.' },
     { state: 'pressed', shows: 'A mouse opens a tile on the press; a finger’s tap moves the playhead there and opens its scene as it lifts; an act gives to 0.99 in 90 ms.' },
     { state: 'focus', shows: 'The strip is one tab stop: the tile the keys are on has an even 1.5 px accent ring inside it.' },
     { state: 'dragging', shows: 'A tile’s end: the tile and those after it follow at once, the length in an accent tag. Scenes carried: lifted with an accent ring and a shadow, the others making room in 140 ms.' },

@@ -2,7 +2,7 @@
 // no room for a chip, an edge and a cut taken by a hand and by the keys, in whole frames and never past their room, what
 // is told of each gesture and what is said of it, the beat, and what a finger does otherwise.
 import { contextMenu, dom, frame, key, pointer } from './dom.test-helper.ts';
-import { cleanup, rightClick } from './render.test-helper.ts';
+import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -988,4 +988,15 @@ test('where the scenes overlap, a cut lands where the film plays it on a beat: t
   await own.drag(own.chip('a'), [300, 312, 300 + 6 * PX]);
   assert.match(own.told.at(-1)!, /^Move the cut: a 4 b /);
   assert.equal(own.chip('a').getAttribute('data-beat'), 'on');
+});
+
+test('the strip is told that chips stand on its cuts, for as long as they do', () => {
+  const cuts = (m: { find(of: string): Element | null }): boolean => m.find('.pu-scenes__sheet')!.hasAttribute('data-cuts');
+  const film = (lane: boolean) => h(ScenesView, { scenes: THREE, open: 'a', onOpen: () => undefined, fps: FPS, ...(lane ? { children: h(TransitionLane, { joins: JOINS, kinds: KINDS }) } : {}) });
+  const m = mount(film(false));
+  assert.equal(cuts(m), false);
+  m.render(film(true));
+  assert.equal(cuts(m), true);
+  m.render(film(false));
+  assert.equal(cuts(m), false);
 });
