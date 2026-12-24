@@ -1,6 +1,6 @@
 // A picture's rulers and guides: the arithmetic by itself, and on a picture what a hand, a finger and the keys do to a guide,
 // what is told of it, what lines up with it, and what the rulers mark.
-import { dom } from './dom.test-helper.ts';
+import { dom, key } from './dom.test-helper.ts';
 import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,22 +71,23 @@ test('a box goes to the nearest guide by its nearest edge, six pixels of the scr
 const GUIDES: readonly Guide[] = [{ id: 'up', axis: 'x', at: 1000 }, { id: 'flat', axis: 'y', at: 600 }];
 const TITLE: Box = { x: 200, y: 200, w: 400, h: 100 };
 type Stage = Partial<Omit<CanvasViewProps, 'onGuidesCommit'>> & { still?: boolean; take?: () => boolean };
-type Told = { inputs: (readonly Guide[])[]; commits: Commit<readonly Guide[]>[]; cancels: (readonly Guide[])[]; now: readonly Guide[]; box: Box; chosen: readonly string[] };
+type Told = { inputs: (readonly Guide[])[]; commits: Commit<readonly Guide[]>[]; cancels: (readonly Guide[])[]; now: readonly Guide[]; box: Box; chosen: readonly string[]; /** The application's own change. */ set(guides: readonly Guide[]): void; hush(): void };
 /** An application that keeps the guides and one box. `take`: whether it takes a commit; `still`: it hears of none. */
 function stage({ take = () => true, still, ...more }: Stage = {}): Told {
-  const told: Told = { inputs: [], commits: [], cancels: [], now: GUIDES, box: TITLE, chosen: [] };
+  const told: Told = { inputs: [], commits: [], cancels: [], now: GUIDES, box: TITLE, chosen: [], set: () => {}, hush: () => {} };
   function Page(): ReactNode {
     const [guides, setGuides] = useState(GUIDES);
     const [box, setBox] = useState(TITLE);
     const [chosen, setChosen] = useState<readonly string[]>(['title']);
-    Object.assign(told, { now: guides, box, chosen });
+    const [quiet, setQuiet] = useState(still);
+    Object.assign(told, { now: guides, box, chosen, set: (next: readonly Guide[]) => act(() => setGuides(next)), hush: () => act(() => setQuiet(true)) });
     return h(CanvasView, {
       frame: FRAME,
       defaultView: { zoom: 1, x: 0.5, y: 0.5 },
       rulers: true,
       guides,
       onGuidesInput: (next) => (told.inputs.push(next), setGuides(next)),
-      ...(still
+      ...(quiet
         ? {}
         : {
             onGuidesCommit(c: Commit<readonly Guide[]>): void | false {
@@ -232,4 +233,66 @@ test('with nothing to tell, the guides are drawn and hold what is moved, and are
   await drag([onPage(at(1000, 900)), onPage(at(1200, 900))]);
   await drag([onRuler('y', at(0, 900)), onPage(at(300, 900))]);
   assert.deepEqual([told.inputs, told.now, areaOf().querySelectorAll('.pu-rulers button, .pu-guide[tabindex="0"]').length], [[], GUIDES, 0]);
+});
+
+const OTHER: Guide = { id: 'other', axis: 'x', at: 50 };
+const [UP, FLAT] = GUIDES as [Guide, Guide];
+
+test('what the application changes while a guide is in the hand stays as it has it: one added is kept, one taken away does not come back', async () => {
+  // One that draws the inputs, and one that waits for the commit.
+  for (const more of [{}, { onGuidesInput: () => {} }]) {
+    for (const [change, rest] of [[[UP, FLAT, OTHER], ['y600', 'x50']], [[UP], []]] as const) {
+      const told = stage(more);
+      await drag([onPage(at(1000, 900)), onPage(at(1100, 900))], {}, false);
+      told.set(change);
+      await move(onPage(at(1200, 900)));
+      await up(onPage(at(1200, 900)));
+      assert.deepEqual([places(told.commits[0]!.value), places(told.commits[0]!.from)], [['x1200', ...rest], ['x1000', ...rest]]);
+      cleanup();
+    }
+  }
+  const told = stage();
+  await drag([onPage(at(1000, 900)), onPage(at(1100, 900))], {}, false);
+  told.set([told.now[0]!, FLAT, OTHER]);
+  await press(dom.document.body, 'Escape');
+  await up(onPage(at(1100, 900)));
+  assert.deepEqual(told.cancels, [[UP, FLAT, OTHER]]);
+});
+
+test('a guide the application takes away while it is moved, or the leave to move it, ends the gesture with one cancel', async () => {
+  const told = stage();
+  line('up').focus();
+  for (let i = 0; i < 2; i += 1) await press(line('up'), 'ArrowRight', {}, false);
+  told.set([FLAT]);
+  assert.deepEqual([told.cancels, told.commits, dom.document.querySelector('[data-held]')], [[[FLAT]], [], null]);
+  assert.equal(active(), ruler('y'), 'the keyboard is not lost with it');
+  line('flat').focus();
+  await press(line('flat'), 'ArrowDown');
+  assert.deepEqual(told.commits.map((c) => places(c.value)), [['y601']]);
+  cleanup();
+
+  for (const end of ['set', 'hush'] as const) {
+    const by = stage();
+    await drag([onPage(at(1000, 900)), onPage(at(1100, 900))], {}, false);
+    if (end === 'set') by.set([FLAT]);
+    else by.hush();
+    await move(onPage(at(1200, 900)));
+    await up(onPage(at(1200, 900)));
+    assert.deepEqual([by.commits, by.cancels, dom.document.querySelector('[data-held]')], [[], [end === 'set' ? [FLAT] : GUIDES], null], end);
+    cleanup();
+  }
+});
+
+test('⌫ held, or pressed again, after a guide has gone is nobody else’s', async () => {
+  const told = stage();
+  let heard = 0;
+  const hear = (): void => void (heard += 1);
+  dom.addEventListener('keydown', hear);
+  line('up').focus();
+  await press(line('up'), 'Backspace', {}, false);
+  for (let i = 0; i < 3; i += 1) await act(async () => key(active()!, 'keydown', 'Backspace', { repeat: true }));
+  await act(async () => key(active()!, 'keyup', 'Backspace'));
+  await press(active()!, 'Backspace');
+  dom.removeEventListener('keydown', hear);
+  assert.deepEqual([heard, places(told.now), told.commits.length], [0, ['y600'], 1]);
 });

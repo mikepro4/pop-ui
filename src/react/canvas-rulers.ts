@@ -34,6 +34,7 @@ import { isComposed } from './match-keys.ts';
 import { useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { RenameField } from './rename-field.ts';
+import { guardHeldKey } from './second-press.ts';
 import { readTyped, roundTo, stepFactor } from './sums.ts';
 import type { Commit, GestureKind } from './types.ts';
 import { useLatest } from './use-pointer-drag.ts';
@@ -61,6 +62,17 @@ const TAG = { x: 72, y: 32 };
 const CURSOR: Readonly<Record<Axis, Cursor>> = { x: 'resize-ew', y: 'resize-ns' };
 /** The arrows that move a guide; the other two go to the one before it and after. */
 const ALONG: Readonly<Record<Axis, readonly [string, string]>> = { x: ['ArrowLeft', 'ArrowRight'], y: ['ArrowUp', 'ArrowDown'] };
+
+/** A ruler's button keeps ⌫ to itself: pressed once more after a guide has gone, it is not the application's. */
+const rulerKeys = {
+  ...pressKeys,
+  onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void {
+    if (event.key === 'Backspace' || event.key === 'Delete') {
+      event.preventDefault();
+      event.stopPropagation();
+    } else pressKeys.onKeyDown(event);
+  },
+};
 
 const written = (n: number): string => (n < 0 ? `−${-n}` : String(n));
 const newId = (): string => {
@@ -99,10 +111,37 @@ type Now = {
   menu(place: MenuPlace, line: HTMLElement): void;
 };
 
+/** A guide in hand: what it was, and where the hand has it. */
+type Run = {
+  id: string;
+  axis: Axis;
+  /** As the gesture found it; null for one that is new. */
+  first: Guide | null;
+  /** Its place in the list; and the list its cancel gives back, of which only this guide is read. */
+  index: number;
+  back(): readonly Guide[];
+  at: number;
+  gone: boolean;
+  told: boolean;
+  /** It is in what is given, so that its going is the application's own doing; not known once an input has said it goes. */
+  there: boolean;
+  dipped: boolean;
+};
+
+/** The guides with this one as it is in a hand, or without it: whatever else has changed since the press stays changed. */
+const withGuide = (guides: readonly Guide[], id: string, guide: Guide | null, index: number): readonly Guide[] => {
+  if (!guide) return guides.filter((one) => one.id !== id);
+  return guides.some((one) => one.id === id) ? guides.map((one) => (one.id === id ? { ...one, at: guide.at } : one)) : [...guides.slice(0, index), guide, ...guides.slice(index)];
+};
+
 /** What lives as long as the rulers do, outside React. */
 function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: RefObject<HTMLDivElement | null>) {
   /** The guide in hand, by a pointer or the arrows. */
-  let run: { id: string; axis: Axis; from: readonly Guide[]; back(): readonly Guide[]; value: readonly Guide[]; at: number; gone: boolean; told: boolean } | null = null;
+  let run: Run | null = null;
+  /** The last key that was pressed on a guide. */
+  let pressed: KeyboardEvent | null = null;
+  /** Its gesture is cancelled because the application has taken the guide away. */
+  let lost = false;
   /** The one that takes the keyboard as soon as it is drawn. */
   let wants: string | null = null;
 
@@ -197,51 +236,71 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
     const guide = guides.find((one) => one.id === id);
     if (!isEditable() || (id !== null && !guide)) return false;
     wants = null;
-    run = { id: id ?? newId(), axis, from: guides, back: hold.start(guides), value: guides, at: guide?.at ?? 0, gone: !guide, told: false };
+    run = { id: id ?? newId(), axis, first: guide ?? null, index: guide ? guides.indexOf(guide) : guides.length, back: hold.start(guides), at: guide?.at ?? 0, gone: !guide, told: false, there: Boolean(guide), dipped: false };
     setHeld({ id: run.id, axis, at: run.at });
     return true;
   };
+  /** The guides as they are given now, with the one in hand where the hand has it. */
+  const valueOf = ({ id, axis, first, at, gone, index }: Run): readonly Guide[] => withGuide(now().guides, id, gone ? null : { ...first, id, axis, at }, index);
   const tell = (at: number, gone: boolean, gesture: string): void => {
     if (!run) return;
-    const { id, axis, from } = run;
-    const guide = { id, axis, at };
-    const next = gone ? from.filter((one) => one.id !== id) : from.some((one) => one.id === id) ? from.map((one) => (one.id === id ? { ...one, at } : one)) : [...from, guide];
+    const isSame = gone ? run.gone : !run.gone && run.at === at;
     [run.at, run.gone] = [at, gone];
     drawGuides();
-    if (sameGuides(next, run.value)) return;
-    [run.value, run.told] = [next, true];
-    now().props.onGuidesInput?.(next, gesture);
+    if (isSame) return;
+    run.told = true;
+    run.dipped ||= gone;
+    now().props.onGuidesInput?.(valueOf(run), gesture);
   };
   /** One commit, or one cancel where it is as it was. */
   const finish = (gesture: string): void => {
     const done = run;
     if (!done) return;
+    const { first, id, at, gone, index } = done;
+    if (first ? !gone && at === first.at : gone) return giveBack(gesture);
     run = null;
-    const { words, setHeld, props } = now();
+    const { words, setHeld, guides } = now();
     setHeld(null);
-    if (sameGuides(done.from, done.value)) {
-      if (done.told) props.onGuidesCancel?.(done.back(), gesture);
+    commit(valueOf(done), withGuide(guides, id, first, index), gone ? words.removeGuide : first ? words.moveGuide : words.addGuide, gesture);
+    if (gone) {
+      surface.element?.focus({ preventScroll: true });
+      say(words.guideGone);
     } else {
-      const isMoved = done.from.some((one) => one.id === done.id);
-      commit(done.value, done.from, done.gone ? words.removeGuide : isMoved ? words.moveGuide : words.addGuide, gesture);
-      if (done.gone) {
-        surface.element?.focus({ preventScroll: true });
-        say(words.guideGone);
-      } else {
-        wants = done.id;
-        // (By the arrows a reader says the number itself.)
-        if (gesture.startsWith('drag')) say(words.guideIs(words.guide(done.axis), written(done.at)));
-      }
+      wants = id;
+      // (By the arrows a reader says the number itself.)
+      if (gesture.startsWith('drag')) say(words.guideIs(words.guide(done.axis), written(at)));
     }
     drawGuides();
   };
-  const giveBack = (gesture: string): void => {
+  /** Nothing is kept: the guide as the application has it, or without it where the application has taken it away. */
+  const giveBack = (gesture: string, isLost = false): void => {
     const done = run;
     run = null;
-    now().setHeld(null);
-    if (done?.told) now().props.onGuidesCancel?.(done.back(), gesture);
+    const { setHeld, props } = now();
+    setHeld(null);
+    if (done?.told) props.onGuidesCancel?.(withGuide(props.guides ?? NONE, done.id, isLost ? null : (done.back().find((one) => one.id === done.id) ?? null), done.index), gesture);
     drawGuides();
   };
+  /** The application has taken away the guide in hand, or the leave to move it: the gesture is over. */
+  const checkRun = (): void => {
+    if (!run) return;
+    const { id, axis } = run;
+    const isGiven = now().guides.some((one) => one.id === id);
+    const isLost = run.there && !run.dipped && !isGiven;
+    run.there ||= isGiven;
+    if (!isLost && isEditable()) return;
+    lost = isLost;
+    const isByKeys = steps.cancel();
+    if (!isByKeys) presses.cancel();
+    lost = false;
+    if (!isByKeys) return;
+    // The key is down still, and is no other thing's.
+    if (pressed) guardHeldKey(pressed);
+    const doc = surface.element?.ownerDocument;
+    if (isLost && doc && (!doc.activeElement || doc.activeElement === doc.body)) toRuler(axis);
+  };
+  /** The keyboard goes to the ruler a guide comes from; with none, to the picture. */
+  const toRuler = (axis: Axis): void => (root.current?.querySelector<HTMLElement>(`button[data-axis="${axis === 'x' ? 'y' : 'x'}"]`) ?? surface.element)?.focus({ preventScroll: true });
 
   // ------------------------------------------------------------------------------------------------ the presses
 
@@ -289,7 +348,7 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
         tell(isGone ? to : guideAt(to, sideOf(axis, now().props.frame), spot.scale, spot.control), isGone, gesture);
       },
       end: (_, gesture) => finish(gesture),
-      cancel: giveBack,
+      cancel: (gesture) => giveBack(gesture, lost),
     };
   };
   const taker = (order: number, isMine: (spot: Spot) => boolean): Taker => {
@@ -350,7 +409,7 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
   const steps = keySteps<number>(() => ({
     input: (at, gesture) => tell(at, false, gesture),
     commit: ({ gesture }) => finish(gesture),
-    cancel: (_, gesture) => giveBack(gesture),
+    cancel: (_, gesture) => giveBack(gesture, lost),
     label: () => '',
   }));
 
@@ -358,9 +417,8 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
     const { guides, words } = now();
     const guide = guides.find((one) => one.id === id);
     if (!guide) return;
-    // To the ruler it came from: ⌫ pressed again takes nothing else away.
-    const ruler = root.current?.querySelector<HTMLElement>(`button[data-axis="${guide.axis === 'x' ? 'y' : 'x'}"]`);
-    (ruler ?? surface.element)?.focus({ preventScroll: true });
+    // ⌫ pressed again takes nothing else away: the ruler keeps it to itself.
+    toRuler(guide.axis);
     commit(guides.filter((one) => one !== guide), guides, words.removeGuide, nextGesture(kind));
     say(words.guideGone);
   };
@@ -398,6 +456,7 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
     key(event: KeyboardEvent, guide: Guide): boolean {
       const { key, ctrlKey, metaKey, repeat } = event;
       steps.heed(event);
+      pressed = event;
       if (key === 'Escape') {
         if (!steps.cancel()) surface.element?.focus({ preventScroll: true });
         return true;
@@ -424,12 +483,15 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
       const isGoing = key === 'Backspace' || key === 'Delete';
       if (key !== 'Enter' && !isGoing) return false;
       if (presses.dragging || repeat) return true;
-      if (isGoing) remove(guide.id, 'key');
-      else setTyping(guide.id);
+      if (isGoing) {
+        guardHeldKey(event);
+        remove(guide.id, 'key');
+      } else setTyping(guide.id);
       return true;
     },
     /** React has drawn it. */
     drawn(): void {
+      checkRun();
       paint();
       const line = wants === null ? undefined : lineOf(root.current, wants);
       if (!line) return;
@@ -519,7 +581,7 @@ export function CanvasRulers(props: RulersProps): JSX.Element {
         key: axis,
         className: 'pu-rulers__ruler',
         'data-axis': axis,
-        ...(isEditable ? { type: 'button', ...pressKeys, 'aria-label': words.rulerOf(axis), onClick: () => own.add(axis === 'x' ? 'y' : 'x') } : { 'aria-hidden': true }),
+        ...(isEditable ? { type: 'button', ...rulerKeys, 'aria-label': words.rulerOf(axis), onClick: () => own.add(axis === 'x' ? 'y' : 'x') } : { 'aria-hidden': true }),
       } as Record<string, unknown>,
       h('span', { className: 'pu-rulers__chosen', 'data-axis': axis, hidden: true }),
       h('svg', { className: 'pu-rulers__marks', 'aria-hidden': true }, h('path')),
