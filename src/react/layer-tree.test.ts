@@ -1815,3 +1815,117 @@ test('a layer’s own icon stands in the place of its kind’s: on its row, on t
   const chips = [...dom.document.querySelectorAll('.pu-layers__chip')];
   assert.ok(chips.length === 2 && chips.every((c) => c.querySelector('[data-star]') === null));
 });
+
+// ------------------------------------------------------------------------------------- choosing several by a finger
+
+/** A tap of a finger on a row's name. */
+const tapRow = (id: string): void => {
+  const el = rowEl(id)!.querySelector('.pu-layerrow__name')!;
+  act(() => pointer(el, 'pointerdown', 20, { y: 14, pointerType: 'touch' }));
+  act(() => pointer(el, 'pointerup', 20, { y: 14, pointerType: 'touch' }));
+  click(el);
+};
+const bar = () => dom.document.querySelector<HTMLElement>('.pu-layers__bar');
+const chosenRows = () => ids().filter((id) => rowEl(id!)!.getAttribute('aria-selected') === 'true');
+const marksDrawn = () => dom.document.querySelectorAll('.pu-layerrow__pick').length;
+const saidNow = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+
+test('holdChooses: a held press begins choosing with its row, a tap adds or takes away, and the last one taken away ends it', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    layout();
+    const got = heard();
+    const told: boolean[] = [];
+    mount(h(Host, { got, selected: ['a'], more: { holdChooses: true, onChoosingChange: (on) => void told.push(on), renderChoosing: (of) => h('button', { id: 'all' }, of.join('+')) } }));
+    assert.deepEqual([bar(), marksDrawn()], [null, 0], 'at rest there is nothing of it');
+    holdRow('b', 71);
+    assert.deepEqual([got.select, told], [[[['b'], 'replace']], [true]]);
+    assert.equal(dom.document.querySelector('[role="menu"]'), null, 'in place of the menu');
+    assert.equal(marksDrawn(), ids().length);
+    assert.equal(rowEl('b')!.querySelectorAll('.pu-layerrow__act').length, 1, 'the mark stands where the eye was');
+    act(() => mock.timers.tick(200));
+    assert.equal(saidNow(), 'Choosing layers, 1 chosen · all picture');
+    tapRow('f');
+    tapRow('a');
+    assert.deepEqual(got.select.slice(1), [[['b', 'f'], 'toggle'], [['b', 'f', 'a'], 'toggle']]);
+    assert.equal(dom.document.querySelector('#all')!.textContent, 'a+b+f', 'told in the order of the tree');
+    assert.equal(bar()!.querySelector('[aria-live]')!.textContent, '3 chosen · 2 kinds');
+    // Two quick taps on one name are off and on, never a rename.
+    tapRow('f');
+    tapRow('f');
+    assert.deepEqual([dom.document.querySelector('.pu-layerrow__field'), chosenRows()], [null, ['a', 'b', 'f']]);
+    for (const id of ['a', 'b', 'f']) tapRow(id);
+    assert.deepEqual([chosenRows(), bar(), marksDrawn(), told], [[], null, 0, [true, false]]);
+    act(() => mock.timers.tick(200));
+    assert.equal(saidNow(), 'Done choosing');
+    tapRow('b');
+    assert.deepEqual(got.select.at(-1), [['b'], 'replace'], 'and a tap chooses one again');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('while choosing, a hold opens the menu for all that are chosen; Done and Esc end it, leave the choice, and Done gives the keyboard back to the row', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    layout();
+    const got = heard();
+    const m = mount(h(Host, { got, more: { holdChooses: true } }));
+    holdRow('a', 72);
+    holdRow('b', 73);
+    assert.deepEqual(got.select, [[['a'], 'replace'], [['a', 'b'], 'toggle']], 'held, one that is not chosen is added');
+    assert.ok(words(m).includes('Hide') && !words(m).includes('Rename'), 'for two');
+    act(() => mock.timers.tick(1000));
+    click(m.all('[role="menu"] [role^="menuitem"]').find((el) => el.querySelector('.pu-menu__word')?.textContent === 'Hide')!);
+    act(() => mock.timers.tick(1000));
+    assert.deepEqual(got.hide[0]!.value.map((flag) => flag.id), ['a', 'b']);
+    const done = [...bar()!.querySelectorAll('button')].at(-1)!;
+    act(() => done.focus());
+    click(done);
+    assert.deepEqual([bar(), chosenRows()], [null, ['a', 'b']]);
+    assert.equal((dom.document.activeElement as HTMLElement).dataset.id, 'b');
+    holdRow('b', 74);
+    assert.equal(got.select.length, 2, 'one of several chosen: the choice stays');
+    press(rowEl('b')!, 'Escape');
+    assert.deepEqual([bar(), chosenRows()], [null, ['a', 'b']]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('while choosing, the arrows only go along the rows, Space adds or takes away, and a hold that goes on to a carry takes every chosen row', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got, selected: ['a'], more: { choosing: true } }));
+  focusRow('a');
+  press(rowEl('a')!, 'ArrowDown');
+  assert.deepEqual(got.select, []);
+  press(rowEl('b')!, ' ');
+  press(rowEl('b')!, ' ', { repeat: true });
+  assert.deepEqual(got.select, [[['a', 'b'], 'toggle']]);
+  const el = rowEl('b')!.querySelector('.pu-layerrow__name')!;
+  act(() => pointer(el, 'pointerdown', 20, { y: 42, pointerType: 'touch', pointerId: 75 }));
+  await act(async () => wait(460));
+  for (const y of [80, 160, 208]) {
+    act(() => pointer(el, 'pointermove', 20, { y, pointerType: 'touch', pointerId: 75 }));
+    await frame();
+  }
+  act(() => pointer(el, 'pointerup', 20, { y: 208, pointerType: 'touch', pointerId: 75 }));
+  assert.deepEqual(got.move.map((c) => c.value.map((place) => place.id)), [['a', 'b']]);
+  assert.equal(got.select.length, 1, 'a carry chooses nothing');
+});
+
+test('choosing given is the application’s: a button of its own begins it with nothing chosen, and its end is asked for', () => {
+  layout();
+  const got = heard();
+  const asked: boolean[] = [];
+  const m = mount(h(Host, { got, more: { choosing: true, onChoosingChange: (on) => void asked.push(on) } }));
+  assert.equal(bar()!.querySelector('.pu-layers__many')!.textContent, 'Nothing chosen');
+  assert.deepEqual(asked, [], 'an empty choice that was never more is no end');
+  click(rowEl('a')!);
+  click(rowEl('a')!);
+  assert.deepEqual([got.select.map(([, how]) => how), asked], [['toggle', 'toggle'], [false]]);
+  assert.ok(bar() !== null, 'asked for, not taken');
+  m.render(h(Host, { got, more: { choosing: false } }));
+  assert.equal(bar(), null);
+});

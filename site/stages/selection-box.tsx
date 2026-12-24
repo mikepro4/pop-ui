@@ -55,6 +55,6 @@ export const stage: StageOf = {
   start: { turn: true, label: 'Selection' },
   first: ['turn', 'minSize', 'label'],
   knobs: { turn: { kind: 'switch' }, minSize: { min: 1, max: 200, step: 1, unit: 'px' } },
-  inCode: { hit: 'What is where: see createBoxHitTest.', selected: 'What is chosen.', handles: 'Which of the eight handles it has.', readout: 'The words under the box.', snap: 'Not read by this part.', marquee: 'Not read by this part.', hover: 'Not read by this part.', children: 'What is drawn on the box.' },
+  inCode: { loupe: 'Paints what a finger covers: see useLoupe.', hit: 'What is where: see createBoxHitTest.', selected: 'What is chosen.', handles: 'Which of the eight handles it has.', readout: 'The words under the box.', snap: 'Not read by this part.', marquee: 'Not read by this part.', hover: 'Not read by this part.', children: 'What is drawn on the box.' },
   wide: true,
 };

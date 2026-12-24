@@ -79,10 +79,10 @@ export default function Tree() {
 }
 
 export const stage: StageOf = {
-  start: { label: 'Layers' },
-  first: ['label', 'find', 'finding', 'path', 'nameCut', 'emptyName', 'foldPast'],
+  start: { label: 'Layers', holdChooses: true },
+  first: ['label', 'find', 'finding', 'path', 'nameCut', 'emptyName', 'foldPast', 'holdChooses'],
   defaults: { nameCut: 'middle' },
   knobs: { foldPast: { min: 1, max: 100, step: 1 } },
-  inCode: { nodes: 'The layers, a tree.', kinds: 'What each kind is called, its icon and its hue.', selected: 'The chosen layers.', open: 'The open groups; left out, the tree keeps them.', defaultOpen: 'The groups open at first.', renaming: 'The layer whose name is typed; left out, the tree keeps it.', solo: 'The one layer looked at alone.' },
+  inCode: { choosing: 'Whether several are being chosen; left out, the tree keeps it.', renderChoosing: 'What to do with them, in the bar.', nodes: 'The layers, a tree.', kinds: 'What each kind is called, its icon and its hue.', selected: 'The chosen layers.', open: 'The open groups; left out, the tree keeps them.', defaultOpen: 'The groups open at first.', renaming: 'The layer whose name is typed; left out, the tree keeps it.', solo: 'The one layer looked at alone.' },
   width: 280,
 };

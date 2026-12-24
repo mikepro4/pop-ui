@@ -343,6 +343,9 @@ export { SelectionBox } from '../react/selection-box.ts';
 export type { SelectionBoxProps } from '../react/selection-box.ts';
 export { TurnHandle } from '../react/turn-handle.ts';
 export type { TurnHandleProps } from '../react/turn-handle.ts';
+// What a finger covers on a picture, over it, painted by the application: for a point of its own (the parts above have theirs).
+export { useLoupe } from '../react/loupe.ts';
+export type { Loupe, LoupePaint, LoupePlace } from '../react/loupe.ts';
 export { invertTransform, transformBox } from '../react/canvas-transform.ts';
 export type { HandleAt, Transform } from '../react/canvas-transform.ts';
 export type { HowChosen } from '../react/press-rules.ts';

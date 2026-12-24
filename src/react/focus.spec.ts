@@ -135,5 +135,5 @@ export function keptBox(value: FocusValue, pictureRatio: number, boxRatio: numbe
     { do: 'Give the picture’s ratio and your own still; keep the value as shares.', dont: 'Store the handles’ pixels: they change with the panel.' },
     { do: 'Draw what other formats would keep (boxes) where formats change.', dont: 'Let a re-layout guess where the face is.' },
   ],
-  size: 61654,
+  size: 64329,
 };
