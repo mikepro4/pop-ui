@@ -20,6 +20,7 @@ import { easeTitle } from './ease-words.ts';
 import { FilmLaneContext, OverStripContext, type FilmLane, type FilmPlace } from './film-lane.ts';
 import { keySteps } from './key-steps.ts';
 import { nextGesture } from './gesture.ts';
+import { pressedAway } from './layers.ts';
 import { guardLift } from './lift-guard.ts';
 import { hasCommand } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
@@ -404,14 +405,6 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   };
   /** What was tried on there is put back by what it was tried on in, as that goes. */
   const close = (): void => setShown(null);
-  /** The chip whose card the press now under way has closed, by coming down beside it: that press does not open it again. */
-  const closedBy = useRef<string | null>(null);
-  const closeBeside = (scene: string): void => {
-    closedBy.current = scene;
-    setTimeout(() => {
-      closedBy.current = null;
-    }, 0);
-  };
   /** ↵, a double click, a second tap: what there is to set; where nothing is, a look at it. */
   const act = (scene: string): void => (edits ? open('card', scene) : props.onPlay?.(scene));
   const linesFor = (cut: Cut): readonly MenuEntry[] => {
@@ -474,8 +467,9 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (scene !== null && chooses) keepTyped(on);
     const cell = scene === null ? undefined : cells.get(scene);
     if (scene === null || !cell) return;
-    // One that is chosen already is opened as the mouse lets go of it, where it has not been dragged.
-    const again = chooses && scene === chosenNow.current && scene !== closedBy.current;
+    // One that is chosen already is opened as the mouse lets go of it, where it has not been dragged, and where the press
+    // has not closed something that was open over it (its card, a menu): that is all such a press does.
+    const again = chooses && scene === chosenNow.current && !pressedAway(event.nativeEvent, on);
     byPress.current = false;
     if (chooses) {
       setCursor(scene);
@@ -667,10 +661,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       shelves: { starred, onStarred: setStarred, recent },
       onChooseKind: props.onChooseKind && (() => props.onChooseKind?.(id)),
       onPlay: props.onPlay && (() => props.onPlay?.(id)),
-      onClose: (outside) => {
-        if (outside) closeBeside(id);
-        close();
-      },
+      onClose: close,
     });
   };
 

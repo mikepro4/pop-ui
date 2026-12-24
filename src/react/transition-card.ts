@@ -7,7 +7,7 @@ import { PlayIcon } from '../icons/icons.ts';
 import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { Button } from './button.ts';
-import { EaseLibrary, offered, openAll, type EaseChoices, type EaseLibraryProps } from './ease-library.ts';
+import { EaseLibrary, openAll, type EaseChoices, type EaseLibraryProps } from './ease-library.ts';
 import { EaseRow } from './ease-row.ts';
 import { easeTitle } from './ease-words.ts';
 import type { Anchor } from './parts.ts';
@@ -47,8 +47,7 @@ export type TransitionCardProps = {
   /** Your own picker of kinds. */
   onChooseKind: (() => void) | undefined;
   onPlay: (() => void) | undefined;
-  /** `outside`: by a press beside it. */
-  onClose(outside: boolean): void;
+  onClose(): void;
 };
 
 /** The easings a transition is most often given: they lead the strip, before the starred and the last ones kept. */
@@ -64,8 +63,8 @@ export function TransitionCard(props: TransitionCardProps): JSX.Element {
   const body = useRef<HTMLDivElement | null>(null);
   /** How long it was as this opened, which Reset goes back to. */
   const [first] = useState(frames);
-  const picks = { value: ease, onPreview: props.onWear, onPick: props.onKeep as (ease: Ease) => void, ...props.shelves, ...offered(easings) };
-  const usual = USUAL.filter((one) => easings.allows?.(one) !== false).map((one) => ({ id: one, ease: one, name: easeTitle(one, easeWords, PRESETS, easings.own) }));
+  const picks = { value: ease, onPreview: props.onWear, onPick: props.onKeep as (ease: Ease) => void, ...props.shelves, ...easings };
+  const usual = USUAL.map((one) => ({ id: one, ease: one, name: easeTitle(one, easeWords, PRESETS, easings.own) }));
   const children =
     what === 'library'
       ? h(EaseLibrary, { ...picks, layout: props.touch ? 'sheet' : 'dock', label: easeWords.easings })
@@ -99,7 +98,7 @@ export function TransitionCard(props: TransitionCardProps): JSX.Element {
     anchor: props.anchor,
     side: 'top',
     align: 'center',
-    onOpenChange: (open, how) => !open && props.onClose(how === 'outside'),
+    onOpenChange: (open: boolean) => !open && props.onClose(),
     children: h('div', { ref: body, className: 'pu-transitions__card', 'data-what': what }, children),
   });
 }

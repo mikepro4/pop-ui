@@ -603,3 +603,15 @@ test('the easings a transition may have: none but those are offered, in the card
     Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: undefined });
   }
 });
+
+test('the card’s quick picks lose an easing the application no longer allows, also one that was kept from there', async () => {
+  const app = openLane({ joins: [joinOf('a', 12)] });
+  await app.focus('a');
+  await app.key('Enter');
+  const names = (): (string | null)[] => all('.pu-transitions__ease .pu-easelibrary__pick').map((el) => el.getAttribute('aria-label'));
+  await click(one('.pu-transitions__ease .pu-easelibrary__all'));
+  await click(option('Four steps'));
+  assert.deepEqual(names(), ['Linear', 'Ease in', 'Ease out', 'Ease in and out', 'Four steps']);
+  app.set({ allows: (ease) => !ease.startsWith('steps') });
+  assert.deepEqual(names(), ['Linear', 'Ease in', 'Ease out', 'Ease in and out']);
+});

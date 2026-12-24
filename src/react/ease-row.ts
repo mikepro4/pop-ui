@@ -26,7 +26,7 @@ import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
 import { EaseGlyph, paintGlyph } from './ease-glyph.ts';
-import { EaseLibrary, offered, type EaseChoices } from './ease-library.ts';
+import { EaseLibrary, type EaseChoices } from './ease-library.ts';
 import { EASE_KEYS, copyText, easeLines, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { easeTitle, easeFigures } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -372,7 +372,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   // A kept tile closes the sheet; in the popover the library stays, beside the pad.
   const library = (layout: 'dock' | 'sheet') =>
     h(EaseLibrary, {
-      ...offered(props),
+      ...(props.own ? { own: props.own } : {}),
+      ...(props.allows ? { allows: props.allows } : {}),
       layout,
       value: rest.current?.from ?? ease,
       onPreview: preview,

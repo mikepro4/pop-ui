@@ -16,7 +16,7 @@ import { announce } from './announce.ts';
 import { BezierPad, paintPad } from './bezier-pad.ts';
 import { onClipboardKey } from './clipboard-keys.ts';
 import { useTouchScope } from './density.ts';
-import { EaseLibrary, offered, openAll, type EaseChoices, type OwnEase } from './ease-library.ts';
+import { EaseLibrary, openAll, type EaseChoices, type OwnEase } from './ease-library.ts';
 import { copyText, EASE_KEYS, isKeys } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -292,7 +292,8 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
         'div',
         { className: 'pu-staggerpad__paces', inert: off },
         h(EaseLibrary, {
-          ...offered(props),
+          ...(props.own ? { own: props.own } : {}),
+          ...(props.allows ? { allows: props.allows } : {}),
           layout: 'strip',
           label: words.pace,
           first: paces,

@@ -353,3 +353,59 @@ test('a contrast theme: every tile keeps an edge, the tile shown has the stronge
   assert.match(rule('.pu-easelibrary__find'), /border: 1px solid CanvasText/);
   for (const well of ['.pu-easelibrary__chip', '.pu-easelibrary__pick', '.pu-easelibrary__all']) assert.match(rule(well), /border: 1px solid ButtonText/, well);
 });
+
+/** A strip whose application may change what it allows; `log` holds what is worn and picked. */
+function strip(more: Partial<EaseLibraryProps> = {}) {
+  const log: string[] = [];
+  let set!: (more: Partial<EaseLibraryProps>) => void;
+  function App() {
+    const [given, setGiven] = useState<Partial<EaseLibraryProps>>(more);
+    set = (next) => act(() => setGiven((was) => ({ ...was, ...next })));
+    const first = [{ name: 'Even', ease: 'linear' }, { name: 'Slowing', ease: 'in' }, { name: 'Quickening', ease: 'out' }];
+    return h(EaseLibrary, { layout: 'strip', first, onPreview: (e: Ease | null) => void log.push(`worn ${e}`), onPick: (e: Ease) => void log.push(`picked ${e}`), ...given });
+  }
+  const t = mountTree(h(App));
+  const picks = (): HTMLElement[] => [...t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')];
+  const names = (): (string | null)[] => picks().map((el) => el.getAttribute('aria-label'));
+  const hand = (): string | null => dom.document.activeElement?.getAttribute('aria-label') ?? dom.document.activeElement?.textContent ?? null;
+  return { ...t, log, set, picks, names, hand };
+}
+
+test('an easing that stops being allowed is nowhere to be chosen, also where it was picked before', async () => {
+  const own = 'cubic-bezier(0.3, 0, 0.1, 1)';
+  const t = strip({ recent: [own, 'steps(4)'] });
+  assert.deepEqual(t.names(), ['Even', 'Slowing', 'Quickening', 'Its own curve', 'Four steps']);
+  t.set({ allows: (ease) => ease !== own && ease !== 'steps(4)' && ease !== 'in' });
+  assert.deepEqual(t.names(), ['Even', 'Quickening']);
+  await act(async () => t.q('.pu-easelibrary__all').click());
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__shelf')].find((el) => el.textContent === 'Recent')!.click());
+  assert.equal(dom.document.querySelectorAll('.pu-easelibrary__option').length, 0);
+  t.unmount();
+  // The ones a library keeps itself too.
+  const alone = library();
+  act(() => alone.options()[2]!.click());
+  assert.equal(alone.heard.pick.length, 1);
+  alone.unmount();
+});
+
+test('a quick pick that goes while it is tried on: one cancel, and the keyboard goes to the one beside it, which tries nothing on', () => {
+  const not = (...gone: Ease[]) => ({ allows: (ease: Ease): boolean => !gone.includes(ease) });
+  const t = strip();
+  act(() => t.picks()[1]!.focus());
+  assert.deepEqual(t.log.splice(0), ['worn in']);
+  t.set(not('in'));
+  assert.deepEqual([t.log.splice(0), t.hand()], [['worn null'], 'Quickening']);
+  // The last of them: the one before. None left: the button of the whole library.
+  t.set(not('in', 'out'));
+  assert.deepEqual([t.log.splice(0), t.hand()], [[], 'Even']);
+  t.set(not('in', 'out', 'linear'));
+  assert.deepEqual([t.log.splice(0), t.hand()], [[], 'All 55']);
+  // Tried on by the pointer, with the keyboard elsewhere: put back, and the keyboard stays where it is.
+  t.set({ allows: () => true });
+  act(() => (dom.document.activeElement as HTMLElement).blur());
+  hover(t.picks()[0]!);
+  assert.deepEqual(t.log.splice(0), ['worn linear']);
+  t.set(not('linear'));
+  assert.deepEqual([t.log.splice(0), dom.document.activeElement === dom.document.body], [['worn null'], true]);
+  t.unmount();
+});

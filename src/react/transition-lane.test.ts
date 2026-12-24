@@ -1,7 +1,7 @@
 // The transitions over a film's strip: each chip as wide as its frames and its end on the cut, plain cuts and those with
 // no room for a chip, an edge and a cut taken by a hand and by the keys, in whole frames and never past their room, what
 // is told of each gesture and what is said of it, the beat, and what a finger does otherwise.
-import { dom, frame, key, pointer } from './dom.test-helper.ts';
+import { contextMenu, dom, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, rightClick } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -385,6 +385,20 @@ test('a second press of the mouse on a chip opens its card, as a double click an
   await shown.press(shown.chip('b'), 444);
   await act(async () => void shown.chip('b').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
   assert.deepEqual(plays, ['b']);
+});
+
+test('a press of a chosen chip that puts a menu away does that alone; the next one opens its card', async () => {
+  const app = openLane({ chosen: 'a' });
+  const open = (): number[] => ['[role="menu"]', '.pu-transitions__card'].map((what) => dom.document.querySelectorAll(what).length);
+  for (const scene of ['a', 'b']) {
+    // Its own menu, and another chip's that chose that one: pressed there it is only chosen.
+    await act(async () => void contextMenu(app.chip(scene)));
+    assert.deepEqual(open(), [1, 0]);
+    await app.press(app.chip('a'), 190);
+    assert.deepEqual(open(), [0, 0], `the menu of ${scene}`);
+  }
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual(open(), [0, 1]);
 });
 
 test('only a press of the first button chooses: no other, nor ⌃ and a press on a Mac, which is its right click', async () => {
