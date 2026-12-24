@@ -19,7 +19,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, Ref } from 'react';
 // Ease: see Time model.
-// EaseChoices: see EaseLibrary.
+// EaseChoices, EaseLibraryProps: see EaseLibrary.
 // Commit: see useValue.
 // MenuEntry: see Menu.
 

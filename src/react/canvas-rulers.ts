@@ -324,6 +324,7 @@ function createRulers({ surface, presses }: CanvasKit, now: () => Now, root: Ref
         if (guide) now().setTyping(guide.id);
         return guide !== null || (isMine(spot) && rulerAt(spot) !== null);
       },
+      holds: (spot) => guideAtSpot(spot) !== null,
       menu(spot, place) {
         const guide = guideAtSpot(spot);
         if (!guide) return false;

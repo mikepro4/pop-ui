@@ -301,7 +301,7 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
     // A thing's menu, by the part that chooses things; else the picture's own.
     if (!presses.menu(place)) ground.show(place);
   };
-  const { handlers: press } = useLongPress(open, { accept: (at) => ground.joined && presses.mine(at.target) });
+  const { handlers: press } = useLongPress(open, { accept: (at) => presses.mine(at.target) && (ground.joined || presses.holds(placeOf(at))) });
 
   return h(
     CanvasContext.Provider,

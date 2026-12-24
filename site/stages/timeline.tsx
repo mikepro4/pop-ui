@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Timeline, type BarSpan, type GroupMove, type TimelineGroup, type TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline } from '@mikepro4/pop-ui/draft';
+import type { BarSpan, GroupMove, TimelineGroup, TimelineRow } from '@mikepro4/pop-ui/draft';
 import { applyMoves, createClock, type KeyMove } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

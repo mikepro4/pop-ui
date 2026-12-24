@@ -1,11 +1,11 @@
 // A picture's rulers and guides: the arithmetic by itself, and on a picture what a hand, a finger and the keys do to a guide,
 // what is told of it, what lines up with it, and what the rulers mark.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h, useState, type ReactNode } from 'react';
-import { useTestClock } from './clock.test-helper.ts';
+import { act, createElement as h, useState, type ReactNode } from 'react';
+import { useTestClock, wait } from './clock.test-helper.ts';
 import { AREA, areaOf, down, drag, drawnAt, FRAME, layArea, move, onPage, press, up, type With } from './canvas.test-helper.ts';
 import { fakeResize } from './frame.test-helper.ts';
 import { guideAt, guideSnapper, rulerSteps, type Guide } from './canvas-guides.ts';
@@ -175,6 +175,23 @@ test('the keys: arrows held are one step, the other two go to the next guide, âŒ
   assert.deepEqual([places(told.now), active()], [['x1013'], ruler('x')]);
   await press(active()!, 'Backspace');
   assert.equal(told.commits.length, 2);
+});
+
+test('a right click on a guide, or a hold on its end on the ruler, opens its menu, which takes it away', async () => {
+  const told = stage();
+  const lines = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('.pu-menu__line')];
+  const on = onPage(at(1000, 900));
+  rightClick(areaOf(), on.x, on.y);
+  assert.deepEqual(lines().map((one) => one.querySelector('.pu-menu__word')?.textContent), ['Type its place', 'Take the guide away']);
+  await act(async () => lines()[1]!.click());
+  assert.deepEqual([places(told.now), told.commits.length], [['y600'], 1]);
+  await wait(400);
+  const end = onRuler('y', at(0, 600));
+  await down(end, FINGER);
+  await wait(600);
+  await up(end, FINGER);
+  assert.equal(lines().length, 2);
+  assert.equal(told.commits.length, 1);
 });
 
 test('a guide over a thing is a mouseâ€™s; a finger has the thing there, and the guide by its end on the ruler', async () => {
