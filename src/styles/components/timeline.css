@@ -880,8 +880,9 @@
     outline-offset: 3px;
   }
 
+  /* A hidden row is dimmed once, its lane with all that is on it. */
   .pu-timeline__row[data-dim] .pu-timeline__lane {
-    opacity: 0.35;
+    opacity: var(--pu-timeline-hidden);
   }
 
   .pu-timeline__tag {
@@ -987,8 +988,9 @@
     );
   }
 
-  .pu-timeline__bar[data-hidden] {
-    opacity: 0.4;
+  /* (In a lane of your own the bar alone.) */
+  .pu-timeline__row:not([data-dim]) .pu-timeline__bar[data-hidden] {
+    opacity: var(--pu-timeline-hidden);
   }
 
   .pu-timeline__bar .pu-timeline__label {

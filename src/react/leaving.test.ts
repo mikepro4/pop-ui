@@ -218,25 +218,30 @@ for (const strict of [false, true])
     const was = env.IS_REACT_ACT_ENVIRONMENT;
     // As in a page: the effects of a close that no key and no press asked for are cleaned up after its microtasks.
     env.IS_REACT_ACT_ENVIRONMENT = false;
-    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    /** Until it is so, however long a busy machine takes over it, or something was thrown. */
+    const until = async (so: () => unknown): Promise<void> => {
+      for (let i = 0; !so() && !thrown.length && i < 2000; i++) await new Promise((done) => setTimeout(done, 5));
+    };
+    /** The picture, also once its time is over. */
+    const pictured = () => moved.find(({ on }) => on.hasAttribute('data-pu-leaving'))?.on;
     const root = createRoot(host as never, { onUncaughtError: (error) => void thrown.push(error) });
     try {
       root.render(strict ? h(StrictMode, null, h(App)) : h(App));
-      await wait(30);
+      await until(() => own.isConnected);
       const refd = ref.current!;
       const before = cleaned;
       setTimeout(close, 0);
-      await wait(30);
+      await until(() => cleaned > before && pictured());
       assert.deepEqual(thrown, []);
       assert.equal(cleaned, before + 1);
       assert.ok(host.querySelector('main'), 'the application is still there');
-      const [picture] = pictures();
+      const picture = pictured();
       assert.equal(picture!.querySelectorAll('canvas, .refd').length > 0, true);
       assert.deepEqual([inPicture, own.isConnected, own.parentNode, picture!.contains(refd), refd.isConnected], [false, false, null, false, false]);
       assert.deepEqual([own.id, own.getAttribute('name'), own.getAttribute('onclick')], ['scene', 'scene', 'run()']);
     } finally {
       root.unmount();
-      await wait(0);
+      await until(() => !host.firstChild);
       Object.assign(env, { IS_REACT_ACT_ENVIRONMENT: was });
       host.remove();
     }

@@ -180,3 +180,26 @@ test('a contrast theme: an edge round each name and the chosen one Highlight, wi
   assert.equal(decl('markers', '.pu-workarea__shade[data-pu-loop]', 'background', FORCED), 'linear-gradient(GrayText, GrayText) 100% 0 / 1px 100% no-repeat', 'where the first shade ends');
   assert.equal(decl('markers', '.pu-workarea__shade[data-pu-loop="after"]', 'background-position-x', FORCED), '0', 'and the second begins');
 });
+
+test('a hidden bar is dimmed once, with its lane: its name is 3 : 1 at least on every hue, and well under a shown one’s, in both themes', () => {
+  assert.equal(decl('timeline', '.pu-timeline__row[data-dim] .pu-timeline__lane', 'opacity'), 'var(--pu-timeline-hidden)');
+  const dims = of('timeline').filter((b) => b.prelude.includes('[data-hidden]') && b.decls.some((d) => d.prop === 'opacity'));
+  assert.deepEqual(dims.map((b) => b.prelude), ['.pu-timeline__row:not([data-dim]) .pu-timeline__bar[data-hidden]'], 'and not once more in a lane that is dimmed');
+  const wrong: string[] = [];
+  for (const theme of THEMES) {
+    const map = context(sheets, theme, 'compact');
+    const left = Number(resolve(map, 'var(--pu-timeline-hidden)'));
+    const panel = colourOf(map, '--pu-ground-panel');
+    const dimmed = (on: Rgba): Rgba => over({ ...on, a: on.a * left }, panel);
+    for (const kind of ['group', 1, 2, 3, 4, 5, 6, 7]) {
+      map.set('--pu-kind', `var(--pu-kind-${kind})`);
+      for (const state of ['', ':hover', '[data-chosen]']) {
+        const bar = over(parseColour(resolve(map, decl('timeline', `.pu-timeline__bar${state}`, 'background')!)), panel);
+        const name = over(colourOf(map, '--pu-ink-1'), bar);
+        const [shown, hidden] = [contrast(name, bar), contrast(dimmed(name), dimmed(bar))];
+        if (hidden < 3 || hidden > shown * 0.75) wrong.push(`${theme}, ${kind}${state}: ${hidden.toFixed(2)} of ${shown.toFixed(2)}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});

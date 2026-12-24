@@ -266,12 +266,25 @@ test('what stands there is left out below by what it is, and not by its id: a pa
 test('asked the same words again the sections stand as they stood, whatever has come on or gone off; one that was not there stands under them', () => {
   const off = (id: string): Part<Findable> => ({ ...part(id, []), rows: [row(`Row ${id}`, { disabled: true })] });
   const on = (id: string, more?: Partial<Part<Findable>>): Part<Findable> => part(id, [`Row ${id}`], more);
-  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were }).map(({ id }) => id).join('');
+  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were: were.map((id) => ({ id, rows: [] })) }).map(({ id }) => id).join('');
   for (const typed of ['', 'row']) {
     assert.equal(order([off('A'), on('B'), on('C')], [], typed), 'BCA');
     assert.equal(order([on('A'), off('B'), on('C')], ['B', 'C', 'A'], typed), 'BCA');
     assert.equal(order([on('N'), on('A'), on('B'), on('C')], ['B', 'C', 'A'], typed), 'BCAN');
     assert.equal(order([on('N'), on('A', { came: 2 }), on('B', { came: 1 }), part('W', null, { came: Infinity })], ['B', 'A'], typed), 'BANW');
+  }
+});
+
+test('and so do its rows: one that has gone off stays where it was, also of more than are shown; what was run lately too', () => {
+  const labels = ['Row a', 'Row b', 'Row c', 'Row d', 'Row e', 'Row f'];
+  const list = (off: readonly string[]): Part<Findable> => ({ ...part('A', []), commands: true, rows: labels.map((label) => row(label, { disabled: off.includes(label) })) });
+  const shown = (off: readonly string[], typed: string, recent: readonly string[], were?: readonly Standing<Findable>[]): readonly Standing<Findable>[] => standSections([list(off)], { typed, within: null, recent, title: '', ...(were ? { were } : {}) });
+  const names = (of: readonly Standing<Findable>[]): string => of[0]!.rows.map(({ label }) => label.at(-1)).join('');
+  for (const [typed, recent] of [['', []], ['row', []], ['', ['Row b', 'Row a', 'Row c']]] as const) {
+    const first = shown(['Row a'], typed, recent);
+    assert.equal(names(first), recent.length ? 'bca' : 'bcde');
+    assert.equal(names(shown(['Row b'], typed, recent, first)), names(first), 'a on, b off');
+    assert.equal(names(shown(['Row b'], typed, recent)), recent.length ? 'acb' : 'acde', 'asked anew');
   }
 });
 
@@ -287,7 +300,7 @@ test('what was run lately is held to six, off ones last; and is not moved by a s
 
 test('once a row is taken by hand what stood down to it stays: what a source says later fills the places it held there, and stands whole under that row alone', () => {
   const stand = (id: string, labels: readonly string[], more: Partial<Standing<Findable>> = {}): Standing<Findable> => ({ id, title: id, rows: labels.map((label) => row(label)), coming: 0, failed: false, late: true, ...more });
-  const told = (all: readonly Standing<Findable>[]): string[] => all.map((one) => `${one.id}: ${[...one.rows.map(({ label }) => label), ...Array<string>(one.coming).fill(one.over ? '_' : '·'), ...(one.failed ? ['failed'] : [])].join(' ')}`);
+  const told = (all: readonly Standing<Findable>[]): string[] => all.map((one) => `${one.id}: ${[...(one.slots ?? one.rows).map((each) => (one.rows.includes(each) ? each.label : '_')), ...Array<string>(one.coming).fill(one.over ? '_' : '·'), ...(one.failed ? ['failed'] : [])].join(' ')}`);
   const were = [stand('a', ['One', 'Two'], { late: false }), stand('b', ['Red', 'Green'], { coming: 2 }), stand('c', ['Oak', 'Elm', 'Ash'], { coming: 1 })];
   const kept = standTo(were, 'c', were[2]!.rows[1]);
   assert.deepEqual(told(kept), ['a: One Two', 'b: Red Green · ·', 'c: Oak Elm'], 'of its own section what is over it, and itself');
@@ -297,11 +310,12 @@ test('once a row is taken by hand what stood down to it stays: what a source say
   assert.deepEqual(after(were[0]!, stand('b', ['Blue', 'Green', 'Grey', 'Black']), stand('c', ['Fir', 'Elm'])), ['a: One Two', 'b: Red Green Blue Grey', 'c: Oak Elm Fir']);
   assert.deepEqual(after(were[0]!, stand('b', ['Green', 'Blue'])), ['a: One Two', 'b: Red Green Blue _', 'c: Oak Elm'], 'one that has nothing for these words');
   assert.deepEqual(after(were[0]!, stand('d', ['Tin']), were[1]!, were[2]!), [...told(were), 'd: Tin'], 'one that was not there');
-  assert.deepEqual(after(stand('a', ['Two', 'Three'], { late: false }), were[1]!, were[2]!)[0], 'a: Two Three', 'one that answers at once has what it has now');
+  assert.deepEqual(after(stand('a', ['Two', 'Three'], { late: false }), were[1]!, were[2]!)[0], 'a: _ Two', 'of one that answers at once: what has gone leaves its place, and what comes waits, for the hand is under it');
   assert.deepEqual(after(were[0]!, stand('b', [], { failed: true }), were[2]!)[1], 'b: Red Green _ _', 'one that fails is heard of at the next letter');
   assert.deepEqual(told(standOn([stand('gone', ['Red']), stand('b', [], { failed: true })], [stand('b', ['Blue'])], (id) => id !== 'gone')), ['b: failed'], 'one taken away; and one that had failed, until it is asked again');
   const again = row('Red', { disabled: true });
-  assert.ok(standOn(kept, [stand('b', [], { rows: [again] })], () => true)[0]!.rows[0] === again, 'a row that is there still is as it is now');
+  assert.ok(standOn(kept, [stand('b', [], { rows: [again] })], () => true)[1]!.rows[0] === again, 'a row that is there still is as it is now');
+  assert.deepEqual(told(standOn(were, [...were, stand('d', ['Tin'])], () => true)), told(were), 'over the line that is always last nothing comes that was not there');
   assert.ok(standOn([], were, () => true) === were);
 });
 

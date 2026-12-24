@@ -184,6 +184,7 @@ export const TOKENS = [
   '--pu-timeline-bar-tint-chosen',
   '--pu-timeline-lane-tint',
   '--pu-timeline-line-tint',
+  '--pu-timeline-hidden',
   '--pu-timeline-bar-radius',
   '--pu-timeline-ring-weight',
   '--pu-timeline-pill',
