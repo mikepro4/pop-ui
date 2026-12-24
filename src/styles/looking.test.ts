@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, selectors, type Block } from '../../scripts/styles/css.ts';
+import { contrast, over } from '../../scripts/styles/colour.ts';
+import { THEMES, colourOf, context } from '../../scripts/styles/contrast.ts';
 
 const blocks = loadSheets().find((s) => s.file === 'components/library-browser.css')!.blocks;
 const forced = '@media (forced-colors: active)';
@@ -32,6 +34,23 @@ test('the rail’s one stop is the open kind: in a contrast theme the keyboard o
   const open = '.pu-librarybrowser__kind[aria-current="true"]';
   assert.match(decl(open, 'outline', forced) ?? '', /^2px solid Highlight$/);
   assert.equal(decl(`${open}:focus-visible`, 'outline-width', forced), '4px');
+});
+
+test('the open kind’s icon holds 3 to 1 on its tile, in every hue and in both themes', () => {
+  const icon = '.pu-librarybrowser__kind[aria-current="true"] .pu-librarybrowser__icon';
+  for (const theme of THEMES) for (const hue of [1, 2, 3, 4, 5, 6, 7]) {
+    const map = context(loadSheets(), theme, 'compact');
+    map.set('--pu-kind', `var(--pu-kind-${hue})`);
+    map.set('--tile', decl(icon, 'background')!);
+    const [ground, ink] = [colourOf(map, '--tile'), colourOf(map, '--pu-kind')];
+    const got = contrast(over(ink, ground), ground);
+    assert.ok(ground.a === 1 && got >= 3, `${theme}, hue ${hue}: ${got.toFixed(2)} on a ground of ${ground.a}`);
+  }
+});
+
+test('the foot is as tall in a popover and a sheet, which set no measure of it, as in the window', () => {
+  const set = decl('.pu-librarybrowser', '--pu-librarybrowser-foot');
+  assert.equal(decl('.pu-librarybrowser__foot', 'min-height'), `var(--pu-librarybrowser-foot, ${set})`);
 });
 
 test('a kind’s own controls: a field and a number stand as wide whatever is chosen, a row of words as wide as its words', () => {

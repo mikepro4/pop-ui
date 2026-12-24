@@ -27,7 +27,7 @@ export const SPEC: Spec = {
   anatomy: [
     { part: 'Over', measure: 'The whole window: the page under it dimmed (near-black at 62%) and blurred 8 px; the sheet 20 px from the top and bottom, 24 from the sides', note: 'Opens in 200 ms from 0.97 on the out curve; closes in 100 ms' },
     { part: 'Sheet', measure: 'Radius 16, the panel ground, the floating shadow; columns rail · main' },
-    { part: 'Rail', measure: '208 px, where there is more than one kind; rows of 32 px, 2 px apart, padding 12 × 8; a 20 px tile for the kind’s icon (in its kind hue only when open), the label at 12 px weight 500, the count at 10.5 px in ink 3, tabular', note: 'Under 800 px of window: 56 px of icons, each named in its tooltip' },
+    { part: 'Rail', measure: '208 px, where there is more than one kind; rows of 32 px, 2 px apart, padding 12 × 8; a 20 px tile for the kind’s icon (in its kind hue only when open, on that hue’s tint over the raised ground), the label at 12 px weight 500, the count at 10.5 px in ink 3, tabular', note: 'Under 800 px of window: 56 px of icons, each named in its tooltip' },
     { part: 'Head', measure: 'A 28 px search on the well (`placeholder`, or “Search shapes” by the open kind) and Close (24 px IconButton, Esc)' },
     { part: 'Bar', measure: 'The open kind’s groups as chips with their counts, on one line that scrolls sideways under a fade; where they do not all fit, a button at its end lists every group; then your `tools` and the view switch (three radios: Large, Dense, A list)', note: 'With no groups and no tools the switch stands in the search’s row; a popover has none' },
     { part: 'Filters', measure: 'A row for each of the open kind’s filters under the bar: its name at 11 px in ink 3, then its options as chips' },
@@ -36,7 +36,7 @@ export const SPEC: Spec = {
     { part: 'Tile', measure: 'Padding 4, radius 12, the ink at 3.5% with an even inner ring at 4.5%; the picture 16:10, flat; under it at least 42 px: the name at 12 px weight 550, one line, and one line of about at 11 px in ink 3 (no about in a dense grid)', note: 'The facts and the hover actions (bookmark, Add) share one cell at the line’s end, so the line never changes width' },
     { part: 'Groups', measure: 'A head per group: its name at 12 px weight 600, its count, one line of about at 11 px; 16 px over a head' },
     { part: 'Details', measure: 'In place of the grid: Back, where the item is from and its bookmark; the item large (16:9, radius 10) from renderDetails or renderPicture, its name, its text and facts, then `renderMore`', note: 'What can be done with it stands at the end of the foot: More like it, your `actions`, and Add with ↵' },
-    { part: 'Foot', measure: 'At least 40 px: your `foot` at the start, the keys at the end (↵ Add, Space Details, Esc Close) in the window form at a desk' },
+    { part: 'Foot', measure: 'At least 40 px: your `foot` at the start, the keys at the end (↵ Add, Space Details, Esc Close) in the window form at a desk', note: 'As tall in the popover and in a sheet' },
     { part: 'Popover', measure: 'form="popover": 320 px beside `anchor`: the title when given, the search, the kinds as chips, cards two a row, your `foot`' },
     { part: 'Touch', measure: 'A Sheet, full or half: the kinds as a sideways row of chips, cards two a row (a list one), a tap shows the details, Add there; Done at the end of its head' },
   ],

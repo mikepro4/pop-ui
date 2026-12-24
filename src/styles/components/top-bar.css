@@ -176,7 +176,8 @@
     display: block;
     min-inline-size: 0;
     padding-inline: 6px;
-    margin-inline: -6px;
+    /* Its hover reaches out to what is beside it, and leaves 2 px between two presses. */
+    margin-inline: -4px;
     overflow: hidden;
     font-weight: 550;
     line-height: var(--pu-iconbutton);
