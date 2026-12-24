@@ -31,14 +31,6 @@ export type EaseGlyphProps = {
   model?: TimeModel;
   ref?: Ref<HTMLSpanElement>;
 };`,
-  example: `function Picked({ ease }: { ease: Ease }) {
-  const [rest, setRest] = useState(false);
-  return (
-    <button type="button" aria-label={'Easing: ' + ease} onPointerEnter={() => setRest(true)} onPointerLeave={() => setRest(false)}>
-      <EaseGlyph ease={ease} run={rest} />
-    </button>
-  );
-}`,
   contract: [
     'The curve is read from the time model’s easeAt (or the given model’s) at every 1.5 px of its width, closer where it bends sharply, so the picture is what plays.',
     'hold is drawn flat then upright at the end; steps(n) as n treads; a spring with its overshoot inside the room it keeps; a curve through points with its cuts upright.',

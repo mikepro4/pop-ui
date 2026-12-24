@@ -69,20 +69,6 @@ export type HistoryOptions = {
  * one is out of reach.
  */
 export type UndoStep = () => boolean;`,
-  example: `function GlowWithUndo() {
-  const [glow, setGlow] = useState(0.4);
-  const history = useHistory({ keys: true });
-  return (
-    <>
-      <ValueRow label="Glow" value={glow} min={0} max={2} step={0.01} resetValue={0}
-        onInput={setGlow} onCancel={setGlow}
-        onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }} />
-      <button type="button" disabled={!history.canUndo} onClick={() => history.undo()}>
-        {history.undoLabel ? 'Undo ' + history.undoLabel : 'Undo'}
-      </button>
-    </>
-  );
-}`,
   contract: [
     'push adds a step after the current one and drops every step after it (no branches). push and record give back the undo of that very step, for a toast’s Undo.',
     'record(commit, apply) makes the step { label: commit.label, gesture: commit.gesture, undo: () => apply(commit.from), redo: () => apply(commit.value) }.',

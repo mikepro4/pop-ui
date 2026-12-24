@@ -96,24 +96,6 @@ export type ListItemsProps = {
 
 /** The list that orders, chooses and parts the items with lines: ListItem.List. */
 export function ListItems(props: ListItemsProps): JSX.Element;`,
-  example: `type Glow = { id: string; name: string; strength: number; on: boolean };
-
-function GlowList({ lights, setLights }: { lights: readonly Glow[]; setLights: (next: readonly Glow[]) => void }) {
-  const [chosen, setChosen] = useState<string[]>([]);
-  return (
-    <ListItem.List label="Lights" order={lights.map((l) => l.id)} selected={chosen}
-      onSelect={(ids) => setChosen(ids)}
-      onMove={(c) => setLights(c.value.map((id) => lights.find((l) => l.id === id)!))}
-      onRemove={(ids) => setLights(lights.filter((l) => !ids.includes(l.id)))}>
-      {lights.map((l) => (
-        <ListItem key={l.id} id={l.id} label={l.name} off={!l.on}>
-          <Value label={l.name + ' strength'} look="track" value={l.strength} min={0} max={4} step={0.01} resetValue={0.6}
-            onCommit={(c) => setLights(lights.map((x) => (x.id === l.id ? { ...x, strength: c.value } : x)))} />
-        </ListItem>
-      ))}
-    </ListItem.List>
-  );
-}`,
   contract: [
     'Order (with onMove): dragging the grip (3 px of slop, usePointerDrag) carries the item, or every chosen item when the grip’s item is chosen; the carried rows stay in place, drawn lifted, and the drop line moves by style: React hears the start and the end; released, one onMove({ value: the new order, from: the order before, gesture: "drag:n", label: messages.lists.reorder(label) }) unless nothing moved. Esc puts it back. ⌥ ↑ ↓ move the chosen items one place (the focused one when none is chosen), one commit a press.',
     'Its keys go with it: the list speaks only in ids, so a consumer that keys an item’s values by its id (“lights:l7:strength”), never by its place (“lights:2:strength”), keeps every key, link and menu with the item through any reorder. A consumer keyed by place must remap its keys in onMove.',

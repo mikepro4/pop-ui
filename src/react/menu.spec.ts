@@ -106,16 +106,6 @@ export type MenuProps = {
 
 /** An icon: a component (drawn with aria-hidden) or an element drawn as it is. */
 export type IconLike = ReactElement | ComponentType<Record<never, never>>;`,
-  example: `function LayerMenu({ onHide, onRemove }: { onHide: () => void; onRemove: () => void }) {
-  return (
-    <Menu label="Layer" trigger={<IconButton label="More" icon={MoreIcon} />}
-      items={[
-        { id: 'hide', label: 'Hide', keys: 'H', onSelect: onHide },
-        { type: 'separator' },
-        { id: 'remove', label: 'Remove', danger: true, onSelect: onRemove },
-      ]} />
-  );
-}`,
   contract: [
     'Every label is on one line: the menu is as wide as its longest line with its keys, up to the window less 16 px. Only the second line of a line with `more` wraps.',
     'Opened from the keyboard, focus lands on the first line (↑ on the trigger: the last); opened by a press, on the menu itself, and the pointer moves focus as it goes. `openedBy` says which it was, for a menu without a trigger.',

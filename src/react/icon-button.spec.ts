@@ -52,22 +52,6 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   }>;
   ref?: Ref<HTMLButtonElement>;
 };`,
-  example: `function GlowBar() {
-  const [glow, setGlow] = useState(0);
-  const history = useHistory({ keys: true });
-  const more = () => {
-    setGlow(glow + 1);
-    history.push({ label: 'Glow', undo: () => setGlow(glow), redo: () => setGlow(glow + 1) });
-  };
-  return (
-    <>
-      <IconButton icon={PlusIcon} label="More glow" onClick={more} />
-      <IconButton icon={UndoIcon} label={history.undoLabel ? 'Undo ' + history.undoLabel : 'Undo'} keys="⌘ Z"
-        disabled={history.canUndo ? false : 'Nothing to undo'} onClick={() => history.undo()} />
-      <output>{glow}</output>
-    </>
-  );
-}`,
   contract: [
     'label is required: it is the accessible name and the tooltip’s first words; the tooltip adds `keys` (as the platform writes them) and `more`. The tooltip is hidden from assistive technology, so the name is not read twice; `more` and the reason are the button’s description.',
     '`keys` is shown and written to aria-keyshortcuts, and binds nothing: bind the key yourself (useKeys, useHistory).',

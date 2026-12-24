@@ -106,15 +106,6 @@ export type KeyFacts = {
   isComposing?: boolean;
   getModifierState?(name: string): boolean;
 };`,
-  example: `function PictureKeys({ zoomIn, zoomOut, fit }: { zoomIn: () => void; zoomOut: () => void; fit: () => void }) {
-  const area = useRef<HTMLDivElement>(null);
-  useKeys([
-    { keys: ['⌘ +', '+'], run: () => zoomIn(), name: 'Zoom in' },
-    { keys: ['⌘ −', '−'], run: () => zoomOut(), name: 'Zoom out' },
-    { keys: '⇧ 1', run: () => fit(), name: 'Zoom to fit' },
-  ], { place: area });
-  return <div ref={area} tabIndex={-1} role="region" aria-label="Picture" />;
-}`,
   contract: [
     'One press, one run: a keydown that matches calls the first binding in order whose place holds; returning true or nothing takes the press (preventDefault, no other binding); false leaves it to the next binding and then to the browser. A held key calls run once unless repeat. release is called once: on its keyup, or as the window loses the keyboard or the binding goes. What is typed in a POP UI field is kept before run is called, but for Esc.',
     'Typing never fires a letter: while focus is in an editable element (a text input, a textarea, contenteditable, role textbox) a binding answers only if inFields, or if its keys hold ⌘ or ⌃ and are none the text edits with (⌘ ←, ⌃ A on a Mac). ⌘ A, ⌘ C, ⌘ V and ⌘ X are the field’s own either way, and so are ⌘ Z and ⇧ ⌘ Z while the text has something of its own to undo. A number field keeps its arrows.',

@@ -92,17 +92,6 @@ export type CurveEditorProps = {
 // Not exported: what the types above are made of.
 
 type KindSlot = '1' | '2' | '3' | '4' | '5' | '6' | '7' | 'group';`,
-  example: `function Curves({ start }: { start: readonly CurveTrack[] }) {
-  const [tracks, setTracks] = useState(start);
-  const history = useHistory({ keys: true });
-  const apply = (moves: readonly KeyMove[]) => setTracks((now) => applyMoves(now, moves));
-  return (
-    <CurveEditor tracks={tracks} length={2.4} fps={24}
-      onInput={(moves) => setTracks((now) => applyMoves(now, moves))}
-      onCommit={(c) => { apply(c.value); history.record(c, apply); }}
-      onCancel={(from) => apply(from)} />
-  );
-}`,
   contract: [
     'Every change is KeyMove lists: onInput each frame of a drag (a key’s time and value, or a segment’s easing), one onCommit at the end (gesture "drag:n", "key:n", "menu:n", "set:n" or "rest:n", label from messages), onCancel on Esc or a lost pointer. The editor draws a drag from its own copy outside React and holds the value range still while a key is dragged, so the key stays under the pointer.',
     'A key drag: time and value together, on frames and to other keys’ times within 6 px; ⇧ holds its time (value only); ⌃ frees it from snapping; on the speed graph a key moves in time alone. The chosen keys of the value go together, held one frame inside the neighbours that are not chosen.',

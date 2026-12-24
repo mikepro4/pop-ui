@@ -132,20 +132,6 @@ export function resolveStops(stops: readonly ColourStop[], palette: readonly {
   id: string;
   value: string;
 }[]): readonly ColourStop[];`,
-  example: `function Sequence({ start }: { start: LightsValue }) {
-  const [lights, setLights] = useState(start);
-  const history = useHistory({ keys: true });
-  const withSequence = (stops: readonly ColourStop[]): LightsValue => ({ ...lights, sequence: stops.map(([at, colour]) => [at, colour] as const) });
-  return (
-    <Lights value={lights} onInput={setLights} onCancel={setLights}
-      onCommit={(c) => { setLights(c.value); history.record(c, setLights); }}
-      renderSequence={(sequence) => (
-        <Stops label="Colours" value={sequence} alpha={false} onInput={(s) => setLights(withSequence(s))}
-          onCancel={(s) => setLights(withSequence(s))}
-          onCommit={(c) => { const next = withSequence(c.value); setLights(next); history.record({ ...c, value: next, from: withSequence(c.from) }, setLights); }} />
-      )} />
-  );
-}`,
   contract: [
     'A sequence always runs the whole way: its first stop at 0 and its last at 1, in order, neighbours at least 0.001 apart (which reads as a hard edge); one given otherwise is put in order and stretched once on the way in (orderStops), and one already in order is never rewritten.',
     'Smooth by default: colours between stops are mixed in OKLab (the Time model’s mixColour), and the bar is painted with 33 of them and each stop’s own, more where two stops stand near, so the browser’s own mixing in sRGB has only short stretches left to it. A consumer whose renderer reads a sequence otherwise passes `sample`, and the bar shows what renders.',

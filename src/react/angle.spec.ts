@@ -43,16 +43,6 @@ export type AngleProps = Omit<ValueSpec, 'value' | 'unit' | 'min' | 'max' | 'ste
   id?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function TurnRow() {
-  const [turn, setTurn] = useState(0);
-  return (
-    <ValueRow.Custom label="Turn" onReset={() => setTurn(0)}>
-      <Angle label="Turn" range="free" value={turn} resetValue={0}
-        onInput={setTurn} onCancel={setTurn}
-        onCommit={(c) => setTurn(c.value)} />
-    </ValueRow.Custom>
-  );
-}`,
   contract: [
     'Everything of Value’s contract holds for the field: scrub by nothing (there is no letter in it, and the dial does that work), keys, typed sums, units (°, deg, rad and turn are turned into degrees: “0.25turn” is 90), Esc, one commit per gesture.',
     'The dial turns relatively: the value changes by how far the pointer’s angle about the dial’s middle has turned since the press (atan2, unwrapped across ±180° so a full circle of the hand is 360°). A press without travel changes nothing; nothing jumps to the press. 3 px of slop (8 for a finger) before the turn starts.',

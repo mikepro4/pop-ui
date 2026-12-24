@@ -66,22 +66,6 @@ export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
     children: ReactNode;
   }) => JSX.Element;
 };`,
-  example: `function LoopRow() {
-  const [loop, setLoop] = useState(true);
-  const [sound, setSound] = useState(true);
-  const [captions, setCaptions] = useState(false);
-  return (
-    <>
-      <ValueRow.Custom label="Loop">
-        <Switch label="Loop" value={loop} onCommit={(c) => setLoop(c.value)} />
-      </ValueRow.Custom>
-      <Checkbox.Group label="Export">
-        <Checkbox label="Sound" value={sound} onCommit={(c) => setSound(c.value)} />
-        <Checkbox label="Captions" value={captions} onCommit={(c) => setCaptions(c.value)} />
-      </Checkbox.Group>
-    </>
-  );
-}`,
   contract: [
     'A press anywhere on the control or its label is one commit ({ value, from, gesture: "set:n", label }); Space on the focused control is one commit with gesture "key:n".',
     'mixed (Switch) and some (Checkbox): a press turns everything on (value true, from false); the consumer sets each of its things.',

@@ -78,20 +78,6 @@ export type TextareaProps = FieldBaseProps & {
 };
 
 export function Textarea(props: TextareaProps): JSX.Element;`,
-  example: `function NameRow() {
-  const [name, setName] = useState('Frame 1');
-  return (
-    <ValueRow.Custom label="Name">
-      <TextField label="Name" value={name} onInput={setName} onCancel={setName}
-        onCommit={(c) => setName(c.value)} />
-    </ValueRow.Custom>
-  );
-}
-
-function CaptionForm() {
-  const [caption, setCaption] = useState('');
-  return <Textarea label="Caption" showLabel value={caption} maxLength={280} onCommit={(c) => setCaption(c.value)} />;
-}`,
   contract: [
     'A typing session is a gesture: from the first change to ↵ (TextField), ⌘ ↵ (Textarea), ⇥, leaving the field or a press on anything else. Each change of the text is onInput(text, gesture); the end is one commit ({ value, from, gesture: "type:n", label }) when the text differs from what it was; typed back to that, it is told as onCancel.',
     'Esc puts the text back as it was, calls onCancel(from) if any input was sent, and leaves the field in a row; in a form it stays, with its text selected, and with nothing typed Esc is left to what is round it. One Esc does one thing: inside an open larger field it closes that field first, keeping what was typed in the session.',

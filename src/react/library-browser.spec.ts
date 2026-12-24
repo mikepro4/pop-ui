@@ -369,21 +369,6 @@ export type OverlayOptions = {
 /** How the browser is to be closed: by Esc, or a phone's Back; by its button, or as its sheet is put away under a finger; the
  *  window form also by a press on the page beside it. */
 type Closed = 'escape' | 'button' | 'outside';`,
-  example: `type Shape = LibraryItem & { svg: string };
-
-function AddShapes({ shapes, add }: { shapes: readonly Shape[]; add: (shape: Shape) => void }) {
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState('shapes');
-  return (
-    <>
-      <Button onClick={() => setOpen(true)}>Add a shape</Button>
-      <LibraryBrowser<Shape> open={open} onOpenChange={setOpen} kind={kind} onKind={setKind}
-        kinds={[{ id: 'shapes', label: 'Shapes', count: shapes.length }]} items={shapes}
-        renderPicture={(item) => <img src={item.svg} alt="" />}
-        onAdd={(item, keepOpen) => { add(item); if (!keepOpen) setOpen(false); }} />
-    </>
-  );
-}`,
   contract: [
     'Everything shown is the consumer’s: kinds, items, groups, pictures, details and the foot; the browser lays them out, filters by name and about unless given a `filter`, and handles keys, focus and the live budget.',
     'Open is the whole window over the page, a modal layer: focus moves to the search and is held; the page under it is inert; Esc closes the details, then clears the search, then asks to close the browser (onOpenChange(false, "escape")), one at a time; closing returns focus to what opened it.',

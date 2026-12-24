@@ -36,9 +36,6 @@ export type ChatButtonProps = {
   icon?: IconLike;
   ref?: Ref<HTMLButtonElement>;
 };`,
-  example: `function OpenChat({ working, unread, open }: { working: boolean; unread: boolean; open: () => void }) {
-  return <ChatButton state={working ? 'working' : unread ? 'unread' : 'idle'} onPress={open} label="Open the chat" />;
-}`,
   contract: [
     'A true circle: border-radius 50% with corner-shape round (POP UI’s corners are superellipses, so 50% alone would draw a squircle).',
     'Working is a whole ring inside the button’s own box, concentric and even all round; never an arc orbiting outside it.',

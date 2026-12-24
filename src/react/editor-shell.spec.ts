@@ -153,23 +153,6 @@ type ShellApi = {
   fold(id: string, folded: boolean): void;
   bare: boolean;
 };`,
-  example: `function Editor({ src }: { src: string }) {
-  const [glow, setGlow] = useState(20);
-  const reset = () => setGlow(20);
-  return (
-    <div style={{ height: 640 }}>
-      <EditorShell label="Editor" storageKey="editor" phone={false}
-        bar={<TopBar title="Spring launch" menu={[{ id: 'reset', label: 'Reset the glow', onSelect: reset }]} />}
-        end={
-          <Panel id="light" title="Light" dock={{ side: 'end', min: 240, max: 400, rest: 264, rail: <IconButton icon={ResetIcon} label="Reset the glow" onClick={reset} /> }}>
-            <ValueRow label="Glow" unit="px" value={glow} min={0} max={100} step={1} resetValue={20} onInput={setGlow} onCommit={(c) => setGlow(c.value)} />
-          </Panel>
-        }>
-        <img src={src} alt="The picture" style={{ objectFit: 'contain', filter: 'drop-shadow(0 0 ' + glow + 'px white)' }} />
-      </EditorShell>
-    </div>
-  );
-}`,
   contract: [
     'Every region is yours: left out (null or absent), it takes no room; nothing is drawn by default. The start, end and bottom regions hold Panels with `dock`; the shell lays them in a row PanelGroup (start, picture, end) inside a column PanelGroup (that row, then the dock), so their edges, rails and folding are PanelGroup’s.',
     'It measures its own box (a ResizeObserver, offsetWidth and offsetHeight, so a shell drawn at 50% in a docs page measures right) and draws again only when a bound is crossed, not at each pixel of a resize.',

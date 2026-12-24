@@ -61,18 +61,6 @@ export type ToolRailProps = {
   className?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function TextTools({ layer }: { layer: { id: string; name: string } }) {
-  const [chosen, setChosen] = useState<string | null>(null);
-  return (
-    <ToolRail label="Text tools" resetKey={layer.id} chosen={chosen}
-      where={{ label: layer.name, icon: TextIcon, hue: 1 }}
-      tools={[
-        { id: 'colour', label: 'Colour', icon: PaletteIcon },
-        { id: 'effects', label: 'Effects', icon: WandIcon, tools: [{ id: 'glow', label: 'Glow', icon: StarIcon }] },
-      ]}
-      onPick={(tool) => { if (!tool.tools) setChosen(tool.id === chosen ? null : tool.id); }} />
-  );
-}`,
   contract: [
     'A press on a chip calls onPick(tool, path). A chip with tools also drills in: the track slides to its tools, Back takes the first place, the toolbar is renamed messages.places.toolsOf(label) and that name is said; focus goes to the first chip of the new level.',
     'Back goes up one level, the strip where it was left; focus returns to the chip that was drilled into.',

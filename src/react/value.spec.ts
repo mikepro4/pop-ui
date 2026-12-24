@@ -70,10 +70,6 @@ export type ValueProps = Omit<ValueSpec, 'value'> & Controlled<number> & ValueEv
   pixelsPerStep?: number;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function Opacity() {
-  const [percent, setPercent] = useState(100);
-  return <Value label="Opacity" prefix="O" unit="%" value={percent} min={0} max={100} step={1} resetValue={100} onInput={setPercent} onCancel={setPercent} onCommit={(c) => setPercent(c.value)} />;
-}`,
   contract: [
     'A gesture is one of: a scrub on the prefix (press, 3 px of travel, release); a drag on the track; one press of an arrow key, or a held key’s repeats together, and other arrows pressed meanwhile with them; a focus session of typing (from focus to ↵, ⇥ or leaving the field); a reset (double-click); a line of the menu.',
     'onInput(value, gesture) on every move of a gesture; onCommit({ value, from, gesture, label }) exactly once when it ends, `from` being the value when it began. A gesture that ends where it began commits nothing: no empty undo steps.',

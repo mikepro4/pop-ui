@@ -73,22 +73,6 @@ export type VirtualRows = {
   /** The row at a point in the list's own pixels (for a drag), or -1. */
   indexAt(y: number): number;
 };`,
-  example: `function LongList({ names, onPick }: { names: readonly string[]; onPick: (name: string) => void }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [focused, setFocused] = useState(0);
-  const rows = useVirtualRows({ count: names.length, scroller, pinned: [focused] });
-  return (
-    <div ref={scroller} style={{ overflowY: 'auto', height: 540 }}>
-      <div role="list" aria-label="Names" {...rows.listProps}>
-        {rows.indices.map((i) => (
-          <div key={i} role="listitem" aria-setsize={names.length} aria-posinset={i + 1} {...rows.rowProps(i)}>
-            <button type="button" onFocus={() => setFocused(i)} onClick={() => onPick(names[i]!)}>{names[i]}</button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}`,
   contract: [
     'At or under the threshold every row is drawn in the flow (no absolute places, no spacer) and indices is every index: a short list behaves as plain markup. A long list whose row is not measured yet, as on a server, draws its first 13 rows in the flow.',
     'Past it, the hook reads the scroller’s scrollTop and height on scroll (passive, joined to one animation frame) and on resize (a ResizeObserver), works out first and last, and sets React state only when first, last or sticky change: a scroll of less than one row draws nothing new.',

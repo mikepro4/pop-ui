@@ -56,30 +56,6 @@ export type TouchViewOptions = {
    */
   touchAction?: string;
 };`,
-  example: `function PinchArea({ children }: { children: ReactNode }) {
-  const area = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  const view = useRef({ x: 0, y: 0, zoom: 1 });
-  const write = (next: { x: number; y: number; zoom: number }) => {
-    view.current = next;
-    sheet.current!.style.transform = 'translate(' + next.x + 'px, ' + next.y + 'px) scale(' + next.zoom + ')';
-  };
-  useTouchView(area, {
-    pan: (dx, dy) => write({ ...view.current, x: view.current.x + dx, y: view.current.y + dy }),
-    zoom: (factor, at) => {
-      const { x, y, zoom } = view.current;
-      const next = Math.min(8, Math.max(0.25, zoom * factor));
-      const by = next / zoom;
-      write({ x: at.x - (at.x - x) * by, y: at.y - (at.y - y) * by, zoom: next });
-    },
-    doubleTap: () => write({ x: 0, y: 0, zoom: 1 }),
-  });
-  return (
-    <div ref={area} style={{ height: 320, overflow: 'hidden', touchAction: 'none' }}>
-      <div ref={sheet} style={{ transformOrigin: '0 0' }}>{children}</div>
-    </div>
-  );
-}`,
   contract: [
     'Two touch pointers down: start(), then on each move pan(dx, dy) and after it zoom(factor, middle): applied in that order, the point under the fingers’ middle stays under it.',
     'A turn of the two fingers is ignored (no rotation from a pinch).',

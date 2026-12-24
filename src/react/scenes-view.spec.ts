@@ -317,21 +317,6 @@ type Lasting = {
   seconds: number;
   under?: number;
 };`,
-  example: `function Film({ scenes, acts, rows, picture }: {
-  scenes: readonly Scene[]; acts: readonly Act[]; rows: (scene: string) => readonly TimelineRow[]; picture: NonNullable<ScenesViewProps['picture']>;
-}) {
-  const [open, setOpen] = useState(scenes[0]?.id ?? '');
-  const [time, setTime] = useState(0);
-  const length = scenes.find((s) => s.id === open)?.seconds ?? 1;
-  return (
-    <Timeline length={length} fps={24} time={time} onTime={setTime} rows={rows(open)}>
-      <Timeline.Playhead />
-      <ScenesView scenes={scenes} acts={acts} open={open} onOpen={(id) => { setOpen(id); setTime(0); }} picture={picture}>
-        <Minimap />
-      </ScenesView>
-    </Timeline>
-  );
-}`,
   contract: [
     'Every scene is as wide as it lasts and never narrower than `least` (24 px; 44 under the touch scope): placeScenes finds the pixels a second at which the widened scenes and the rest together fill the room, and where even the least of each is too wide the strip scrolls. When nothing is widened a moment’s place is exactly its time times the pixels a second.',
     'The film’s ruler and the playhead are read through each scene’s own scale (filmX, filmT), so a widened scene keeps its true time where time is read; the Timeline’s length and time stay the open scene’s, and the flag says the film’s moment.',

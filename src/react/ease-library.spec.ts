@@ -180,15 +180,6 @@ export type EaseMessages = {
   copied: string;
   nothingToPaste: string;
 };`,
-  example: `function Library({ ease, setEase, saved, save }: { ease: Ease; setEase: (e: Ease) => void; saved: readonly OwnEase[]; save: (s: OwnEase) => void }) {
-  const [trying, setTrying] = useState<Ease | null>(null);
-  return (
-    <div>
-      <EaseGlyph ease={trying ?? ease} run />
-      <EaseLibrary value={ease} onPreview={setTrying} onPick={(e) => { setTrying(null); setEase(e); }} own={saved} onSave={save} />
-    </div>
-  );
-}`,
   contract: [
     'Resting on a row or a tile (or focusing it) calls onPreview(ease); leaving the library calls onPreview(null); a press calls onPick(ease). Previewing is drawing only: the consumer stores nothing on it.',
     'What opens it puts the keyboard in its find field (EaseRow’s popover, the strip’s, CurveEditor’s E), so typing narrows the list at once; a sheet does not, so no keyboard rises. Find matches the easings’ names and, in All and Starred, the groups’ names, without case or accents; three letters or more also match words inside names (“exp” finds Out, expo).',

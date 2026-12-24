@@ -112,3 +112,19 @@ test('a browser that takes a compressed copy is sent it; the copy has no address
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('the policy lets a page draw a picture made in it, and nothing else from outside its own files', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pop-ui-site-'));
+  writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>Page</title>');
+  const server = createSite(root);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const answer = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    await answer.arrayBuffer();
+    const said = Object.fromEntries((answer.headers.get('content-security-policy') ?? '').split('; ').map((one) => [one.split(' ')[0], one.split(' ').slice(1).join(' ')]));
+    assert.deepEqual(said, { 'default-src': "'self'", 'style-src': "'self' 'unsafe-inline'", 'img-src': "'self' data: blob:", 'base-uri': "'none'", 'form-action': "'none'", 'frame-ancestors': "'none'" });
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+    rmSync(root, { recursive: true, force: true });
+  }
+});

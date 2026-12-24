@@ -55,16 +55,6 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
   name?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function FitRow() {
-  const [fit, setFit] = useState<'fill' | 'fit' | 'crop'>('fill');
-  return (
-    <ValueRow.Custom label="Fit" onReset={() => setFit('fill')}>
-      <Segmented label="Fit" value={fit}
-        options={[{ value: 'fill', label: 'Fill' }, { value: 'fit', label: 'Fit' }, { value: 'crop', label: 'Crop' }]}
-        onCommit={(c) => setFit(c.value)} />
-    </ValueRow.Custom>
-  );
-}`,
   contract: [
     'A press on a segment that is not chosen is one commit ({ value, from, gesture: "set:n", or "key:n" by the keyboard, label }); a press on the chosen one commits nothing, unless `mixed`: then any press commits.',
     'The arrows move focus and the choice together (the radio group pattern): each step is an onInput, and there is one commit when the last arrow is let go. Held, an arrow stops at the ends; pressed afresh it goes round.',

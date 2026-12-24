@@ -58,25 +58,6 @@ export type CustomRowProps = RowParts & {
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function GlowRows() {
-  const [glow, setGlow] = useState(0.4);
-  const [keyed, setKeyed] = useState(false);
-  const [blend, setBlend] = useState<'normal' | 'screen'>('normal');
-  const history = useHistory({ keys: true });
-  return (
-    <>
-      <ValueRow label="Glow" about="How much light spills round the forms." look="track"
-        value={glow} min={0} max={2} step={0.01} resetValue={0}
-        keyed={keyed ? 'here' : 'none'} onKey={() => setKeyed(!keyed)}
-        onInput={setGlow} onCancel={setGlow}
-        onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }} />
-      <ValueRow.Custom label="Blend" onReset={() => setBlend('normal')}>
-        <Segmented label="Blend" value={blend} onCommit={(c) => setBlend(c.value)}
-          options={[{ value: 'normal', label: 'Normal' }, { value: 'screen', label: 'Screen' }]} />
-      </ValueRow.Custom>
-    </>
-  );
-}`,
   contract: [
     'Everything of Value’s contract holds unchanged. A scrub on the name is the same gesture as a scrub on the prefix; a double-click on the name is the reset.',
     'The default menu, when `menu` is not given: Reset to default; Add a keyframe or Delete the keyframe (with K, when onKey is given); a separator; Copy the value; Paste the value (the number as text through the clipboard, worked out as typed text). `linked` adds no line: a line that takes the link off is yours, in `menu`. A Custom row has the first two alone.',

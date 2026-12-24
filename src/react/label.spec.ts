@@ -61,16 +61,6 @@ export type LabelProps = LabelBase & ({
 
 /** The icon of that name, or null when there is none. */
 export function iconByName(name: string): ReactNode;`,
-  example: `function Hero({ primary, tag, start }: { primary: LabelLook; tag: LabelLook; start: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <header>
-      <Label look={tag}>New</Label>
-      <Label look={primary} iconFor={iconByName} loading={busy} onClick={async () => { setBusy(true); await start(); setBusy(false); }}>Get started</Label>
-      <Label look={tag} href="/changelog">Read the changelog</Label>
-    </header>
-  );
-}`,
   contract: [
     'Without onClick or href it is a span: it says something and takes no press, no focus and no hover.',
     'With onClick it is a native button (type button unless asked): ↵ and Space press it; with href a native link, which ↵ follows.',

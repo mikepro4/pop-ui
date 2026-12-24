@@ -48,19 +48,6 @@ export const CurvesView: ((props: CurvesViewProps) => JSX.Element | null) & {
  * \`over\`: over the ruler, beside the names and as wide as the lanes, while there are lanes (a map of the whole of them).
  */
 type TimelinePlace = 'moments' | 'view' | 'rows' | 'over';`,
-  example: `function Curves({ start }: { start: readonly CurveTrack[] }) {
-  const [tracks, setTracks] = useState(start);
-  const [time, setTime] = useState(0);
-  const history = useHistory({ keys: true });
-  const apply = (moves: readonly KeyMove[]) => setTracks((now) => applyMoves(now, moves));
-  return (
-    <Timeline length={2.4} fps={24} time={time} onTime={setTime} rows={[]}>
-      <Timeline.Playhead />
-      <CurvesView tracks={tracks} onInput={apply} onCancel={apply}
-        onCommit={(c) => { apply(c.value); history.record(c, apply); }} />
-    </Timeline>
-  );
-}`,
   contract: [
     'Given to a Timeline as its child, it takes the place of the rows in the commit that brings it, and the rows are back in the one that takes it away; the head, the ruler, the playhead and a line of your own under the rows stay. Outside a Timeline it draws nothing.',
     'Its drawing, its gestures and its keys are CurveEditor’s: every change is a list of KeyMoves, onInput as a hand goes, one onCommit at the end, onCancel on Esc or a lost pointer.',

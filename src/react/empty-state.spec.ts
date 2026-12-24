@@ -42,12 +42,6 @@ export type EmptyStateProps = {
   level?: 2 | 3 | 4;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function NoKeys({ addMotion }: { addMotion: () => void }) {
-  return (
-    <EmptyState title="No keys yet" text="Press the diamond beside a value, or add a motion."
-      action={<Button onClick={addMotion}>Add a motion</Button>} />
-  );
-}`,
   contract: [
     'It shows only when the place is known to be empty: while what goes there is loading, the place shows skeletons of its own shapes (Skeleton), never an EmptyState and never a spinner; a failed load says so where it failed (an error in place with Try again), not that nothing is there.',
     'Its words are the consumer’s; POP UI ships none. The rules it is measured by in development (a warning, never a failure): a title of at most five words, a sentence of at most sixteen, at most two actions. Words in quotation marks count as one.',

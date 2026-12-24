@@ -63,13 +63,6 @@ export type LayersRailProps = {
   className?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function FoldedLayers({ nodes, kinds, open, find }: { nodes: readonly LayerNode[]; kinds: Readonly<Record<string, LayerKind>>; open: () => void; find: () => void }) {
-  const [selected, setSelected] = useState<string[]>([]);
-  return (
-    <LayersRail nodes={nodes} kinds={kinds} selected={selected} onSelect={setSelected} onOpen={open} onFind={find}
-      keys={{ open: '⌥ ⌘ 1', find: '⌘ F' }} />
-  );
-}`,
   contract: [
     'Controlled as Layers is: nodes and selected come in, every change goes out (onSelect, onMove, onHide, onLock, onOpen, onAdd, onFind, onHover); the rail never keeps a copy, so given the same selection the rail and the unfolded panel show one.',
     'A tile stands for a top-level layer; a group is one tile, chosen when it or any layer inside it is chosen, with the count of the layers inside it hung at its foot. A press on a tile chooses it (replace), ⇧ adds, ⌘ toggles; choosing is never a step of history.',

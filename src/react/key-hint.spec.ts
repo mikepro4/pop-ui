@@ -89,15 +89,6 @@ type KeysSheetMessages = {
 
 /** The keys' spoken names on each platform, by the tile that is written; and the word between two presses. */
 type KeyNames = Readonly<Record<string, string>>;`,
-  example: `function Hint() {
-  const platform = usePlatform();
-  return (
-    <p>
-      Fold the layers with <KeyHint keys="⌥ ⌘ 1" />, read aloud as “{saidKeys('⌥ ⌘ 1', platform)}”.
-      Send to back: <KeyHint keys="⌥ ⌘ [" other="Ctrl Shift [" look="text" />
-    </p>
-  );
-}`,
   contract: [
     'keys is written as the key table writes it (the Mac’s glyphs, a space between tiles, modifiers ⌃ ⌥ ⇧ ⌘); KeyHint draws it for the platform: on a Mac as written; on Windows and Linux ⌘ becomes Ctrl, ⌥ Alt, ⇧ Shift, the named keys their words, in the order Ctrl, Alt, Shift; given `other`, that is what is written.',
     'A key with both ⌃ and ⌘ has no mechanical Windows form (both would be Ctrl): give `other`. Without it KeyHint warns once in development and shows the Mac’s; Menu and Tooltip write none.',

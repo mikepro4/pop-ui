@@ -79,15 +79,6 @@ export type ChatGroup = {
   id: string;
   label: string;
 };`,
-  example: `function Chats({ chats, open, current }: { chats: readonly ChatSummary[]; open: (id: string) => void; current: string }) {
-  const [all, setAll] = useState(chats);
-  return (
-    <ChatList chats={all} current={current} onOpen={open}
-      groups={[{ id: 'pinned', label: 'Pinned' }, { id: 'here', label: 'This piece' }, { id: 'earlier', label: 'Earlier' }]}
-      onRename={(id, title) => setAll((list) => list.map((c) => (c.id === id ? { ...c, title } : c)))}
-      onDelete={(id) => setAll((list) => list.filter((c) => c.id !== id))} />
-  );
-}`,
   contract: [
     'The chats and their groups are the consumer’s; the list draws the groups in the order given and skips an empty one. A chat of none of them stands last, under no label.',
     'With more than 40 chats, only the rows in view and a few on either side are in the page.',

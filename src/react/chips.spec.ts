@@ -105,18 +105,6 @@ export type ListsMessages = {
   /** An item's state as a reader hears it after its name. */
   marks: Readonly<Record<'chosen' | 'off' | 'keyed', string>>;
 };`,
-  example: `function KindFilter() {
-  const [kinds, setKinds] = useState<readonly ('text' | 'shape' | 'picture')[]>([]);
-  return (
-    <Chips label="Kinds" multiple value={kinds}
-      options={[
-        { value: 'text', label: 'Text', count: 12, hue: 1 },
-        { value: 'shape', label: 'Shapes', count: 3, hue: 5 },
-        { value: 'picture', label: 'Pictures', count: 4, hue: 4 },
-      ]}
-      onCommit={(c) => setKinds(c.value)} />
-  );
-}`,
   contract: [
     'A press is one commit ({ value, from, gesture: "set:n", label }): with one choice the chip pressed becomes the value (with clearable, pressing the chosen chip gives null); with several, the chip pressed is added or taken out. A press that changes nothing commits nothing.',
     'Whether the choice is a step of history is the consumer’s: a filter reads c.value and keeps no history; a value of a thing (its features) records the commit.',

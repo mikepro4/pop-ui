@@ -163,18 +163,6 @@ export const PICTURES_MESSAGES: PicturesMessages;
 
 /** An edge of the part of a picture that is kept. */
 export type CropEdge = 'left' | 'top' | 'right' | 'bottom';`,
-  example: `function Photo({ upload }: { upload: (file: File) => Promise<PictureInfo> }) {
-  const [picture, setPicture] = useState<PictureInfo | null>(null);
-  const [error, setError] = useState('');
-  return (
-    <PictureField label="Picture" value={picture} accept="image/*" {...(error ? { error } : {})}
-      onChoose={async (file) => {
-        setError('');
-        try { setPicture(await upload(file)); } catch { setError('The file could not be read.'); }
-      }}
-      onRemove={() => setPicture(null)} />
-  );
-}`,
   contract: [
     'The field never reads, stores or sends a file: Choose or Replace opens the device’s chooser, a file dropped on it or pasted into it (⌘ V with the keyboard on it) goes to onChoose, one file a time, the first that `accept` takes; and the consumer answers with a new value or an error. Whether a picture is taken is always the consumer’s.',
     'A promise from onChoose shows loading until it settles; `loading` as a share shows it on the ring; the field takes no other file meanwhile.',

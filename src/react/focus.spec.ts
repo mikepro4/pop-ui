@@ -72,15 +72,6 @@ export type FocusProps = ValueEvents<FocusValue> & {
  * point as near its middle as the crop allows.
  */
 export function keptBox(value: FocusValue, pictureRatio: number, boxRatio: number): Crop;`,
-  example: `function Kept({ src, ratio }: { src: string; ratio: number }) {
-  const [focus, setFocus] = useState<FocusValue>({ x: 0.62, y: 0.38, crop: null });
-  const history = useHistory({ keys: true });
-  return (
-    <Focus title="Focus and crop" picture={<img src={src} alt="" />} ratio={ratio} value={focus} boxes={[1, 9 / 16]}
-      onInput={setFocus} onCancel={setFocus}
-      onCommit={(c) => { setFocus(c.value); history.record(c, setFocus); }} />
-  );
-}`,
   contract: [
     'Every gesture is input then one commit of the whole value: the point dragged (label messages.pictures.focus), a crop corner (messages.pictures.crop), the crop’s body (messages.pictures.moveCrop), a number typed or scrubbed in the foot; onInput at most once a frame, one onCommit on release; Esc, a lost pointer or a second finger cancels with onCancel(from). One that ends where it began is a cancel too.',
     'Drags go through usePointerDrag in shares of the picture, the drawn scale divided out, so a handle stays under the pointer at any size the Frame is shown at.',

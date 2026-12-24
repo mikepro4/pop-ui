@@ -49,16 +49,6 @@ export type SkeletonRowsProps = {
 
 /** Rows of a part's own height and look, standing for the rows that are coming. */
 export function SkeletonRows(props: SkeletonRowsProps): JSX.Element;`,
-  example: `function LoadingPanel() {
-  return (
-    <Panel id="inspector" title="Light">
-      <div role="status" aria-busy="true" aria-label="Loading the light's values">
-        <Skeleton.Rows count={4} row="value" />
-        <Skeleton shape="block" ratio="16 / 9" />
-      </div>
-    </Panel>
-  );
-}`,
   contract: [
     'A skeleton stands where the content will stand, at its size: when the content arrives nothing moves (a list, a menu’s width, a panel’s rows keep their heights).',
     'It is decoration: aria-hidden; the region that loads carries aria-busy and names what is loading.',

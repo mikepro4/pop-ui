@@ -86,24 +86,6 @@ export type SelectProps<T extends string = string> = Controlled<T | null> & Valu
 };
 
 export const CHOICE_MESSAGES: ChoiceMessages;`,
-  example: `const WEIGHTS = [
-  { value: '300', label: 'Light' },
-  { value: '400', label: 'Regular', hint: 'Default' },
-  { value: '500', label: 'Medium' },
-  { value: '700', label: 'Bold' },
-];
-
-function WeightRow() {
-  const [weight, setWeight] = useState<string | null>('500');
-  const [shown, setShown] = useState<string | null>(null);
-  return (
-    <ValueRow.Custom label="Weight" onReset={() => setWeight('400')}>
-      <Select label="Weight" value={shown ?? weight} options={WEIGHTS}
-        onInput={(v) => setShown(v)} onCancel={() => setShown(null)}
-        onCommit={(c) => { setWeight(c.value); setShown(null); }} />
-    </ValueRow.Custom>
-  );
-}`,
   contract: [
     'Opening is not a change. While the list is open, the option under the pointer or the arrows is sent as onInput(value, gesture) when preview is on (the picture wears it); choosing a line is one commit ({ value, from, gesture: "set:n", label }); the pointer leaving the list, or closing without a choice (Esc, a press outside, ⇥), calls onCancel(from) if anything was sent, so the picture puts it back.',
     'Choosing the option already chosen commits nothing, unless `mixed`.',

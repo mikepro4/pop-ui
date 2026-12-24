@@ -136,19 +136,6 @@ export type PaletteMessages = {
   addTheFirst: string;
   emptyGroup: string;
 };`,
-  example: `function Brand({ start }: { start: readonly PaletteColour[] }) {
-  const [colours, setColours] = useState(start);
-  const [ground, setGround] = useState<LinkedColour>({ value: '#0b1d2a', link: 'ink' });
-  const history = useHistory({ keys: true });
-  return (
-    <PaletteProvider colours={colours}>
-      <Palette label="Brand" value={colours} editable onInput={setColours} onCancel={setColours}
-        onCommit={(c) => { setColours(c.value); history.record(c, setColours); }} />
-      <ColourValue label="Ground" value={ground} onCommit={(c) => { setGround(c.value); history.record(c, setGround); }} />
-      <div style={{ blockSize: 48, background: resolveColour(ground, colours) }} />
-    </PaletteProvider>
-  );
-}`,
   contract: [
     'Links are by id: a value follows a named colour by its id (LinkedColour.link, a stop’s third place), so renaming a colour breaks nothing.',
     'Changing a named colour moves every linked value at once: every colour part inside a PaletteProvider draws a linked value with resolveColour (the palette’s current colour), and the consumer’s renderer reads the same function. The palette’s own commit is the only commit; the linked values are not rewritten.',
