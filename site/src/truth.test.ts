@@ -10,11 +10,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSheets } from '../../scripts/styles/css.ts';
 import { HEARD_ELSEWHERE, KEPT_QUIET, SOURCES, WITHIN } from './keys-told.ts';
+import { AGENTS_PAGE, TEXTS } from './agents.ts';
 import { codeOf } from './print.ts';
 import { contractsOf, STEP } from './contracts.ts';
 import { FOUNDATIONS } from './foundations.ts';
 import { PACKAGE } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
+import { startOf } from './start.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const parts = await findParts();
@@ -210,7 +212,7 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
 ];
 
 test('no page says how a part came to be, what it was tried on, or what is to come', () => {
-  const pages = [...parts.map(({ slug, spec }) => [slug, { ...spec, release: '' }] as const), ['foundations', FOUNDATIONS] as const, ['contracts', contractsOf(readSetup())] as const];
+  const pages = [...parts.map(({ slug, spec }) => [slug, { ...spec, release: '' }] as const), ['foundations', FOUNDATIONS] as const, ['contracts', contractsOf(readSetup())] as const, ['agents', { AGENTS_PAGE, TEXTS, start: startOf(readSetup()).replaceAll(readSetup().version, '') }] as const];
   const wrong = pages.flatMap(([slug, page]) =>
     strings(page).flatMap(({ at, text }) =>
       NEVER.flatMap(([word, why]) => {

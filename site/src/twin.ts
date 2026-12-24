@@ -48,10 +48,12 @@ export function twinOf(page: Page, setup: Setup): string {
 
 /** The pages that are not a part's, as llms.txt names them. */
 const BESIDE = [
+  ['start', 'Start here', 'how to set POP UI up in a project, what to keep to, and what to try before the work is done. Read it first.'],
   ['foundations', 'Foundations', 'the shared tokens with their values: colour in both themes, type, space, corners, motion, icons, density, layers; your own accent and font.'],
   ['foundations/tokens', 'The parts’ tokens', 'each part’s own.'],
   ['contracts', 'Contracts', 'what an application must know: inputs and commits, undo while typing, who gets a key, what scrolls, touch, accessibility. Read it before you write an editor.'],
   ['changelog', 'Changelog', 'by release, with what to change at each break.'],
+  ['agents', 'Agents', 'the prompt that begins with this, and the line that keeps it in a project for each agent.'],
 ] as const;
 
 const tokenTable = (block: TokenBlock): string => {

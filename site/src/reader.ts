@@ -13,6 +13,8 @@ function tell(words: string): void {
     told = document.createElement('p');
     told.className = 'doc-hidden';
     told.setAttribute('role', 'status');
+    // Out of the page, which grows by a line of it otherwise.
+    told.style.cssText = 'position: fixed; top: 0; left: 0';
     document.body.append(told);
   }
   const line = told;

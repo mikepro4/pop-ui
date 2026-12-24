@@ -5,6 +5,7 @@
 //   foundations.html, foundations/tokens.html every token of the package's styles, shown
 //   contracts.html                            what an application must know, with a few of its rules live
 //   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
+//   agents.html, start.md                     how POP UI is given to a coding agent, and what that reads first
 //   <page>.md, llms.txt                       the same words for a program
 //   first-<hash>.js, _next/static/            what the pages load, kept a year by their names
 //   reader-<hash>.js                          what a press does on a page that is read: it copies, finds and plays
@@ -35,7 +36,8 @@ import { LIVES } from './src/lives.ts';
 import { pageOf } from './src/sections.ts';
 import { BUNDLE, readStages, sheetsFor, sheetsOf, startCode } from './stages.mjs';
 import { findParts, readSetup } from './src/specs.ts';
-import { contractsTwin, foundationTwin, llmsOf, tokensTwin, twinOf } from './src/twin.ts';
+import { agentsTwin, startOf } from './src/start.ts';
+import { contractsTwin, foundationTwin, install, llmsOf, tokensTwin, twinOf } from './src/twin.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const made = path.join(here, '.made');
@@ -162,7 +164,7 @@ export async function addPages(/** @type {string} */ out) {
   const lives = await bundled('lives-client.ts');
   const livesSheet = await sheetWith(await sheetsFor(`export { LIVES } from './src/lives.ts';`), 'lives');
   const drawn = Object.fromEntries(Object.entries(LIVES).map(([id, Live]) => [id, renderToString(createElement(Live), { identifierPrefix: `${id}-` })]));
-  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
+  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
   // Each page brings its own part and no other.
   writeFileSync(path.join(made, 'stages.js'), `'use client';\nimport dynamic from 'next/dynamic';\nexport const STAGES = {\n${[...stages.keys()].map((slug) => `  ${JSON.stringify(slug)}: dynamic(() => import(${JSON.stringify(`../stages/${slug}.tsx`)})),`).join('\n')}\n};\n`);
   const run = spawnSync(process.execPath, [next, 'build'], { cwd: here, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' } });
@@ -177,6 +179,8 @@ export async function addPages(/** @type {string} */ out) {
     ['/foundations.md', foundationTwin(FOUNDATIONS)],
     ['/foundations/tokens.md', tokensTwin(tokens)],
     ['/contracts.md', contractsTwin(contracts)],
+    ['/agents.md', agentsTwin(setup)],
+    ['/start.md', startOf(setup)],
     [lives.address, lives.text],
     [livesSheet.address, livesSheet.text],
     ['/changelog.md', changelogTwin(releases)],
@@ -187,7 +191,7 @@ export async function addPages(/** @type {string} */ out) {
     if (statSync(from).isFile()) staged.set(`/${file.split(path.sep).join('/')}`, readFileSync(from));
   }
   for (const page of pages) staged.set(`/components/${page.slug}.md`, twinOf(page, setup));
-  const books = ['foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
+  const books = ['agents', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
   const names = ['components', ...pages.map((page) => `components/${page.slug}`), ...books];
   /** @type {Set<string>} */
   const wanted = new Set();

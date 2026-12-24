@@ -1,0 +1,40 @@
+// "Use with your agent": the control that stands on every part's page, and the page of its own.
+import { createElement as h, type ReactElement, type ReactNode } from 'react';
+import { AGENTS, AGENTS_PAGE, BRING, KEEP_CODE, keepLine, LINE, promptFor, TEXTS } from './agents.ts';
+import { drawCode } from './code.ts';
+import { copies, Head, prose } from './part-page.ts';
+
+/** The agents by name: a press copies the line that keeps the text where that one looks for it. */
+const names = (): ReactElement =>
+  h('ul', { className: 'doc-agents' }, AGENTS.map((one) => h('li', { key: one.name }, copies(keepLine(one.folder), one.name), one.was ? h('span', { className: 'doc-agents__was' }, `${one.was} before`) : null)));
+
+/** The prompt, and the press that copies it: the first thing, and the largest. */
+const drawPrompt = (prompt: string): ReactElement =>
+  h('div', { className: 'doc-prompt' }, h('p', { id: 'prompt' }, prompt), copies(prompt, 'Copy prompt', 'doc-prompt__copy'));
+
+/** On a part's page: its own prompt, then the agents. */
+export function UseWithAgent({ part }: { part: { name: string; slug: string } }): ReactElement {
+  return h('section', { className: 'doc-section doc-with', 'aria-labelledby': 'with-your-agent' },
+    h('div', null, h('h2', { id: 'with-your-agent' }, 'Use with your agent'), h('p', { className: 'doc-section__more' }, h('a', { href: '/agents' }, 'How it works'))),
+    h('div', { className: 'doc-section__body' }, drawPrompt(promptFor(part)), h('div', { className: 'doc-with__keep' }, h('p', null, 'Or copy the line that keeps POP UI’s rules in your project, for'), names())));
+}
+
+/** Code with a press that copies the whole of it. */
+const copied = (code: string): ReactElement => h('div', { className: 'doc-copied' }, drawCode(code), copies(code, 'Copy'));
+
+const section = (id: string, title: string, says: string, ...body: ReactNode[]): ReactElement =>
+  h('section', { className: 'doc-section', 'aria-labelledby': id },
+    h('div', null, h('h2', { id }, title), h('p', { className: 'doc-section__says' }, prose(says))),
+    h('div', { className: 'doc-section__body' }, ...body));
+
+export function AgentsPage({ install }: { install: string }): ReactElement {
+  const page = AGENTS_PAGE;
+  return h('div', { className: 'doc' }, h(Head, { address: 'agents' }),
+    h('main', null,
+      h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
+      drawPrompt(promptFor()),
+      section('keep', page.keep, page.keepSays, h('p', null, page.keepText), names(), drawCode(KEEP_CODE)),
+      section('hand', page.hand, page.handSays, h('p', null, page.handText), copied(install), h('p', null, page.handThen), copied(BRING)),
+      section('other', page.other, page.otherSays, h('p', null, page.otherText), copied(LINE)),
+      section('reads', page.reads, page.readsSays, h('dl', { className: 'doc-rows' }, TEXTS.map((one) => h('div', { key: one.href }, h('dt', null, h('a', { href: one.href }, one.name)), h('dd', null, prose(one.text))))))));
+}

@@ -1,0 +1,69 @@
+// What an agent is given to read: /start.md, which is a skill as it stands, and the page of the agents as text.
+import { AGENTS, AGENTS_PAGE, BRING, KEEP_CODE, LINE, promptFor, SKILL, START, TEXTS } from './agents.ts';
+import { contractsOf, STEP } from './contracts.ts';
+import { PACKAGE, SITE } from './sections.ts';
+import { install, WARNING, type Setup } from './twin.ts';
+
+const FENCE = '```';
+const fenced = (language: string, code: string): string => `${FENCE}${language}\n${code}\n${FENCE}`;
+
+/** What an agent reads first. */
+export function startOf(setup: Setup): string {
+  const calls = contractsOf(setup).sections.flatMap((one) => one.blocks).find((block) => block.kind === 'rows');
+  if (calls?.kind !== 'rows') throw new Error('the contracts have lost what is called and what to do (contracts.ts)');
+  return [
+    `---\nname: ${SKILL}\ndescription: How to build an editor with POP UI (${PACKAGE}), React parts for editing such as dials, value rows, colour, easing, a timeline, layers, inspectors, menus and undo. Use it when a project has this package, or when asked to add or change an editor, an inspector, a timeline or a control that edits a value.\n---`,
+    '# POP UI',
+    setup.about,
+    `This text stands at ${START}. If you read a copy kept in a project, read it there: the copy may be older than the package.`,
+    '## Set it up',
+    `1. If \`${PACKAGE}\` is not in the project’s \`package.json\`, install it. It is not on npm, only attached to its GitHub release, so this is the whole line:`,
+    fenced('sh', install(setup.version)),
+    `   With another package manager give that one the same address. ${WARNING}`,
+    '2. The project needs React 19 or later and `react-dom`. The package does not bring them.',
+    '3. Import the styles once, at the root:',
+    fenced('ts', BRING),
+    '4. Set the theme and the density on the root element: `<html data-theme="light" data-density="comfortable">`. With none, the page is dark, and as dense as an editor at a desk or, under a finger, as large as a finger asks. No part takes a size.',
+    '5. With React Server Components (Next.js), a file that draws a part begins with `\'use client\'`.',
+    '## Find the part',
+    [
+      `${SITE}/llms.txt has a line for every part, under what it does in an editor.`,
+      `Read the part’s own page (\`${SITE}/components/<part>.md\`) before you write its props. Do not guess one from another library.`,
+      `\`${PACKAGE}/react\` holds what is out of the drafts: a break is written in the changelog. \`${PACKAGE}/draft\` works and is tested, and may change in any release. Each part’s page says which it is in.`,
+      'Use a part before you make one. If none does it, make yours of the same variables and hooks.',
+    ].map((one) => `- ${one}`).join('\n'),
+    '## A value and its undo',
+    calls.rows.map((one) => `- ${one.name}: ${one.text}`).join('\n'),
+    fenced('tsx', STEP),
+    '## A word that is still being typed',
+    setup.rules.map((one) => `- ${one}`).join('\n'),
+    '## Keep to these',
+    [
+      'Bind keys with `useKeys`, never by a listener of your own: it knows who gets a key.',
+      'Every colour, size and duration is a variable, `--pu-…`. Write no raw value beside a part, and set the accent and the font by their variables.',
+      'Give every control a `label` in the reader’s words, and give `disabled` its reason in words.',
+      'Whatever a drag, a hover or a right click does must be reached by a key and by a finger as well.',
+    ].map((one) => `- ${one}`).join('\n'),
+    `The whole of it: ${SITE}/contracts.md. The variables: ${SITE}/foundations.md.`,
+    '## Before you say it is done',
+    [
+      'The project’s type check passes.',
+      'One drag is one step of undo, and Esc in the middle of it puts the value back.',
+      'Every control works by the keyboard alone.',
+      'It reads in dark and in light, and at 390 px wide nothing scrolls sideways.',
+    ].map((one) => `- ${one}`).join('\n'),
+    `When the package is brought up to a newer release, read ${SITE}/changelog.md first.`,
+  ].join('\n\n') + '\n';
+}
+
+export function agentsTwin(setup: Setup): string {
+  const page = AGENTS_PAGE;
+  return [
+    `# ${page.name}`, page.lead,
+    '## The prompt', fenced('text', promptFor()),
+    `## ${page.keep}`, page.keepSays, fenced('sh', KEEP_CODE), `${AGENTS.flatMap((one) => (one.was ? [`${one.name} was ${one.was}`] : [])).join(', and ')}.`,
+    `## ${page.hand}`, page.handText, fenced('sh', install(setup.version)), page.handThen, fenced('ts', BRING),
+    `## ${page.other}`, page.otherSays, fenced('text', LINE),
+    `## ${page.reads}`, TEXTS.map((one) => `- [${one.name}](${SITE}${one.href}): ${one.text}`).join('\n'),
+  ].join('\n\n') + '\n';
+}
