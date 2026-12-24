@@ -758,9 +758,10 @@ test('several at once and an item of a list, from dist: the parts render on a se
   // carry the Menu with its sheet of lines and the tooltip: Chips 25865, ListItem 30853 measured (beside a Value, which
   // carries the same, ListItem adds 7383). They have grown since, to 28207 and 33499; with what a scroll is to a menu and a
   // tooltip: 28567 and 33987. With one answer to a finger held still, and keys that end at a button: 29585 for Chips.
+  // With a move that can be refused in words, shown and said: 36850 for ListItem.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 31300, ListItem: 36700 };
+  const ceilings = { Chips: 31300, ListItem: 37100 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

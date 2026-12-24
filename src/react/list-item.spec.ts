@@ -74,6 +74,16 @@ export type ListItemsProps = {
   order: readonly string[];
   /** One commit per move: value the new order, from the order before. Left out, no grips and no drag. */
   onMove?(commit: Commit<readonly string[]>): void;
+  /**
+   * Whether these may go there: \`value\`, the order they would leave, from the order before. true, or why not in words:
+   * then nothing moves, and the words are shown where they would have gone and said. Asked as a carry goes on, once for
+   * each place it comes to, and once for a move by the keys.
+   */
+  mayMove?(move: {
+    ids: readonly string[];
+    value: readonly string[];
+    from: readonly string[];
+  }): true | string;
   /** Selecting: an item pressed, ⇧ a range, ⌘ one in or out. */
   selected?: readonly string[];
   onSelect?(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
@@ -98,6 +108,7 @@ export type ListItemsProps = {
 export function ListItems(props: ListItemsProps): JSX.Element;`,
   contract: [
     'Order (with onMove): dragging the grip (3 px of slop, usePointerDrag) carries the item, or every chosen item when the grip’s item is chosen; the carried rows stay in place, drawn lifted, and the drop line moves by style: React hears the start and the end; released, one onMove({ value: the new order, from: the order before, gesture: "drag:n", label: messages.lists.reorder(label) }) unless nothing moved. Esc puts it back. ⌥ ↑ ↓ move the chosen items one place (the focused one when none is chosen), one commit a press.',
+    'With mayMove a move may be refused in words: asked once for each place a carry comes to, and at a press of ⌥ ↑ ↓. Where it may not go no line is drawn and the words stand there; let go, nothing is committed, and they are said.',
     'Its keys go with it: the list speaks only in ids, so a consumer that keys an item’s values by its id (“lights:l7:strength”), never by its place (“lights:2:strength”), keeps every key, link and menu with the item through any reorder. A consumer keyed by place must remap its keys in onMove.',
     'Remove: the ⋯ menu’s last line, in the danger ink, and ⌫. Both take every chosen item when the item is one of them. The list’s onRemove hears one call with every id; without it each item’s own onRemove hears one call, so apply each to the latest list. Return false to keep an item or to ask first; the undo is yours to offer (a Toast). The keyboard goes to the item in its place.',
     'Choosing is never a step of history: a press chooses one, ⇧ a range, ⌘ toggles; ↑ ↓ move the choice. A press on the one chosen item sends nothing.',

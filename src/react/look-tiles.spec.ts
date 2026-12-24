@@ -18,6 +18,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, ReactNode } from 'react';
 // LabelLook: see Look.
+// LookState: see LookStates.
 // StyleItem: see StyleTiles.
 // StyleTilesProps: see StyleTiles.
 
@@ -30,12 +31,16 @@ export type LookItem = StyleItem & {
 export type LookTilesProps = Omit<StyleTilesProps<LookItem>, 'render'> & {
   /** Draws the icon a look names. \`iconByName\` draws POP UI's own; without one a look's icon is left out. */
   iconFor?: (name: string) => ReactNode;
+  /** Your own drawing of a look, with the words given; \`state\` is always "rest" here. It is laid as the words are: at its own
+   *  size, and scaled down where there is no room. Where it answers nothing, the look as Label draws it; null: it is still coming. */
+  picture?(look: LabelLook, state: LookState, sample: string, item: LookItem): ReactNode;
 };`,
   contract: [
     'It is StyleTiles without `render`: a press is one commit, a press on the chosen one none; resting on a tile or bringing the keyboard to it is an input and leaving without a press a cancel; preview={false} does neither.',
     'Each look is a Label with the words of `sample`, or the look’s name when there are none. It is a picture there: it does not answer the pointer, which is the tile’s.',
     'An icon that a look names is drawn by iconFor (iconByName draws POP UI’s own), and left out without one; a dot is always drawn.',
     'A look that `ground` says is for a light ground stands on white; any other on near-black. For another ground, draw the look yourself in StyleTiles.',
+    '`picture(look, state, sample, item)` draws a tile’s picture your own way, laid and scaled as the words are; where it answers nothing it is the Label’s, and null says it is still coming.',
     'Never: ships a look; draws one larger than it is.',
   ],
   states: [

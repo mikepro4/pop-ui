@@ -13,6 +13,8 @@ export type LooksMessages = {
   /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
   shadowKind: string;
   shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
+  /** The name of one that says no kind. */
+  shadow: string;
   /** What is done to a shadow, as a commit is called; the first is the button's word too. */
   addShadow: string;
   removeShadow: string;
@@ -88,6 +90,7 @@ export const LOOKS_MESSAGES: LooksMessages = {
   numbered: (name, number) => `${name} ${number}`,
   shadowKind: 'Kind',
   shadowKinds: { drop: 'Outer', inner: 'Inner', glow: 'Glow' },
+  shadow: 'Shadow',
   addShadow: 'Add a shadow',
   removeShadow: 'Remove a shadow',
   duplicateShadow: 'Duplicate a shadow',

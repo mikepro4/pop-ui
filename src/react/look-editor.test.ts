@@ -6,10 +6,11 @@ import { useTestClock } from './clock.test-helper.ts';
 import { cleanup, press as click } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, createElement as h } from 'react';
 import { typeInto } from './consumers.test-helper.ts';
 import { drag, escape, mountPart, press, type Tree } from './numbers.test-helper.ts';
-import { LookEditor, type LookEditorProps } from './look-editor.ts';
+import { LookEditor, type LookEditorProps, type LookRow } from './look-editor.ts';
+import type { LookRowSays } from './look-rows.ts';
 import type { LookState, LookStates } from '../looks/look-states.ts';
 import type { Look } from '../looks/look.ts';
 
@@ -188,4 +189,62 @@ test('off, its states can be looked at and nothing is changed', () => {
   pick(group(t, 'fill'), 'None');
   assert.equal(probe.commits.length + probe.inputs.length, 0);
   assert.match(t.host.textContent!, /Saved already/);
+});
+
+test('the picture can be the application’s: of the state chosen, drawn again as a gesture goes on; undefined is the words on the look', async () => {
+  const { t, probe } = shown({ rest: REST, hover: { corners: 0.2 } }, { picture: (look, state, sample) => h('b', { className: 'mine' }, `${state} ${look.shape.corners} ${sample}`) }, 'C');
+  const mine = (): string => t.q('.pu-lookeditor__own > .mine').textContent!;
+  assert.deepEqual([mine(), t.host.querySelector('.pu-lookeditor__sample')], ['rest 0.6 Save', null]);
+  const name = row(group(t, 'corners'), 'Radius').querySelector('.pu-value-row__name')!;
+  await drag(name, across, { release: false });
+  assert.notEqual(mine(), 'rest 0.6 Save', 'before any commit');
+  await escape();
+  assert.deepEqual([mine(), probe.commits.length], ['rest 0.6 Save', 0]);
+  toState(t, 'Hover');
+  assert.equal(mine(), 'hover 0.2 Save');
+  cleanup();
+  assert.ok(plate(shown({ rest: REST }, { picture: () => undefined }).t));
+});
+
+test('what is said of a row, by its name and the state; rows of one’s own between the groups; and which row a gesture is in', async () => {
+  const says: Partial<Record<LookRow, LookRowSays>> = { 'corners.radius': { after: h('i', null, 'after'), mixed: true }, 'fill.colour': { disabled: 'Set by the theme' }, 'words.size': { below: h('p', null, 'below') } };
+  const heard: string[] = [];
+  const { t, probe } = shown(
+    { rest: REST, hover: { fills: REST.fills } },
+    { row: (name, state) => (state === 'press' ? undefined : says[name]), rowsAfter: (name, state) => (name === 'border' ? h('p', { className: 'mine' }, state) : null), onRow: (name, gesture, state) => void heard.push(`${name} ${state} ${gesture.split(':').length}`) },
+  );
+  assert.deepEqual(Array.from(t.q('.pu-lookeditor__groups').children, (el) => el.getAttribute('data-group') ?? el.textContent), ['fill', 'border', 'rest', 'corners', 'words', 'shadows']);
+  assert.equal(row(group(t, 'corners'), 'Radius').closest('.pu-lookrow')!.querySelector('.pu-lookrow__after')!.textContent, 'after');
+  assert.equal(row(group(t, 'words'), 'Size').closest('.pu-lookrow')!.querySelector('.pu-lookrow__below')!.textContent, 'below');
+  assert.ok(row(group(t, 'fill'), 'Colour').hasAttribute('data-disabled'));
+  // Mixed: the value it has is told too.
+  await enter(row(group(t, 'corners'), 'Radius').querySelector('input')!, '12');
+  assert.deepEqual([probe.commits.length, probe.commits[0]!.label, probe.value().rest], [1, 'Corners, radius', REST]);
+  assert.deepEqual(heard, ['corners.radius rest 2']);
+  // A colour that is not one's to change does not go with its group either.
+  toState(t, 'Hover');
+  click(group(t, 'fill').querySelector('.pu-lookeditor__head button')!);
+  assert.equal(probe.commits.length, 1);
+  toState(t, 'Pressed');
+  assert.equal(row(group(t, 'fill'), 'Colour').hasAttribute('data-disabled'), false);
+});
+
+test('one’s own colour control has every colour’s row, by its name, the shadows’ too; and the list of the shadows is given what is its', async () => {
+  const given = new Map<string, Parameters<NonNullable<LookEditorProps['colour']>>[0]>();
+  const chosen: (number | null)[] = [];
+  const shadow = REST.shadows[0]!;
+  const { t, probe } = shown(
+    { rest: { ...REST, shadows: [shadow, { ...shadow, blur: 1 }] } },
+    { colour: (one) => (given.set(one.row, one), h('i', null, one.value)), shadows: { onChosen: (i) => void chosen.push(i), mayMove: () => 'As they are', row: (name) => (name === 'blur' ? { mixed: true } : undefined) } },
+  );
+  assert.deepEqual([...given.keys()], ['fill.colour', 'words.colour', 'shadows.colour']);
+  await act(async () => given.get('shadows.colour')!.onCommit({ value: '#ff0000', from: '#000000', gesture: 'pick:1', label: 'Red' }));
+  assert.deepEqual([probe.value().rest.shadows[0]!.colour, probe.commits[0]!.label], ['#ff0000', 'Shadows, red']);
+  const list = Array.from(t.host.querySelectorAll<HTMLElement>('.pu-listitem__row'));
+  await press(list[0]!, 'ArrowDown', 0, { altKey: true });
+  assert.equal(probe.commits.length, 1, 'refused');
+  click(list[1]!.querySelector('.pu-listitem__name')!);
+  assert.deepEqual(chosen, [1]);
+  await enter(row(group(t, 'shadows'), 'Blur').querySelector('input')!, '20');
+  assert.equal(probe.commits.length, 2, 'mixed, through the list and the editor');
 });

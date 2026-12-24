@@ -8,6 +8,8 @@ export const SPEC: Spec = {
   exports: [
     'LookEditor',
     'LookEditorProps',
+    'LookGroup',
+    'LookRow',
     'LOOKS_MESSAGES',
     'LooksMessages',
   ],
@@ -21,9 +23,13 @@ export const SPEC: Spec = {
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // LookState: see LookStates.
 // LookStates: see LookStates.
+// LabelLook: see Look.
 // LookColour: see Look.
 // LookPaint: see Look.
 // LookShadow: see Look.
+// LookColourRow: see ShadowList.
+// LookRowSays: see ShadowList.
+// ShadowListProps: see ShadowList.
 // Controlled: see Value.
 // ValueEvents: see useValue.
 
@@ -43,10 +49,29 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
   onStateChange?(state: LookState): void;
   /** The words on the look, over the values and held in sight as they scroll. false where your own picture shows it. Default true. */
   preview?: boolean;
+  /** Your own picture of the look in a state, drawn again as a gesture goes on: it has the whole frame, on the ground, and
+   *  stands in its middle; nothing in it is pressed. Where it answers nothing, the words on the look. */
+  picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
+  /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. */
+  row?(row: LookRow, state: LookState): LookRowSays | undefined;
+  /** Rows of your own between the groups: after the one named. */
+  rowsAfter?(group: LookGroup, state: LookState): ReactNode;
+  /** Your own control for a colour, in its row; where it answers nothing, the picker's field. The colours of a gradient are Stops' own. */
+  colour?(row: LookColourRow<LookRow | 'shadows.colour'>): ReactNode;
+  /** Which row a gesture is made in, once, before anything else is told of it. */
+  onRow?(row: LookRow, gesture: string, state: LookState): void;
+  /** What the list of the shadows is given besides: its choice, its rows, whether one may move. */
+  shadows?: Pick<ShadowListProps, 'most' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
   /** true, or the reason as words. */
   disabled?: boolean | string;
   ref?: Ref<HTMLDivElement>;
 };
+
+/** The groups, in their order. */
+export type LookGroup = 'fill' | 'border' | 'corners' | 'words' | 'shadows';
+
+/** A row by its group and its own name. The shadows' rows are ShadowList's (\`shadows.row\`). */
+export type LookRow = \`fill.\${'kind' | 'colour' | 'gradient' | 'angle' | 'centre' | 'stops' | 'opacity'}\` | \`border.\${'kind' | 'width' | 'paint' | 'colour' | 'gradient' | 'angle' | 'centre' | 'stops' | 'opacity'}\` | \`corners.\${'kind' | 'radius' | 'smooth'}\` | \`words.\${'colour' | 'size' | 'weight' | 'tracking' | 'caps' | 'room'}\`;
 
 export const LOOKS_MESSAGES: LooksMessages;
 
@@ -56,6 +81,8 @@ export type LooksMessages = {
   /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
   shadowKind: string;
   shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
+  /** The name of one that says no kind. */
+  shadow: string;
   /** What is done to a shadow, as a commit is called; the first is the button's word too. */
   addShadow: string;
   removeShadow: string;
@@ -133,6 +160,7 @@ export type LooksMessages = {
     'Lengths are shown and typed in px at the words’ size, and kept in ems.',
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
+    '`row` says of a row, by its name (“fill.opacity”) and the state, what stands after its value and under it, that it is `mixed`, or `disabled` and why: its group is then not given back to rest either. A commit of a mixed row may change nothing in the look given: `onRow` tells which row it was.',
   ],
   states: [
     { state: 'rest', shows: 'The look at rest; the groups with no word of what follows, since nothing does.' },

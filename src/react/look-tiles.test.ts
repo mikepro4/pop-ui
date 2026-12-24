@@ -75,3 +75,12 @@ test('a press and an arrow are each one commit; a group narrows what is shown', 
   press(Array.from(doc.querySelectorAll<HTMLElement>('button, [role="radio"]')).find((one) => one.textContent === 'Deep')!);
   assert.deepEqual([tile('one'), Boolean(tile('three'))], [null, true]);
 });
+
+test('a tile’s picture can be the application’s: undefined is the look as it is, null is still coming', () => {
+  const asked: string[] = [];
+  mount(h(Page, { picture: (look, state, sample, item) => (asked.push(`${item.id} ${state} ${sample} ${look.ground}`), item.id === 'one' ? undefined : item.id === 'two' ? h('b', null, `mine: ${sample}`) : null) }));
+  assert.deepEqual(asked.slice(0, 3), ['one rest Save both', 'two rest Save light', 'three rest Save dark']);
+  assert.ok(tile('one').querySelector('.pu-plate'));
+  assert.deepEqual([tile('two').querySelector('.pu-plate'), tile('two').querySelector('[data-ground="light"] > b')!.textContent], [null, 'mine: Save']);
+  assert.ok(tile('three').querySelector('.pu-skeleton'));
+});

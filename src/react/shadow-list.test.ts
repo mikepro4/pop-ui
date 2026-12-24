@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { typeInto } from './consumers.test-helper.ts';
 import { drag, escape, mountPart, press, type Tree } from './numbers.test-helper.ts';
-import { ShadowList, type ShadowListProps } from './shadow-list.ts';
+import type { LookRowSays } from './look-rows.ts';
+import { ShadowList, type ShadowListProps, type ShadowRow } from './shadow-list.ts';
 import type { LookShadow } from '../looks/look.ts';
 
 useTestClock();
@@ -157,4 +158,88 @@ test('uncontrolled, it keeps its own list', () => {
   click(button('Add a shadow'));
   assert.equal(items(t).length, 2);
   assert.deepEqual(told, [2]);
+});
+
+test('the choice can be the application’s: told at a press and as an act puts it elsewhere; held, it is where it is given', async () => {
+  const told: (number | null)[] = [];
+  const onChosen = (i: number | null): void => void told.push(i);
+  const { t } = shown(three, { onChosen });
+  assert.deepEqual(told, [], 'the first is no news');
+  click(items(t)[1]!.querySelector('.pu-listitem__name')!);
+  await press(items(t)[1]!, 'ArrowDown', 0, { altKey: true });
+  await press(items(t)[2]!, 'Backspace');
+  click(button('Add a shadow'));
+  assert.deepEqual([told, chosen(t)], [[1, 2, 1, 0], 0]);
+  cleanup();
+  told.splice(0);
+  const held = shown(three, { chosen: 2, onChosen });
+  click(items(held.t)[0]!.querySelector('.pu-listitem__name')!);
+  assert.deepEqual([told, chosen(held.t)], [[0], 2]);
+  cleanup();
+  const none = shown(three, { chosen: null, onChosen });
+  assert.deepEqual([chosen(none.t), none.t.host.querySelector('.pu-shadowlist__rows')], [-1, null]);
+});
+
+test('a move is asked of by its two places, and refused in words', async () => {
+  const asked: number[][] = [];
+  const { t, probe } = shown(three, { mayMove: (from, to) => (asked.push([from, to]), to !== 2 || 'Nothing goes under the inner one') });
+  const said = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent;
+  await press(items(t)[0]!, 'ArrowDown', 0, { altKey: true });
+  assert.deepEqual([asked, probe.value()], [[[0, 1]], [FAR, NEAR, EDGE]]);
+  await press(items(t)[1]!, 'ArrowDown', 0, { altKey: true });
+  assert.deepEqual([asked.at(-1), probe.commits.length, said(), chosen(t)], [[1, 2], 1, 'Nothing goes under the inner one', 1]);
+});
+
+type Mine = { id: string; y: number; blur: number; colour: string; blend: string };
+test('a shadow with less than a look’s: only what it has is drawn, nothing else is ever written, and what is not known here is kept', async () => {
+  const one: Mine = { id: 'm', y: 0.1, blur: 0.2, colour: '#101010', blend: 'screen' };
+  const fresh: Mine = { id: 'new', y: 0.5, blur: 1, colour: '#303030', blend: 'normal' };
+  const { t, probe } = mountPart<readonly Mine[], ShadowListProps<Mine>>(ShadowList<Mine>, 'E', [one], { em: 20, fresh, eye: false });
+  const rows = Array.from(t.host.querySelectorAll('.pu-shadowlist__rows .pu-value-row__word'), (el) => el.textContent);
+  assert.deepEqual([names(t), rows], [['Shadow'], ['Offset down', 'Blur', 'Colour']]);
+  assert.deepEqual([items(t)[0]!.querySelector('input'), t.host.querySelector('[aria-label="Hide Shadow"]')], [null, null]);
+  await enter(field(t, 'Offset down'), '6');
+  assert.deepEqual(probe.value(), [{ ...one, y: 0.3 }]);
+  click(button('Add a shadow'));
+  assert.deepEqual([probe.value(), names(t)], [[fresh, { ...one, y: 0.3 }], ['Shadow 1', 'Shadow 2']]);
+  await enter(field(t, 'Blur'), '4');
+  assert.deepEqual(probe.value()[0], { ...fresh, blur: 0.2 });
+});
+
+test('what is said of a row: after its value, under it, mixed, not to be changed; rows after them all; and which row a gesture is in', async () => {
+  const says: Partial<Record<ShadowRow, LookRowSays>> = {
+    blur: { after: h('button', { type: 'button' }, 'Link'), below: h('p', null, 'Follows the size') },
+    spread: { mixed: true },
+    colour: { disabled: 'Set by the theme' },
+    opacity: { after: h('button', { type: 'button' }, 'Key'), mixed: true },
+  };
+  const heard: string[] = [];
+  const { t, probe } = shown(three, { row: (name) => says[name], rowsAfter: (shadow, i) => h('p', { className: 'mine' }, `${shadow.kind} ${i}`), onRow: (name, gesture, i) => void heard.push(`${name} ${i} ${gesture.split(':')[0]}`) });
+  const slot = (name: string, part: string): string | undefined => row(t, name).closest('.pu-lookrow')!.querySelector(`:scope > .pu-lookrow__${part}`)?.textContent ?? undefined;
+  assert.deepEqual([slot('Blur', 'after'), slot('Blur', 'below'), slot('Kind', 'after')], ['Link', 'Follows the size', undefined]);
+  assert.equal(t.q('.mine').textContent, 'drop 0');
+  assert.deepEqual(Array.from(items(t)[0]!.querySelectorAll('.pu-listitem__acts button'), (el) => el.textContent || el.getAttribute('aria-label')).slice(0, 2), ['Key', 'Hide Outer 1']);
+  assert.ok(row(t, 'Colour').hasAttribute('data-disabled'));
+  // Of a mixed row what it has already is told too; of another, nothing.
+  await enter(field(t, 'Spread'), '0');
+  assert.deepEqual([probe.commits.length, probe.value()], [1, three]);
+  await enter(field(t, 'Blur'), '4');
+  assert.equal(probe.commits.length, 1);
+  const spread = row(t, 'Blur').querySelector('.pu-value-row__name')!;
+  await drag(spread, Array.from({ length: 6 }, (_, i): [number, number] => [100 + i * 8, 10]));
+  assert.equal(probe.commits.length, 2);
+  assert.deepEqual(heard.map((one) => one.replace(/ \w+$/, '')), ['spread 0', 'blur 0'], 'once a gesture');
+});
+
+test('the application’s own colour control stands in the row: many inputs and one commit; undefined leaves the picker’s field', async () => {
+  let given: Parameters<NonNullable<ShadowListProps['colour']>>[0] | undefined;
+  const { t, probe } = shown(three, { colour: (row) => ((given = row), h('button', { type: 'button', className: 'swatches' }, row.value)) });
+  assert.equal(row(t, 'Colour').querySelector('.swatches')!.textContent, NEAR.colour);
+  assert.equal(t.host.querySelector('.pu-colourvalue'), null);
+  await act(async () => given!.onInput('#ff0000', 'pick:1'));
+  await act(async () => given!.onInput('#00ff00', 'pick:1'));
+  await act(async () => given!.onCommit({ value: '#00ff00', from: NEAR.colour, gesture: 'pick:1', label: 'Leaf' }));
+  assert.deepEqual([probe.commits.length, probe.commits[0]!.label, probe.value()], [1, 'Leaf', [{ ...NEAR, colour: '#00ff00' }, FAR, EDGE]]);
+  cleanup();
+  assert.ok(shown(three, { colour: () => undefined }).t.host.querySelector('.pu-colourvalue'));
 });
