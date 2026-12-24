@@ -28,7 +28,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, Ref } from 'react';
 // Ease: see Time model.
-// EaseChoices: see EaseLibrary.
+// EaseChoices, EaseLibraryProps: see EaseLibrary.
 // Commit: see useValue.
 
 export function StaggerPad(props: StaggerPadProps): JSX.Element;
@@ -48,6 +48,9 @@ export type Stagger = {
 
 /** The easings it offers are its paces: \`own\` and \`allows\` are of those. */
 export type StaggerPadProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the library of paces, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   value: Stagger;
   onInput?(value: Stagger, gesture: string): void;
   /** One gesture's end, the whole stagger; see \`ValueEvents.onCommit\` (return \`false\` when you do not apply it). */
@@ -166,7 +169,7 @@ export type MotionMessages = {
     'A piece’s bar dragged sideways bends the pace through it: the pace’s balance is kept (a spring’s felt length) and its strength (a spring’s bounce) found, so that the piece starts where it was taken; where no strength reaches it, the pace holds at the nearest. A hold, steps or a curve through points becomes a plain curve. One commit.',
     'New order (Random) draws a new seed, one commit; the other orders keep the seed as it is.',
     'pullOf(pace, share) is the sum behind a pulled bar, for starts you draw yourself: called once as the hand takes hold, it gives a function that answers each place in the spread the hand comes to with the pace that starts the piece there.',
-    '`own`, easings of your own with their names, are among the paces, each called by its name. `allows` says of a pace whether it may be chosen here: one that may not is in neither the strip nor the library, has no line in the menu, and a stagger or an easing pasted with it is said to be none. A pace made by hand (a handle, a bar) is told as ever, for your onCommit to refuse.',
+    '`own`, easings of your own with their names, are among the paces, each called by its name. `house`, the easings a team keeps, are on a shelf of their own in the whole library, called `houseName` (“House”), and by their names too. `allows` says of a pace whether it may be chosen here: one that may not is in neither the strip nor the library, has no line in the menu, and a stagger or an easing pasted with it is said to be none. A pace made by hand (a handle, a bar) is told as ever, for your onCommit to refuse.',
     'The pad draws the starts only; the pieces’ own motion is yours, placed by staggerStarts.',
     'Never: a random order that changes on every draw; a commit per move.',
   ],

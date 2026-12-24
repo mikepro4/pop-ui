@@ -14,7 +14,8 @@ import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { paintGlyph } from './ease-glyph.ts';
-import type { EaseChoices } from './ease-library.ts';
+import { choicesOf, namedEases } from './ease-choices.ts';
+import type { EaseChoices, EaseLibraryProps } from './ease-library.ts';
 import { copyText, EASE_KEYS, easeLines, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { FilmLaneContext, OverStripContext, type FilmLane, type FilmPlace } from './film-lane.ts';
@@ -50,6 +51,9 @@ export type { JoinKind } from './transition-chip.ts';
 
 /** The easings it offers are those a transition may have: `own` and `allows` are of those. */
 export type TransitionLaneProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   /** The transitions, each by the scene it comes after; a cut that is not named is a plain one. */
   joins: readonly Join[];
   /** The kinds you offer, for their names and to choose among. */
@@ -111,7 +115,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const moves = props.onCutCommit !== undefined;
 
   // ----------------------------------------------------------------------------------------- the transitions
-  const easings: EaseChoices = { ...(props.own ? { own: props.own } : {}), ...(props.allows ? { allows: props.allows } : {}) };
+  const easings = choicesOf(props);
   /** The easing a transition begins with: one it may have. */
   const firstEase = props.allows?.(FIRST_EASE) === false ? (PRESETS.find(({ ease }) => props.allows?.(ease))?.ease ?? FIRST_EASE) : FIRST_EASE;
   /** What a cut has on it in a list of them, or what the first length it is given makes of it. */
@@ -134,7 +138,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (!change) return;
     const [was, now] = [commit.from, joins].map((list) => filmLength(scenes, cutsOf(scenes, list, fps), fps)) as [number, number];
     const { label } = commit;
-    const left = label === words.changeEasing ? easeTitle(change.now.ease, easeWords, PRESETS, props.own) : label === words.changeKind ? nameOf(change.now, 1) : change.now.frames ? words.frames(change.now.frames) : '';
+    const left = label === words.changeEasing ? easeTitle(change.now.ease, easeWords, PRESETS, namedEases(props)) : label === words.changeKind ? nameOf(change.now, 1) : change.now.frames ? words.frames(change.now.frames) : '';
     announce(words.changed(label, left, was === now ? undefined : now), doc());
   };
   /** What the gesture in hand changes, of all that the list holds. */
