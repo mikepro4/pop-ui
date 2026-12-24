@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { ICON_NAMES, SHAPE_GROUPS, SHAPE_GLYPHS } from '../../src/icons/index.ts';
 import { STYLES_DIR } from '../../scripts/styles/css.ts';
-import { PACKAGE, type Block, type Part } from './sections.ts';
-import { DENSITIES, HEADS, inBothThemes, inEachDensity, inWords, PUBLIC, readsAt, tokenOf, withLessMotion, type Across, type Token } from './tokens.ts';
+import { OWN_RESET, PACKAGE, RESETS, WITH_TAILWIND, type Block, type Part } from './sections.ts';
+import { besides, DENSITIES, HEADS, inBothThemes, inEachDensity, inWords, PUBLIC, readsAt, tokenOf, withLessMotion, type Across, type Token } from './tokens.ts';
 
 /** How a table shows what it lists. */
 export type How = 'colours' | 'inks' | 'type' | 'words' | 'space' | 'corners' | 'curves' | 'durations' | 'sizes' | 'stack' | 'cursors' | 'palette' | 'plain';
@@ -26,12 +26,12 @@ const NOTES: Readonly<Record<string, string>> = {
   accent: 'Chosen. Never under words', 'on-accent': 'Words on the fill', 'accent-soft': 'A tint', 'accent-line': 'A line', 'accent-fill': 'A filled control, under words', 'accent-fill-hover': 'The same under the pointer',
   key: 'A keyed value, as words', 'key-mark': 'A key’s diamond', 'key-edge': 'The line round the diamond', 'key-soft': 'A tint',
   kind: 'The hue of what stands in an element with `data-pu-kind-hue`', 'kind-group': 'A group', 'kind-tint': 'How much of a hue a tinted fill takes',
-  'over-ground': 'Under words on a picture', 'over-ink': 'Words on a picture', 'over-line': 'A line on a picture', 'canvas-select': 'Round what is selected', 'canvas-handle': 'A handle', 'canvas-halo': 'Round a handle, so that it reads on any picture',
-  'duration-press': 'A press', 'duration-fast': 'Hover, a switch, a colour', 'duration-open': 'A menu opens', 'duration-close': 'It closes, in half the time', 'duration-sheet': 'A sheet comes', 'duration-sheet-close': 'It goes', 'duration-page': 'One page for another', 'duration-pulse': 'One breath of a skeleton', 'duration-spin': 'One turn of a spinner',
+  'over-ground': 'Under words on a picture', 'over-ink': 'Words on a picture', 'over-line': 'A line on a picture', 'canvas-select': 'Round what is selected', 'canvas-handle': 'A handle', 'canvas-guide': 'A line pulled out of a ruler', 'canvas-halo': 'Round a selection and its handles, so that they read on any picture',
+  'duration-press': 'A press', 'duration-fast': 'Hover, a switch, a colour', 'duration-open': 'A menu opens', 'duration-close': 'It closes, in half the time', 'duration-sheet': 'A sheet comes', 'duration-sheet-close': 'It goes', 'duration-page': 'One page for another', 'duration-pulse': 'A skeleton’s breath, one way', 'duration-spin': 'One turn of a spinner',
   'ease-out': 'Everything that moves', 'ease-colour': 'Fills and colours', 'open-scale': 'What opens grows from this', 'close-scale': 'What closes shrinks to this', 'press-scale': 'What is pressed gives to this', motion: '1, or 0 for less motion: multiply your own by it',
   'control-sm': 'A small button', 'control-md': 'A button', 'control-lg': 'A large one', target: 'The least a pointer or a finger is given', row: 'A row in a panel', gap: 'Between controls', edge: 'Inside a panel’s edge', 'tool-gap': 'Between tools', 'touch-only': 'The display of what stands in for hover', 'desk-only': 'The display of what needs hover',
-  'z-raised': 'Over its neighbours', 'z-sticky': 'A bar that stays', 'z-modal': 'Menus, popovers, sheets, dialogs, in the order they open', 'z-toast': 'A toast', 'z-tooltip': 'A tooltip, over everything',
-  'focus-width': 'Its line', 'focus-gap': 'Its room, outside a picture', 'focus-ring': 'Inside an edge', 'focus-ring-on-accent': 'On a filled control',
+  'z-raised': 'Over its neighbours', 'z-sticky': 'What stays over the page', 'z-modal': 'Menus, popovers, sheets, dialogs, in the order they open', 'z-toast': 'A toast', 'z-tooltip': 'A tooltip, over everything',
+  'focus-width': 'Its line', 'focus-gap': 'Its room, where it stands outside an edge', 'focus-ring': 'Inside an edge', 'focus-ring-on-accent': 'On a filled control',
   keyboard: 'The height of a phone’s keyboard while it is up', 'viewport-h': 'The window’s height, less the keyboard', hairline: 'The thinnest line',
   'corner-shape': 'A superellipse, where the browser draws one', 'radius-base': 'Moves every corner of the comfortable density', 'radius-scale': '0.8 where the shape is not drawn', 'radius-round': 'A true circle',
   'icon-grid': 'The size an icon is drawn at', 'icon-stroke': 'Its line',
@@ -39,6 +39,11 @@ const NOTES: Readonly<Record<string, string>> = {
   'radius-control': 'A button, a field', 'radius-asset': 'A card, a well', 'weight-name': 'A name in a list of things',
   danger: 'A failure, and what cannot be taken back', warning: 'It will work, but look', success: 'It is done', info: 'Worth knowing', 'scrollbar-least': 'The shortest thumb',
   'font-sans': 'Everything but code', 'font-mono': 'Code', 'width-text': 'The width of a variable font’s letters',
+};
+
+const noted = (one: Token, note?: string): Token => {
+  const all = [note, besides(one) ?? one.note].filter(Boolean).join('. ');
+  return { ...one, ...(all ? { note: all } : {}) };
 };
 
 const used = new Set<string>();
@@ -49,7 +54,7 @@ function take(pattern: RegExp, as: (name: string) => Token = tokenOf): TokenRow[
   return mine.map((name) => {
     used.add(name);
     const note = NOTES[name.slice('--pu-'.length)];
-    return { ...as(name), ...(note ? { note } : {}) };
+    return noted(as(name), note);
   });
 }
 const table = (how: How, across: Across, rows: readonly TokenRow[], title?: string): TokenBlock => ({ kind: 'tokens', how, heads: HEADS[across], rows, ...(title ? { title } : {}) });
@@ -80,7 +85,9 @@ const EXPLAINED: Readonly<Record<string, string>> = {
   'pop-ui.components': 'One sheet for each family of parts.',
 };
 
-const least = (ink: string): string => Math.min(readsAt(ink, '--pu-ground-panel', 'dark'), readsAt(ink, '--pu-ground-panel', 'light')).toFixed(1);
+/** To a tenth, and never more than it is. */
+const least = (ink: string): string => (Math.floor(readsLeast(ink) * 10) / 10).toFixed(1);
+const readsLeast = (ink: string): number => Math.min(readsAt(ink, '--pu-ground-panel', 'dark'), readsAt(ink, '--pu-ground-panel', 'light'));
 
 function build(): Foundation {
   const inks = take(/^ink-(?:1|2|3|off|inverse)$/, inBothThemes).sort((a, b) => Number(!/\d$/.test(a.name)) - Number(!/\d$/.test(b.name)) || a.name.localeCompare(b.name));
@@ -107,7 +114,7 @@ function build(): Foundation {
     sections: [
       {
         id: 'colour', more: { slug: 'colour', name: 'Colour roles' }, title: 'Colour, dark and light',
-        says: '`data-theme="dark"` or `"light"` on any element sets what is inside it. Dark is the default.',
+        says: '`data-theme="dark"` or `"light"` on any element sets what is inside it. Dark is the default, so a light page says so at its root.',
         blocks: [
           { kind: 'text', text: `One ink at a few strengths, on grounds that rise towards you. On a panel, in either theme and any density, their contrast is never under ${least('--pu-ink-1')} : 1 for \`--pu-ink-1\`, ${least('--pu-ink-2')} : 1 for \`--pu-ink-2\` and ${least('--pu-ink-3')} : 1 for \`--pu-ink-3\`.` },
           kept.grounds, kept.inks, kept.fills, kept.lines, kept.accent, kept.key, kept.status, kept.kinds, kept.tint, kept.over, kept.raw,
@@ -144,7 +151,7 @@ function build(): Foundation {
           table('durations', 'motion', take(/^duration-/, withLessMotion), 'Durations'),
           table('plain', 'motion', take(/^(?:open-scale|close-scale|motion)$/, withLessMotion), 'How far'),
           table('plain', 'density', take(/^press-scale$/, inEachDensity)),
-          { kind: 'text', text: 'Where a reader’s system asks for less motion the variables change by themselves: every duration is nothing, nothing grows or gives, and a spinner alone still turns, more slowly. A transition of your own that is timed by them follows. From a script, read `DURATIONS` and `EASES`, and ask `prefers-reduced-motion` yourself.' },
+          { kind: 'text', text: 'Where a reader’s system asks for less motion the variables change by themselves: every duration is nothing, nothing grows or gives, and a spinner alone still turns, more slowly. A transition of your own that is timed by them follows. What a script of your own moves has to ask `prefers-reduced-motion` itself.' },
         ],
       },
       {
@@ -154,14 +161,14 @@ function build(): Foundation {
           { kind: 'shown', what: 'icons', names: ICON_NAMES, text: `Each is a component named after it, from \`${PACKAGE}/icons\`: \`align-left\` is \`AlignLeftIcon\`.` },
           table('sizes', 'density', take(/^icon-(?:sm|md|lg)$/, inEachDensity), 'Sizes'),
           table('plain', 'one', take(/^icon-/)),
-          { kind: 'shown', what: 'shapes', names: SHAPE_GLYPHS.map((one) => one.id), text: `And ${SHAPE_GLYPHS.length} shapes in ${SHAPE_GROUPS.length} groups, for a picker of shapes: \`<ShapeGlyph id="${SHAPE_GLYPHS[0]?.id}" />\`.` },
+          { kind: 'shown', what: 'shapes', names: SHAPE_GLYPHS.map((one) => one.id), text: `And ${SHAPE_GLYPHS.length} shapes in ${SHAPE_GROUPS.length} groups, for a picker of shapes, from the same entry: \`<ShapeGlyph id="${SHAPE_GLYPHS[0]?.id}" />\`.` },
         ],
       },
       {
         id: 'density', more: { slug: 'density', name: 'Density scopes' }, title: 'Density',
         says: '`data-density="compact"`, `"comfortable"` or `"touch"` on any element. No part takes a size.',
         blocks: [
-          { kind: 'shown', what: 'densities', names: DENSITIES, text: `The same parts in the three. Compact is a desk’s, comfortable has more room round everything, and touch is a finger’s: a target is ${inWords('--pu-target', 'touch')} and what is typed ${inWords('--pu-type-field', 'touch')}. Where the first pointer is a finger, touch is chosen by itself.` },
+          { kind: 'shown', what: 'densities', names: DENSITIES, text: `The same parts in the three. Compact is a desk’s, comfortable has more room round everything, and touch is a finger’s: a target is ${inWords('--pu-target', 'touch')} and what is typed under it ${inWords('--pu-type-field', 'touch')}. Set none at the root and the pointer chooses: compact, or touch where the first pointer is a finger. One of your own there stands for a finger too.` },
           table('sizes', 'density', take(/^(?:control-\w+|target|row|gap|edge|tool-gap)$/, inEachDensity)),
           table('plain', 'density', take(/^(?:touch|desk)-only$/, inEachDensity)),
         ],
@@ -173,6 +180,9 @@ function build(): Foundation {
           table('stack', 'one', take(/^z-/), 'On the screen'),
           { kind: 'text', text: 'In the cascade POP UI keeps to layers of its own. From the weakest to the strongest:' },
           { kind: 'rows', heads: ['Layer', 'What it holds'], rows: [...cascade.map((name) => ({ name: `\`${name}\``, text: EXPLAINED[name] ?? '' })), { name: 'Your own', text: 'A rule outside a layer wins over all of them, without `!important`.' }] },
+          { kind: 'text', text: `${RESETS} With Tailwind 4 this is the head of your stylesheet, and the only place that imports either:` },
+          { kind: 'code', language: 'css', code: WITH_TAILWIND },
+          { kind: 'text', text: OWN_RESET },
         ],
       },
       {
@@ -215,7 +225,7 @@ export const TOKENS_NAME = 'The parts’ tokens';
 export const TOKENS_LEAD = 'What each part measures itself by. Set one on `:root` for all of its kind, or on an element round one; where a class stands under the name, on that. What every part shares is under Foundations.';
 
 /** Whose a token is, where its first word is not the part's own name. */
-const WHOSE: Readonly<Record<string, string>> = { above: 'composer', answerer: 'answerer-chip', choice: 'choice-turn', command: 'command-palette', curves: 'curve-editor', dock: 'editor-shell', edge: 'editor-shell', empty: 'empty-state', field: 'text-field', focuspoint: 'focus', jobs: 'job-rows', key: 'key-hint', rail: 'editor-shell', range: 'value-range', ready: 'readiness', readylist: 'readiness', ring: 'readiness', row: 'value-row', scenes: 'scenes-view', selection: 'selection-box', shell: 'editor-shell', textarea: 'text-field', toasts: 'toast', transition: 'transition-lane', turn: 'turn-handle', view: 'canvas-view', workarea: 'markers' };
+const WHOSE: Readonly<Record<string, string>> = { above: 'composer', answerer: 'answerer-chip', choice: 'choice-turn', command: 'command-palette', curves: 'curve-editor', dock: 'editor-shell', edge: 'editor-shell', empty: 'empty-state', field: 'text-field', focuspoint: 'focus', guide: 'canvas-view', jobs: 'job-rows', key: 'key-hint', rail: 'editor-shell', range: 'value-range', ready: 'readiness', readylist: 'readiness', ring: 'readiness', row: 'value-row', rulers: 'canvas-view', scenes: 'scenes-view', selection: 'selection-box', shell: 'editor-shell', textarea: 'text-field', toasts: 'toast', transition: 'transition-lane', turn: 'turn-handle', view: 'canvas-view', workarea: 'markers' };
 const ALONE: Readonly<Record<string, string>> = { beforeafter: 'Before and after', checkbox: 'Checkbox' };
 
 export type PartTokens = { name: string; slug?: string; tables: readonly TokenBlock[] };
@@ -235,7 +245,7 @@ export function tokensByPart(parts: readonly Part[]): PartTokens[] {
     out.set(title, mine);
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })).map(({ names, ...one }) => {
-    const all = names.map(tokenOf);
+    const all = names.map((name) => noted(tokenOf(name)));
     return { ...one, tables: (['density', 'theme', 'motion', 'one'] as const).flatMap((across) => { const rows = all.filter((token) => token.across === across); return rows.length ? [table(rows.some((token) => token.colour) ? 'colours' : 'plain', across, rows)] : []; }) };
   });
 }

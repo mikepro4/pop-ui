@@ -1,21 +1,27 @@
 // The pages beside the parts': the foundations show every token the styles declare and no other, the contracts name nothing
 // that is not there, the changelog leaves out no line of its file, and what an agent is given is true.
+import { dom, key } from '../../src/react/dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createElement as h } from 'react';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { act, createElement as h, useState, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
+import { fileURLToPath } from 'node:url';
 import { renderToString } from 'react-dom/server';
 import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
 import { TOKENS } from '../../src/styles/tokens.ts';
 import { AgentsPage, UseWithAgent } from './agents-page.ts';
-import { AGENTS, keepLine, promptFor, SKILL, START } from './agents.ts';
+import { AGENTS, keepLine, labelOf, promptFor, SKILL, START } from './agents.ts';
 import { ChangelogPage, ReleasePage } from './changelog-page.ts';
 import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './changelog.ts';
 import { ContractsPage } from './contracts-page.ts';
-import { contractsOf } from './contracts.ts';
+import { BUNDLE } from '../stages.mjs';
+import { contractsOf, ONE_HISTORY, STEP } from './contracts.ts';
 import { FoundationsPage, TokensPage } from './foundations-page.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart, YOURS, YOURS_CODE } from './foundations.ts';
 import { LIVES } from './lives.ts';
+import { OWN_RESET, WITH_TAILWIND } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 import { agentsTwin, startOf } from './start.ts';
 import { PUBLIC, withYours } from './tokens.ts';
@@ -58,6 +64,48 @@ test('the contracts name only what the package has, and every example of them is
   for (const rule of setup.rules) assert.ok(contractsTwin(contracts).includes(rule));
 });
 
+test('the example of a value and its undo, run with two rows: what was changed last is taken back first', async () => {
+  type Layer = { id: string; name: string; size: number };
+  const dir = new URL(`../.made/step-${process.pid}/`, import.meta.url);
+  mkdirSync(dir, { recursive: true });
+  try {
+    const made = await build({ ...BUNDLE, stdin: { contents: STEP, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'tsx' }, write: false });
+    writeFileSync(new URL('step.mjs', dir), made.outputFiles[0]?.text ?? '');
+    const { Editor } = (await import(new URL('step.mjs', dir).href)) as { Editor: ComponentType<{ layers: Layer[]; save(id: string, size: number): void }> };
+    let now: number[] = [];
+    const Page = () => {
+      const [layers, set] = useState<Layer[]>([{ id: 'a', name: 'Headline', size: 48 }, { id: 'b', name: 'Caption', size: 48 }]);
+      now = layers.map((one) => one.size);
+      return h(Editor, { layers, save: (id, size) => set((was) => was.map((one) => (one.id === id ? { ...one, size } : one))) });
+    };
+    const host = dom.document.createElement('div');
+    dom.document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(h(Page)));
+    const rows = [...host.querySelectorAll<HTMLInputElement>('.pu-value-row input')];
+    assert.equal(rows.length, 2);
+    const after: number[][] = [];
+    for (const at of [0, 1, 0]) {
+      await act(async () => rows[at]!.focus());
+      await act(async () => key(rows[at]!, 'keydown', 'ArrowUp'));
+      await act(async () => key(rows[at]!, 'keyup', 'ArrowUp'));
+      await act(async () => rows[at]!.blur());
+      after.push([...now]);
+    }
+    assert.deepEqual(after, [[49, 48], [49, 49], [50, 49]]);
+    const back: number[][] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => key(dom.document.body, 'keydown', 'z', { ctrlKey: true }));
+      back.push([...now]);
+    }
+    assert.deepEqual(back, [[49, 49], [49, 48], [48, 48]]);
+    await act(async () => root.unmount());
+    host.remove();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the changelog: each release has its page, no line of the file is left out, and a part’s name leads to its page', () => {
   const pages = pagesByName(parts);
   const drawn = (html: string): string => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -86,6 +134,12 @@ test('what an agent is given: a skill as it stands, the lines and addresses it n
   assert.match(SKILL, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
   assert.ok(field('description').length > 0 && field('description').length <= 1024 && !field('description').includes(': '));
   for (const { folder } of AGENTS) assert.ok(keepLine(folder).includes(` ${folder}/${SKILL}/SKILL.md ${START}`));
+  assert.equal(new Set(AGENTS.map(labelOf)).size, AGENTS.length, 'a maker with two folders says which is which');
+  // What would undo what a project has: a density at the root takes a finger's sizes away, and a theme is the project's to set.
+  assert.doesNotMatch(start, /data-density=|<html/);
+  // The order of the layers stands before what it orders, and the layer it names is the one the styles are in.
+  assert.ok(start.includes(WITH_TAILWIND) && /^@layer [^;]*\bbase, pop-ui, components, utilities;\n/.test(WITH_TAILWIND) && start.includes(OWN_RESET));
+  assert.ok(start.includes(STEP) && start.includes(ONE_HISTORY));
 
   const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
   assert.ok(body.includes(`/v${version}/mikepro4-pop-ui-${version}.tgz\n`), 'it installs what this is');

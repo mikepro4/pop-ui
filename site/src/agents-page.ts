@@ -1,12 +1,13 @@
 // "Use with your agent": the control that stands on every part's page, and the page of its own.
 import { createElement as h, type ReactElement, type ReactNode } from 'react';
-import { AGENTS, AGENTS_PAGE, BRING, KEEP_CODE, keepLine, LINE, promptFor, TEXTS } from './agents.ts';
+import { AGENTS, AGENTS_PAGE, BRING, BRING_TAILWIND, KEEP_CODE, keepLine, labelOf, LINE, promptFor, TEXTS } from './agents.ts';
 import { drawCode } from './code.ts';
 import { copies, Head, prose } from './part-page.ts';
+import { WITH_TAILWIND } from './sections.ts';
 
 /** The agents by name: a press copies the line that keeps the text where that one looks for it. */
 const names = (): ReactElement =>
-  h('ul', { className: 'doc-agents' }, AGENTS.map((one) => h('li', { key: one.name }, copies(keepLine(one.folder), one.name), one.was ? h('span', { className: 'doc-agents__was' }, `${one.was} before`) : null)));
+  h('ul', { className: 'doc-agents' }, AGENTS.map((one) => h('li', { key: labelOf(one) }, copies(keepLine(one.folder), labelOf(one)), one.was ? h('span', { className: 'doc-agents__was' }, `${one.was} before`) : null)));
 
 /** The prompt, and the press that copies it: the first thing, and the largest. */
 const drawPrompt = (prompt: string): ReactElement =>
@@ -34,7 +35,7 @@ export function AgentsPage({ install }: { install: string }): ReactElement {
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
       drawPrompt(promptFor()),
       section('keep', page.keep, page.keepSays, h('p', null, page.keepText), names(), drawCode(KEEP_CODE)),
-      section('hand', page.hand, page.handSays, h('p', null, page.handText), copied(install), h('p', null, page.handThen), copied(BRING)),
+      section('hand', page.hand, page.handSays, h('p', null, page.handText), copied(install), h('p', null, page.handThen), copied(BRING), h('p', null, BRING_TAILWIND), copied(WITH_TAILWIND)),
       section('other', page.other, page.otherSays, h('p', null, page.otherText), copied(LINE)),
       section('reads', page.reads, page.readsSays, h('dl', { className: 'doc-rows' }, TEXTS.map((one) => h('div', { key: one.href }, h('dt', null, h('a', { href: one.href }, one.name)), h('dd', null, prose(one.text))))))));
 }

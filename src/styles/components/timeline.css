@@ -699,6 +699,15 @@
     direction: ltr;
   }
 
+  /* How many layers a group holds: under a finger too, where there is nothing else beside its name. */
+  .pu-timeline__many {
+    flex: none;
+    padding-inline: 4px;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
   .pu-timeline__name[data-keyed="some"] .pu-timeline__value {
     color: var(--pu-key);
   }
@@ -1046,6 +1055,29 @@
     pointer-events: none;
   }
 
+  /* Where each layer of a folded group comes, by moment: small, at the head of its bar, in the ink. */
+  .pu-timeline__members {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .pu-timeline__member {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 3px;
+    background: var(--pu-ink-2);
+  }
+
+  /* A group's, by moment, are in its bar, and as near the foot of the row as a folded row's. */
+  .pu-timeline__bar > .pu-timeline__summary {
+    bottom: -1px;
+  }
+
   .pu-timeline__dot {
     position: absolute;
     top: 0;
@@ -1338,6 +1370,7 @@
 
     .pu-timeline__mark,
     .pu-timeline__run::before,
+    .pu-timeline__member,
     .pu-timeline__dot {
       background: CanvasText;
       forced-color-adjust: none;

@@ -135,6 +135,40 @@ test('Add… hands the consumer the button it was pressed on, by its word or its
   for (const button of at) same(button, add);
 });
 
+test('the place takes a press of its own: a button named by its words, a line once it has left, and nothing lost on a phone', () => {
+  const at: HTMLElement[] = [];
+  const onPlace = (button: HTMLElement): void => void at.push(button);
+  bar(1440, { onPlace });
+  const place = dom.document.querySelector<HTMLButtonElement>('.pu-topbar__place')!;
+  assert.equal(place.tagName, 'BUTTON');
+  assert.equal(place.type, 'button');
+  assert.equal(place.textContent, 'Harbour');
+  act(() => place.click());
+  same(at[0], place);
+  assert.ok(!place.hasAttribute('aria-haspopup'), 'what it opens is the application’s to say');
+  bar(1440, { onPlace, placeOpens: 'listbox' });
+  assert.equal([...dom.document.querySelectorAll('.pu-topbar__place')].at(-1)!.getAttribute('aria-haspopup'), 'listbox');
+  // Shed, and in the phone's form, the first line of the menu presses it, and is given a button that is still there.
+  for (const [width, more, button] of [
+    [1099, {}, '.pu-topbar__menu'],
+    [390, { form: 'phone' }, '[aria-label="More"]'],
+  ] as const) {
+    cleanup();
+    at.length = 0;
+    bar(width, { onPlace, ...more });
+    const opener = dom.document.querySelector<HTMLElement>(button)!;
+    act(() => opener.click());
+    assert.equal(menuWords()[0], 'Harbour');
+    act(() => dom.document.querySelector<HTMLElement>('[data-pu-line="pu-place"]')!.click());
+    assert.equal(at.length, 1);
+    same(at[0], opener);
+  }
+  // Without it the place is words, and a phone's menu says nothing of it.
+  cleanup();
+  bar(1440);
+  assert.equal(dom.document.querySelector('.pu-topbar__place')?.tagName, 'SPAN');
+});
+
 test('renaming in place: a press, words, ↵ is one commit; Esc puts it back with none', () => {
   bar(1440);
   act(() => (dom.document.querySelector('.pu-topbar__title') as HTMLButtonElement).click());

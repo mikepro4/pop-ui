@@ -101,8 +101,9 @@ export type UndoStep = () => boolean;`,
   },
   tokens: [],
   doDont: [
+    { do: 'Make one, above everything that changes a value, and hand it down.', dont: 'Call it in each row: every one of them answers ⌘ Z, and changes are taken back out of order.' },
     { do: 'Record commits, never inputs.', dont: 'Push a step from onInput: a drag would fill the stack.' },
     { do: 'Use the consumer’s own history where it has one (commands, collaboration).', dont: 'Keep two histories that both answer ⌘ Z.' },
   ],
-  size: 4438,
+  size: 4588,
 };

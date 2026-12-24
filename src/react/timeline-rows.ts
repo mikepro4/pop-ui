@@ -13,6 +13,7 @@ import { Keyframe } from './keyframe.ts';
 import type { MenuEntry } from './menu.ts';
 import type { TimelineWords } from './timeline-messages.ts';
 import { renderPart, type RenderProp } from './parts.ts';
+import type { Gathered } from './timeline-groups.ts';
 import { canFollow, runsOf, seconds, shapeOf, sortedKeys, valuePath, type KeyShape } from './timeline-math.ts';
 import { useTimeline, type BarRow, type GroupRow, type TimelineRow, type TimelineShared, type TrackRow } from './timeline-context.ts';
 
@@ -177,6 +178,55 @@ function GroupBar(props: { from: number; to: number }): JSX.Element {
   });
 }
 
+/** A group's row by moment: one bar from the first of its layers to the last, taken as one. Its keys, while it is folded,
+ *  are drawn in it, so they go where it goes. */
+function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineShared }): JSX.Element {
+  const { gathered, open, tl } = props;
+  const { group, from, to, count, bars, spanning, times, moving } = gathered;
+  const about = useId();
+  const chosen = bars.length > 0 && bars.every((bar) => tl.chosen.has(bar.id));
+  const still = !tl.groupsEditable || !(moving.bars.length || moving.tracks.some((track) => track.keys.length));
+  const held = tl.held === `group:${group.id}`;
+  return h(
+    'div',
+    {
+      className: 'pu-timeline__bar',
+      role: 'gridcell',
+      tabIndex: tl.focusId === `group:${group.id}` ? 0 : -1,
+      'aria-roledescription': tl.words.bar,
+      'aria-selected': chosen,
+      'aria-label': group.name,
+      'aria-describedby': about,
+      'data-pu-group': group.id,
+      'data-row': group.id,
+      'data-chosen': chosen || undefined,
+      'data-still': still || undefined,
+      'data-kind-hue': 'group',
+      'data-pu-kind-hue': 'group',
+      'data-held': held || undefined,
+      style: { left: at(from), width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, to - from)}))` } as CSSProperties,
+    },
+    h('span', { className: 'pu-timeline__label' }, group.name),
+    h('span', { id: about, hidden: true }, `${tl.words.layersIn(count)}, ${tl.words.span(seconds(from), seconds(to))}`),
+    // Folded, a tick where each of its layers comes, at its head; its keys at its foot.
+    open || !bars.length
+      ? null
+      : h(
+          'span',
+          { className: 'pu-timeline__members', 'aria-hidden': true },
+          [...new Set(spanning.map((bar) => bar.from))].map((t) => h('span', { key: t, className: 'pu-timeline__member', style: { left: `calc(var(--pu-timeline-pps) * ${t - from})` } as CSSProperties })),
+        ),
+    open || !times.length
+      ? null
+      : h(
+          'span',
+          { className: 'pu-timeline__summary', 'aria-hidden': true },
+          times.map((t) => h('span', { key: t, className: 'pu-timeline__dot', style: { left: `calc(var(--pu-timeline-pps) * ${t - from})` } as CSSProperties })),
+        ),
+    held ? h('span', { className: 'pu-timeline__tag', 'data-pu-tag': '', 'aria-hidden': true }, '') : null,
+  );
+}
+
 /** A folded row's keys, all of them, small at its foot and not pressable: a folded row still says where its keys are. */
 function Summary(props: { times: readonly number[] }): JSX.Element | null {
   if (!props.times.length) return null;
@@ -191,8 +241,8 @@ function Summary(props: { times: readonly number[] }): JSX.Element | null {
 export type Below = { times: readonly number[]; from: number; to: number };
 
 /** The name cell: the twist, the icon in its well, the name, and for a track its value at the playhead and its diamond. */
-function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; hasBelow: boolean; titleId: string }): JSX.Element {
-  const { row, tl, open, hasBelow, titleId } = props;
+function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; hasBelow: boolean; count: number | undefined; titleId: string }): JSX.Element {
+  const { row, tl, open, hasBelow, count, titleId } = props;
   const valueRef = useRef<HTMLSpanElement | null>(null);
   const track = row.kind === 'track' ? row : null;
   const near = track ? keysNear(track, tl.time) : null;
@@ -248,9 +298,10 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
     },
     twist,
     icon,
-    // (Named outright: a reader may say a word parted in two halves as two.)
-    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': row.name, dir: 'auto', 'data-kind': row.kind }, cutName(row.name)),
+    // (Named outright: a reader may say a word parted in two halves as two. Beside a count there is no room for two halves under a finger.)
+    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': count === undefined ? row.name : `${row.name}, ${tl.words.layersIn(count)}`, dir: 'auto', 'data-kind': row.kind }, count === undefined ? cutName(row.name) : h('span', { className: 'pu-cut__head' }, row.name)),
     track ? h('span', { className: 'pu-timeline__value', ref: valueRef, 'aria-hidden': true }) : null,
+    count === undefined ? null : h('span', { className: 'pu-timeline__many', 'aria-hidden': true }, count),
     row.kind === 'bar' && row.actions ? h('span', { className: 'pu-timeline__actions' }, row.actions) : null,
     track
       ? h(
@@ -273,16 +324,19 @@ export const RowView = memo(function RowView(props: {
   below: Below | null;
   /** The kind hue its lane is tinted in (a track takes its bar's). */
   hue: string | undefined;
+  /** Of a group, by moment: what it holds. */
+  gathered: Gathered | undefined;
   custom: ReactNode | null;
 }): JSX.Element | null {
   const tl = useTimeline();
   const titleId = useId();
   if (!tl) return null;
-  const { row, index, top, height, begins, open, below, hue, custom } = props;
+  const { row, index, top, height, begins, open, below, hue, gathered, custom } = props;
   const hidden = row.kind === 'bar' && row.hidden;
   let lane: ReactNode = custom;
   if (lane === null) {
-    if (row.kind === 'track') lane = h(TrackPart, { row });
+    if (gathered) lane = h(GatheredBar, { gathered, open, tl });
+    else if (row.kind === 'track') lane = h(TrackPart, { row });
     else if (row.kind === 'bar') lane = h(Fragment, null, h(BarPart, { row }), !open && below ? h(Summary, { times: below.times }) : null);
     else lane = h(Fragment, null, below && below.to > below.from ? h(GroupBar, { from: below.from, to: below.to }) : null, !open && below ? h(Summary, { times: below.times }) : null);
   }
@@ -301,7 +355,7 @@ export const RowView = memo(function RowView(props: {
       'data-dim': hidden || undefined,
       style: { top: `${top}px`, height: `${height}px` } as CSSProperties,
     },
-    h(NameCell, { row, tl, open, hasBelow: below !== null, titleId }),
+    h(NameCell, { row, tl, open, hasBelow: below !== null, count: gathered?.count, titleId }),
     h('div', { className: 'pu-timeline__lane', role: 'presentation', 'data-pu-lane': row.id, 'data-pu-kind-hue': hue }, lane),
   );
 });

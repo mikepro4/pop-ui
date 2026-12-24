@@ -316,6 +316,16 @@ test('one act, one line: the same id, the same words with nothing to press, the 
   assert.deepEqual(lines(), ['Saved'], 'and its time over again');
   t.dismiss();
   await pass(100);
+  for (const more of [{}, { duration: 3000 }, { undo() {} }]) {
+    const ms = more.duration ?? (more.undo ? 8000 : 5000);
+    t.show({ id: 'save', title: 'Saved', ...more });
+    await pass(ms - 100);
+    t.show({ id: 'save', title: 'Saved', ...more });
+    await pass(ms - 100);
+    assert.deepEqual(lines(), ['Saved'], 'in the same words too, from the moment it is said again');
+    await pass(200);
+    assert.deepEqual(lines(), []);
+  }
 
   const first = t.show('Copied');
   await pass(4000);

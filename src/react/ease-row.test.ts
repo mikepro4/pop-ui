@@ -238,6 +238,21 @@ test('a press of → and of ↑ each commit once; ↑ held commits once on key u
   t.unmount();
 });
 
+test('`menu` as a function has the row’s own lines to add to; with none left the row has no menu', async () => {
+  const words = () => [...dom.document.querySelectorAll('[role="menu"] [role="menuitem"] .pu-menu__word')].map((l) => l.textContent);
+  let shared = 0;
+  const t = row('out', { menu: (lines) => [...lines, { id: 'share', label: 'Share with the team', onSelect: () => void (shared += 1) }] });
+  rightClick(t.glyph);
+  assert.deepEqual(words(), ['Every easing', 'Copy easing', 'Paste easing', 'Copy as CSS', 'Linear', 'Hold', 'Share with the team']);
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].at(-1)!.click());
+  assert.equal(shared, 1);
+  t.unmount();
+  const none = row('out', { menu: () => [] });
+  rightClick(none.glyph);
+  assert.deepEqual(words(), []);
+  none.unmount();
+});
+
 test('the default menu: Every easing, Copy, Paste, Copy as CSS, Linear, Hold; each line one thing', async () => {
   let copied = '';
   const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => 'ease-in' };

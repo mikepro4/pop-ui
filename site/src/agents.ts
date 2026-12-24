@@ -13,7 +13,7 @@ export const promptFor = (part?: { name: string; slug: string }): string =>
     ? `Use POP UI’s ${part.name} in this project. First read ${START} and do what it says, then read ${SITE}/components/${part.slug}.md. Ask me where it goes and what it works on.`
     : `Use POP UI for the editor in this project. First read ${START} and do what it says. Then ask me what to build.`;
 
-export type Agent = { name: string; was?: string; folder: '.claude/skills' | '.agents/skills' };
+export type Agent = { name: string; was?: string; /** Which of it, where one maker's read two folders. */ where?: string; folder: '.claude/skills' | '.agents/skills' | '.grok/skills' };
 
 /**
  * The agents, and the folder of a project where each reads a skill, as the maker's own documentation has it. Each address
@@ -25,7 +25,8 @@ export const AGENTS: readonly Agent[] = [
   // https://learn.chatgpt.com/docs/build-skills (developers.openai.com/codex/skills leads there)
   { name: 'Codex', folder: '.agents/skills' },
   // https://docs.grok.com/build/agents-window/skills (cursor.com/docs/context/skills leads there)
-  { name: 'Grok Build', was: 'Cursor', folder: '.agents/skills' },
+  { name: 'Grok Build', was: 'Cursor', where: 'Agents Window', folder: '.agents/skills' },
+  { name: 'Grok Build', where: 'terminal', folder: '.grok/skills' },
   // https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills
   { name: 'GitHub Copilot', folder: '.agents/skills' },
   // https://geminicli.com/docs/cli/skills/
@@ -36,6 +37,8 @@ export const AGENTS: readonly Agent[] = [
   { name: 'OpenCode', folder: '.agents/skills' },
 ];
 
+export const labelOf = (one: Agent): string => (one.where ? `${one.name}, ${one.where}` : one.name);
+
 /** The line that keeps the text in a project, for the agents that read `folder`. */
 export const keepLine = (folder: Agent['folder']): string => `curl -fsSL --create-dirs -o ${folder}/${SKILL}/SKILL.md ${START}`;
 
@@ -43,6 +46,7 @@ export const keepLine = (folder: Agent['folder']): string => `curl -fsSL --creat
 export const LINE = `Before you work on this project’s editor, read ${START}.`;
 
 export const BRING = `import '${PACKAGE}/styles.css';`;
+export const BRING_TAILWIND = 'With Tailwind 4, not there but at the head of your stylesheet:';
 
 export const AGENTS_PAGE = {
   name: 'Agents',
@@ -70,5 +74,5 @@ export const TEXTS = [
 ] as const;
 
 /** Who reads a folder, and the lines as they stand on the page. */
-export const keptBy = (folder: Agent['folder']): string => AGENTS.filter((one) => one.folder === folder).map((one) => one.name).join(', ');
+export const keptBy = (folder: Agent['folder']): string => AGENTS.filter((one) => one.folder === folder).map(labelOf).join('; ');
 export const KEEP_CODE = [...new Set(AGENTS.map((one) => one.folder))].map((folder) => `# ${keptBy(folder)}\n${keepLine(folder)}`).join('\n\n');

@@ -122,5 +122,5 @@ export type ValueRangeProps = Omit<ValueSpec, 'value' | 'resetValue' | 'min' | '
     { do: 'Use it for a from and a to of one thing: levels, a span of time, a band of hues.', dont: 'Use two Value tracks that can cross each other.' },
     { do: 'Give the track the paint it is cut from.', dont: 'Leave a range of hues on a grey groove.' },
   ],
-  size: 44710,
+  size: 46117,
 };

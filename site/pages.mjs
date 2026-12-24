@@ -51,7 +51,7 @@ export const BUDGETS = {
   reading: { bytes: 150_000, requests: 20 },
   part: { bytes: 300_000, requests: 30 },
   /** One that needs the page's whole width is several parts in one: the curves are a timeline and a curve editor. */
-  wide: { bytes: 330_000, requests: 30 },
+  wide: { bytes: 340_000, requests: 30 },
   list: { bytes: 450_000, requests: 40 },
 };
 

@@ -37,6 +37,7 @@ export const SPEC: Spec = {
 // TimelineMessages: see Timeline.
 // PictureMessages: see Lights.
 // FrameMessages: see EditorShell.
+// HeldMessages: see ValueRow.
 // InspectorMessages: see Inspector.
 // KeyMessages: see KeyHint.
 // LayersMessages: see Layers.
@@ -263,6 +264,8 @@ export type Messages = {
   moments?: Partial<MomentsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
+  /** The words of the values that several things hold, under a ValueRow; theirs are in held-messages.ts. */
+  held?: Partial<HeldMessages>;
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
    *  palette-messages.ts. */
   colour?: Partial<ColourMessages & PaletteMessages>;

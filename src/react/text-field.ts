@@ -82,6 +82,11 @@ export type TextFieldProps = FieldBaseProps & {
    * Default true inside a ValueRow.Custom, false elsewhere. Never for a password, whatever is given.
    */
   expand?: boolean;
+  /**
+   * ↵ pressed in the field, with its text: after the commit, where there is one, and never for the ↵ that ends a word an
+   * input method is composing. Not in the larger field, nor again for a key held down; ⌘ ↵ (Ctrl ↵) goes on to your own keys.
+   */
+  onEnter?(value: string): void;
   ref?: Ref<HTMLInputElement>;
 };
 
@@ -444,10 +449,12 @@ export function TextField(props: TextFieldProps): JSX.Element {
         return true;
       }
       const field = event.currentTarget;
+      const typed = writing.session.text;
       writing.session.keep();
       queueMicrotask(() => field.select());
       // With ⌘ (or Ctrl) it is the application's key as well: the text is kept, and the key goes on.
       if (chord) return false;
+      if (!event.repeat) props.onEnter?.(typed);
       // In a form ↵ also sends it, as in any field; elsewhere it goes no further.
       if (!field.form) event.preventDefault();
       return true;

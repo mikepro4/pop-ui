@@ -11,18 +11,33 @@ export type LiveBlock = { kind: 'live'; id: 'steps' | 'typing' | 'keys'; text: s
 export type ContractSection = { id: string; title: string; says: string; more?: readonly { slug: string; name: string }[]; blocks: readonly (Block | LiveBlock)[] };
 export type Contracts = { address: string; name: string; lead: string; sections: readonly ContractSection[] };
 
+/** The rule its example follows. */
+export const ONE_HISTORY = 'Make one history, above everything that changes a value, and hand it down. With one in each row every one of them answers ⌘ Z, and changes are taken back out of order.';
+
+/** The example of a value and its undo. It is run as it stands, with two rows (books.test.ts). */
 export const STEP = `import { ValueRow } from '${PACKAGE}/draft';
-import { useHistory } from '${PACKAGE}/react';
+import { useHistory, type History } from '${PACKAGE}/react';
 
-type Layer = { id: string; size: number };
+type Layer = { id: string; name: string; size: number };
+type Save = (id: string, size: number) => void;
 
-function Size({ layer, save }: { layer: Layer; save: (id: string, size: number) => void }) {
+export function Editor({ layers, save }: { layers: Layer[]; save: Save }) {
+  // One for the whole editor, above everything that changes a value.
   const history = useHistory({ keys: true });
+  return (
+    <>
+      {layers.map((layer) => (
+        <Size key={layer.id} layer={layer} history={history} save={save} />
+      ))}
+    </>
+  );
+}
+
+function Size({ layer, history, save }: { layer: Layer; history: History; save: Save }) {
   const setSize = (size: number) => save(layer.id, size);
   return (
     <ValueRow
-      key={layer.id + ' size'}
-      label="Size"
+      label={layer.name + ' size'}
       value={layer.size}
       min={0}
       max={100}
@@ -64,10 +79,11 @@ export function contractsOf(setup: Setup): Contracts {
           {
             kind: 'list',
             items: [
+              ONE_HISTORY,
               'Give a part a `key` that names the thing it edits. Two layers may have the same size: without a key, one field would go on from the other.',
               `A part draws the value you give it. If your store takes a commit later than the next frame, put \`HoldCommits\` round the parts: until your answer comes, and for ${HOLD_MOST} ms at most, they go on from what they committed.`,
               'Return `false` from `onCommit` when you do not take the commit. The part goes back at once.',
-              'If you have a history of your own, use that, and leave `useHistory` out: only one of them may answer ⌘ Z.',
+              'If you have a history of your own, use that, and leave `useHistory` out.',
               'Looking is not changing. A zoom, a scroll, a fold or a choice of layers makes no step.',
             ],
           },
@@ -123,10 +139,10 @@ export function contractsOf(setup: Setup): Contracts {
             kind: 'rows', heads: ['What a person does', 'What moves'],
             rows: [
               { name: 'A wheel over a value', text: 'The page. No value ever changes by a wheel.' },
-              { name: 'A wheel over a list', text: 'The list. At its end the page does not take over.' },
+              { name: 'A wheel over a list', text: 'The list. While it has more than it shows, the page does not take over at its end.' },
               { name: 'A wheel over a picture', text: 'The picture, while it is larger than its place; otherwise the page.' },
               { name: 'A swipe sideways', text: 'The timeline, if it has somewhere to go. If not, nothing: it is never the browser’s Back.' },
-              { name: 'A pinch, or ⌘ with the wheel', text: 'The thing under the pointer grows, about that point. The page does not.' },
+              { name: 'A pinch, or ⌘ with the wheel', text: 'A timeline or a picture under it grows about that point, and the page does not. Anywhere else it is the browser’s own zoom.' },
               { name: 'An arrow key in a part', text: 'The value or the choice. The page stays.' },
               { name: 'A value that changes', text: 'Nothing beside it. Its digits are of one width, and its field keeps its own.' },
               { name: 'An open dialog', text: 'What it holds. The page under it waits.' },
@@ -137,7 +153,7 @@ export function contractsOf(setup: Setup): Contracts {
       },
       {
         id: 'touch', title: 'Under a finger',
-        says: 'The same parts, in the density `touch`, which is chosen by itself where the first pointer is a finger.',
+        says: 'The same parts, in the density `touch`. It is chosen by itself where the first pointer is a finger, unless you set a density at the root.',
         more: [{ slug: 'use-touch-view', name: 'useTouchView' }, { slug: 'use-long-press', name: 'useLongPress' }, { slug: 'safe-area', name: 'Safe areas' }],
         blocks: [
           {

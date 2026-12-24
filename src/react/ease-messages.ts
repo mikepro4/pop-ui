@@ -17,6 +17,8 @@ export type EaseMessages = {
   findEasing: string;
   noEasing: string;
   shelves: Readonly<Record<'all' | 'starred' | 'recent' | 'yours', string>>;
+  /** The shelf of the easings a team keeps, where the application gives them no name (`houseName`). */
+  houseShelf: string;
   noneStarred: string;
   noneRecent: string;
   noneYours: string;
@@ -119,6 +121,7 @@ export const EASE_MESSAGES: EaseMessages = {
   findEasing: 'Find an easing',
   noEasing: 'No easing is called that. Try out, spring or snap.',
   shelves: { all: 'All', starred: 'Starred', recent: 'Recent', yours: 'Yours' },
+  houseShelf: 'House',
   noneStarred: 'Star an easing to keep it here.',
   noneRecent: 'The easings you pick come here.',
   noneYours: 'Keep a curve of your own to find it here.',

@@ -41,7 +41,7 @@ export type RulerProps = {
   ],
   states: [
     { state: 'rest', shows: 'Numbers and ticks; the flag of the playhead; the end.' },
-    { state: 'hover', shows: 'The cursor ew-resize; under a mouse, the peek’s pill with its time under the pointer.' },
+    { state: 'hover', shows: 'The cursor ew-resize; under a mouse, the peek’s pill with its time under the pointer (told by the Timeline’s onPeek).' },
     { state: 'scrubbing', shows: 'The flag follows the pointer; the peek hides.' },
     { state: 'focus', shows: 'The ruler is the playhead’s slider: an even 1.5 px accent ring inside it.' },
   ],

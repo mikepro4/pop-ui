@@ -13,6 +13,7 @@ import { LockIcon } from '../icons/icons.ts';
 import { Angle } from './angle.ts';
 import { AnswererChip } from './answerer-chip.ts';
 import { Button } from './button.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { ChatButton } from './chat-button.ts';
 import { ChatList } from './chat-list.ts';
@@ -140,12 +141,14 @@ const LINES: readonly Line[] = [
   { of: 'select', at: '.pu-select__field', part: h(Select, { ...sizes, disabled: 'Not here yet' }) },
   { of: 'font-picker', at: '.pu-select__field, .pu-fontpicker__upload', part: h(FontPicker, { label: 'Font', families: [{ family: 'Inter' }], defaultValue: 'Inter', onCommit: tell, onUpload: tell }), before: () => press(one('.pu-select__field')) },
   { of: 'value-row', at: '.pu-value-row__readout', part: h(ValueRow, number), touch: true },
+  { of: 'held-values', at: '.pu-held__value', part: h(ValueRow, { ...number, held: [1, 2, 3, 4, 5].map((value) => ({ value, count: value })), onKeep: tell }) },
   { of: 'angle', at: '.pu-value-row__readout', part: inRow(h(Angle, number)), touch: true },
   { of: 'value-range', at: '.pu-value-row__readout', part: inRow(h(ValueRange, { ...number, min: 0, max: 9, defaultValue: [2, 4], resetValue: [0, 9] })), touch: true },
   { of: 'pair', at: '.pu-pair__row, .pu-pair__link', part: h(Pair, { label: 'Size', defaultValue: [1, 2], sides, linked: true, onLink: tell, onCommit: tell }), touch: true },
   { of: 'dial-field', at: '.pu-dialfield__readout', part: h(DialField, number), touch: true },
   { of: 'dial', at: '.pu-dial__figure, .pu-dial__step, .pu-dial__reset', part: h(Dial, number) },
   { of: 'dial', at: '.pu-pad__key', part: h(Dial.Pad, { open: true, label: 'Width', value: 4, step: 1, onDone: tell, onClose: tell }) },
+  { of: 'canvas-rulers', at: 'button.pu-rulers__ruler', part: h(CanvasView, { frame: { width: 1920, height: 1080 }, rulers: true, guides: [], onGuidesCommit: tell }) },
   { of: 'ease-row', at: '.pu-easerow__glyph', part: h(EaseRow, { ease: 'out', onCommit: tell }) },
   { of: 'ease-library', at: '.pu-easelibrary__shelf, .pu-easelibrary__keep-as', part: eases('dock'), before: () => press([...dom.document.querySelectorAll('.pu-easelibrary__shelf')].at(-1)!) },
   { of: 'ease-library', at: '.pu-easelibrary__chip, .pu-easelibrary__keep', part: eases('sheet'), before: () => press(one('.pu-easelibrary__tile')) },
@@ -173,7 +176,7 @@ const LINES: readonly Line[] = [
   { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
   { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
   { of: 'readiness-badge', at: '.pu-readybadge__button', part: h(ReadinessBadge, { store: waits, onOpen: tell }) },
-  { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [{ id: 'a', label: 'All projects', onSelect: tell }], title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
+  { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__place, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [{ id: 'a', label: 'All projects', onSelect: tell }], place: 'Northwind', onPlace: tell, title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, form: 'phone' }) },
   { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: tell }, groups: [{ id: 'g', items: places }] }) },
   { of: 'tab-bar', at: 'button.pu-tabbar__item', part: h(TabBar, { items: places, value: 'a', onSelect: tell }) },

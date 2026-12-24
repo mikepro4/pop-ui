@@ -21,6 +21,7 @@ export const SPEC: Spec = {
     { part: 'Lines and depth in the light theme', measure: 'Line ink 10% and a strong line ink 16%, at the hairline; float: a ring of ink 12%, 0 2px 6px ink 5%, 0 8px 28px ink 8%; scrim ink 24%' },
     { part: 'Light accent, key and status', measure: 'Accent #5b45e0 (soft 12%, the fill is the accent itself); key words #865700, the diamond #e0a400 with an edge of ink 50%; danger #b42d24, warning #9a6400, success #1d7f45, info #3e74d6' },
     { part: 'Canvas selection', measure: '#6e5cff, white handles, a 0.5 px halo of black at 35%: the same in both themes', note: 'It stands on the work, not on the chrome, so it does not follow the theme' },
+    { part: 'Canvas guides', measure: '#4fd1c5 with the same halo, in both themes', note: 'A line of the person’s own across the work: not the selection’s colour, so that the two are told apart' },
   ],
   api: `@layer pop-ui.tokens {
   :root {
@@ -93,6 +94,7 @@ export const SPEC: Spec = {
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+    --pu-canvas-guide: var(--pu-raw-hue-5);
   }
   [data-theme="light"] {
     --pu-ink-rgb: 14 15 17;
@@ -138,6 +140,7 @@ export const SPEC: Spec = {
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+    --pu-canvas-guide: var(--pu-raw-hue-5);
   }
   :root, [data-density="compact"] {
     --pu-scope-ink-3: 0.52;
@@ -233,6 +236,7 @@ export const SPEC: Spec = {
     '--pu-canvas-select',
     '--pu-canvas-handle',
     '--pu-canvas-halo',
+    '--pu-canvas-guide',
   ],
   doDont: [
     { do: 'Show chosen as one step of fill.', dont: 'Draw a coloured bar down one side of a chosen tab or row.' },

@@ -26,7 +26,7 @@ import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
 import { EaseGlyph, paintGlyph } from './ease-glyph.ts';
-import { EaseLibrary, type EaseChoices } from './ease-library.ts';
+import { EaseLibrary, type EaseChoices, type EaseLibraryProps } from './ease-library.ts';
 import { EASE_KEYS, copyText, easeLines, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { easeTitle, easeFigures } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -47,6 +47,9 @@ import { useLatest, usePointerDrag, type DragEngineOptions } from './use-pointer
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
 
 export type EaseRowProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the row's library, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   /** The row's name. Default the easing words' easing ("Easing"). */
   label?: string;
   ease: Ease;
@@ -60,8 +63,9 @@ export type EaseRowProps = EaseChoices & {
   open?: boolean;
   mixed?: boolean;
   disabled?: boolean | string;
-  /** Its right-click menu; a default is given. */
-  menu?: readonly MenuEntry[] | false;
+  /** Its right-click menu: lines of yours in the place of its own; a function of its own lines, to add to them or leave some
+   *  out; or none. */
+  menu?: readonly MenuEntry[] | false | ((lines: readonly MenuEntry[]) => readonly MenuEntry[]);
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -89,7 +93,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const nameId = useId();
   const off = Boolean(disabled);
   const reason = typeof disabled === 'string' ? disabled : undefined;
-  const titleOf = (one: Ease): string => easeTitle(one, words, PRESETS, props.own);
+  const titleOf = (one: Ease): string => easeTitle(one, words, PRESETS, [...(props.own ?? []), ...(props.house ?? [])]);
   const easeName = mixed ? messages.mixed : titleOf(ease);
   const numbers = mixed ? '' : easeFigures(ease, words);
   const read = useMemo(() => readerOf(), []);
@@ -107,8 +111,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const [ownOpen, setOwnOpen] = useState<'popover' | 'sheet' | null>(null);
   const menu = useMenuPlace();
   // With none, or none with a line in it, a hold, a right click and the menu keys are for what is round the row.
-  const noMenu = props.menu === false || props.menu?.length === 0;
   const doc = (): Document | undefined => root.current?.ownerDocument;
+  const ownLines = (): readonly MenuEntry[] => easeLines({ ease, words, doc, disabled: off, mixed, openLibrary: () => openLibrary(), set: (e) => commitSet(e), allows: props.allows });
+  const lines: readonly MenuEntry[] = typeof props.menu === 'function' ? props.menu(ownLines()) : props.menu === false ? [] : (props.menu ?? ownLines());
+  const noMenu = lines.length === 0;
 
   /** Draws an easing into the picture, the name and the numbers by ref; null draws the props again. */
   const paint = (next: Ease | null): void => {
@@ -313,10 +319,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     if (at.pointerType !== 'mouse') drag.cancel();
     menu.open(placeOf(at));
   });
-  const lines: readonly MenuEntry[] =
-    props.menu
-      ? props.menu
-      : easeLines({ ease, words, doc, disabled: off, mixed, openLibrary: () => openLibrary(), set: (e) => commitSet(e), allows: props.allows });
 
   // -------------------------------------------------------------------------------------------- drawing
   const state: EaseRowState = off ? 'disabled' : dragging ? 'dragging' : mixed ? 'mixed' : focus ? 'focus' : hover ? 'hover' : 'rest';
@@ -373,6 +375,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const library = (layout: 'dock' | 'sheet') =>
     h(EaseLibrary, {
       ...(props.own ? { own: props.own } : {}),
+      ...(props.house ? { house: props.house } : {}),
+      ...(props.houseName !== undefined ? { houseName: props.houseName } : {}),
       ...(props.allows ? { allows: props.allows } : {}),
       layout,
       value: rest.current?.from ?? ease,

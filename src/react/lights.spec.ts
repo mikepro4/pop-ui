@@ -315,5 +315,5 @@ export const PICTURE_MESSAGES: PictureMessages;`,
     { do: 'Record each commit; keep looks, presets and variations in your own product.', dont: 'Expect the control to keep looks: it edits lights.' },
     { do: 'Let the layout follow the container, 240 px to popped out.', dont: 'Pass a width.' },
   ],
-  size: 76113,
+  size: 78506,
 };

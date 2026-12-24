@@ -130,6 +130,26 @@ test('shelves: Recent holds the picks newest first; Starred; Yours with Keep as�
   t.unmount();
 });
 
+test('the easings a team keeps are a shelf before the person’s own, by the team’s name; none of them is renamed or deleted; it goes with them', async () => {
+  const heard: Ease[] = [];
+  const page = (more: Partial<Parameters<typeof EaseLibrary>[0]>) => h(EaseLibrary, { own: [{ name: 'Mine', ease: 'out' }], onRename() {}, onDelete() {}, onPick: (ease) => void heard.push(ease), ...more });
+  const t = mountTree(page({ house: [{ name: 'Gentle stop', ease: 'cubic-bezier(0.2, 0.9, 0.1, 1)' }] }));
+  const all = (at: string): HTMLElement[] => [...t.host.querySelectorAll<HTMLElement>(at)];
+  const shelves = (): (string | null)[] => all('.pu-easelibrary__shelf').map((one) => one.textContent);
+  assert.deepEqual(shelves(), ['All', 'Starred', 'Recent', 'House', 'Yours']);
+  act(() => all('.pu-easelibrary__shelf')[3]!.click());
+  assert.deepEqual(all('.pu-easelibrary__name').map((one) => one.textContent), ['Gentle stop']);
+  rightClick(all('[role="option"]')[0]!);
+  assert.deepEqual([...dom.document.querySelectorAll('[role="menu"] .pu-menu__word')].map((one) => one.textContent), ['Use', 'Copy as CSS']);
+  act(() => dom.document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')!.click());
+  assert.deepEqual(heard, ['cubic-bezier(0.2, 0.9, 0.1, 1)']);
+  t.render(page({ house: [{ name: 'Lift', ease: 'in' }], houseName: 'Studio' }));
+  assert.equal(shelves()[3], 'Studio');
+  t.render(page({ house: [] }));
+  assert.deepEqual([shelves(), all('.pu-easelibrary__shelf[aria-pressed="true"]')[0]!.textContent], [['All', 'Starred', 'Recent', 'Yours'], 'All']);
+  t.unmount();
+});
+
 test('a star stars without picking; controlled stars are told', () => {
   let told: string[] = [];
   function Probe() {

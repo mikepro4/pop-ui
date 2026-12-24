@@ -1096,6 +1096,23 @@ test('the pointer takes the row it moves to, not one that comes under it; new wo
   assert.equal(inHand(), labels()[0]);
 });
 
+test('the pointer takes the first row too, which is in hand as the palette opens: once it goes, a click there runs nothing', async () => {
+  const page = (names: readonly string[]): ReactNode => h(Editor, { start: true, registry: null, sources: [{ id: 'pages', title: 'Pages', find: () => names.map((label) => ({ id: label, label, run: () => void log.push(label) })) }] });
+  const m = mount(page(['One', 'Two', 'Three']));
+  await settle();
+  assert.equal(inHand(), 'One');
+  over(rowOf('One'));
+  m.render(page(['Two', 'Three']));
+  await settle();
+  assert.deepEqual([labels(), inHand()], [['Two', 'Three'], '']);
+  // What stands where the first row stood, straight under the title.
+  press(q('.pu-command__title').nextElementSibling!);
+  assert.deepEqual(log, []);
+  over(rowOf('Two'));
+  press(rowOf('Two'));
+  assert.deepEqual(log, ['Two']);
+});
+
 test('a press runs the row; ↵ held from before, or an input method’s, runs nothing', async () => {
   opened();
   await typeInto(field(), 'dup');

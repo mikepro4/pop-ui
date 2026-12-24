@@ -4,12 +4,14 @@
 export { Value } from '../react/value.ts';
 export type { Controlled, Keyed, ValueProps, ValueState } from '../react/value.ts';
 export { ValueRow } from '../react/value-row.ts';
-export type { CustomRowProps, RowParts, ValueRowProps } from '../react/value-row.ts';
+export type { CustomRowProps, HeldValue, RowParts, ValueRowProps } from '../react/value-row.ts';
+export { HELD_MESSAGES } from '../react/held-messages.ts';
+export type { HeldMessages } from '../react/held-messages.ts';
 export { Keyframe } from '../react/keyframe.ts';
 export type { KeyframeProps, RenderProp } from '../react/keyframe.ts';
 export type { MenuEntry, MenuItem } from '../react/menu.ts';
 export { Timeline, timelineLines } from '../react/timeline.ts';
-export type { BarSpan, TimelineFoot, TimelineParts, TimelineProps, TimelineRow, TimelineTarget } from '../react/timeline.ts';
+export type { BarSpan, GroupMove, TimelineFoot, TimelineGroup, TimelineParts, TimelineProps, TimelineRow, TimelineTarget } from '../react/timeline.ts';
 export type { BarProps, KeyProps, TrackProps } from '../react/timeline-rows.ts';
 export { Ruler, Playhead } from '../react/timeline-ruler.ts';
 export type { PlayheadProps, RulerProps } from '../react/timeline-ruler.ts';
@@ -330,7 +332,7 @@ export { iconByName } from '../react/icon-by-name.ts';
 // it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
 // groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
 export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
-export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
+export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, Guide, HowSeen } from '../react/canvas-view.ts';
 export { createBoxHitTest, outermost } from '../react/hit-test.ts';
 export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
 export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
