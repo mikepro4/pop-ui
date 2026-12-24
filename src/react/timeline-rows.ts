@@ -182,7 +182,7 @@ function GroupBar(props: { from: number; to: number }): JSX.Element {
  *  are drawn in it, so they go where it goes. */
 function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineShared }): JSX.Element {
   const { gathered, open, tl } = props;
-  const { group, from, to, count, bars, times, moving } = gathered;
+  const { group, from, to, count, bars, spanning, times, moving } = gathered;
   const about = useId();
   const chosen = bars.length > 0 && bars.every((bar) => tl.chosen.has(bar.id));
   const still = !tl.groupsEditable || !(moving.bars.length || moving.tracks.some((track) => track.keys.length));
@@ -214,7 +214,7 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineSha
       : h(
           'span',
           { className: 'pu-timeline__members', 'aria-hidden': true },
-          [...new Set(bars.map((bar) => bar.from))].map((t) => h('span', { key: t, className: 'pu-timeline__member', style: { left: `calc(var(--pu-timeline-pps) * ${t - from})` } as CSSProperties })),
+          [...new Set(spanning.map((bar) => bar.from))].map((t) => h('span', { key: t, className: 'pu-timeline__member', style: { left: `calc(var(--pu-timeline-pps) * ${t - from})` } as CSSProperties })),
         ),
     open || !times.length
       ? null

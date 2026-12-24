@@ -50,6 +50,31 @@ test('a group moves whole: every bar and key by as much, none past the ends, and
   assert.deepEqual(moveGathered(odd, 0, 24, 4).bars[0], { row: 'x', from: 0.123, to: 0.777, edge: 'move' });
 });
 
+test('layers that last to the scene’s end hold no group back: with their ends pinned it comes later, down to a frame of the shortest', () => {
+  const rows = [bar('a', 1, 4, { pinned: 'end' }), track('up', [1, 1.5], { depth: 1 }), bar('b', 2, 4, { pinned: 'end' })];
+  const of = (given: readonly TimelineRow[], ids: readonly string[]) => rowsByMoment(given, [group('all', 1, ids)], shut).gathered.get('all')!;
+  const g = of(rows, ['a', 'b']);
+  const on = moveGathered(g, 0.5, 24, 4);
+  assert.deepEqual(on.bars.map(({ row, from, to }) => [row, from, to]), [['a', 1.5, 4], ['b', 2.5, 4]]);
+  assert.deepEqual(on.keys.map((one) => one.t), [1.5, 2]);
+  assert.deepEqual(spanOf(g, on), { from: 1.5, to: 4 });
+  const most = moveGathered(g, 9, 24, 4);
+  assert.deepEqual([most.bars[1]!.from, most.bars[1]!.to], [4 - 1 / 24, 4]);
+  assert.equal(moveGathered(g, -9, 24, 4).by, -1);
+  assert.deepEqual(moveGathered(g, 0, 24, 4).bars.map((one) => [one.from, one.to]), [[1, 4], [2, 4]], 'what takes it back');
+  // One that is not pinned still holds them all.
+  assert.equal(moveGathered(of([...rows, bar('c', 1, 4)], ['a', 'b', 'c']), 0.5, 24, 4).by, 0);
+});
+
+test('what repeats under a layer, pinned at both ends, stays with its keys and is no layer: neither the count, the span nor the way to go knows of it', () => {
+  const rows = [bar('a', 1, 4, { pinned: 'end' }), bar('echo', 0, 4, { depth: 1, pinned: 'both' }), track('beat', [0, 2], { depth: 2 }), track('up', [1.5], { depth: 1 })];
+  const g = rowsByMoment(rows, [group('all', 1, ['a'])], shut).gathered.get('all')!;
+  assert.deepEqual([g.count, g.from, g.to, g.times], [1, 1, 4, [1.5]]);
+  const on = moveGathered(g, -0.5, 24, 4);
+  assert.deepEqual([on.by, on.bars.map((one) => one.row), on.keys.map((one) => one.t)], [-0.5, ['a'], [1]]);
+  assert.deepEqual(spanOf(g, on), { from: 0.5, to: 4 });
+});
+
 // ------------------------------------------------------------------------------------------------- in a Timeline
 
 const LENGTH = 4;
@@ -153,6 +178,14 @@ test('a drag of a group is inputs and one commit, for all its layers; `from` put
     assert.equal(m.all('[data-pu-group][data-chosen]').length, 1);
     cleanup();
   }
+});
+
+test('a group whose layers all run to the end is dragged later, and one commit has every one of them there', async () => {
+  const { m, log } = scene({}, MANY.map((row) => ({ ...row, to: LENGTH, pinned: 'end' }) as TimelineRow));
+  await hold(groupEl(m, 'g1'), xAt(1), xAt(2));
+  await letGo(xAt(2));
+  assert.equal(log.commits.length, 1);
+  assert.ok(log.commits[0]!.value.bars.every((one) => one.from === 1.5 && one.to === LENGTH) && log.commits[0]!.from.bars.every((one) => one.from === 0.5 && one.to === LENGTH));
 });
 
 test('Esc gives a held group up, and one brought back to where it was commits nothing', async () => {

@@ -25,7 +25,8 @@ export type GroupMove = {
   group: string;
   /** Seconds it has moved. */
   by: number;
-  /** Where each of its bars now stands. A locked bar stays, and is not here. */
+  /** Where each of its bars now stands: one pinned at its end has its `to` as it was. A locked bar and one pinned at both
+   *  ends stay, and are not here. */
   bars: readonly BarSpan[];
   /** Where each key of its tracks now stands, for `applyMoves`: leave them out if your keys follow their bar. */
   keys: readonly KeyMove[];
@@ -34,14 +35,16 @@ export type GroupMove = {
 /** What a group's row holds. */
 export type Gathered = {
   group: TimelineGroup;
-  /** How many layers: its bars, and its tracks that stand under none. */
+  /** How many layers: its bars but those pinned at both ends, and its tracks that stand under none. */
   count: number;
   from: number;
   to: number;
-  /** Its keys' moments, each once. */
+  /** Its keys' moments, each once: not those under a bar pinned at both ends. */
   times: readonly number[];
   bars: readonly BarRow[];
-  /** What a drag of it moves: all but the locked bars and the tracks under them. */
+  /** The bars its span is that of: those pinned at both ends only where there are no others. */
+  spanning: readonly BarRow[];
+  /** What a drag of it moves: all but the bars that stay, and what stands under them. */
   moving: { bars: readonly BarRow[]; tracks: readonly TrackRow[] };
 };
 
@@ -71,30 +74,36 @@ export function rowsByMoment(rows: readonly TimelineRow[], groups: readonly Time
       const up = depthOf(rows[start]!) - 1;
       const past = pastOf(start);
       // A track is as still as the bar it stands under.
-      let lockedAt = Infinity;
+      let stillAt = Infinity;
       let barAt = Infinity;
+      // What repeats under a layer has its keys on its own bar alone.
+      let wholeAt = Infinity;
       for (let i = start; i < past; i += 1) {
         if (taken.has(i)) continue;
         taken.add(i);
         const row = rows[i]!;
         const depth = depthOf(row);
-        if (depth <= lockedAt) lockedAt = Infinity;
+        if (depth <= stillAt) stillAt = Infinity;
         if (depth <= barAt) barAt = Infinity;
-        if (row.kind === 'bar' || (row.kind === 'track' && barAt === Infinity)) count += 1;
+        if (depth <= wholeAt) wholeAt = Infinity;
+        if (row.kind === 'bar' ? row.pinned !== 'both' : row.kind === 'track' && barAt === Infinity) count += 1;
         if (row.kind === 'bar') barAt = Math.min(barAt, depth);
         if (row.kind === 'bar') {
           bars.push(row);
-          if (row.locked) lockedAt = Math.min(lockedAt, depth);
-          else if (lockedAt === Infinity) movingBars.push(row);
+          if (row.pinned === 'both') wholeAt = Math.min(wholeAt, depth);
+          if (row.locked || row.pinned === 'both') stillAt = Math.min(stillAt, depth);
+          else if (stillAt === Infinity) movingBars.push(row);
         } else if (row.kind === 'track') {
-          for (const key of row.keys) times.add(key.t);
-          if (lockedAt === Infinity) movingTracks.push(row);
+          if (wholeAt === Infinity) for (const key of row.keys) times.add(key.t);
+          if (stillAt === Infinity) movingTracks.push(row);
         }
         out.push({ ...row, depth: depth - up });
       }
     }
-    const spans = bars.length ? bars.flatMap((bar) => [bar.from, bar.to]) : times.size ? [...times] : [group.t];
-    gathered.set(group.id, { group, count, from: Math.min(...spans), to: Math.max(...spans), times: [...times], bars, moving: { bars: movingBars, tracks: movingTracks } });
+    const layers = bars.filter((bar) => bar.pinned !== 'both');
+    const spanning = layers.length ? layers : bars;
+    const spans = spanning.length ? spanning.flatMap((bar) => [bar.from, bar.to]) : times.size ? [...times] : [group.t];
+    gathered.set(group.id, { group, count, from: Math.min(...spans), to: Math.max(...spans), times: [...times], bars, spanning, moving: { bars: movingBars, tracks: movingTracks } });
   }
   // What is in no group keeps its place and its folder; a folder with nothing left in it goes.
   rows.forEach((row, i) => {
@@ -110,13 +119,15 @@ export function rowsByMoment(rows: readonly TimelineRow[], groups: readonly Time
   return { rows: out, gathered };
 }
 
-/** Where a group's layers stand once it has moved by so many seconds; none of them leaves the length. What stood on a
- *  frame stands on one, and what did not keeps its place among the others. */
+/** Where a group's layers stand once it has moved by so many seconds; none of them leaves the length, nor begins later than
+ *  a frame before an end that is pinned. What stood on a frame stands on one, and what did not keeps its place among the
+ *  others. */
 export function moveGathered({ group, moving }: Gathered, by: number, fps: number, length: number): GroupMove {
-  const times = [...moving.bars.flatMap((bar) => [bar.from, bar.to]), ...moving.tracks.flatMap((track) => track.keys.map((key) => key.t))];
+  const pinned = moving.bars.filter((bar) => bar.pinned === 'end');
+  const times = [...moving.bars.flatMap((bar) => (bar.pinned === 'end' ? [bar.from] : [bar.from, bar.to])), ...moving.tracks.flatMap((track) => track.keys.map((key) => key.t))];
   // One that stands outside the length already holds nothing back but what would take it farther out.
   const least = Math.min(0, -Math.min(...times));
-  const most = Math.max(0, length - Math.max(...times));
+  const most = Math.max(0, Math.min(length - Math.max(...times), ...pinned.map((bar) => bar.to - 1 / fps - bar.from)));
   const held = times.length ? Math.min(most, Math.max(least, by)) : 0;
   const to = (t: number): number => {
     const next = t + held;
@@ -126,15 +137,15 @@ export function moveGathered({ group, moving }: Gathered, by: number, fps: numbe
   return {
     group: group.id,
     by: held + 0,
-    bars: moving.bars.map((bar) => ({ row: bar.id, from: to(bar.from), to: to(bar.to), edge: 'move' })),
+    bars: moving.bars.map((bar) => ({ row: bar.id, from: to(bar.from), to: bar.pinned === 'end' ? bar.to : to(bar.to), edge: 'move' })),
     keys: moving.tracks.flatMap((track) => track.keys.map((key) => ({ row: track.id, key: key.id, t: to(key.t) }))),
   };
 }
 
-/** A group's span with its layers where a move leaves them: a locked one still stands where it did. */
+/** A group's span with its layers where a move leaves them: one that stays still stands where it did. */
 export function spanOf(gathered: Gathered, move: GroupMove): { from: number; to: number } {
-  if (!gathered.bars.length) return { from: gathered.from + move.by, to: gathered.to + move.by };
+  if (!gathered.spanning.length) return { from: gathered.from + move.by, to: gathered.to + move.by };
   const moved = new Map(move.bars.map((bar) => [bar.row, bar]));
-  const spans = gathered.bars.map((bar) => moved.get(bar.id) ?? bar);
+  const spans = gathered.spanning.map((bar) => moved.get(bar.id) ?? bar);
   return { from: Math.min(...spans.map((s) => s.from)), to: Math.max(...spans.map((s) => s.to)) };
 }

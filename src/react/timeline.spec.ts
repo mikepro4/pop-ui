@@ -74,7 +74,8 @@ export type GroupMove = {
   group: string;
   /** Seconds it has moved. */
   by: number;
-  /** Where each of its bars now stands. A locked bar stays, and is not here. */
+  /** Where each of its bars now stands: one pinned at its end has its \`to\` as it was. A locked bar and one pinned at both
+   *  ends stay, and are not here. */
   bars: readonly BarSpan[];
   /** Where each key of its tracks now stands, for \`applyMoves\`: leave them out if your keys follow their bar. */
   keys: readonly KeyMove[];
@@ -354,6 +355,12 @@ type BarRow = {
   to: number;
   open?: boolean;
   locked?: boolean;
+  /**
+   * What a move of its group leaves in place, with the rows by moment. \`end\`, for a layer that lasts to the scene's end: it
+   * begins later or earlier with its keys, and its end stays and holds nothing back, down to a bar of one frame. \`both\`, for
+   * what repeats under a layer: it stays whole, with its keys, and is not counted as a layer, nor in the group's span. By itself a pinned bar is dragged as any other.
+   */
+  pinned?: 'end' | 'both';
   hidden?: boolean;
   actions?: ReactNode;
 };
@@ -392,7 +399,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'The keys of easing act on the chosen keys, one commit each: ⇧ F9 eases the side arriving at each, ⇧ ⌘ F9 the side leaving it (written on the next key, which holds that easing), F9 both; H holds (again: back to what they were), ] and [ make the arriving easing a step stronger and softer within its own family (`stronger`, of the time model); ⌃ ⌘ C copies the first one’s easing and ⌃ ⌘ V gives it to all of them.',
     'Bars: the body drags (move), the 7 px at each end trims (start, end); on frames, or on what holds them; held inside 0 and length, an end never nearer the other than one frame; onBarInput each frame, one onBarCommit on release; a locked bar does not move. Whether a bar’s keys follow it is the consumer’s, from the span and the edge.',
     'rowsBy="moment" with groups: one row for each group, in the order of their moments (t), with a bar from the first of its layers to the last, a small tick at its head where each of them comes, their keys at its foot, and how many they are in its name cell; its twist unfolds it to them, and what is in no group stands under them all. The rows are the same as by layer: what stands under a row of a group comes with it, an id that two groups name is the earlier one’s, one that is not there is left out. It is unfolded by `open`, or by the Timeline where that is left out; onOpen is told either way.',
-    'A group moves as one: its bar is dragged as a bar’s body is, and snaps by its start; onGroupInput(move, gesture) at most once a frame and one onGroupCommit, or onGroupCancel with where it stood. A GroupMove holds every bar and every key where it now stands; none goes past 0 or the length, and all stop together. A locked layer stays, with its keys. A group’s own t is best written on the commit, so that the rows keep their order under the hand.',
+    'A group moves as one: its bar is dragged as a bar’s body is, and snaps by its start; onGroupInput(move, gesture) at most once a frame and one onGroupCommit, or onGroupCancel with where it stood. A GroupMove holds every bar and every key where it now stands; none goes past 0 or the length, and all stop together. A locked layer stays, with its keys. A bar with pinned: "end", for a layer that lasts to the scene’s end, begins later or earlier with its keys while its end stays and holds nothing back, down to a bar of one frame; its keys still hold the group to the length. One with pinned: "both", for what repeats under a layer, stays whole with its keys, and is in neither the count nor the span. By itself a pinned bar is dragged as any other. A group’s own t is best written on the commit, so that the rows keep their order under the hand.',
     'The playhead: a press in the ruler or on its flag scrubs; the line, the flag, the clock and each track’s value move by a CSS variable and a few text writes a frame, outside React; onTimeInput(t) at most once a frame; onTime(t, "scrub") once on release, snapped to a frame. While a clock plays, its listen() moves the playhead the same way; time is where it rests.',
     'onPeek tells where the peek line stands, over the ruler or the lanes: seconds, a mouse only, at most once a frame and only as it changes; null at once as the mouse leaves, a press begins or the timeline is folded. Nothing is drawn anew for it, and `time` is not touched.',
     'Exactly under the pointer: the playhead, the peek line, a dragged key and the marquee are placed in the Timeline’s own pixels, every distance divided by getBoundingClientRect().width ÷ offsetWidth, so they sit under the pointer at any scale the Timeline is drawn at.',
