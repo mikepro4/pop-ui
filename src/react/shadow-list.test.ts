@@ -44,7 +44,7 @@ async function enter(input: HTMLInputElement, text: string): Promise<void> {
 
 test('the shadows by name, those of one kind numbered; the first is chosen, and its values are in px of the words’ size', () => {
   const { t } = shown();
-  assert.deepEqual(names(t), ['Outer shadow 1', 'Outer shadow 2', 'Inner shadow']);
+  assert.deepEqual(names(t), ['Outer 1', 'Outer 2', 'Inner']);
   assert.equal(chosen(t), 0);
   assert.deepEqual([field(t, 'Offset', 1).value, field(t, 'Blur').value, field(t, 'Spread').value], ['2', '4', '0']);
   click(items(t)[1]!.querySelector('.pu-listitem__name')!);
@@ -87,7 +87,7 @@ test('its kind, its offset and its colour’s strength: each one commit; a glow 
   assert.equal(probe.value()[0]!.kind, 'glow');
   assert.equal(probe.commits.length, 3);
   assert.ok(row(t, 'Offset').hasAttribute('data-disabled'));
-  assert.deepEqual(names(t), ['Glow', 'Outer shadow', 'Inner shadow']);
+  assert.deepEqual(names(t), ['Glow', 'Outer', 'Inner']);
 });
 
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
@@ -96,10 +96,10 @@ test('added on top and chosen; hidden, it is kept; doubled under itself; and no 
   assert.deepEqual([probe.value().length, probe.value()[1], chosen(t)], [2, FAR, 0]);
   assert.equal(probe.commits[0]!.label, 'Add a shadow');
   click(items(t)[1]!.querySelector('.pu-listitem__name')!);
-  click(button('Hide Outer shadow 2'));
+  click(button('Hide Outer 2'));
   assert.deepEqual(probe.value()[1], { ...FAR, off: true });
   assert.equal(chosen(t), 1, 'the choice stays');
-  click(button('Show Outer shadow 2'));
+  click(button('Show Outer 2'));
   assert.deepEqual(probe.value()[1], FAR, 'and says nothing of it once it is drawn');
   click(button('Add a shadow'));
   assert.equal(probe.value().length, 3);
@@ -115,7 +115,7 @@ test('put in order and taken away by keys, one commit each; the choice goes with
   assert.equal(field(t, 'Blur').value, '4');
   await press(items(t)[1]!, 'Backspace');
   assert.deepEqual(probe.value(), [FAR, EDGE]);
-  assert.deepEqual(probe.commits.map(({ label }) => label), ['Reorder Outer shadow 1', 'Remove a shadow']);
+  assert.deepEqual(probe.commits.map(({ label }) => label), ['Reorder Outer 1', 'Remove a shadow']);
   assert.equal(chosen(t), 1);
 });
 

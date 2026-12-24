@@ -23,6 +23,9 @@
   }
 
   .pu-shadowlist {
+    /* Two of a kind differ by the last letter of their names: in a narrow place the strength gives way first. */
+    --pu-listitem-name: 56px;
+
     min-width: 0;
   }
 

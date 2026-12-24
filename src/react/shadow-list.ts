@@ -134,7 +134,7 @@ export function ShadowList(props: ShadowListProps): JSX.Element {
 
   const names = list.map(({ kind }, i) => {
     const alike = list.filter((one) => one.kind === kind).length > 1;
-    return alike ? words.numbered(words.shadowNames[kind], list.slice(0, i + 1).filter((one) => one.kind === kind).length) : words.shadowNames[kind];
+    return alike ? words.numbered(words.shadowKinds[kind], list.slice(0, i + 1).filter((one) => one.kind === kind).length) : words.shadowKinds[kind];
   });
   const full = list.length >= most;
   const shadow = chosen === undefined ? undefined : list[at];

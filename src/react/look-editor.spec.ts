@@ -51,11 +51,9 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
 export const LOOKS_MESSAGES: LooksMessages;
 
 export type LooksMessages = {
-  /** A shadow's name in the list. */
-  shadowNames: Readonly<Record<LookShadow['kind'], string>>;
-  /** Several of one kind are told apart by their number: "Outer shadow 2". */
+  /** Several of one kind are told apart by their number: "Outer 2". */
   numbered: (name: string, number: number) => string;
-  /** The choice of a shadow's kind, and its three words. */
+  /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
   shadowKind: string;
   shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
   addShadow: string;

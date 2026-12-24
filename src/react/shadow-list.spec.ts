@@ -40,7 +40,7 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
     'The first is chosen until another is. The choice goes with its shadow as the order changes; when that shadow is taken away, what stands in its place is chosen. A new one goes on top, a double under its own, and is chosen.',
     'With `em`, the words’ size in px, lengths are shown and typed in px and kept in ems; without it they are in ems. A glow has no offset: its row is dimmed.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
-    'Two of a kind are told apart by their number, from the top: “Outer shadow 2”.',
+    'Two of a kind are told apart by their number, from the top: “Outer 2”.',
   ],
   states: [
     { state: 'rest', shows: 'The items, the first chosen, and its values under the list.' },
@@ -70,7 +70,7 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
   ],
   a11y: {
     role: 'A group named by `label` holding the list (ListItems’ groups, one tab stop) and, for the chosen shadow, a group named after it.',
-    name: 'An item its kind and number, “Inner shadow”; its opacity “Inner shadow, Opacity”; the eye “Hide Inner shadow”, “Show Inner shadow”.',
+    name: 'An item its kind and number, “Inner”; its opacity “Inner, Opacity”; the eye “Hide Inner”, “Show Inner”.',
     says: 'ListItems’ own: a move says the place it reached.',
     notes: [
       'The circle in the shadow’s colour is decoration.',
