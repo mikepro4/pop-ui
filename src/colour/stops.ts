@@ -487,7 +487,7 @@ function placeOf(text = ''): Written {
  * Empty when it has no two, and when a colour of it cannot be read (a variable's), or anything else that is not known: the
  * rest would be another gradient.
  */
-function fromGradient(inside: string, radial = false): ColourStop[] {
+function fromGradient(inside: string, radial?: boolean): ColourStop[] {
   const given = partsOf(inside, /,/).map((part) => partsOf(part, /\s/));
   // A list written by hand may have each place before its colour, `0% red`, where CSS has it after. With a variable there it is
   // a colour that is not known, or a size, of a radial gradient's beginning, unless the others are written so.
