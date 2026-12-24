@@ -207,7 +207,8 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const gone = Math.min(SHED_ORDER.length, room.level);
 
   // The step the bar stands on, worked out whenever its box or any of its parts changes size (each report of its
-  // observer, either way: a resize, a font swapped in, a word translated, a count grown) and after every render: the
+  // observer, either way: a resize, a font swapped in, a word translated, a count grown) and after a render that draws
+  // other parts, other words or another step, never after one that draws the same (a letter typed in the page): the
   // step its width sheds by `shed`, then as many more as its parts need so that none runs into another or past an end.
   // Each step drawn tells the width it needs (the width now, less twice the room its clusters leave, since the middle
   // stands in the middle); a step is taken back only once the bar is STEP_BACK wider than that, and stands only with
@@ -286,14 +287,21 @@ export function TopBar(props: TopBarProps): JSX.Element {
   // One observer for the box and every part drawn (the parts change with the step: each is watched while it is there).
   // While `paused`, nothing is watched (see the crossing of the bound below); the frame after, all is watched again.
   const watching = useRef<{ observer: ResizeObserver | null; watched: Set<Element>; paused: boolean }>({ observer: null, watched: new Set(), paused: false });
-  const watchParts = (): void => {
+  /** Watches the parts drawn now; whether they are others than it watched. */
+  const watchParts = (): boolean => {
     const el = root.current;
     const w = watching.current;
-    if (!el || !w.observer || w.paused) return;
+    if (!el || !w.observer || w.paused) return false;
     const parts = new Set<Element>([el, ...clustersOf(el).flat()]);
     for (const part of w.watched) if (!parts.has(part)) w.observer.unobserve(part);
-    for (const part of parts) if (!w.watched.has(part)) w.observer.observe(part);
+    let others = parts.size !== w.watched.size;
+    for (const part of parts) {
+      if (w.watched.has(part)) continue;
+      w.observer.observe(part);
+      others = true;
+    }
     w.watched = parts;
+    return others;
   };
   useBrowserLayoutEffect(() => {
     const view = root.current?.ownerDocument.defaultView;
@@ -328,8 +336,14 @@ export function TopBar(props: TopBarProps): JSX.Element {
       watching.current = { observer: null, watched: new Set(), paused: false };
     };
   }, []);
+  // Measuring reads the page's layout, so it is done only where the observer would not say it: another step or form,
+  // other parts or words. With no observer it is done each time.
+  const drawn = `${room.level} ${room.small} ${phone} ${drawnFrom}`;
+  const settled = useRef<string | null>(null);
   useBrowserLayoutEffect(() => {
-    watchParts();
+    const others = watchParts();
+    if (!others && settled.current === drawn && watching.current.observer) return;
+    settled.current = drawn;
     settle.current();
   });
 

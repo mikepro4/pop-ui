@@ -113,3 +113,30 @@ test('a bar whose form is given, or a shell’s, never stops watching: it has no
   assert.ok((ro.report()[0] ?? 0) > 0);
   assert.equal(form(), 'desk');
 });
+
+test('a drawing that changes nothing of the bar reads nothing of the page; other words, or another part, are measured', () => {
+  const ro = recordingObserver();
+  undo = ro.undo;
+  width = 1000;
+  let read = 0;
+  const box = dom.HTMLElement.prototype.getBoundingClientRect;
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.classList.contains('pu-topbar')) read++;
+    return box.call(this);
+  };
+  try {
+    const bar = (title: string, more = false) => h(TopBar, { title, menu: [{ id: 'all', label: 'All projects' }], actions: more ? [{ id: 'share', node: h('b', null, 'Share'), keep: true }] : [], status: h('i', null, 'Saved') });
+    const page = mount(bar('Spring launch'));
+    const first = read;
+    assert.ok(first > 0);
+    for (let i = 0; i < 5; i++) page.render(bar('Spring launch'));
+    assert.equal(read, first, 'five drawings of the same');
+    page.render(bar('Summer launch'));
+    const words = read;
+    assert.ok(words > first, 'other words');
+    page.render(bar('Summer launch', true));
+    assert.ok(read > words, 'another part');
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = box;
+  }
+});
