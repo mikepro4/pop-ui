@@ -136,5 +136,5 @@ export type SpringFacts = {
     { do: 'Let people set how long a spring feels, and show when it settles.', dont: 'Ask for the settling time: bounce 0 is 98% there at 63% of it, so 0.4 s typed looks like 0.25 s.' },
     { do: 'Store spring(settles, bounce), the model’s one spelling.', dont: 'Store the felt length: the time model reads the settling time.' },
   ],
-  size: 59392,
+  size: 62149,
 };

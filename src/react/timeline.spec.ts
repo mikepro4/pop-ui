@@ -101,6 +101,13 @@ export type TimelineProps = {
   onTime(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
   /** At most once a frame while the playhead is dragged: draw the picture here, outside React. */
   onTimeInput?(t: number): void;
+  /**
+   * Where the peek line stands, over the ruler or the lanes, in seconds: a mouse only, at most once a frame, and only as
+   * it changes. null at once as the mouse leaves or a press begins. It draws nothing anew by itself: show the picture of
+   * that moment here, outside React, and put back the playhead's at null. An \`onPeek\` that is taken away while the mouse
+   * rests there hears no null: whoever takes it away puts back the playhead's itself.
+   */
+  onPeek?(t: number | null): void;
   /** A player's moment (createClock): the playhead follows it without React while it plays. */
   clock?: TimeClock;
   /** 1 fits the length to the lanes; up to 16. */
@@ -341,6 +348,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'The keys of easing act on the chosen keys, one commit each: ⇧ F9 eases the side arriving at each, ⇧ ⌘ F9 the side leaving it (written on the next key, which holds that easing), F9 both; H holds (again: back to what they were), ] and [ make the arriving easing a step stronger and softer within its own family (`stronger`, of the time model); ⌃ ⌘ C copies the first one’s easing and ⌃ ⌘ V gives it to all of them.',
     'Bars: the body drags (move), the 7 px at each end trims (start, end); on frames, or on what holds them; held inside 0 and length, an end never nearer the other than one frame; onBarInput each frame, one onBarCommit on release; a locked bar does not move. Whether a bar’s keys follow it is the consumer’s, from the span and the edge.',
     'The playhead: a press in the ruler or on its flag scrubs; the line, the flag, the clock and each track’s value move by a CSS variable and a few text writes a frame, outside React; onTimeInput(t) at most once a frame; onTime(t, "scrub") once on release, snapped to a frame. While a clock plays, its listen() moves the playhead the same way; time is where it rests.',
+    'onPeek tells where the peek line stands, over the ruler or the lanes: seconds, a mouse only, at most once a frame and only as it changes; null at once as the mouse leaves, a press begins or the timeline is folded. Nothing is drawn anew for it, and `time` is not touched.',
     'Exactly under the pointer: the playhead, the peek line, a dragged key and the marquee are placed in the Timeline’s own pixels, every distance divided by getBoundingClientRect().width ÷ offsetWidth, so they sit under the pointer at any scale the Timeline is drawn at.',
     'Zoom from 1 (the length fits the lanes) to 16: a pinch or ⌘ with the wheel about the fingers (useTrackpad), − and + by 1.5 and ⇧ 1 back to 1, about the playhead; two fingers sideways pan; a sideways swipe with nowhere to go is swallowed. onZoom once when the gesture ends; a zoom is never a step of history. The lanes’ scroller sets contain: inline-size.',
     'A foot of the consumer’s own stands under the rows on the same seconds (spoken words, a waveform): no press on it and no key pressed in it is the Timeline’s.',
@@ -407,7 +415,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200.',
     'Right click a key, a bar, a lane, a name, the ruler or the transport: its menu, never the browser’s.',
     'Pinch, or ⌘ with the wheel: zoom about the fingers (over the names and the head, about the playhead). Two fingers sideways: along time. Up and down: the rows.',
-    'Rest a mouse over the lanes: the peek line and its time exactly under the pointer; the playhead stays.',
+    'Rest a mouse over the lanes: the peek line and its time exactly under the pointer; the playhead stays. onPeek is told that moment, and null as it leaves or presses.',
     'The top edge, with `resizable`: drag it up and the timeline grows by as much; a double-click returns it to its first height. onHeight is told once, on release.',
   ],
   touch: [

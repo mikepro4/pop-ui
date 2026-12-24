@@ -21,6 +21,10 @@
  * With its dial (data-dial, a number's row under a finger) the row is one line of 52 px: the name with its sentence,
  * what is wrong or why it is off in words under that (13 px), the value written on the right (15 px, tabular, its unit 13 px in ink 3), and the key slot; the whole row but the
  * slot is the target whose tap opens the Dial in a sheet.
+ *
+ * Several values at once (.pu-held): under the control, small wells across the width of the row, each a value and how
+ * many hold it, the most first, "5 more" last. Those that do not fit go to a line below; only a word longer than the row
+ * is cut, and a count never.
  */
 
 @layer pop-ui.components {
@@ -241,7 +245,7 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  .pu-value-row[data-dial]:active:not([data-disabled]) .pu-value-row__readout {
+  .pu-value-row[data-dial]:active:not([data-disabled]):not(:has(.pu-held :active)) .pu-value-row__readout {
     background: var(--pu-press);
   }
 
@@ -258,9 +262,99 @@
     opacity: 0.4;
   }
 
+  /* ------------------------------------------------------------------------------ the values several things hold */
+
+  .pu-held {
+    --pu-swatch-size: var(--pu-icon-lg);
+
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pu-chips-gap);
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding: 4px var(--pu-row-inset) 2px;
+  }
+
+  .pu-held__value {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-inline-size: var(--pu-target);
+    max-inline-size: 100%;
+    block-size: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    padding: 0 min(var(--pu-chips-pad), 10px);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--pu-hairline) var(--pu-line);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  button.pu-held__value {
+    background: var(--pu-fill-1);
+    box-shadow: none;
+
+    &:focus-visible {
+      box-shadow: var(--pu-focus-ring);
+    }
+
+    &:hover:not([aria-disabled="true"]) {
+      background: var(--pu-well-hover);
+    }
+
+    &:active:not([aria-disabled="true"]) {
+      scale: var(--pu-press-scale);
+    }
+  }
+
+  .pu-held__words {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    padding-block: 2px;
+    text-overflow: ellipsis;
+  }
+
+  .pu-held__look {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+
+  .pu-held__count {
+    flex: none;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-held__rest {
+    color: var(--pu-ink-2);
+  }
+
+  .pu-held[data-off],
+  .pu-held[data-busy] {
+    opacity: 0.4;
+  }
+
   @media (forced-colors: active) {
     .pu-value-row__readout {
       color: ButtonText;
+    }
+
+    .pu-held__value {
+      border: 1px solid ButtonText;
     }
   }
 }

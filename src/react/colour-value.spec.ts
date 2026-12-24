@@ -111,5 +111,5 @@ export type ColourValueProps = Controlled<LinkedColour> & ValueEvents<LinkedColo
     { do: 'Fill Lights’ renderColour with a bare ColourValue and record its commit as a commit of the lights.', dont: 'Keep a light’s colour in a history of its own beside Lights’.' },
     { do: 'Say the named colour’s name in the field when linked.', dont: 'Show only a swatch: say the colour.' },
   ],
-  size: 68080,
+  size: 70595,
 };

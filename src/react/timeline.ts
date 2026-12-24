@@ -99,6 +99,13 @@ export type TimelineProps = {
   onTime(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
   /** At most once a frame while the playhead is dragged: draw the picture here, outside React. */
   onTimeInput?(t: number): void;
+  /**
+   * Where the peek line stands, over the ruler or the lanes, in seconds: a mouse only, at most once a frame, and only as
+   * it changes. null at once as the mouse leaves or a press begins. It draws nothing anew by itself: show the picture of
+   * that moment here, outside React, and put back the playhead's at null. An `onPeek` that is taken away while the mouse
+   * rests there hears no null: whoever takes it away puts back the playhead's itself.
+   */
+  onPeek?(t: number | null): void;
   /** A player's moment (createClock): the playhead follows it without React while it plays. */
   clock?: TimeClock;
   /** 1 fits the length to the lanes; up to 16. */
@@ -1080,8 +1087,33 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     liftOff.current?.off();
     liftOff.current = guardLift(view, { inside: () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null });
   };
+  /** Tells onPeek where the peek line stands: a moment with the next frame (the last of those between), its going at once. */
+  const peekTold = useRef<{ told: number | null; next: number; stop: (() => void) | null }>({ told: null, next: 0, stop: null });
+  const tellPeek = (t: number | null): void => {
+    const p = peekTold.current;
+    const tell = (to: number | null): void => {
+      if (to === p.told) return;
+      p.told = to;
+      latest.current.onPeek?.(to);
+    };
+    if (t === null) {
+      p.stop?.();
+      p.stop = null;
+      tell(null);
+      return;
+    }
+    p.next = t;
+    const view = root.current?.ownerDocument.defaultView;
+    if (p.stop || !view || !latest.current.onPeek) return;
+    const id = view.requestAnimationFrame(() => {
+      p.stop = null;
+      tell(p.next);
+    });
+    p.stop = () => view.cancelAnimationFrame(id);
+  };
   /** The peek line and its time at a moment, or hidden (null): data-peek on the root, their place on each of them. */
   const showPeek = (t: number | null): void => {
+    tellPeek(t);
     const r = root.current;
     if (!r) return;
     r.toggleAttribute('data-peek', t !== null);
@@ -1647,6 +1679,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }, 350);
   };
   useEffect(() => () => clearTimeout(tipTimer.current), []);
+  // Folded or taken away under the mouse, there are no lanes for it to leave.
+  useEffect(() => () => showPeek(null), [bare]);
   // The lanes' listeners: the press, and the peek line while the pointer rests over them (a mouse only).
   useLayoutEffect(() => {
     const el = sheet.current;
@@ -1672,6 +1706,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       showPeek(null);
       rest(null);
     };
+    // Any press of the mouse ends it, on a key or a part of the rows' as well, before the press is anybody's.
+    const pressed = (event: PointerEvent): void => {
+      if (event.pointerType === 'mouse') showPeek(null);
+    };
     // A key rested on with a mouse: its name (row, moment, value, how it arrives) after 350 ms, from one tooltip.
     const over = (event: PointerEvent): void => {
       if (event.pointerType !== 'mouse') return;
@@ -1679,6 +1717,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       rest(keyEl && !gesture.current && !ofPart(keyEl) ? keyEl : null);
     };
     el.addEventListener('pointerover', over);
+    el.addEventListener('pointerdown', pressed, true);
     el.addEventListener('pointerdown', down);
     el.addEventListener('lostpointercapture', lost);
     el.addEventListener('pointermove', move);
@@ -1686,6 +1725,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     return () => {
       rest(null);
       el.removeEventListener('pointerover', over);
+      el.removeEventListener('pointerdown', pressed, true);
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('lostpointercapture', lost);
       el.removeEventListener('pointermove', move);
