@@ -108,5 +108,5 @@ export type StepsProps = {
     { do: 'Draw the ring as a whole circle of even thickness inside its box.', dont: 'Draw an arc that orbits outside the mark, or a border with one transparent side (it tapers).' },
     { do: 'Count the seconds by a text write once a second.', dont: 'Re-render the talk every second for the clock.' },
   ],
-  size: 11435,
+  size: 11858,
 };

@@ -141,7 +141,7 @@ test('a line stays 5 s; 8 s with an undo, an action or a failure in it; its own 
     assert.deepEqual(lines(), ['A'], `${name}: still there`);
     await pass(1);
     assert.deepEqual([lines(), going()], [[], ['A']], `${name}: it goes`);
-    assert.ok(q('.pu-toast').inert, 'and is out of reach as it goes');
+  assert.deepEqual([q('.pu-toast').inert, q('.pu-toast').hasAttribute('data-late')], [false, true], 'and is there for a press on its way to it');
     await pass(100);
     assert.equal(all('.pu-toasts').length, 0, `${name}: and nothing of it is left`);
   }
@@ -1530,6 +1530,149 @@ test('it is drawn over a modal surface and its scrim and is live in it, and unde
   await frames();
   assert.equal(region.style.zIndex, 'calc(var(--pu-z-modal) + 2)', 'under the popover, whose layer is 3');
   assert.equal(q('.pu-popover').style.getPropertyValue('--pu-layer'), '1');
+});
+
+test('a press on its action over an open dialog or sheet runs it and closes neither; one whose time ran out as the press came, too', async () => {
+  const undoBoxes = placed({ '.pu-toast': [100, 788, 200, 48] });
+  const closed: string[] = [];
+  function Page() {
+    return h(
+      Fragment,
+      null,
+      h(Dialog, { open: true, onClose: (why) => void closed.push(why), title: 'New preset' }),
+      h(Sheet, { modal: true, title: 'Glow', detents: ['fit'], detent: 'fit', onDetent: (to) => void closed.push(to), children: 'Its content' }),
+    );
+  }
+  const t = stage({ page: h(Page) });
+  await frames();
+  let run = 0;
+  const action = { label: 'Show it', run: () => void (run += 1) };
+  const both = [q('.pu-dialog__scrim'), q('.pu-sheet__scrim')];
+  t.show({ title: 'A', action });
+  await pass(400);
+  press(undoOf('A'));
+  assert.deepEqual([run, closed], [1, []]);
+  await pass(700);
+
+  // On its way out, it stands again for the press: a finger's too, which stays down for longer than it was to be drawn.
+  t.show({ title: 'B', action });
+  await pass(8050);
+  assert.deepEqual([lines(), going()], [[], ['B']]);
+  const act$ = q('.pu-toast__act');
+  goesDown(act$);
+  assert.deepEqual(lines(), ['B']);
+  await pass(300);
+  assert.ok(act$.isConnected);
+  lifts(act$);
+  assert.deepEqual([run, closed], [2, []]);
+  await pass(700);
+  assert.deepEqual([lines(), going()], [[], []]);
+
+  // One caught beside its button has 1.5 s from the lift, and goes.
+  t.show({ title: 'C', action });
+  await pass(8050);
+  goesDown(all('.pu-toast').at(-1)!);
+  lifts(all('.pu-toast').at(-1)!);
+  await pass(1700);
+  assert.deepEqual(lines(), ['C']);
+  await pass(300);
+  assert.deepEqual([lines(), going()], [[], []]);
+
+  // Gone a moment ago: the press lands on what stood under it, and does nothing there. Then it is a press as any other.
+  t.show({ title: 'D', action });
+  await pass(8200);
+  assert.equal(q('.pu-toast'), null);
+  for (const scrim of both) {
+    goesDown(scrim);
+    lifts(scrim);
+  }
+  assert.deepEqual([run, closed], [2, []]);
+  await pass(500);
+  goesDown(both[1]!);
+  lifts(both[1]!);
+  assert.deepEqual([run, closed], [2, ['closed']]);
+  undoBoxes();
+});
+
+test('a press that begins just after one has gone is stopped to its end, however long it is held, and nothing listens once it is over', async () => {
+  const undoBoxes = placed({ '.pu-toast': [100, 788, 200, 48] });
+  const heardOn: string[] = [];
+  const t = stage({ page: h('button', { id: 'under' }) });
+  const under = q('#under');
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) under.addEventListener(type, () => void heardOn.push(type));
+  const watch = attachedListeners();
+  const goes = async () => {
+    t.show({ title: 'A' });
+    await pass(5100);
+    assert.equal(q('.pu-toast'), null);
+  };
+  for (const pointerType of ['mouse', 'touch']) {
+    const by = { ...finger, pointerType };
+    const send = (type: string, more: object = {}) => fire(under, new dom.PointerEvent(type, { ...by, detail: 1, ...more }));
+
+    // Down before the end of the 350 ms, up after it.
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    for (const type of ['pointerup', 'mouseup', 'click', 'dblclick']) send(type);
+    assert.deepEqual(heardOn, [], `${pointerType}: nothing of it`);
+    await pass(1);
+    assert.deepEqual(watch.byType(), {});
+    for (const type of ['pointerdown', 'pointerup', 'click']) send(type);
+    assert.deepEqual(heardOn.splice(0), ['pointerdown', 'pointerup', 'click'], 'the next is a press as any other');
+
+    // Up before the end, its click after it.
+    await goes();
+    await pass(200);
+    send('pointerdown', { buttons: 1 });
+    await pass(40);
+    send('pointerup');
+    await pass(120);
+    send('click');
+    assert.deepEqual(heardOn, []);
+    await pass(1);
+    assert.deepEqual(watch.byType(), {});
+
+    // One that lifts and makes no click is waited for a moment; one the system takes away, not at all.
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    send('pointerup');
+    await pass(290);
+    assert.notDeepEqual(watch.byType(), {});
+    await pass(20);
+    assert.deepEqual(watch.byType(), {});
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    assert.notDeepEqual(watch.byType(), {});
+    send('pointercancel');
+    assert.deepEqual([watch.byType(), heardOn], [{}, []]);
+  }
+  watch.stop();
+  undoBoxes();
+});
+
+test('one that was put away, not one whose time ran out, is not caught again; nor is one whose act was undone meanwhile', async () => {
+  const t = stage({ keys: true });
+  const id = t.show({ title: 'A', undo: () => {} });
+  await pass(400);
+  t.dismiss(id);
+  assert.equal(q('.pu-toast').inert, true);
+  goesDown(q('.pu-toast'));
+  assert.deepEqual([lines(), going()], [[], ['A']]);
+  lifts(q('.pu-toast'));
+  await pass(700);
+  let at = 1;
+  act(() => void t.show({ title: 'B', undo: t.history.push({ label: 'B', undo: () => void (at = 0), redo: () => void (at = 1) }) as () => unknown }));
+  await pass(8050);
+  assert.deepEqual(going(), ['B']);
+  act(() => void t.history.undo());
+  goesDown(q('.pu-toast'));
+  assert.deepEqual([at, lines(), going()], [0, [], ['B']]);
 });
 
 test('it clears what the application keeps at the foot, in the scope it was put in from the first moment it is measured', () => {

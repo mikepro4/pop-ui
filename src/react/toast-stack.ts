@@ -63,6 +63,8 @@ export type ToastLine = {
   keeps?: () => boolean;
   /** When it is taken away, once it has closed. */
   gone: number | null;
+  /** It goes because its time ran out: a press that was on its way to it still finds it. */
+  late: boolean;
   /** The modal surfaces open as it was shown: over a newer one, ⌘ Z is not its own. */
   under: readonly unknown[];
 };
@@ -79,6 +81,8 @@ export type ToastStack = Toasts & {
   /** Whether a pointer, a press or the keyboard is on it. */
   held(): boolean;
   close(line: ToastLine): void;
+  /** A press has come down on a line on its way out. One whose time ran out stands again, for that press and 1.5 s after it. */
+  caught(line: ToastLine): void;
   /** Runs its undo or its action and closes it. False while an undo is waited for, and where it undid nothing: the line
    *  stays. */
   press(line: ToastLine): boolean;
@@ -159,17 +163,20 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   };
   const turn = (): void => {
     count();
-    drawn = drawn.filter((line) => line.gone === null || line.gone > since);
-    for (const line of open()) if (line.left <= 0) shut(line);
+    drawn = drawn.filter((line) => line.gone === null || line.gone > since || forget(line));
+    for (const line of open()) if (line.left <= 0) shut(line, true);
     changed();
   };
 
-  const forget = (line: ToastLine): void => {
+  const forget = (line: ToastLine): false => {
     unwatch.get(line)?.();
     unwatch.delete(line);
+    return false;
   };
-  const shut = (line: ToastLine): void => {
-    forget(line);
+  const shut = (line: ToastLine, late = false): void => {
+    // Whether its act is undone some other way is heard for as long as it may stand again.
+    if (!late) forget(line);
+    line.late = late;
     line.gone = Date.now() + linger();
     // What was under the pointer is not there now: a move over another line holds the stack again.
     if (holds.delete('pointer')) release();
@@ -182,7 +189,13 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
       count();
       shut(line);
       changed();
-    }
+    } else line.late = false;
+  };
+  const caught = (line: ToastLine): void => {
+    if (!line.late || !drawn.includes(line)) return;
+    count();
+    Object.assign(line, { gone: null, late: false, left: LEAST_MS });
+    changed();
   };
 
   /** Which of these gives way to one more: the oldest, those that stay last. */
@@ -194,7 +207,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     line.moved = Date.now();
     if (up.length < MOST) return;
     // One is seen to leave for another; in a rush of them the ones before it are gone at once.
-    drawn = drawn.filter((other) => other.gone === null || other.place < MOST);
+    drawn = drawn.filter((other) => other.gone === null || other.place < MOST || forget(other));
     const out = eldest(up);
     shut(out);
     out.place = MOST;
@@ -266,7 +279,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
         forget(line);
       } else {
         made += 1;
-        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, moved: 0, said: 1, nth: 0, answer: null, gone: null, under: modals() };
+        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, moved: 0, said: 1, nth: 0, answer: null, gone: null, late: false, under: modals() };
         if (held()) {
           waiting.push(line);
           if (waiting.length > MOST) close(eldest(waiting.slice(0, MOST)));
@@ -305,6 +318,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     },
     held,
     close,
+    caught,
     press,
     undoable() {
       const last = [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1);

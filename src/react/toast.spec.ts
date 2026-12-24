@@ -27,7 +27,12 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, ReactNode } from 'react';
 
-/** Where toasts are drawn, and what useToast reads. Mount it once, near the root. Two of them keep two stacks. */
+/**
+ * Where toasts are drawn, and what useToast reads. Mount it once, near the root. Two of them keep two stacks.
+ *
+ * Its toasts stay in reach over an open Dialog, Sheet or popover, and a press on one closes none of them. A notice that you
+ * draw yourself does not: under a modal surface the rest of the page is inert, so a press on it lands on the scrim.
+ */
 export function Toaster(props: ToasterProps): JSX.Element;
 
 export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
@@ -102,6 +107,8 @@ export type OverlaysMessages = {
     'One line: the title never wraps; what does not fit is cut with an ellipsis, and still read whole.',
     'Status toasts are role status (said politely, after what is being said); a danger toast is role alert. The region is a landmark that F6 reaches, so a keyboard can reach Undo.',
     'The store is the Toaster’s own state, reached through context by useToast: no module-level singleton; two Toasters on one page are two stores. Without a Toaster over it useToast throws in development and shows nothing in production.',
+    'A press on a toast is outside no open Dialog, Sheet or popover, and its button works over them. One that comes down on a toast as its time runs out still counts: the toast stands again for it. For 350 ms after it has gone, a press where it stood does nothing.',
+    'A notice that you draw yourself is inert under a modal surface as the rest of the page is, and a press on it lands on the scrim: show it with useToast.',
     'Never: a second line; focus taken as it appears; a menu or a sheet closed by a press on it.',
   ],
   states: [
