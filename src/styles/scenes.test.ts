@@ -142,3 +142,7 @@ test('under a picture, a scene’s words have room of their own and the tile’s
   assert.equal(decl(`${under} .pu-scenes__tile > .pu-scenes__foot`, 'background'), 'none');
   for (const ink of ['name', 'number', 'said']) assert.equal(decl(`${under} .pu-scenes__tile[data-pictured]`, `--pu-scenes-${ink}`), decl('.pu-scenes__tile', `--pu-scenes-${ink}`));
 });
+
+test('a tile is painted as one, not in turns with the others: in a zoom each of them moves each frame', () => {
+  assert.equal(decl('.pu-scenes__tile', 'isolation'), 'isolate');
+});
