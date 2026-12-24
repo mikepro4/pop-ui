@@ -699,6 +699,15 @@
     direction: ltr;
   }
 
+  /* How many layers a group holds: under a finger too, where there is nothing else beside its name. */
+  .pu-timeline__many {
+    flex: none;
+    padding-inline: 4px;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
   .pu-timeline__name[data-keyed="some"] .pu-timeline__value {
     color: var(--pu-key);
   }
@@ -1042,6 +1051,11 @@
     left: 0;
     height: 5px;
     pointer-events: none;
+  }
+
+  /* A group's, by moment, are in its bar, and as near the foot of the row as a folded row's. */
+  .pu-timeline__bar > .pu-timeline__summary {
+    bottom: -1px;
   }
 
   .pu-timeline__dot {

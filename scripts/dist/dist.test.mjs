@@ -1302,8 +1302,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // carries parts the Timeline has too: beside a Timeline (88945) Beats add 1.6 kB and Markers 21.7, of which the fields
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
-  // three.
-  const ceilings = { Markers: 80000, Beats: 35700, 'Timeline, Markers, Beats': 120000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
+  const ceilings = { Markers: 80000, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

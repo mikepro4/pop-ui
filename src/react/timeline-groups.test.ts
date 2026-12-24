@@ -1,0 +1,203 @@
+// The rows by moment: what a group holds and how it moves, worked out; and in a Timeline a scene of 130 layers in a
+// handful of rows, unfolded, dragged and nudged as one, and given back whole.
+import { dom, frame, key, pointer } from './dom.test-helper.ts';
+import { cleanup, mount } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState } from 'react';
+import { applyMoves } from '../time/moves.ts';
+import { Timeline, type GroupMove, type TimelineGroup, type TimelineProps, type TimelineRow } from './timeline.ts';
+import { moveGathered, rowsByMoment, spanOf } from './timeline-groups.ts';
+import type { Commit } from './types.ts';
+
+afterEach(cleanup);
+
+const bar = (id: string, from: number, to: number, more: object = {}): TimelineRow => ({ kind: 'bar', id, name: id, from, to, ...more });
+const track = (id: string, times: readonly number[], more: object = {}): TimelineRow => ({ kind: 'track', id, name: id, keys: times.map((t, i) => ({ id: `${id}${i}`, t, v: i, ease: 'linear' })), ...more });
+const group = (id: string, t: number, ids: readonly string[], more: object = {}): TimelineGroup => ({ id, name: id, t, ids, ...more });
+const shut = (): boolean => false;
+const said = (rows: readonly TimelineRow[]): string[] => rows.map((row) => `${'·'.repeat(row.depth ?? 0)}${row.id}`);
+
+// ------------------------------------------------------------------------------------------------------ worked out
+
+test('the groups stand by their moments, what stood under a layer comes with it, and what is in none stands after them', () => {
+  const rows = [
+    { kind: 'group', id: 'words', name: 'Words', open: true } as const,
+    bar('one', 0, 1, { depth: 1 }),
+    track('fade', [0, 0.5], { depth: 2 }),
+    bar('two', 2, 3, { depth: 1 }),
+    { kind: 'group', id: 'spare', name: 'Spare', open: true } as const,
+    bar('left', 1, 2, { depth: 1 }),
+  ];
+  const { rows: stood, gathered } = rowsByMoment(rows, [group('late', 2, ['two', 'gone']), group('soon', 0, ['one', 'two'])], shut);
+  // (A layer that two groups name is the earlier one's; one that is not there is nobody's; the emptied folder goes.)
+  assert.deepEqual(said(stood), ['soon', '·one', '··fade', '·two', 'late', 'spare', '·left']);
+  assert.deepEqual([gathered.get('soon')!.count, gathered.get('late')!.count], [2, 0]);
+  assert.deepEqual([gathered.get('late')!.from, gathered.get('late')!.to], [2, 2], 'an empty one stands at its moment');
+});
+
+test('a group moves whole: every bar and key by as much, none past the ends, and a locked layer stays with its keys', () => {
+  const rows = [bar('a', 0.5, 1), track('up', [0.5, 1], { depth: 1 }), bar('b', 1, 3), bar('still', 0, 4, { locked: true }), track('held', [2], { depth: 1 })];
+  const g = rowsByMoment(rows, [group('all', 0, ['a', 'b', 'still'])], shut).gathered.get('all')!;
+  const on = moveGathered(g, 0.5, 24, 4);
+  assert.deepEqual(on.bars.map(({ row, from, to }) => [row, from, to]), [['a', 1, 1.5], ['b', 1.5, 3.5]]);
+  assert.deepEqual(on.keys.map(({ key: id, t }) => [id, t]), [['up0', 1], ['up1', 1.5]]);
+  assert.equal(moveGathered(g, 9, 24, 4).by, 1, 'the last of it reaches the end');
+  assert.equal(moveGathered(g, -9, 24, 4).by, -0.5);
+  assert.deepEqual(spanOf(g, on), { from: 0, to: 4 }, 'the locked one still holds the ends');
+  // It gives back the very moments it had, on a frame or off it.
+  const odd = rowsByMoment([bar('x', 0.123, 0.777)], [group('g', 0, ['x'])], shut).gathered.get('g')!;
+  assert.deepEqual(moveGathered(odd, 0, 24, 4).bars[0], { row: 'x', from: 0.123, to: 0.777, edge: 'move' });
+});
+
+// ------------------------------------------------------------------------------------------------- in a Timeline
+
+const LENGTH = 4;
+const PPS = (760 - 24) / LENGTH;
+const xAt = (t: number): number => 200 + 12 + t * PPS;
+const MANY: TimelineRow[] = Array.from({ length: 130 }, (_, i) => bar(`l${i}`, Math.floor(i / 26) * 0.5, Math.floor(i / 26) * 0.5 + 1));
+const FIVE: TimelineGroup[] = Array.from({ length: 5 }, (_, i) => group(`g${i}`, i * 0.5, MANY.slice(i * 26, (i + 1) * 26).map((row) => row.id)));
+
+/** `follows`: the application draws what the inputs say, as an editor does. */
+type More = Partial<Omit<TimelineProps, 'onGroupCommit'>> & { still?: boolean };
+function scene({ still = false, ...more }: More = {}, rows0: readonly TimelineRow[] = MANY, follows = true) {
+  const log = { inputs: [] as GroupMove[], commits: [] as Commit<GroupMove>[], cancels: [] as GroupMove[], open: [] as [string, boolean][], rows: rows0, times: 0 };
+  function Scene() {
+    const [rows, setRows] = useState(rows0);
+    const [selected, setSelected] = useState<string[]>([]);
+    log.rows = rows;
+    const put = (move: GroupMove): void =>
+      setRows((now) => {
+        const to = new Map(move.bars.map((one) => [one.row, one]));
+        return applyMoves(now.map((row) => (to.has(row.id) ? { ...row, from: to.get(row.id)!.from, to: to.get(row.id)!.to } : row)) as TimelineRow[], move.keys);
+      });
+    return h(Timeline, {
+      length: LENGTH,
+      fps: 24,
+      time: 0,
+      onTime: () => void (log.times += 1),
+      snapping: false,
+      rows,
+      rowsBy: 'moment',
+      groups: FIVE,
+      selected,
+      onSelect: setSelected,
+      onOpen: (id, open) => void log.open.push([id, open]),
+      onGroupInput: (move) => (log.inputs.push(move), follows && put(move)),
+      ...(still ? {} : { onGroupCommit: (c: Commit<GroupMove>) => (log.commits.push(c), put(c.value)) }),
+      onGroupCancel: (from) => (log.cancels.push(from), follows && put(from)),
+      ...more,
+      children: [h(Timeline.Ruler, { key: 'r' }), h(Timeline.Playhead, { key: 'p' })],
+    });
+  }
+  return { m: mount(h(Scene)), log };
+}
+type M = ReturnType<typeof mount>;
+const groupEl = (m: M, id: string): HTMLElement => m.find<HTMLElement>(`[data-pu-group="${id}"]`)!;
+const twist = (m: M, id: string): HTMLElement => m.find<HTMLElement>(`[data-pu-name="${id}"] .pu-timeline__twist`)!;
+const names = (m: M): string[] => m.all<HTMLElement>('.pu-timeline__title').map((one) => one.getAttribute('aria-label')!);
+const fromOf = (rows: readonly TimelineRow[], id: string): number => (rows.find((row) => row.id === id) as { from: number }).from;
+async function hold(el: Element, from: number, to: number, more: { pointerType?: string } = {}): Promise<void> {
+  await act(async () => pointer(el, 'pointerdown', from, more));
+  for (let i = 1; i <= 4; i += 1)
+    await act(async () => {
+      pointer(dom, 'pointermove', from + ((to - from) * i) / 4, more);
+      await Promise.resolve();
+      await frame();
+    });
+}
+const letGo = (x: number, more = {}): Promise<void> => act(async () => pointer(dom, 'pointerup', x, more));
+
+test('130 layers stand in five rows, each saying how many it holds; one unfolds to its layers and folds again', async () => {
+  const { m, log } = scene();
+  assert.deepEqual(names(m), ['g0, 26 layers', 'g1, 26 layers', 'g2, 26 layers', 'g3, 26 layers', 'g4, 26 layers']);
+  assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-rowcount'), '5');
+  await act(async () => twist(m, 'g1').click());
+  assert.deepEqual(names(m).slice(0, 4), ['g0, 26 layers', 'g1, 26 layers', 'l26', 'l27']);
+  assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-rowcount'), '31');
+  assert.deepEqual(log.open, [['g1', true]]);
+  await act(async () => twist(m, 'g1').click());
+  assert.equal(m.all('.pu-timeline__title').length, 5);
+  assert.deepEqual(log.open.at(-1), ['g1', false]);
+});
+
+test('its `open` given, a group shows its layers by it alone; the rows by layer are as they were', async () => {
+  const { m, log } = scene({ groups: [{ ...FIVE[0]!, open: false }] });
+  await act(async () => twist(m, 'g0').click());
+  assert.deepEqual(log.open, [['g0', true]]);
+  assert.equal(names(m)[1], 'l26', 'not opened by itself, and the layers of none stand under it');
+  cleanup();
+  const by = scene({ rowsBy: 'layer' });
+  assert.equal(names(by.m)[0], 'l0');
+  assert.ok(!by.m.find('[data-pu-group]'));
+});
+
+test('a drag of a group is inputs and one commit, for all its layers; `from` puts every one of them back', async () => {
+  for (const follows of [true, false]) {
+    const { m, log } = scene({}, MANY, follows);
+    const box = groupEl(m, 'g1');
+    await hold(box, xAt(1), xAt(1.5));
+    assert.ok(log.inputs.length > 1 && log.commits.length === 0);
+    assert.match(box.style.left, /\* 1\)/, 'drawn where it is held');
+    assert.equal(new Set(log.inputs.map((one) => one.by)).size, log.inputs.length, 'each is read from where the press found it');
+    await letGo(xAt(1.5));
+    assert.equal(log.commits.length, 1);
+    const { value, from, label } = log.commits[0]!;
+    assert.deepEqual([value.group, value.by, value.bars.length, label], ['g1', 0.5, 26, 'Move group']);
+    assert.deepEqual([fromOf(log.rows, 'l26'), fromOf(log.rows, 'l0')], [1, 0]);
+    assert.ok(from.bars.every((one) => one.from === 0.5 && one.to === 1.5) && from.by === 0);
+    assert.equal(m.all('[data-pu-group][data-chosen]').length, 1);
+    cleanup();
+  }
+});
+
+test('Esc gives a held group up, and one brought back to where it was commits nothing', async () => {
+  const { m, log } = scene();
+  await hold(groupEl(m, 'g1'), xAt(1), xAt(1.5));
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  await letGo(xAt(1.5));
+  assert.deepEqual([log.commits.length, log.cancels.length, fromOf(log.rows, 'l26')], [0, 1, 0.5]);
+  assert.match(groupEl(m, 'g1').style.left, /\* 0\.5\)/);
+  await hold(groupEl(m, 'g1'), xAt(1), xAt(1.5));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1));
+    await Promise.resolve();
+    await frame();
+  });
+  await letGo(xAt(1));
+  assert.deepEqual([log.commits.length, log.cancels.length], [0, 2]);
+});
+
+test('↵ on a group’s name takes it in hand; an arrow held moves it a frame a press, one commit as it is let go', async () => {
+  const { m, log } = scene();
+  const name = m.find<HTMLElement>('[data-pu-name="g1"]')!;
+  await act(async () => name.focus());
+  await act(async () => key(name, 'keydown', 'Enter'));
+  const box = groupEl(m, 'g1');
+  assert.ok(dom.document.activeElement === box);
+  for (let i = 0; i < 3; i += 1) await act(async () => key(box, 'keydown', 'ArrowRight', { repeat: i > 0 }));
+  assert.equal(log.commits.length, 0);
+  await act(async () => key(box, 'keyup', 'ArrowRight'));
+  assert.equal(log.commits.length, 1);
+  assert.ok(Math.abs(log.commits[0]!.value.by - 3 / 24) < 1e-9 && log.times === 0, 'the playhead stays');
+  assert.equal(log.commits[0]!.from.bars[0]!.from, 0.5);
+});
+
+test('a finger chooses a group with a tap and moves it after that; without onGroupCommit it stays, and is chosen', async () => {
+  const touch = { pointerType: 'touch' };
+  const { m, log } = scene();
+  await hold(groupEl(m, 'g1'), xAt(1), xAt(1.5), touch);
+  await letGo(xAt(1.5), touch);
+  assert.equal(log.commits.length, 0, 'a drag over what is not chosen scrolls');
+  await act(async () => pointer(groupEl(m, 'g1'), 'pointerdown', xAt(1), touch));
+  await letGo(xAt(1), touch);
+  assert.ok(groupEl(m, 'g1').hasAttribute('data-chosen'));
+  await hold(groupEl(m, 'g1'), xAt(1), xAt(1.5), touch);
+  await letGo(xAt(1.5), touch);
+  assert.equal(log.commits.length, 1);
+  cleanup();
+  const still = scene({ still: true });
+  await hold(groupEl(still.m, 'g1'), xAt(1), xAt(1.5));
+  await letGo(xAt(1.5));
+  assert.deepEqual([still.log.inputs.length, groupEl(still.m, 'g1').hasAttribute('data-chosen')], [0, true]);
+});

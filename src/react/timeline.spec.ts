@@ -16,6 +16,8 @@ export const SPEC: Spec = {
     'TimelineParts',
     'timelineLines',
     'TimelineMessages',
+    'TimelineGroup',
+    'GroupMove',
   ],
   purpose: 'The container of time: a head with the transport in its middle, a ruler, a column of names, rows of keys and bars in lanes, the playhead that follows the pointer exactly, zoom by the trackpad and the keys. Every change of keys or bars goes out as input while the gesture goes on and one commit when it ends; a scrub draws at most once a frame, with no React render per move.',
   anatomy: [
@@ -51,6 +53,32 @@ export const Timeline: ((props: TimelineProps) => JSX.Element) & TimelineParts;
 export type KindHue = KindSlot | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type TimelineRow = TrackRow | BarRow | GroupRow;
+
+/** Layers of one moment: one row while the rows are by moment. */
+export type TimelineGroup = {
+  /** Unique among the rows' ids too. */
+  id: string;
+  name: string;
+  icon?: ReactNode;
+  /** Its moment, in seconds: the groups stand in the order of their moments. */
+  t: number;
+  /** The rows in it, by id: bars, tracks that stand by themselves, folders. What stands under one of them comes with it.
+   *  One that two groups name is the earlier one's. */
+  ids: readonly string[];
+  /** Whether its layers show. Left out, the timeline keeps it, folded at first. */
+  open?: boolean;
+};
+
+/** A whole group as a gesture leaves it: its layers, all of them moved by as much. */
+export type GroupMove = {
+  group: string;
+  /** Seconds it has moved. */
+  by: number;
+  /** Where each of its bars now stands. A locked bar stays, and is not here. */
+  bars: readonly BarSpan[];
+  /** Where each key of its tracks now stands, for \`applyMoves\`: leave them out if your keys follow their bar. */
+  keys: readonly KeyMove[];
+};
 
 /** A bar as a gesture leaves it; edge says which part was dragged. */
 export type BarSpan = {
@@ -115,7 +143,20 @@ export type TimelineProps = {
   /** Once, 180 ms after the last pinch event or at a press of − + ⇧ 1. Never history. */
   onZoom?(zoom: number): void;
   rows: readonly TimelineRow[];
-  /** A bar's or a group's twist. */
+  /**
+   * How the rows stand: a row a layer, as \`rows\` has them (default); or \`moment\`, a row for each of \`groups\`, in the order
+   * of their moments, unfolding to its layers, and under them the rows that are in none. The rows are the same either way.
+   */
+  rowsBy?: 'layer' | 'moment';
+  /** What comes together in the scene, for the rows by moment. */
+  groups?: readonly TimelineGroup[];
+  /** Where a drag of a whole group has its layers now, at most once a frame. */
+  onGroupInput?(move: GroupMove, gesture: string): void;
+  /** Given: a group's bar can be dragged, all its layers as one gesture and one step. Apply its bars and its keys; \`from\`
+   *  puts them back. */
+  onGroupCommit?(c: Commit<GroupMove>): void;
+  onGroupCancel?(from: GroupMove, gesture: string): void;
+  /** A bar's or a group's twist, of \`groups\` too. */
   onOpen?(row: string, open: boolean): void;
   /** Key ids and bar row ids, unique across the timeline. */
   selected?: readonly string[];
@@ -248,6 +289,9 @@ export type TimelineMessages = {
   duplicateKeys: string;
   keyTime: string;
   moveBar: string;
+  /** The label of the commit that moves a group (\`rowsBy="moment"\`), and how many layers it is said to hold. */
+  moveGroup: string;
+  layersIn: (count: number) => string;
   barStart: string;
   barEnd: string;
   /** A bar's description: "from 0.40 to 3.00 seconds". */
@@ -346,6 +390,8 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     '⌫ deletes the chosen keys; ⌘ C keeps them (rows, times relative to the first, values, easings) inside the Timeline and writes them to the clipboard as JSON; ⌘ V adds what the Timeline kept, the first on the playhead, in the same rows, leaving out what would fall past the end; ⌘ D does both at once, a frame on where the copy would land on its source. Each change is one commit.',
     'The keys of easing act on the chosen keys, one commit each: ⇧ F9 eases the side arriving at each, ⇧ ⌘ F9 the side leaving it (written on the next key, which holds that easing), F9 both; H holds (again: back to what they were), ] and [ make the arriving easing a step stronger and softer within its own family (`stronger`, of the time model); ⌃ ⌘ C copies the first one’s easing and ⌃ ⌘ V gives it to all of them.',
     'Bars: the body drags (move), the 7 px at each end trims (start, end); on frames, or on what holds them; held inside 0 and length, an end never nearer the other than one frame; onBarInput each frame, one onBarCommit on release; a locked bar does not move. Whether a bar’s keys follow it is the consumer’s, from the span and the edge.',
+    'rowsBy="moment" with groups: one row for each group, in the order of their moments (t), with a bar from the first of its layers to the last, their keys in it and how many they are in its name cell; its twist unfolds it to them, and what is in no group stands under them all. The rows are the same as by layer: what stands under a row of a group comes with it, an id that two groups name is the earlier one’s, one that is not there is left out. It is unfolded by `open`, or by the Timeline where that is left out; onOpen is told either way.',
+    'A group moves as one: its bar is dragged as a bar’s body is, and snaps by its start; onGroupInput(move, gesture) at most once a frame and one onGroupCommit, or onGroupCancel with where it stood. A GroupMove holds every bar and every key where it now stands; none goes past 0 or the length, and all stop together. A locked layer stays, with its keys. A group’s own t is best written on the commit, so that the rows keep their order under the hand.',
     'The playhead: a press in the ruler or on its flag scrubs; the line, the flag, the clock and each track’s value move by a CSS variable and a few text writes a frame, outside React; onTimeInput(t) at most once a frame; onTime(t, "scrub") once on release, snapped to a frame. While a clock plays, its listen() moves the playhead the same way; time is where it rests.',
     'onPeek tells where the peek line stands, over the ruler or the lanes: seconds, a mouse only, at most once a frame and only as it changes; null at once as the mouse leaves, a press begins or the timeline is folded. Nothing is drawn anew for it, and `time` is not touched.',
     'Exactly under the pointer: the playhead, the peek line, a dragged key and the marquee are placed in the Timeline’s own pixels, every distance divided by getBoundingClientRect().width ÷ offsetWidth, so they sit under the pointer at any scale the Timeline is drawn at.',
@@ -375,6 +421,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     { keys: '⇧ Space', does: 'Play from the start.' },
     { keys: '← →', does: 'The playhead a frame back or on (⇧ for ten). With focus on a key that has chosen keys, or on a bar: moves the chosen keys, or that bar, a frame (⇧ ten), one commit when the key is let go, however long it was held.' },
     { keys: '← →', does: 'With focus on a row’s name: → opens a folded row, ← folds an open one or goes to the row it sits under; on any other name, the playhead.' },
+    { keys: '↵', does: 'On a group’s name, by moment: chooses its layers and puts the keyboard on its bar, where ← → move all of it a frame (⇧ ten), one commit when the key is let go.' },
     { keys: 'PgUp PgDn', does: 'A second back or on.' },
     { keys: 'Home', does: 'To the start.' },
     { keys: 'End', does: 'To the end.' },
@@ -410,6 +457,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'A key: press chooses it alone and moves the playhead to it; ⇧ Click or ⌘ Click adds or takes away; drag moves every chosen key (3 px slop); while it goes on ⇧ snaps to the playhead only, ⌥ stretches, ⌃ frees.',
     'An empty stretch of a lane: drag draws the marquee, choosing every key within 5 px of it (⇧ adds); a press without travel chooses nothing; a double-click on a track’s lane adds a key there.',
     'A bar: drag the body to move it, the 7 px at either end to trim; ⌥ Click on a row’s name chooses every key of the row, or under it; ⌥ Click on a twist opens or folds every row.',
+    'A group’s bar, by moment: a press chooses its layers (⇧ Click or ⌘ Click adds or takes them away), a drag moves all of them. ⌥ Click on its twist unfolds or folds every group.',
     'Double-click a key: its popover.',
     'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200.',
     'Right click a key, a bar, a lane, a name, the ruler or the transport: its menu, never the browser’s.',
@@ -421,6 +469,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'Its touch form: the head is two lines, the play strip (Transport’s touch form with FoldStrip as its scrub) and under it a row of tools of 44 px, 8 apart (Add a keyframe, Delete keyframes, Easing) with More and Fold at its end; opening a bar by its twist folds the others.',
     'Rows 44 px with a straight line between, names in a fixed 128 px column, every key a 44 px target drawn about 12 px. Where targets overlap, a press takes the key whose mark is nearest; Keyframe before and Keyframe after are lines of More, or tools from 780 px of width.',
     'A tap chooses a key or a bar, and a tap on a chosen key opens its sheet; a drag on what is chosen moves it, the time shown in a loupe 112 px above the finger (beside it where there is no room); a drag anywhere else in the lanes scrolls the rows and the time (touch-action pan-x pan-y, none on what is chosen).',
+    'A tap on a group’s bar, by moment, chooses its layers, and a drag on it then moves them all.',
     'Two fingers are always the view: a pinch zooms time about the fingers, never a key’s size; a second finger during a key drag cancels it and the key goes back. A double tap on the lanes, off the keys, fits.',
     'A long press (450 ms, under 8 px) on what has a menu: that menu as a sheet of lines.',
     'No drag and no pinch starts in the outer 16 px of the screen’s sides.',
@@ -431,6 +480,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     says: 'A key: “Opacity, keyframe at 0.90 seconds, 100%, eased” (messages.ease.keyAt with the kind of its easing). In a polite live region: a chosen set, “3 keyframes chosen”; a commit, its label, “Move keyframes”; after a drag, where it came to as well, “Move keyframes, 1.25 seconds”.',
     notes: [
       'The names, the keys and the bars share one tab stop (a roving tabindex): ↑ ↓ move between rows, , and . between keys, moving the playhead. A track’s diamond is a button with a tab stop of its own.',
+      'A group’s row is a row as any other: a level, whether it is open, a name said with how many layers it holds (messages.timeline.layersIn), and its bar a gridcell described by its count and its span.',
       'The keys move, add, delete, ease and copy keys, move bars, zoom and size the edges. Stretching keys and trimming a bar’s ends are the pointer’s alone: build a field for a bar’s start and end if your users need one.',
       'Reduced motion: the chrome’s transitions take no time; the playhead still follows play.',
       'Forced colours: keys in CanvasText with Highlight for chosen; the playhead in Highlight.',
@@ -521,5 +571,5 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     { do: 'Leave the line between two rows to the timeline: a straight hairline.', dont: 'Draw a line of your own along one edge of a rounded row, or a coloured bar down a row’s left side.' },
     { do: 'Map your kinds to the seven hues once and use the same in the layers list.', dont: 'Give a row a colour of its own outside the kind hues.' },
   ],
-  size: 93738,
+  size: 97514,
 };

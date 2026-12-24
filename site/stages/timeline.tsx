@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Timeline, type BarSpan, type TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline, type BarSpan, type GroupMove, type TimelineGroup, type TimelineRow } from '@mikepro4/pop-ui/draft';
 import { applyMoves, createClock, type KeyMove } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
@@ -32,6 +32,12 @@ const start: TimelineRow[] = [
   { kind: 'bar', id: 'picture', name: 'Picture', from: 1, to: 3 },
 ];
 
+/** What comes together, for the rows by moment. */
+const groups: TimelineGroup[] = [
+  { id: 'opens', name: 'Opens', t: 0.2, ids: ['title'] },
+  { id: 'shows', name: 'Shows the picture', t: 1, ids: ['picture'] },
+];
+
 export default function Motion() {
   const knobs = useKnobs();
   const [time, setTime] = useKnob<number>('time');
@@ -44,6 +50,10 @@ export default function Motion() {
   const moveKeys = (moves: readonly KeyMove[]) => setRows((now) => applyMoves(now, moves));
   const moveBar = ({ row, from, to }: BarSpan) =>
     setRows((now) => now.map((one) => (one.id === row ? { ...one, from, to } : one)));
+  const moveGroup = ({ bars, keys }: GroupMove) => {
+    for (const bar of bars) moveBar(bar);
+    moveKeys(keys);
+  };
   const play = (on: boolean) => {
     setPlaying(on);
     if (on) clock.play();
@@ -70,6 +80,10 @@ export default function Motion() {
       onBarInput={moveBar}
       onBarCommit={(commit) => moveBar(commit.value)}
       onBarCancel={moveBar}
+      groups={groups}
+      onGroupInput={moveGroup}
+      onGroupCommit={(commit) => moveGroup(commit.value)}
+      onGroupCancel={moveGroup}
     >
       <Timeline.Ruler />
       <Timeline.Playhead />
@@ -80,9 +94,9 @@ export default function Motion() {
 
 export const stage: StageOf = {
   start: { time: 0.5, zoom: 1, snapping: true, folded: false },
-  first: ['time', 'zoom', 'look', 'snapping', 'folded', 'flush', 'resizable', 'loading', 'label'],
-  defaults: { look: 'bars', cornerLength: true, foldButton: true },
+  first: ['time', 'zoom', 'look', 'rowsBy', 'snapping', 'folded', 'flush', 'resizable', 'loading', 'label'],
+  defaults: { look: 'bars', rowsBy: 'layer', cornerLength: true, foldButton: true },
   knobs: { time: { min: 0, max: 3, step: 0.01, unit: 's' }, zoom: { min: 1, max: 16, step: 0.1 } },
-  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', length: 'The seconds it shows; the clock has the same.', fps: 'Its frames a second; the clock has the same.', tempo: 'Beats a minute, faint on the ruler.', clock: 'A player’s moment.', defaultZoom: 'The zoom it begins with.', defaultSnapping: 'Whether it holds at first.', rows: 'The bars, the tracks and the groups.', selected: 'The chosen keys and bars; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', newKeyEase: 'The easing a new key arrives with.', names: 'How wide the names stand.', model: 'Another engine’s mathematics.', head: 'What stands at the two ends of its head.', strip: 'What the folded head shows.', foot: 'A line of your own under the rows.', height: 'How tall it is, where it is resizable.', defaultHeight: 'How tall it is at first.', children: 'The ruler, the playhead, the transport.' },
+  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', length: 'The seconds it shows; the clock has the same.', fps: 'Its frames a second; the clock has the same.', tempo: 'Beats a minute, faint on the ruler.', clock: 'A player’s moment.', defaultZoom: 'The zoom it begins with.', defaultSnapping: 'Whether it holds at first.', rows: 'The bars, the tracks and the groups.', groups: 'What comes together, a row for each by moment.', selected: 'The chosen keys and bars; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', newKeyEase: 'The easing a new key arrives with.', names: 'How wide the names stand.', model: 'Another engine’s mathematics.', head: 'What stands at the two ends of its head.', strip: 'What the folded head shows.', foot: 'A line of your own under the rows.', height: 'How tall it is, where it is resizable.', defaultHeight: 'How tall it is at first.', children: 'The ruler, the playhead, the transport.' },
   wide: true,
 };

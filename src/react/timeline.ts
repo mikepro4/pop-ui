@@ -65,6 +65,7 @@ import {
   ZOOM_MIN,
   ZOOM_STEP,
 } from './timeline-math.ts';
+import { moveGathered, rowsByMoment, spanOf, type Gathered, type GroupMove, type TimelineGroup } from './timeline-groups.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
 import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelinePlace, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TimelineView, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
@@ -81,6 +82,7 @@ import { useTrackpad, type TrackpadPoint } from './use-trackpad.ts';
 import { useTouchView } from './use-touch-view.ts';
 
 export type { BarSpan, TimelineRow, TimelineTarget } from './timeline-context.ts';
+export type { GroupMove, TimelineGroup } from './timeline-groups.ts';
 
 const TIME_MODEL: TimeModel = { valueAt, easeAt, speedAt };
 
@@ -113,7 +115,20 @@ export type TimelineProps = {
   /** Once, 180 ms after the last pinch event or at a press of − + ⇧ 1. Never history. */
   onZoom?(zoom: number): void;
   rows: readonly TimelineRow[];
-  /** A bar's or a group's twist. */
+  /**
+   * How the rows stand: a row a layer, as `rows` has them (default); or `moment`, a row for each of `groups`, in the order
+   * of their moments, unfolding to its layers, and under them the rows that are in none. The rows are the same either way.
+   */
+  rowsBy?: 'layer' | 'moment';
+  /** What comes together in the scene, for the rows by moment. */
+  groups?: readonly TimelineGroup[];
+  /** Where a drag of a whole group has its layers now, at most once a frame. */
+  onGroupInput?(move: GroupMove, gesture: string): void;
+  /** Given: a group's bar can be dragged, all its layers as one gesture and one step. Apply its bars and its keys; `from`
+   *  puts them back. */
+  onGroupCommit?(c: Commit<GroupMove>): void;
+  onGroupCancel?(from: GroupMove, gesture: string): void;
+  /** A bar's or a group's twist, of `groups` too. */
   onOpen?(row: string, open: boolean): void;
   /** Key ids and bar row ids, unique across the timeline. */
   selected?: readonly string[];
@@ -252,6 +267,17 @@ type Gesture =
       targets: SnapTarget[];
       /** The keys beneath it, where the drag found them. */
       under: { id: string; t: number }[];
+    }
+  | {
+      kind: 'group';
+      /** As the press found it: a consumer that applies the inputs has moved its rows since. */
+      gathered: Gathered;
+      el: HTMLElement;
+      move: GroupMove | null;
+      sent: boolean;
+      still: boolean;
+      pressedChosen: boolean;
+      targets: SnapTarget[];
     }
   | { kind: 'marquee'; x0: number; y0: number; add: boolean; box: { x: number; y: number; w: number; h: number } | null };
 
@@ -410,6 +436,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const { foldButton = true, cornerLength = true, foot } = props;
   const editable = Boolean(props.onKeysCommit);
   const barsEditable = Boolean(props.onBarCommit);
+  const groupsEditable = Boolean(props.onGroupCommit);
   const newKeyEase = props.newKeyEase ?? 'linear';
   const latest = useLatest(props);
 
@@ -480,11 +507,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const pps = pixelsPerSecond(laneW, length);
 
   // ------------------------------------------------------------------------------------------------ the rows
-  const shown = useMemo(() => showRows(props.rows), [props.rows]);
+  const [groupsOpen, setGroupsOpen] = useState<ReadonlySet<string>>(NOTHING);
+  const byMoment = useMemo(
+    () => (props.rowsBy === 'moment' ? rowsByMoment(props.rows, props.groups ?? [], (group) => group.open ?? groupsOpen.has(group.id)) : null),
+    [props.rowsBy, props.rows, props.groups, groupsOpen],
+  );
+  /** The rows as they stand: as given, or by moment. */
+  const rows = byMoment?.rows ?? props.rows;
+  const gathered = byMoment?.gathered;
+  const shown = useMemo(() => showRows(rows), [rows]);
   const heights = useMemo(() => shown.map((s) => (box.touch ? 44 : s.row.kind === 'track' ? box.sub : box.row)), [shown, box.touch, box.row, box.sub]);
   const tops = useMemo(() => topsOf(heights), [heights]);
-  const rowIndex = useMemo(() => new Map(props.rows.map((r) => [r.id, r])), [props.rows]);
-  const tracks = useMemo(() => props.rows.filter((r): r is TrackRow => r.kind === 'track'), [props.rows]);
+  const rowIndex = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  const tracks = useMemo(() => rows.filter((r): r is TrackRow => r.kind === 'track'), [rows]);
   const keyIndex = useMemo(() => {
     const map = new Map<string, { row: TrackRow; key: Key }>();
     for (const r of tracks) for (const k of r.keys) map.set(k.id, { row: r, key: k });
@@ -813,7 +848,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!el) return null;
     const [kind, ...rest] = id.split(':');
     const value = rest.join(':');
-    const attr = kind === 'key' ? 'data-pu-key' : kind === 'bar' ? 'data-pu-bar' : 'data-pu-name';
+    const attr = kind === 'key' ? 'data-pu-key' : kind === 'bar' ? 'data-pu-bar' : kind === 'group' ? 'data-pu-group' : 'data-pu-name';
     for (const item of el.querySelectorAll<HTMLElement>(`[${attr}]`)) {
       if (kind === 'key' && item.hasAttribute('data-pu-run') ? item.getAttribute('data-pu-run')!.split(' ').includes(value) : item.getAttribute(attr) === value) return item;
     }
@@ -908,7 +943,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   // When the rows, the zoom or what is shown change (a key deleted, joined into a run or parted from one by a zoom,
   // a track removed) …
-  useBrowserLayoutEffect(regainFocus, [props.rows, pps, shown]);
+  useBrowserLayoutEffect(regainFocus, [rows, pps, shown]);
   regainRef.current = regainFocus;
 
   // ----------------------------------------------------------------------------------------------- virtual rows
@@ -1126,6 +1161,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     left: at(from),
     width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, to - from)}))`,
   });
+  /** A group drawn where a move leaves it, and the bars of its layers that show, outside React. (Its keys go by drawKeys.) */
+  const drawGroup = (g: Gathered, move: GroupMove, el: HTMLElement | null): void => {
+    const span = spanOf(g, move);
+    if (el) Object.assign(el.style, barBox(span.from, span.to));
+    const to = new Map(move.bars.map((bar) => [bar.row, bar]));
+    for (const bar of sheet.current?.querySelectorAll<HTMLElement>('[data-pu-bar]') ?? []) {
+      const at = to.get(bar.getAttribute('data-pu-bar')!);
+      if (at) Object.assign(bar.style, barBox(at.from, at.to));
+    }
+  };
+  /** Back where the rows as they are now place it. */
+  const settleGroup = (id: string, el: HTMLElement | null): void => {
+    drawKeys(null);
+    const now = byMomentNow.current?.get(id);
+    if (now) drawGroup(now, moveGathered(now, 0, fps, length), el);
+  };
+  const byMomentNow = useRef(gathered);
+  byMomentNow.current = gathered;
   /** The marquee over the lanes (in the overlay's pixels), or hidden. */
   const drawMarquee = (box: { x: number; y: number; w: number; h: number } | null): void => {
     const el = root.current?.querySelector<HTMLElement>('[data-pu-marquee]');
@@ -1189,7 +1242,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const snapTargets = (): SnapTarget[] => {
     const targets: SnapTarget[] = [{ kind: 'playhead', t: live.current.t }, { kind: 'end', t: 0 }, { kind: 'end', t: length }];
     for (const [id, { key }] of keyIndex) targets.push({ kind: 'key', t: key.t, id });
-    for (const r of props.rows) if (r.kind === 'bar') targets.push({ kind: 'edge', t: r.from, id: r.id }, { kind: 'edge', t: r.to, id: r.id });
+    for (const r of rows) if (r.kind === 'bar') targets.push({ kind: 'edge', t: r.from, id: r.id }, { kind: 'edge', t: r.to, id: r.id });
     return targets;
   };
   /** What the parts on the moments bring: more to hold to, more to say of a moment. */
@@ -1215,6 +1268,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     drawKeys(null);
     for (const m of g.moving) if (m.el) m.el.style.removeProperty('translate');
     for (const el of sheet.current?.querySelectorAll<HTMLElement>('[data-pu-run]') ?? []) el.style.removeProperty('translate');
+    root.current?.removeAttribute('data-drag');
+    showGuide(null);
+    showLoupe(null, '');
+    setHeld(null);
+  };
+  const clearGroupDrag = (g: Extract<Gesture, { kind: 'group' }>): void => {
+    settleGroup(g.gathered.group.id, g.el);
     root.current?.removeAttribute('data-drag');
     showGuide(null);
     showLoupe(null, '');
@@ -1296,6 +1356,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           const finger = at.pointerType === 'touch';
           if (g?.kind === 'keys') return Boolean(latest.current.onKeysCommit) && !(finger && !g.pressedChosen);
           if (g?.kind === 'bar') return !g.still && Boolean(latest.current.onBarCommit) && !(finger && !chosenRef.current.has(g.row.id));
+          if (g?.kind === 'group') return !g.still && !(finger && !g.pressedChosen);
           return g !== null;
         },
         onStart(at: DragAt) {
@@ -1338,6 +1399,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             root.current?.setAttribute('data-drag', 'bar');
             showPeek(null);
             setHeld(`bar:${g.row.id}`);
+            return;
+          }
+          if (g.kind === 'group') {
+            // Where it stands now: a number typed for one of its layers may have been kept since the press.
+            g.gathered = byMomentNow.current?.get(g.gathered.group.id) ?? g.gathered;
+            g.targets = snapTargets();
+            root.current?.setAttribute('data-drag', 'bar');
+            showPeek(null);
+            setHeld(`group:${g.gathered.group.id}`);
             return;
           }
           if (g.kind === 'marquee') showPeek(null);
@@ -1415,6 +1485,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             latest.current.onBarInput?.(span, at.gesture);
             return;
           }
+          if (g.kind === 'group') {
+            const { gathered: from } = g;
+            // Held to anything but what goes with it.
+            const own = [from.group.id, ...from.bars.map((bar) => bar.id), ...from.moving.tracks.flatMap((track) => track.keys.map((key) => key.id))];
+            const s = landAt(from.from + at.dx / p, at, 'bar', g.targets, new Set(own));
+            const move = moveGathered(from, s.t - from.from, fps, length);
+            g.move = move;
+            drawGroup(from, move, g.el);
+            drawKeys(move.keys);
+            showGuide(s);
+            const start = spanOf(from, move).from;
+            const words$ = `${seconds(start)} ${words.secondsShort}${tagSays(start)}`;
+            writeTag(words$);
+            showLoupe(at, words$);
+            g.sent = true;
+            latest.current.onGroupInput?.(move, at.gesture);
+            return;
+          }
           if (g.kind === 'marquee') {
             const x = Math.min(at.x, g.x0);
             const y = Math.min(at.y, g.y0);
@@ -1480,6 +1568,22 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             sayBar(label$, g.edge === 'end' ? span.to : span.from);
             return;
           }
+          if (g.kind === 'group') {
+            const { gathered: from, move } = g;
+            if (!moved) {
+              if (at.pointerType === 'touch') choose(from.bars.map((bar) => bar.id));
+              return;
+            }
+            clearGroupDrag(g);
+            const back = moveGathered(from, 0, fps, length);
+            if (!move || Math.abs(move.by) < 1e-9) {
+              if (g.sent) p.onGroupCancel?.(back, at.gesture);
+              return;
+            }
+            p.onGroupCommit?.({ value: move, from: back, gesture: at.gesture, label: words.moveGroup });
+            sayBar(words.moveGroup, spanOf(from, move).from);
+            return;
+          }
           if (g.kind === 'marquee') {
             drawMarquee(null);
             if (!moved || !g.box) {
@@ -1522,6 +1626,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (g.kind === 'bar') {
             clearBarDrag(g);
             if (g.sent) p.onBarCancel?.({ row: g.row.id, from: g.row.from, to: g.row.to, edge: g.edge }, id);
+            return;
+          }
+          if (g.kind === 'group') {
+            clearGroupDrag(g);
+            if (g.sent) p.onGroupCancel?.(moveGathered(g.gathered, 0, fps, length), id);
             return;
           }
           drawMarquee(null);
@@ -1624,6 +1733,23 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         setFocusId(`key:${id}`);
       }
       gesture.current = { kind: 'keys', grab: { row: found.row.id, id, t0: found.key.t }, pressedChosen, toggled, ids: pressedChosen || !touch ? ids.filter((k) => keyIndex.has(k)) : own, moving: [], stretch: false, moves: null, sent: false, targets: [], start: null };
+      drag.press(event, el);
+      return;
+    }
+    const groupEl = target.closest<HTMLElement>('[data-pu-group]');
+    if (groupEl) {
+      const found = gathered?.get(groupEl.getAttribute('data-pu-group')!);
+      if (!found) return;
+      const ids = found.bars.map((bar) => bar.id);
+      const was = chosenRef.current;
+      const pressedChosen = ids.length > 0 && ids.every((id) => was.has(id));
+      if (!touch) {
+        if (adding) choose(pressedChosen ? [...was].filter((id) => !ids.includes(id)) : [...was, ...ids]);
+        else if (!pressedChosen) choose(ids);
+        setFocusId(`group:${found.group.id}`);
+      }
+      const still = !latest.current.onGroupCommit || !(found.moving.bars.length || found.moving.tracks.some((track) => track.keys.length));
+      gesture.current = { kind: 'group', gathered: found, el: groupEl, move: null, sent: false, still, pressedChosen, targets: [] };
       drag.press(event, el);
       return;
     }
@@ -1935,6 +2061,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     const barEl = el.closest<HTMLElement>('[data-pu-bar]');
     if (barEl) return { on: 'bar', row: barEl.getAttribute('data-pu-bar')! };
+    const groupEl = el.closest<HTMLElement>('[data-pu-group]');
+    if (groupEl) return { on: 'bar', row: groupEl.getAttribute('data-pu-group')! };
     const nameEl = el.closest<HTMLElement>('[data-pu-name]');
     if (nameEl) return { on: 'name', row: nameEl.getAttribute('data-pu-name')! };
     const at = (): number => {
@@ -1966,7 +2094,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!target) return false;
     giveUp();
     // A key or a bar that is not chosen is, as its menu opens.
-    const of = target.on === 'key' ? target.keys : target.on === 'bar' ? [target.row] : [];
+    const of = target.on === 'key' ? target.keys : target.on === 'bar' ? (gathered?.get(target.row)?.bars.map((bar) => bar.id) ?? [target.row]) : [];
     if (of.some((id) => !chosenRef.current.has(id))) choose(of);
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
@@ -1995,11 +2123,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!row) return [];
     if (row.kind === 'track') return row.keys.map((k) => k.id);
     // A bar or a group: every key of the rows beneath it.
-    const start = props.rows.indexOf(row);
+    const start = rows.indexOf(row);
     const depth = row.depth ?? 0;
     const out: string[] = [];
-    for (let j = start + 1; j < props.rows.length && (props.rows[j]!.depth ?? 0) > depth; j += 1) {
-      const r = props.rows[j]!;
+    for (let j = start + 1; j < rows.length && (rows[j]!.depth ?? 0) > depth; j += 1) {
+      const r = rows[j]!;
       if (r.kind === 'track') out.push(...r.keys.map((k) => k.id));
     }
     return out;
@@ -2170,7 +2298,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const transport = useRef<TimelineShared['transport']['current']>(null);
   // A nudge reads every place from where it began (the rows before its first press, the bar's span then), never from
   // the rows as a consumer that applies its inputs has moved them since.
-  const nudging = useRef<{ gesture: string; what: string; by: number; keys: KeyMove[]; start: GestureStart; span: { from: number; to: number } | null; bar: { value: BarSpan; from: BarSpan } | null; drawn: HTMLElement[] } | null>(null);
+  const nudging = useRef<{ gesture: string; what: string; by: number; keys: KeyMove[]; start: GestureStart; span: { from: number; to: number } | null; bar: { value: BarSpan; from: BarSpan } | null; group: { gathered: Gathered; move: GroupMove; el: HTMLElement } | null; drawn: HTMLElement[] } | null>(null);
   /** A held arrow whose keys were all taken away: its repeats are swallowed until it is let go. */
   const spent = useRef(false);
   const pointerRow = useRef<string | null>(null);
@@ -2185,9 +2313,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const p = latest.current;
     const barEl = on.closest<HTMLElement>('[data-pu-bar]');
     const bar = barEl ? rowIndex.get(barEl.getAttribute('data-pu-bar')!) : undefined;
-    const keys = !barEl && p.onKeysCommit ? chosenKeys() : [];
+    const groupEl = on.closest<HTMLElement>('[data-pu-group]');
+    const group = groupEl && !groupEl.hasAttribute('data-still') ? gathered?.get(groupEl.getAttribute('data-pu-group')!) : undefined;
+    if (groupEl && !group) return false;
+    const keys = !barEl && !groupEl && p.onKeysCommit ? chosenKeys() : [];
     const movable = bar?.kind === 'bar' && !bar.locked && p.onBarCommit ? bar : null;
-    if (!keys.length && !movable) {
+    if (!keys.length && !movable && !group) {
       // A held arrow whose keys were all taken away from outside: it ends, with nothing to commit.
       // The arrow's repeats until its release are that gesture's, and do nothing more.
       if (nudging.current?.what === 'keys') {
@@ -2197,10 +2328,20 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       }
       return false;
     }
-    const what = movable ? `bar:${movable.id}` : 'keys';
+    const what = group ? `group:${group.group.id}` : movable ? `bar:${movable.id}` : 'keys';
     if (nudging.current && nudging.current.what !== what) endNudge();
-    const n = nudging.current ?? (nudging.current = { gesture: nextGesture('key'), what, by: 0, keys: [], start: gestureStart(tracksNow()), span: null, bar: null, drawn: [] });
+    const n = nudging.current ?? (nudging.current = { gesture: nextGesture('key'), what, by: 0, keys: [], start: gestureStart(tracksNow()), span: null, bar: null, group: null, drawn: [] });
     n.by += by;
+    if (group && groupEl) {
+      const from = n.group?.gathered ?? group;
+      const move = moveGathered(from, n.by, fps, length);
+      n.by = move.by;
+      n.group = { gathered: from, move, el: groupEl };
+      drawGroup(from, move, groupEl);
+      drawKeys(move.keys);
+      p.onGroupInput?.(move, n.gesture);
+      return true;
+    }
     if (movable) {
       const s0 = (n.span ??= { from: movable.from, to: movable.to });
       const dt = clamp(n.by, -s0.from, length - s0.to);
@@ -2238,6 +2379,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     if (n.keys.length) drawKeys(null);
     const p = latest.current;
+    if (n.group) {
+      const { gathered: from, move, el } = n.group;
+      settleGroup(from.group.id, el);
+      const back = moveGathered(from, 0, fps, length);
+      if (Math.abs(move.by) < 1e-9) p.onGroupCancel?.(back, n.gesture);
+      else {
+        p.onGroupCommit?.({ value: move, from: back, gesture: n.gesture, label: words.moveGroup });
+        sayBar(words.moveGroup, spanOf(from, move).from);
+      }
+      return;
+    }
     const keys = n.keys.filter((m) => keyNow(m.key) !== undefined);
     if (keys.length && commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture, n.start)) {
       // Where the key under the keyboard has come to is said when there is something to say of it.
@@ -2329,12 +2481,20 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         if (parent) return run(() => focusItem(`name:${parent.row.id}`));
       }
     }
+    // ↵ on a group's name takes the group itself in hand, for the arrows to move.
+    const groupOf = nameEl ? gathered?.get(nameEl.getAttribute('data-pu-name')!) : undefined;
+    if (groupOf && is('Enter')) {
+      return run(() => {
+        choose(groupOf.bars.map((bar) => bar.id));
+        focusItem(`group:${groupOf.group.id}`);
+      });
+    }
     if (native.key === 'ArrowLeft' || native.key === 'ArrowRight') {
       const by = (native.key === 'ArrowLeft' ? -1 : 1) * step;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (spent.current && native.repeat) return run(() => undefined);
       spent.current = false;
-      if (!foreign && target.closest('[data-pu-key], [data-pu-bar]') && nudge(by, target)) return run(() => undefined);
+      if (!foreign && target.closest('[data-pu-key], [data-pu-bar], [data-pu-group]') && nudge(by, target)) return run(() => undefined);
       return run(() => goTo(now + by, 'step'));
     }
     if (native.key === 'PageUp' || native.key === 'PageDown') return run(() => goTo(now + (native.key === 'PageUp' ? -1 : 1), 'step'));
@@ -2407,7 +2567,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       openPopover(rowId, ids.length ? ids : [keyEl.getAttribute('data-pu-key')!]);
       return;
     }
-    if (target.closest('[data-pu-bar]')) return;
+    if (target.closest('[data-pu-bar], [data-pu-group]')) return;
     const laneEl = target.closest<HTMLElement>('[data-pu-lane]');
     if (laneEl) {
       const t = targetOf(laneEl, event.clientX);
@@ -2434,14 +2594,22 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const row = rowIndex.get(rowId);
     if (!row || row.kind === 'track') return;
     const open = row.kind === 'group' ? row.open : row.open ?? true;
+    const group = gathered?.get(rowId)?.group;
+    if (group) {
+      // ⌥ on a group's twist: every group, and their layers as they are.
+      const those = all ? (props.groups ?? []) : [group];
+      setGroupsOpen((was) => new Set([...[...was].filter((id) => !those.some((g) => g.id === id)), ...(open ? [] : those.map((g) => g.id))]));
+      for (const g of those) latest.current.onOpen?.(g.id, !open);
+      return;
+    }
     const on = latest.current.onOpen;
     if (!on) return;
     if (all) {
-      for (const r of props.rows) if (r.kind !== 'track') on(r.id, !open);
+      for (const r of rows) if (r.kind !== 'track' && !gathered?.has(r.id)) on(r.id, !open);
       return;
     }
     // Under a finger one bar is open at a time.
-    if (!open && box.touch) for (const r of props.rows) if (r.kind === 'bar' && r.id !== rowId && (r.open ?? true)) on(r.id, false);
+    if (!open && box.touch) for (const r of rows) if (r.kind === 'bar' && r.id !== rowId && (r.open ?? true)) on(r.id, false);
     on(rowId, !open);
   };
 
@@ -2589,6 +2757,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       chosen,
       editable,
       barsEditable,
+      groupsEditable,
       held,
       apart,
       focusId: stop,
@@ -2601,10 +2770,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       newKeyEase,
       snapping,
       resizable: Boolean(props.resizable),
-      rows: props.rows,
+      rows,
       folded,
     }),
-    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, snapping, props.resizable, props.rows, folded],
+    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, groupsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, snapping, props.resizable, rows, folded],
   );
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.
@@ -2613,7 +2782,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   shown.forEach((s, i) => {
     if ((i < range[0] || i >= range[1]) && s.row.id !== focusRow) return;
     const custom = props.loading ? h('span', { className: 'pu-timeline__skeleton' }) : (props.renderRow?.(s.row, PARTS) ?? null);
-    drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: tops[i]!, height: heights[i]!, begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, custom }));
+    drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: tops[i]!, height: heights[i]!, begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, gathered: gathered?.get(s.row.id), custom }));
   });
 
   const sheetStyle = {

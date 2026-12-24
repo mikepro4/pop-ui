@@ -183,6 +183,8 @@ export type TimelineShared = {
   chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
   editable: boolean;
+  /** Groups can be moved, by moment. */
+  groupsEditable: boolean;
   barsEditable: boolean;
   /** The key or bar held by a drag, for its tag. */
   held: string | null;
