@@ -11,7 +11,7 @@ function DeleteLayer() {
       tone="danger"
       onClick={() => {
         layers.current -= 1;
-        toast.show({ title: 'Layer deleted', undo: () => { layers.current += 1; } });
+        toast.show({ title: 'Layer deleted', text: 'Undo brings it back', undo: () => { layers.current += 1; } });
       }}
     >
       Delete a layer
@@ -32,8 +32,8 @@ export default function Editor() {
 
 export const stage: StageOf = {
   start: {},
-  first: ['bottom', 'label'],
-  defaults: { bottom: 0 },
-  knobs: { bottom: { min: 0, max: 200, unit: 'px' } },
+  first: ['bottom', 'end', 'lines', 'label'],
+  defaults: { bottom: 0, end: 0, lines: 1 },
+  knobs: { bottom: { min: 0, max: 200, unit: 'px' }, end: { min: 0, max: 400, unit: 'px' } },
   inCode: { children: 'The editor.' },
 };

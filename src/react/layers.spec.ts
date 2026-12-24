@@ -290,7 +290,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     'Over a row: onHover at once. Rest 350 ms on a name of more than 16 letters: the whole name in a tooltip; on the lock or the eye: what it does and its key.',
   ],
   touch: [
-    'Rows 52 px, the twist a 44 px target, the eye and the lock always shown as 44 px targets 8 px apart.',
+    'Rows 52 px, the twist a 44 px target, the eye always shown and the lock only when closed, as 44 px targets 8 px apart; locking is in the row’s menu.',
     'A tap chooses; a double tap on the name (within 350 ms) renames. A second single tap does nothing.',
     'A long press (450 ms) lifts the row: moved more than 8 px after it, it drags; released without moving, its menu opens as a sheet of lines. Without onMove the menu opens at the long press itself.',
     'Vertical travel before the long press scrolls the list. In a panel’s Sheet the tree is as tall as its rows and the sheet scrolls them, the find with them; opening the find brings its field into view.',

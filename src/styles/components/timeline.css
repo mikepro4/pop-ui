@@ -666,6 +666,20 @@
     min-width: 0;
     color: var(--pu-ink-2);
     font-size: var(--pu-type);
+    container: pu-name / inline-size;
+  }
+
+  /* No room for two halves of it (the column under a finger): its start alone, which says that it is cut also where the
+     start itself is whole. */
+  @container pu-name (max-width: 8em) {
+    .pu-timeline__title > .pu-cut__tail {
+      display: none;
+    }
+
+    .pu-timeline__title > .pu-cut__head:has(+ .pu-cut__tail)::after {
+      content: "…";
+      content: "…" / "";
+    }
   }
 
   /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */

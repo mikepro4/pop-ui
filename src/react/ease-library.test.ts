@@ -225,6 +225,39 @@ test('the sheet: tiles; a tap shows, a second tap keeps; Keep keeps the one show
   t.unmount();
 });
 
+test('with shelvesInAll, All and what is found in it hold the team’s and the person’s own first; without it, the standard ones alone', async () => {
+  const mine: Partial<EaseLibraryProps> = { house: [{ name: 'Gentle stop', ease: 'cubic-bezier(0.2, 0.9, 0.1, 1)' }], houseName: 'Atelier', own: [{ name: 'My exponential', ease: 'cubic-bezier(0.3, 0.8, 0.1, 1)' }], onRename: () => {} };
+  const plain = library(mine);
+  assert.equal(plain.options().length, 58);
+  type(plain.find, 'gentle stop');
+  assert.deepEqual(plain.names(), []);
+  plain.unmount();
+  const t = library({ ...mine, shelvesInAll: true });
+  assert.deepEqual([t.options().length, t.names().slice(0, 2)], [60, ['Gentle stop', 'My exponential']]);
+  assert.deepEqual([...t.host.querySelectorAll('.pu-easelibrary__title > span:first-child')].slice(0, 2).map((el) => el.textContent), ['Atelier', 'Yours']);
+  type(t.find, 'exponential');
+  assert.equal(t.names()[0], 'My exponential');
+  type(t.find, 'atelier');
+  assert.deepEqual(t.names(), ['Gentle stop'], 'by the shelf’s name, as by a group’s');
+  act(() => t.options()[0]!.click());
+  assert.deepEqual(t.heard.pick, ['cubic-bezier(0.2, 0.9, 0.1, 1)']);
+  t.unmount();
+  const tiles = library({ ...mine, shelvesInAll: true, layout: 'sheet' });
+  assert.equal(tiles.options().length, 60);
+  const chip = [...tiles.host.querySelectorAll<HTMLElement>('.pu-easelibrary__chip')].find((c) => c.textContent === 'Steps')!;
+  act(() => chip.click());
+  assert.equal(tiles.options().length, 4, 'a group is that group alone');
+  tiles.unmount();
+});
+
+test('with tapKeeps one press on a tile takes it, and there is no Keep', () => {
+  const t = library({ layout: 'sheet', tapKeeps: true });
+  assert.equal(t.q('.pu-easelibrary__keep'), null);
+  act(() => t.options()[12]!.click());
+  assert.deepEqual([t.heard.preview, t.heard.pick], [[], [PRESETS[12]!.ease]]);
+  t.unmount();
+});
+
 test('the strip: a toolbar of the starred then the recent, and the whole library behind its last button', () => {
   const t = library({ layout: 'strip', defaultStarred: ['out-expo', 'snap'], recent: ['in', 'spring(0.3, 0)'] });
   assert.equal(t.root.getAttribute('role'), 'toolbar');

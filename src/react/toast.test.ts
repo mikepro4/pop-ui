@@ -95,7 +95,7 @@ const drag = (type: string, y: number, target: Element, pointerType = 'touch') =
 
 type Stage = Mounted & { toasts: Toasts; history: History; show(given: ToastOptions | string): string; dismiss(id?: string): void };
 /** A Toaster round a page with two buttons, a field and a history that hears its keys. */
-function stage(more: { keys?: boolean; bottom?: number; label?: string; strict?: boolean; page?: ReactNode; wrap?: (node: ReactNode) => ReactNode } = {}): Stage {
+function stage(more: { keys?: boolean; bottom?: number; end?: number; lines?: 1 | 2; label?: string; strict?: boolean; page?: ReactNode; wrap?: (node: ReactNode) => ReactNode } = {}): Stage {
   const seen = {} as { toasts: Toasts; history: History };
   dom.document.documentElement.setAttribute('data-os', 'mac');
   function Page() {
@@ -103,8 +103,8 @@ function stage(more: { keys?: boolean; bottom?: number; label?: string; strict?:
     seen.history = useHistory({ keys: more.keys ?? false });
     return h(Fragment, null, h('button', { id: 'one' }, 'One'), h('button', { id: 'two' }, 'Two'), h('input', { id: 'field' }), more.page);
   }
-  const { bottom, label } = more;
-  const toaster = h(Toaster, { ...(bottom === undefined ? {} : { bottom }), ...(label === undefined ? {} : { label }), children: h(Page) });
+  const { bottom, end, lines, label } = more;
+  const toaster = h(Toaster, { ...(bottom === undefined ? {} : { bottom }), ...(end === undefined ? {} : { end }), ...(lines === undefined ? {} : { lines }), ...(label === undefined ? {} : { label }), children: h(Page) });
   const tree = more.wrap ? more.wrap(toaster) : toaster;
   const m = mount(more.strict ? h(StrictMode, null, tree) : tree);
   return Object.assign(m, {
@@ -1654,6 +1654,63 @@ test('a press that begins just after one has gone is stopped to its end, however
   }
   watch.stop();
   undoBoxes();
+});
+
+test('a press stopped where one stood is stopped wherever it is let go; the next one is its own', async () => {
+  const undoBoxes = placed({ '.pu-toast': [100, 788, 200, 48] });
+  let pressed = 0;
+  const t = stage({ page: h('button', { id: 'under', onClick: () => void (pressed += 1) }) });
+  const under = q('#under');
+  for (const pointerType of ['mouse', 'touch']) {
+    const send = (type: string, clientY: number, more: object = {}) => fire(under, new dom.PointerEvent(type, { ...finger, pointerType, detail: 1, clientY, ...more }));
+    for (const late of [0, 400]) {
+      t.show({ title: 'A' });
+      await pass(5200);
+      send('pointerdown', 820, { buttons: 1 });
+      await pass(late);
+      for (const type of ['pointerup', 'mouseup', 'click']) send(type, 600);
+      assert.equal(pressed, 0, `${pointerType}, held ${late} ms`);
+      // At once, beside the place.
+      for (const type of ['pointerdown', 'pointerup', 'click']) send(type, 600);
+      assert.equal(pressed, 1);
+      pressed = 0;
+      await pass(1000);
+    }
+  }
+  undoBoxes();
+});
+
+test('a text under the title is said with it, is part of what is the same line, and makes a toast as tall as it is', async () => {
+  const sizes = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(dom.HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.matches('.pu-toast') ? (this.hasAttribute('data-text') ? 50 : 36) : 0; } });
+  const t = stage();
+  const under = () => all('.pu-toast[data-state="open"]').map((el) => el.style.getPropertyValue('--pu-toast-under'));
+  const tall = () => q('.pu-toasts__list').style.getPropertyValue('--pu-toasts-tall');
+  t.show({ title: 'A', duration: 0 });
+  t.show({ title: 'B', duration: 0 });
+  assert.deepEqual([under(), tall(), q('.pu-toast').hasAttribute('data-text')], [['', ''], '', false], 'with none, a count of lines');
+  const c = t.show({ title: 'C', text: 'More of it', duration: 0 });
+  assert.deepEqual([under(), tall()], [['102px', '58px', '0px'], '138px']);
+  assert.equal(line('CMore of it').querySelector('.pu-toast__text')!.textContent, 'More of it');
+  await pass(200);
+  assert.ok(heard().includes('More of it'));
+  t.show({ title: 'C', text: 'Something else', duration: 0 });
+  assert.equal(lines().length, 3);
+  assert.deepEqual(lines().slice(-2), ['CMore of it', 'CSomething else'], 'the same title over another text is another line');
+  t.dismiss(c);
+  t.dismiss();
+  await pass(200);
+  t.show({ title: 'D', duration: 0 });
+  assert.deepEqual([under(), tall()], [[''], '']);
+  if (sizes) Object.defineProperty(dom.HTMLElement.prototype, 'offsetHeight', sizes);
+});
+
+test('the end side and a second line are written on the region only where they are asked for', () => {
+  stage().show('A');
+  assert.deepEqual([q('.pu-toasts').style.getPropertyValue('--pu-toast-end'), q('.pu-toasts').hasAttribute('data-lines')], ['', false]);
+  cleanup();
+  stage({ end: 320, lines: 2 }).show('A');
+  assert.deepEqual([q('.pu-toasts').style.getPropertyValue('--pu-toast-end'), q('.pu-toasts').getAttribute('data-lines')], ['320px', '2']);
 });
 
 test('one that was put away, not one whose time ran out, is not caught again; nor is one whose act was undone meanwhile', async () => {

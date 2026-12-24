@@ -4,6 +4,7 @@
 // that is typed in.
 import { layersIn } from './layers.ts';
 import { typedFieldAt } from './menu-host.ts';
+import { MOST } from './toast-stack.ts';
 
 /** The room between the toasts and what they are raised over (px). */
 const CLEAR = 8;
@@ -35,6 +36,34 @@ function restOf(surface: HTMLElement): (y: number) => number {
   for (let el: Element | null = surface; el; el = (el as HTMLElement).offsetParent) rests += (el as HTMLElement).offsetTop;
   const grown = height / surface.offsetHeight || 1;
   return (y) => rests + (y - top) / grown;
+}
+
+/** Of toasts that are not all of one height (a second line of words): how far each stands from the foot, written on it, the
+ *  newest under the others, and how tall they are together. `moved` hears of one that stands elsewhere than it did. */
+export function stackUp(region: HTMLElement, list: HTMLElement, moved: (line: HTMLElement) => void): void {
+  const lines = Array.from(list.children) as HTMLElement[];
+  const under = '--pu-toast-under';
+  const whole = '--pu-toasts-tall';
+  if (!region.dataset.lines && !lines.some((line) => 'text' in line.dataset)) {
+    if (!list.style.getPropertyValue(whole)) return;
+    for (const el of [list, ...lines]) for (const name of [under, whole]) el.style.removeProperty(name);
+    return;
+  }
+  const gap = parseFloat(region.ownerDocument.defaultView?.getComputedStyle(region).getPropertyValue('--pu-toast-gap') ?? '') || CLEAR;
+  let at = 0;
+  const put = (line: HTMLElement): void => {
+    const had = line.style.getPropertyValue(under);
+    if (had === `${at}px`) return;
+    line.style.setProperty(under, `${at}px`);
+    if (had) moved(line);
+  };
+  for (const line of lines.filter((el) => el.dataset.state === 'open').reverse()) {
+    put(line);
+    at += line.offsetHeight + gap;
+  }
+  list.style.setProperty(whole, `${Math.max(0, at - gap)}px`);
+  // One that a newer one sent away goes up over them all.
+  for (const line of lines) if (line.dataset.state === 'closed' && Number(line.style.getPropertyValue('--pu-toast-place')) >= MOST) put(line);
 }
 
 /** Raises `list`, the stack drawn in `region` at the window's foot, and says whether it moved. */

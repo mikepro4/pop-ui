@@ -3,6 +3,7 @@
 import { mount, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { middleCut } from './middle-cut.ts';
 import { Timeline } from './timeline.ts';
@@ -63,4 +64,22 @@ test('words that read the other way inside a name stay together: their parts wou
 test('in the timeline a name takes the direction of its own words', () => {
   const m = mount(h(Timeline, { rows: [{ id: 'a', kind: 'bar', name: 'אורות הנמל בשעת ערב 2026', start: 0, end: 1 }], length: 2, fps: 30, time: 0, onTime() {} } as never));
   assert.equal(m.find('.pu-timeline__title')!.getAttribute('dir'), 'auto');
+});
+
+test('what is cut says so at any width, and its box holds the feet of the letters', () => {
+  const css = (name: string): string => readFileSync(new URL(`../styles/components/${name}.css`, import.meta.url), 'utf8');
+  const rule = (file: string, selector: string): string => css(file).split(`  ${selector} {`).at(-1)!.split('}')[0]!;
+  // The start keeps a letter and its ellipsis, and only then the end gives way, at an ellipsis of its own.
+  for (const [file, start, tail] of [['cut-name', '.pu-cut__head:has(+ .pu-cut__tail)', '.pu-cut__tail'], ['layers', '.pu-layerrow__head', '.pu-layerrow__tail']] as const) {
+    assert.match(rule(file, start), /min-inline-size: 1\.8em;/, file);
+    const end = css(file).split(`\n  ${tail} {`).slice(1).find((part) => part.includes('flex'))!.split('}')[0]!;
+    assert.match(end, /flex: 0 1 auto;/, file);
+  }
+  // With no room for both, the start alone.
+  for (const [file, start, tail] of [['timeline', '.pu-timeline__title > .pu-cut__head:has(+ .pu-cut__tail)::after', '.pu-timeline__title > .pu-cut__tail'], ['layers', '.pu-layerrow__head::after', '.pu-layerrow__tail']] as const) {
+    const narrow = css(file).split('@container pu-name (max-width: 8em) {')[1]!;
+    assert.match(narrow.split(`${tail} {`)[1]!, /^\s*display: none;/, file);
+    assert.match(narrow.split(`${start} {`)[1]!, /^\s*content: "…";\s*content: "…" \/ "";/, file);
+  }
+  assert.match(css('layers').split('\n  .pu-layerrow__name {')[1]!.split('}')[0]!, /line-height: 1\.4;/);
 });

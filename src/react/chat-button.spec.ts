@@ -12,7 +12,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'The round button that opens the chat where there is no editor: a true circle, idle, working (a whole ring inside its own box) or unread (a small accent dot).',
   anatomy: [
-    { part: 'Button', measure: '40 px true circle (border-radius 50% with corner-shape round); the panel ground; lifted by a shadow alone, no ring of light round it', note: 'Comfortable 48 px, touch 56 px' },
+    { part: 'Button', measure: '40 px true circle (border-radius 50% with corner-shape round); a ground of its own, 12% of ink 1 over the raised ground (at least 1.5 : 1 against the grounds it stands on in the dark, 1.1 : 1 and its shadow in the light); lifted by a shadow alone, no ring of light round it', note: 'Comfortable 48 px, touch 56 px' },
     { part: 'Icon', measure: 'A chat icon, or the consumer’s `icon`, at 16 px (comfortable 20, touch 24) in ink 1, centred' },
     { part: 'Working ring', measure: 'Inset 4 px, 1.5 px thick, the Spinner in the accent (its track whole at 25%, its light turning in --pu-duration-spin); concentric with the button, inside its box' },
     { part: 'Unread dot', measure: '9 px true circle in the accent at the button’s top end, 2 px in from the edges of its box (3 px at 48, 4 px at 56), cut out from the button by a 2 px gap of the button’s own ground' },
@@ -74,7 +74,7 @@ export type ChatButtonProps = {
     ],
   },
   tokens: [
-    '--pu-ground-panel',
+    '--pu-ground-raised',
     '--pu-ink-1',
     '--pu-accent',
     '--pu-radius-round',

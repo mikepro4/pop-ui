@@ -118,7 +118,7 @@ export type BeforeAfterProps = {
     'Its menu, on a right click, ⇧ F10 or the ⋯, holds Open, Details and Rename, each where you give its handler, then the lines of `menu`; with menu={false} it has none of its own.',
     'The picture lies flat in its well: no shadow under it in any state. Shadows are for what floats.',
     'Selected is an even 2 px accent ring inside the well’s edge, never a line along one side; nothing moves between states (the ⋯ keeps its room while hidden).',
-    'The name and the facts are one line each, cut with an ellipsis; the whole name is in the card’s accessible name and its tooltip.',
+    'The name and the facts are one line each, cut with an ellipsis; the whole name is in the card’s accessible name. The tooltip shows only where one is cut: the name with the facts, or the facts alone.',
     'BeforeAfter, for a picture that compares two: the line between `before` and `after` goes where it is pressed or dragged, and by ← → one per cent (⇧ ten), PageUp and PageDown ten, Home and End to the ends. With `follow` it has no handle, follows the pointer over a card and leaves the press to it.',
     'Never: draws, fetches or plays anything itself; plays more pictures than its LiveLimit allows.',
   ],
