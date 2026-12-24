@@ -90,7 +90,8 @@
       }
     }
 
-    &[data-danger] {
+    /* One that is off is in the disabled ink, as every other. */
+    &[data-danger]:not([aria-disabled]) {
       color: var(--pu-danger);
 
       & .pu-menu__icon {
@@ -282,7 +283,7 @@
       }
     }
 
-    &[data-danger] {
+    &[data-danger]:not([aria-disabled]) {
       color: var(--pu-danger);
 
       & .pu-sheetmenu__icon {
@@ -409,7 +410,15 @@
       outline-offset: -2px;
     }
 
+    .pu-menu__line[aria-disabled],
+    .pu-menu__line[aria-disabled] .pu-menu__icon,
+    .pu-menu__line[aria-disabled] .pu-menu__mark,
+    .pu-menu__line[aria-disabled] .pu-menu__keys,
+    .pu-menu__line[aria-disabled] .pu-menu__hint,
+    .pu-menu__line[aria-disabled] .pu-menu__more,
     .pu-sheetmenu__line[aria-disabled],
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__icon,
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__mark,
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why,
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more {
       color: GrayText;

@@ -59,7 +59,7 @@ import {
 } from './curve-math.ts';
 import { watchBox } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
-import { EaseLibrary, focusFind, type OwnEase } from './ease-library.ts';
+import { EaseLibrary, focusFind, type EaseChoices, type OwnEase } from './ease-library.ts';
 import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, pasteEase } from './ease-menu.ts';
 import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
@@ -98,7 +98,8 @@ export type CurveTrack = {
 
 export type CurveSnap = { frames?: boolean; keys?: boolean; level?: boolean };
 
-export type CurveEditorProps = {
+/** The easings it offers are those a key may arrive by: `own` and `allows` are of those. */
+export type CurveEditorProps = EaseChoices & {
   /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; what shows and copies in the head works, and what changes an easing waits. */
   loading?: boolean;
   tracks: readonly CurveTrack[];
@@ -128,7 +129,6 @@ export type CurveEditorProps = {
   onCancel?(from: readonly KeyMove[], gesture: string): void;
   /** The library docked at the start: open at first, or never. Default true. */
   library?: boolean;
-  own?: readonly OwnEase[];
   onSave?(saved: OwnEase): void;
   zoom?: number;
   onZoom?(zoom: number): void;
@@ -428,7 +428,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const keepEase = (e: Ease): unknown => {
     if (loading) return false;
     const r = rest.current;
-    const said = easeTitle(e, words, PRESETS);
+    const said = easeTitle(e, words, PRESETS, props.own);
     under.current = null;
     if (!r) return setEveryEase(e, said, 'set');
     const base = baseNow();
@@ -773,7 +773,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         latest.current.onCancel?.(commitMoves(l.back?.() ?? l.base, l.moves).from, l.gesture);
         return;
       }
-      const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS);
+      const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS, props.own);
       sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
       sayMoved(what, c, l.hit.what === 'key' ? l.hit.id : null);
     },
@@ -851,15 +851,21 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- commands
   const ease = (ends: Ends): unknown => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, 'key');
-  const setEveryEase = (e: Ease, what: string, kind: 'key' | 'menu' | 'set' = 'key'): unknown => commitNow(easeEvery(row, keys, chosenOrHand(), e), what, kind);
+  // An easing chosen by its name, or a step along its family, is one that is allowed; what shapes a curve is told as a hand's is.
+  const may = (e: Ease): boolean => props.allows?.(e) !== false;
+  const allowed = (moves: readonly KeyMove[]): readonly KeyMove[] => moves.filter(({ ease: e }) => e === undefined || may(e));
+  const setEveryEase = (e: Ease, what: string, kind: 'key' | 'menu' | 'set' = 'key'): unknown => commitNow(allowed(easeEvery(row, keys, chosenOrHand(), e)), what, kind);
   const hold = (kind: 'key' | 'menu' = 'key'): void => {
     if (loading) return;
     const r = toggleHold(row, keys, chosenOrHand(), held.current);
+    // (What it gives back was the key's own: that is not chosen.)
+    const moves = r.moves.filter((move) => allowed([move]).length || held.current.get(move.key) === move.ease);
+    if (!moves.length) return;
     held.current = r.kept;
-    commitNow(r.moves, words.hold, kind);
+    commitNow(moves, words.hold, kind);
   };
   const doFlatten = (kind: 'key' | 'menu' = 'key'): unknown => commitNow(flatten(row, keys, chosenOrHand()), words.flatten, kind);
-  const doStronger = (by: 1 | -1): unknown => commitNow(strongerEvery(row, keys, chosenOrHand(), by), by > 0 ? words.stronger : words.softer, 'key');
+  const doStronger = (by: 1 | -1): unknown => commitNow(allowed(strongerEvery(row, keys, chosenOrHand(), by)), by > 0 ? words.stronger : words.softer, 'key');
   const toggleJoinOf = (k: Key, kind: 'key' | 'menu' | 'set'): void => {
     const cannot: string[] = [];
     const moves = joinKey(row, keys, k.id, !k.tie, cannot);
@@ -905,7 +911,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const copyEase = (): void => {
     if (seg) copyText(seg.b.ease, doc(), words.copied);
   };
-  const pasteOnto = (kind: 'key' | 'menu' = 'key'): void => pasteEase(doc(), words, (e) => setEveryEase(e, words.pasteEasing, kind));
+  const pasteOnto = (kind: 'key' | 'menu' = 'key'): void => pasteEase(doc(), words, (e) => setEveryEase(e, words.pasteEasing, kind), props.allows);
   const toggleLibrary = (): void => {
     if (!canDock) return;
     if (touch) {
@@ -1190,8 +1196,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       { id: 'easy', label: words.easyEase, keys: 'F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'both'), words.easyEase, 'menu') },
       { id: 'in', label: words.easeIn, keys: '⇧ F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'in'), words.easeIn, 'menu') },
       { id: 'out', label: words.easeOut, keys: '⇧ ⌘ F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'out'), words.easeOut, 'menu') },
-      { id: 'linear', label: words.linear, onSelect: () => setEveryEase('linear', words.linear, 'menu') },
-      { id: 'hold', label: words.hold, keys: 'H', onSelect: () => hold('menu') },
+      ...(may('linear') ? [{ id: 'linear', label: words.linear, onSelect: () => setEveryEase('linear', words.linear, 'menu') }] : []),
+      ...(may('hold') ? [{ id: 'hold', label: words.hold, keys: 'H', onSelect: () => hold('menu') }] : []),
       { type: 'separator' },
       { id: 'join', label: k?.tie ? words.breakKey : words.joinKey, keys: '⌥ Click', disabled: !k, onSelect: () => toggleJoin('menu') },
       { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, otherKeys: EASE_KEYS_ELSEWHERE.copy, disabled: !seg, onSelect: copyEase },
@@ -1421,8 +1427,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     'div',
     { className: 'pu-curves__tools', role: 'toolbar', 'aria-label': words.tools },
     button('easy', 'easy', words.easyEase, 'F9', () => ease('both')),
-    button('linear', 'linear', words.linear, undefined, () => setEveryEase('linear', words.linear)),
-    button('hold', 'hold', words.hold, 'H', () => hold()),
+    may('linear') ? button('linear', 'linear', words.linear, undefined, () => setEveryEase('linear', words.linear)) : null,
+    may('hold') ? button('hold', 'hold', words.hold, 'H', () => hold()) : null,
     button('flatten', 'flatten', words.flatten, undefined, () => doFlatten()),
     divider,
     button('joined', 'joined', words.joined, '⌥ Click', () => toggleJoin(), { pressed: Boolean(inHandKey?.tie), disabled: !inHandKey }),
@@ -1521,6 +1527,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           onPreview: wearEase,
           onPick: keepEase as (e: Ease) => void,
           ...(props.own ? { own: props.own } : {}),
+          ...(props.allows ? { allows: props.allows } : {}),
           ...(props.onSave ? { onSave: props.onSave } : {}),
         }),
       )
@@ -1536,7 +1543,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           Fragment,
           null,
           h('span', { className: 'pu-curves__segment' }, words.segment(track.name, trim(seg.a.v), trim(seg.b.v), unit, two(seg.a.t), two(seg.b.t))),
-          h('span', { className: 'pu-curves__ease' }, h(EaseGlyph, { ease: segEase }), h('span', { className: 'pu-curves__ease-name' }, easeTitle(segEase, words, PRESETS))),
+          h('span', { className: 'pu-curves__ease' }, h(EaseGlyph, { ease: segEase }), h('span', { className: 'pu-curves__ease-name' }, easeTitle(segEase, words, PRESETS, props.own))),
           segHandles
             ? h(
                 'div',
@@ -1677,6 +1684,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           title: words.everyEasing,
           children: h(EaseLibrary, {
             layout: 'sheet',
+            ...(props.own ? { own: props.own } : {}),
+            ...(props.allows ? { allows: props.allows } : {}),
             ...(seg ? { value: seg.b.ease } : {}),
             onPreview: wearEase,
             onPick: (e: Ease) => {

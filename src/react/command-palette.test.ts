@@ -265,7 +265,7 @@ const beforeOpen = ({ tier, name }: MenuTarget): void => {
   chosen.told.push(tier);
   if (!chosen.now.includes(name)) choose(name ? [name] : []);
 };
-function Chosen({ menus = {}, children, ...more }: { menus?: Partial<MenuDefinition>; children?: ReactNode; beforeOpen?: typeof beforeOpen }): ReactNode {
+function Chosen({ menus = {}, find, children, ...more }: { menus?: Partial<MenuDefinition>; find?: Partial<CommandPaletteProps>; children?: ReactNode; beforeOpen?: typeof beforeOpen }): ReactNode {
   const [registry] = useState(() =>
     defineMenus({ commands: { delete: ofChosen, paste: { label: 'Paste', run: ran('paste') } }, menus: { layer: ['delete'], window: ['paste'] }, rules: [{ match: '.layer', menu: 'layer', name: '' }], surfaces: [{ match: '#stage', menu: 'window' }], window: 'window', ...menus }),
   );
@@ -276,7 +276,7 @@ function Chosen({ menus = {}, children, ...more }: { menus?: Partial<MenuDefinit
     h('input', { key: 'text', id: 'text' }),
     h('button', { key: 'away', id: 'away', type: 'button' }, 'Away'),
   ];
-  return h(ContextMenuProvider, { registry, ...more, children: [h('main', { key: 'page' }, page, children), h(CommandPalette, { key: 'palette', open, onOpenChange: setOpen })] });
+  return h(ContextMenuProvider, { registry, ...more, children: [h('main', { key: 'page' }, page, children), h(CommandPalette, { key: 'palette', open, onOpenChange: setOpen, ...find })] });
 }
 async function openedOn(had: HTMLElement): Promise<void> {
   focusByKeys(had);
@@ -313,6 +313,13 @@ test('opened on a thing it is as that thing’s own menu: it is chosen first, an
     assert.deepEqual(chosen.told, ['thing'], 'told once');
     await pass(500);
   }
+});
+
+test('its sections are settled by what can be done once the thing it opened on is chosen', async () => {
+  mount(h(Chosen, { beforeOpen, find: { sections: true, where: { delete: 'Layer', paste: 'Page' } } }));
+  choose([]);
+  await openedOn(q('#Glow'));
+  assert.deepEqual(listed(), ['Layer: Delete Glow', 'Page: Paste']);
 });
 
 test('opened anywhere else it leaves what is chosen alone: an application that lets go of it there, for a menu, is not asked to', async () => {
@@ -565,6 +572,52 @@ test('a command turned off since the palette opened is not run: it says why, and
     assert.equal(rowOf('Delete Title').getAttribute('aria-disabled'), 'true');
   } finally {
     app.locked = false;
+  }
+});
+
+test('a first command turned off since the palette opened is shown off where it stands: a press on it does not send its section away', async () => {
+  opened({ sections: true, where: { duplicate: 'Edit', forward: 'Edit', left: 'Edit', right: 'Edit', delete: 'Layer', export: 'File' } });
+  await settle();
+  const stood = ['Edit: Duplicate, Bring forward, Align left, Align right', 'Layer: Delete Title', 'File: Export…', 'Commands: Show the grid'];
+  assert.deepEqual(listed(), stood);
+  app.locked = true;
+  try {
+    press(rowOf('Delete Title'));
+    assert.ok(palette() !== null && log.length === 0);
+    assert.equal(rowOf('Delete Title').getAttribute('aria-disabled'), 'true');
+    assert.deepEqual(listed(), stood);
+    // Asked anew, it stands after those in which something can be done.
+    await typeInto(field(), 'e');
+    await typeInto(field(), '');
+    assert.equal(listed().at(-1), 'Layer: Delete Title');
+  } finally {
+    app.locked = false;
+  }
+});
+
+test('a section that comes on, or goes off, while the palette is open does not move: a press runs what stood under the pointer', async () => {
+  const run = (id: string) => () => void log.push(id);
+  const page = (off: readonly string[], more: readonly string[] = []): ReactNode => {
+    const source = (id: string) => ({ id, title: id, find: () => [{ id: `${id}1`, label: `Row ${id}`, disabled: off.includes(id), run: run(id) }] });
+    return h(Editor, { start: true, registry: null, sources: [...more, 'A', 'B', 'C'].map(source) });
+  };
+  for (const words of ['', 'row']) {
+    const m = mount(page(['A']));
+    await settle();
+    if (words) await typeInto(field(), words);
+    const stood = ['B: Row B', 'C: Row C', 'A: Row A'];
+    assert.deepEqual(listed(), stood, 'what can do nothing is last as it opens');
+    const under = rows()[0]!;
+    m.render(page([]));
+    assert.deepEqual(listed(), stood, 'on again');
+    m.render(page(['B']));
+    assert.deepEqual(listed(), stood, 'the first is off');
+    m.render(page([], ['D']));
+    assert.deepEqual(listed(), [...stood, 'D: Row D'], 'one that was not there stands under them');
+    log.length = 0;
+    press(rows()[0]!);
+    assert.deepEqual([rows().length ? under.isConnected : true, log], [true, ['B']]);
+    afresh();
   }
 });
 
