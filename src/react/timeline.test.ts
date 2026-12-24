@@ -291,6 +291,49 @@ test('the moment, the peek and the guide are written on what stands there alone:
   await act(async () => pointer(dom, 'pointerup', xAt(2)));
 });
 
+test('onPeek tells where the peek line stands: once a frame, a mouse alone, null at once as a press begins, as it leaves and as the timeline is folded; nothing is drawn for it', async () => {
+  const told: (number | null)[] = [];
+  const says = (expected: readonly (number | null)[], why?: string): void => assert.deepEqual([...told], expected, why);
+  const { m, log } = harness({ onPeek: (t) => void told.push(t) });
+  const sheet = m.find('.pu-timeline__sheet')!;
+  const ruler = m.find('[data-pu-ruler]')!;
+  const rest = (x: number, pointerType = 'mouse'): void => void ruler.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, buttons: 0, clientX: x, clientY: 4 }));
+  const renders = log.renders;
+  rest(xAt(1));
+  rest(xAt(1.5));
+  rest(xAt(2));
+  says([], 'with the frame, not with each move');
+  await frame();
+  says([2], 'the last of them');
+  rest(xAt(2));
+  await frame();
+  says([2], 'the same moment is not told again');
+  assert.equal(log.renders, renders);
+  // It leaves with a moment still waiting for its frame: null is the last word.
+  rest(xAt(3));
+  sheet.dispatchEvent(new dom.PointerEvent('pointerleave', { pointerType: 'mouse' }));
+  await frame();
+  says([2, null]);
+  // A press on a key that goes nowhere ends it too.
+  rest(xAt(1));
+  await frame();
+  await act(async () => pointer(keyEl(m, 'a'), 'pointerdown', xAt(0.5)));
+  says([2, null, 1, null]);
+  await act(async () => pointer(dom, 'pointerup', xAt(0.5)));
+  // A finger has no peek.
+  told.length = 0;
+  rest(xAt(3), 'touch');
+  await frame();
+  says([]);
+  // Folded under a mouse that rests there.
+  cleanup();
+  const again = harness({ onPeek: (t) => void told.push(t) });
+  again.m.find('[data-pu-ruler]')!.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, buttons: 0, clientX: xAt(1), clientY: 4 }));
+  await frame();
+  act(() => again.m.find<HTMLElement>('[aria-label="Fold the timeline"]')!.click());
+  says([1, null]);
+});
+
 test('a clock playing moves the playhead with no React render', () => {
   let draw: (t: number) => void = () => undefined;
   const clock = { now: () => 0, listen: (fn: (t: number) => void) => ((draw = fn), () => undefined) };

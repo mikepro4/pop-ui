@@ -95,5 +95,5 @@ export type ChatButtonProps = {
     { do: 'Keep the working ring inside the circle, whole and even.', dont: 'Draw an arc that orbits outside the button.' },
     { do: 'Give it depth by its shadow.', dont: 'Draw a white hairline round it.' },
   ],
-  size: 9260,
+  size: 9549,
 };

@@ -24,6 +24,8 @@ import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
+import { HeldValues, heldInOrder, type HeldValue } from './held-values.ts';
+import { useLanguage } from './language.ts';
 import { heardIn, hearKeys } from './layers.ts';
 import { askKeys } from './match-keys.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
@@ -36,6 +38,7 @@ import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { LongPressHandlers } from './use-long-press.ts';
 import { useOwnMenu, type OwnMenu } from './part-menu.ts';
 import { typedFieldAt } from './menu-host.ts';
+import { decimalsOf, precisionOf, writeValue } from './sums.ts';
 import {
   drawValue,
   isMenuKey,
@@ -72,10 +75,25 @@ export type ValueRowProps = ValueProps &
   Omit<RowParts, 'label' | 'keyed' | 'disabled'> & {
     /** Under the touch scope a tap on the row (but its key slot) opens the Dial in a sheet. Default true. */
     dial?: boolean;
+    /** The values of several things at once, each with how many hold it: two or more are drawn under the control, the most
+     *  first, those past three under "5 more", and the control is then `mixed`. One, or none: the row is as ever. */
+    held?: readonly HeldValue<number>[];
+    /** A press on one of them: the value to keep. Left out, they are read and not pressed. */
+    onKeep?(value: number): void;
   };
 
+export type { HeldValue } from './held-values.ts';
+
 /** The same housing for a control that is not a number (a choice, a select, a colour). */
-export type CustomRowProps = RowParts & { onReset?: () => void; children: ReactNode; ref?: Ref<HTMLDivElement> };
+export type CustomRowProps<T = unknown> = RowParts & {
+  onReset?: () => void;
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+  /** The values of several things at once, as on a number's row; `mixed` on the control inside is yours to say. */
+  held?: readonly HeldValue<T>[];
+  /** A press on one of them: the value to keep. Left out, they are read and not pressed. */
+  onKeep?(value: T): void;
+};
 
 /** A chain on the 16 px grid, for a value that follows a variable. */
 function chain(): ReactElement {
@@ -112,6 +130,8 @@ type Shell = {
   why?: string | undefined;
   /** K with the keyboard on the control is the row's key (a number's track calls it itself). */
   keysControl?: boolean;
+  /** Under the control: the values of several things at once. */
+  held?: ReactNode;
   /** Drawn after the row: the sheet with its Dial. */
   extra?: ReactNode;
 };
@@ -218,7 +238,7 @@ function drawRow(shell: Shell): JSX.Element {
         ...own.attributes,
         onClick: shell.tap
           ? (event: ReactMouseEvent<HTMLElement>) => {
-              if (inside(event) && !(event.target as Element).closest?.('.pu-value-row__key')) shell.tap?.(event);
+              if (inside(event) && !(event.target as Element).closest?.('.pu-value-row__key, .pu-held')) shell.tap?.(event);
             }
           : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -276,6 +296,7 @@ function drawRow(shell: Shell): JSX.Element {
         h('span', { className: 'pu-value-row__control' }, control),
         h('span', { className: 'pu-value-row__key' }, slot),
       ),
+      shell.held ?? null,
       said ? h('span', { id: aboutId, hidden: true }, said) : null,
     ),
     own.menu,
@@ -304,8 +325,11 @@ function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly M
 }
 
 /** A number on a row: the name scrubs it, the slot keys it. */
-function ValueRowBase(props: ValueRowProps): JSX.Element {
+function ValueRowBase(given: ValueRowProps): JSX.Element {
   const messages = useMessages();
+  const locale = useLanguage();
+  const held = heldInOrder(given.held);
+  const props = held.length > 1 && !given.mixed ? { ...given, mixed: true } : given;
   const nameId = useId();
   const aboutId = useId();
   const reasonId = useId();
@@ -438,6 +462,20 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     field,
     dial: dialForm,
     why: dialForm ? (props.error ?? (typeof props.disabled === 'string' ? props.disabled : undefined)) : undefined,
+    held: given.held
+      ? h(HeldValues<number>, {
+          label: props.label,
+          held,
+          busy: v.scrubbing || v.dragging,
+          off,
+          write: (n) => {
+            const written = props.format ? props.format(n) : writeValue(n, { locale, decimals: decimalsOf(props.step), precision: props.precision ?? precisionOf(props.step) });
+            return props.unit ? `${written}${/^[%°]/.test(props.unit) ? '' : ' '}${props.unit}` : written;
+          },
+          onKeep: props.onKeep,
+          focusable,
+        })
+      : null,
     // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
     tap:
       dialForm && !off
@@ -472,7 +510,7 @@ function lineAt(entries: readonly MenuEntry[], way: readonly Step[]): MenuItem |
 }
 
 /** The row's housing around a control of your own: the name resets it on a double-click and scrubs nothing. */
-function CustomRow(props: CustomRowProps): JSX.Element {
+function CustomRow<T = unknown>(props: CustomRowProps<T>): JSX.Element {
   const messages = useMessages();
   const nameId = useId();
   const aboutId = useId();
@@ -542,6 +580,7 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     control: h(RowContext.Provider, { value: around }, props.children),
     dial: !!part?.open,
     tap: part?.open && !off ? () => part.open?.() : undefined,
+    held: props.held ? h(HeldValues<T>, { label: props.label, held: heldInOrder(props.held), busy: false, off, write: String, onKeep: props.onKeep, focusable }) : null,
     rootRef: joinRefs<HTMLDivElement | null>(root, props.ref),
     focusable,
     own,
@@ -549,6 +588,6 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   });
 }
 
-export const ValueRow: ((props: ValueRowProps) => JSX.Element) & { Custom: (props: CustomRowProps) => JSX.Element } = Object.assign(ValueRowBase, {
+export const ValueRow: ((props: ValueRowProps) => JSX.Element) & { Custom: <T = unknown>(props: CustomRowProps<T>) => JSX.Element } = Object.assign(ValueRowBase, {
   Custom: CustomRow,
 });

@@ -4,7 +4,9 @@
 export { Value } from '../react/value.ts';
 export type { Controlled, Keyed, ValueProps, ValueState } from '../react/value.ts';
 export { ValueRow } from '../react/value-row.ts';
-export type { CustomRowProps, RowParts, ValueRowProps } from '../react/value-row.ts';
+export type { CustomRowProps, HeldValue, RowParts, ValueRowProps } from '../react/value-row.ts';
+export { HELD_MESSAGES } from '../react/held-messages.ts';
+export type { HeldMessages } from '../react/held-messages.ts';
 export { Keyframe } from '../react/keyframe.ts';
 export type { KeyframeProps, RenderProp } from '../react/keyframe.ts';
 export type { MenuEntry, MenuItem } from '../react/menu.ts';

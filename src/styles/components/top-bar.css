@@ -134,6 +134,37 @@
     white-space: nowrap;
   }
 
+  /* The place with a press of its own: as tall as the title, its hover reaching to the slash and never to the menu's
+     button before it. */
+  button.pu-topbar__place {
+    box-sizing: border-box;
+    min-inline-size: var(--pu-iconbutton);
+    block-size: var(--pu-iconbutton);
+    margin: 0;
+    margin-inline-end: -6px;
+    padding-block: 0;
+    padding-inline: 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    font: inherit;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover {
+      background: var(--pu-fill-2);
+      color: var(--pu-ink-1);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
   .pu-topbar__slash {
     flex: none;
     color: var(--pu-ink-off);

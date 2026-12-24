@@ -13,6 +13,7 @@ export default function Glow() {
       onCommit={(commit) => setValue(commit.value)}
       onCancel={setValue}
       keyed={keyed}
+      onKeep={setValue}
       onKey={() => setKeyed(keyed === 'here' ? 'none' : 'here')}
     />
   );
@@ -23,5 +24,6 @@ export const stage: StageOf = {
   first: ['label', 'value', 'keyed', 'look', 'unit', 'about', 'linked'],
   defaults: { look: 'field', keyed: 'none', precision: 1 },
   knobs: { step: { min: 0 }, precision: { min: 0, max: 6 }, pixelsPerStep: { min: 1, max: 20 } },
+  inCode: { held: 'The values several things hold, each with how many.', onKeep: 'Which of them was pressed.' },
   width: 280,
 };

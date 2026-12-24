@@ -501,7 +501,8 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
     const moved = event.movementX !== 0 || event.movementY !== 0 || (seen.current !== null && (seen.current.x !== x || seen.current.y !== y));
     seen.current = { x, y };
     const to = moved ? stopAt(event.target as Element) : -1;
-    if (to >= 0 && (to !== at || taken.current.byKeys)) take(stops[to]!, false);
+    // (The best row is in hand as it opens, and nobody has taken it: a pointer that comes onto it does.)
+    if (to >= 0 && (to !== at || taken.current.byKeys || !byHand)) take(stops[to]!, false);
   };
 
   // At a desk the keyboard is in the field, whatever gives it to the panel round it.

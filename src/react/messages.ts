@@ -11,6 +11,7 @@ import type { FeedbackMessages } from './feedback-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
+import type { HeldMessages } from './held-messages.ts';
 import type { InspectorMessages } from './inspector-messages.ts';
 import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
@@ -101,6 +102,8 @@ export type Messages = {
   moments?: Partial<MomentsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
+  /** The words of the values that several things hold, under a ValueRow; theirs are in held-messages.ts. */
+  held?: Partial<HeldMessages>;
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
    *  palette-messages.ts. */
   colour?: Partial<ColourMessages & PaletteMessages>;

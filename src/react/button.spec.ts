@@ -129,5 +129,5 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
     { do: 'Keep the word in the middle, the padding equal.', dont: 'Keep room at one side for a count or a dot.' },
     { do: 'Put a destructive button behind a divider, apart from frequent ones.', dont: 'Set Delete beside Save with nothing between.' },
   ],
-  size: 7712,
+  size: 7982,
 };

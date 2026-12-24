@@ -94,5 +94,5 @@ export type KeyEasingSlot = {
     { do: 'Commit each change as it is made.', dont: 'Hold changes until the popover closes.' },
     { do: 'Show the moment in the head, in the ruler’s format.', dont: 'Repeat the row’s name inside every control.' },
   ],
-  size: 56234,
+  size: 58403,
 };

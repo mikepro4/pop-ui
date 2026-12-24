@@ -239,5 +239,5 @@ export type MomentsMessages = {
     { do: 'Tell markers apart by id and name; colour them with the kind hues.', dont: 'Bring a red, a yellow of your own: the chrome’s colours are rationed.' },
     { do: 'Let the consumer’s player loop the work area.', dont: 'Expect the Timeline to play: it draws the span that plays.' },
   ],
-  size: 75215,
+  size: 78640,
 };
