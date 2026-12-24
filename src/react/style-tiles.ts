@@ -47,6 +47,8 @@ export type StyleTilesProps<T extends StyleItem = StyleItem> = Controlled<string
     search?: boolean | 'auto';
     /** Resting on a style is an input, and leaving it a cancel. Default true. */
     preview?: boolean;
+    /** The name and the sentence over a style that is rested on. false where the preview says enough. Default true. */
+    hint?: boolean;
     /** The whole library: a button under the tiles that says how many it holds. */
     more?: { count: number; onOpen(): void };
     /** The styles are still coming. */
@@ -188,6 +190,7 @@ export function StyleTiles<T extends StyleItem = StyleItem>(props: StyleTilesPro
           items: tiles,
           value: value ?? '',
           preview,
+          ...(props.hint === false ? { hint: false } : {}),
           ...(loading ? { loading: COMING } : {}),
           ...(onInput ? { onInput: (next: string, gesture: string) => onInput(next || null, gesture) } : {}),
           ...(onCancel ? { onCancel: (from: string, gesture: string) => onCancel(from || null, gesture) } : {}),

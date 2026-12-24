@@ -1158,3 +1158,19 @@ test('a server’s markup is one hidden place, the browser agrees with it, and a
     heard.stop();
   }
 });
+
+test('drawn at the end of the body, it carries the application’s own attributes: the window, the sheet, and the line it leaves', async () => {
+  const scope = { 'data-app': 'editor' };
+  for (const density of [undefined, 'touch']) {
+    mount(h('div', { 'data-density': density }, h(Editor, { start: true, scope })));
+    assert.equal(palette()!.closest('[data-app="editor"]')?.parentElement === doc.body, true, density ?? 'a desk');
+    afresh();
+  }
+  mount(h(Editor, { scope }));
+  act(() => q('#Title').focus());
+  type(doc.activeElement!, K);
+  await settle();
+  act(() => rowOf('Duplicate').click());
+  await pass(1);
+  assert.equal(q('.pu-command__told').getAttribute('data-app'), 'editor');
+});

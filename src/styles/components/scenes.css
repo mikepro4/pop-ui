@@ -551,6 +551,23 @@
     object-fit: cover;
   }
 
+  /* Under its picture, the words are on the tile's own ground, in its own inks. */
+  .pu-scenes[data-names="under"] .pu-scenes__picture {
+    bottom: var(--pu-scenes-foot);
+  }
+
+  .pu-scenes[data-names="under"] .pu-scenes__tile[data-pictured] {
+    --pu-scenes-name: var(--pu-ink-1);
+    --pu-scenes-number: var(--pu-ink-3);
+    --pu-scenes-said: var(--pu-ink-2);
+  }
+
+  .pu-scenes[data-names="under"] .pu-scenes__tile > .pu-scenes__foot {
+    height: var(--pu-scenes-foot);
+    padding-block: 5px;
+    background: none;
+  }
+
   /* One line that wraps: the length gives way to the name before the name is cut, and is then on a line not seen. */
   .pu-scenes__foot {
     position: absolute;

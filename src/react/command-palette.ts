@@ -81,6 +81,9 @@ export type CommandPaletteProps = {
   label?: string;
   /** Its own keys, bound at the window; they close it too. Default "⌘ K"; false binds none. */
   keys?: readonly string[] | false;
+  /** Attributes of yours that your stylesheet starts from ({ 'data-app': '' }). It is drawn at the end of the body, where they
+   *  are not in force: its window, its sheet and the line it leaves carry them too. Theme and density come along by themselves. */
+  scope?: Readonly<Record<`data-${string}`, string>>;
 };
 
 type MenusAbove = ReturnType<typeof useMenusAbove>;
@@ -228,19 +231,19 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
       title: label,
       initialFocus: field,
       ref: panel,
-      whole: { className: 'pu-command', layer: 'pu-command-layer', sheet: 'pu-command-sheet', draw: (touch) => h(Found, { key: opening.current.count, ...shared, touch }) },
+      whole: { className: 'pu-command', layer: 'pu-command-layer', sheet: 'pu-command-sheet', scope: props.scope, draw: (touch) => h(Found, { key: opening.current.count, ...shared, touch }) },
     }),
-    told === null ? null : h(Told, { words: told, home, onGone: () => setTold(null) }),
+    told === null ? null : h(Told, { words: told, home, scope: props.scope, onGone: () => setTold(null) }),
   );
 }
 
 /** Where the command that has just run is found without the palette: for a second, where the palette stood. */
-function Told({ words, home, onGone }: { words: string; home: RefObject<HTMLElement | null>; onGone(): void }): JSX.Element {
+function Told({ words, home, scope, onGone }: { words: string; home: RefObject<HTMLElement | null>; scope: CommandPaletteProps['scope']; onGone(): void }): JSX.Element {
   useEffect(() => {
     const timer = setTimeout(onGone, TOLD_MS);
     return () => clearTimeout(timer);
   }, [words]);
-  return createPortal(h('div', { className: 'pu-command__told', 'aria-hidden': true, ...scopeAt(home.current) }, h('span', { dir: 'auto' }, words)), home.current?.ownerDocument.body ?? document.body) as unknown as JSX.Element;
+  return createPortal(h('div', { className: 'pu-command__told', 'aria-hidden': true, ...scope, ...scopeAt(home.current) }, h('span', { dir: 'auto' }, words)), home.current?.ownerDocument.body ?? document.body) as unknown as JSX.Element;
 }
 
 type FoundProps = {

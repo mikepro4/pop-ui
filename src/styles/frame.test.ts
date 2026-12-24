@@ -74,3 +74,7 @@ test('tabs in a panel’s head scroll (a wheel, a finger) instead of being cut, 
 test('a region nothing in it says is docked is drawn as it is', () => {
   assert.equal(decl('.pu-dock[data-loose]', 'display'), 'contents');
 });
+
+test('the size over an edge between two rows is as wide as its words at either side of the group: it is held at one end alone', () => {
+  assert.equal(decl('.pu-dock[data-direction="column"] .pu-dock__tag', 'inset-inline'), '0 auto');
+});

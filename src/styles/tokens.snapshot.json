@@ -555,6 +555,7 @@
     "--pu-scenes-areas",
     "--pu-scenes-band",
     "--pu-scenes-dim",
+    "--pu-scenes-foot",
     "--pu-scenes-gap",
     "--pu-scenes-hatch",
     "--pu-scenes-height",

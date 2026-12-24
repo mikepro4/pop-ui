@@ -27,7 +27,15 @@ import { Segmented } from './segmented.ts';
 import { badgeOf, useReadiness } from './use-readiness.ts';
 
 /** A kind of thing a piece needs: "Font", "Fonts", its icon and its hue. */
-export type ReadinessKind = { name: string; plural: string; icon?: IconLike; hue?: KindHue };
+export type ReadinessKind = {
+  name: string;
+  plural: string;
+  icon?: IconLike;
+  hue?: KindHue;
+  /** Said of one that could not load, after its reason: "The film plays without it." Default messages.feedback.leftOut, which
+   *  speaks of a layer. */
+  leftOut?: string;
+};
 
 export type ReadinessListProps = {
   store: Readiness;
@@ -260,7 +268,7 @@ function stateOf(need: Need, offline: boolean, words: FeedbackMessages): string 
 /** What has come of a need is not the row's to draw: the store fills its bar. */
 const sameNeed = (a: Need, b: Need): boolean => a === b || (['name', 'state', 'bytes', 'took', 'cached', 'usedIn', 'reason'] as const).every((field) => a[field] === b[field]);
 const sameRow = (a: RowProps, b: RowProps): boolean =>
-  sameNeed(a.need, b.need) && a.kind.icon === b.kind.icon && a.kind.hue === b.kind.hue && (['picture', 'inHand', 'offline', 'words', 'acts', 'picks', 'retries', 'replaces'] as const).every((field) => a[field] === b[field]);
+  sameNeed(a.need, b.need) && a.kind.icon === b.kind.icon && a.kind.leftOut === b.kind.leftOut && a.kind.hue === b.kind.hue && (['picture', 'inHand', 'offline', 'words', 'acts', 'picks', 'retries', 'replaces'] as const).every((field) => a[field] === b[field]);
 
 /** One row. One that could not load is a part of its own, since it alone has a menu and something under it. */
 const Row = memo(function Row(props: RowProps): JSX.Element {
@@ -346,7 +354,7 @@ function FailedRow(props: RowProps): JSX.Element {
     h(
       'div',
       { className: 'pu-readylist__why' },
-      h('span', { id: about, className: 'pu-readylist__reason' }, `${sentence(reason)} ${words.leftOut}`),
+      h('span', { id: about, className: 'pu-readylist__reason' }, `${sentence(reason)} ${props.kind.leftOut ?? words.leftOut}`),
       retries || replaces ? h('span', { className: 'pu-readylist__acts' }, retries ? button('quiet', words.tryAgain, acts.retry) : null, replaces ? button('plain', words.replace, acts.replace) : null) : null,
     ),
     menu.menu,

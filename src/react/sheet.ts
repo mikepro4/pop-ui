@@ -62,6 +62,9 @@ export type SheetProps = {
   onDone?(): void;
   /** Over everything, with a scrim: a dialog that holds focus. */
   modal?: boolean;
+  /** false: a modal sheet leaves the page as bright as it is, to be looked at while something is chosen for it. A press beside
+   *  the sheet still closes it. */
+  scrim?: boolean;
   /** Turned, a panel at the side; 'auto' when the screen is wider than tall. */
   side?: boolean | 'auto';
   /** Its foot this far above the screen's foot (a tab bar's height). */
@@ -133,6 +136,8 @@ export type SheetSteer = {
   /** How dim the page is as it comes, from 0 to 1; and closed, whether it stays as dim as it is, for what comes next. */
   dim?: number;
   stays?: boolean;
+  /** What its layer carries besides, at the end of the body: the application's own attributes. */
+  scope?: Readonly<Record<string, string>> | undefined;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -704,11 +709,12 @@ function SheetBase(props: SheetProps): JSX.Element | null {
             'div',
             // The scope of where it stands, given as it is drawn, so its children read it from their first render;
             // followScope keeps it should that place change while it is open.
-            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '', onKeyDown: modal ? endKey : undefined, ...scopeAt(home.current) },
+            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '', onKeyDown: modal ? endKey : undefined, ...steer?.scope, ...scopeAt(home.current) },
             modal
               ? createElement('div', {
                   className: 'pu-sheet__scrim',
                   'aria-hidden': true,
+                  'data-clear': props.scrim === false || undefined,
                   'data-stays': steer?.stays || undefined,
                   style: steer?.dim ? ({ '--pu-sheet-dim': steer.dim } as Record<string, number>) : undefined,
                   // A press on the scrim keeps focus where it is; its click (after the finger lifts) closes.

@@ -13,14 +13,14 @@
  *   failed     a dot of the danger colour, the reason and what can be done
  *
  * Its rail: 40 px (52 under a finger): the subject's tile, the tabs as 28 px squares, the quick controls, parted by
- * hairlines. A tab's flyout is a popover 264 px wide.
+ * hairlines. A tab's flyout is a popover 280 px wide: inside, the panel at rest.
  */
 
 @layer pop-ui.components {
   .pu-inspector {
     container: pu-inspector / inline-size;
     /* Its own width is what it is given; where nothing gives one, its width at rest. */
-    contain-intrinsic-inline-size: var(--pu-inspector-flyout);
+    contain-intrinsic-inline-size: calc(var(--pu-inspector-flyout) - 2 * var(--pu-panel-pad));
   }
 
   :where(.pu-inspector) .pu-tabs {
@@ -324,8 +324,10 @@
     gap: inherit;
   }
 
-  /* The popover's width less its padding: the sections inside keep their own. */
+  /* The popover's width less its padding, which is the panel's at rest: the sections inside keep their own, and the names'
+     column is the panel's too. */
   .pu-inspectorrail__fly {
+    container: pu-inspector / inline-size;
     inline-size: calc(var(--pu-inspector-flyout) - 2 * var(--pu-panel-pad));
     max-inline-size: 100%;
   }

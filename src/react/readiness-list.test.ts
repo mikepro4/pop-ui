@@ -770,3 +770,10 @@ test('closed, a server draws the page with it, and the page takes it over and op
     host.remove();
   }
 });
+
+test('what is left out is said in its kind’s own words', () => {
+  const store = createReadiness();
+  tell(store, need('s', { kind: 'sound', state: 'failed', reason: 'Gone!' }), need('f', { kind: 'font', state: 'failed', reason: 'Gone!' }));
+  const m = mount(h(Piece, { store, kinds: { ...KINDS, sound: { ...KINDS['sound']!, leftOut: 'The film plays without it.' } } }));
+  assert.deepEqual(m.all('.pu-readylist__reason').map((one) => one.textContent).sort(), ['Gone! Its layer is left out.', 'Gone! The film plays without it.']);
+});

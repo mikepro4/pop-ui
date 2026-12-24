@@ -32,7 +32,7 @@ export type BarRow = {
   hidden?: boolean;
   actions?: ReactNode;
 };
-export type GroupRow = { kind: 'group'; id: string; name: string; depth?: number; open: boolean };
+export type GroupRow = { kind: 'group'; id: string; name: string; icon?: ReactNode; depth?: number; open: boolean };
 
 export type TimelineRow = TrackRow | BarRow | GroupRow;
 

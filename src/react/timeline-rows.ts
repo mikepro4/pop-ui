@@ -221,7 +221,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
           timeGlyph('twist'),
         )
       : h('span', { className: 'pu-timeline__twist', 'data-empty': '', 'aria-hidden': true });
-  const icon = row.kind === 'bar' && row.icon ? h('span', { className: 'pu-timeline__icon', 'data-pu-kind-hue': hueOf(row), 'aria-hidden': true }, row.icon) : null;
+  const icon = row.kind !== 'track' && row.icon ? h('span', { className: 'pu-timeline__icon', 'data-pu-kind-hue': row.kind === 'bar' ? hueOf(row) : 'group', 'aria-hidden': true }, row.icon) : null;
   const before = track ? tl.keyBefore(track.id) : null;
   const after = track ? tl.keyAfter(track.id) : null;
   const diamondMenu: MenuEntry[] | undefined = track

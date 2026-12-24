@@ -70,6 +70,9 @@ export type TilesProps = Controlled<string> &
     ratio?: number;
     /** Rest previews: onInput on rest or focus, onCancel on leaving without a press. */
     preview?: boolean;
+    /** The name and the sentence shown over a tile that is rested on. false where they are told elsewhere: a reader still hears
+     *  the sentence. */
+    hint?: boolean;
     /** Tiles still coming: drawn as that many skeleton tiles. */
     loading?: number;
     ref?: Ref<HTMLDivElement>;
@@ -136,7 +139,7 @@ export function columnsOf(grid: HTMLElement, count: number): number {
 }
 
 export function Tiles(props: TilesProps): JSX.Element {
-  const { items, label, columns, ratio, preview = false, loading, ref } = props;
+  const { items, label, columns, ratio, preview = false, hint = true, loading, ref } = props;
   const id = useId();
   const [own, setOwn] = useState(props.defaultValue ?? '');
   // Drawn, and begun from: the value given, or inside <HoldCommits> a commit of ours the application has not applied
@@ -460,7 +463,7 @@ export function Tiles(props: TilesProps): JSX.Element {
           createElement('span', { className: 'pu-tiles__name' }, item.name),
           aboutId ? createElement('span', { id: aboutId, hidden: true }, [reason, item.about].filter(Boolean).join('. ')) : null,
         );
-        return createElement(Tooltip, { key: item.id, label: item.name, ...(reason || item.about ? { more: reason ?? item.about } : {}), kind: 'label', children: tile });
+        return createElement(Tooltip, { key: item.id, label: item.name, ...(reason || item.about ? { more: reason ?? item.about } : {}), kind: 'label', ...(hint ? {} : { open: false }), children: tile });
       });
 
   return createElement(
