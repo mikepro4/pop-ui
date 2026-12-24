@@ -715,6 +715,10 @@ export const TOKENS = [
   '--pu-tiles-cols',
   '--pu-plate-step',
   '--pu-plate-hairline',
+  '--pu-plate-at-rest',
+  '--pu-plate-at-hover',
+  '--pu-plate-at-press',
+  '--pu-plate-at-off',
   '--pu-styletiles-ground',
   '--pu-styletiles-ratio',
   '--pu-styletiles-room',
@@ -883,10 +887,6 @@ export const TOKENS = [
   '--pu-selection-across',
   '--pu-selection-down',
   '--pu-turn-from',
-  '--pu-plate-at-rest',
-  '--pu-plate-at-hover',
-  '--pu-plate-at-press',
-  '--pu-plate-at-off',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

@@ -41,6 +41,7 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
     'With `em`, the words’ size in px, lengths are shown and typed in px and kept in ems; without it they are in ems. A glow has no offset: its row is dimmed.',
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
+    'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger.',
     'Two of a kind are told apart by their number, from the top: “Outer 2”.',
   ],
   states: [

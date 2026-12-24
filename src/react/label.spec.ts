@@ -92,6 +92,7 @@ export function iconByName(name: string): ReactNode;`,
   ],
   touch: [
     'The same component; as a button or a link its target grows to 44 px while the drawn plate keeps its size.',
+    'A finger hovers nothing: held, it shows the pressed state, and let go, the look at rest.',
     'Nothing needs hover: a reason for being off is in its description.',
   ],
   a11y: {

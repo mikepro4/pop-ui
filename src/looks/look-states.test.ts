@@ -2,6 +2,7 @@
 // for a page put each state's own values, and nothing else, on that state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { lookVars } from './look-css.ts';
 import { readable } from './look-sums.ts';
 import { lookIn, lookStatesCss, readLookStates, stateVars, type LookStates } from './look-states.ts';
@@ -91,7 +92,7 @@ test('written for a page: a rule for each state with something of its own, holdi
   assert.match(off, /--pu-plate-shadow: none;/);
   assert.ok(!off.includes('opacity'), 'it dims by itself until it has a fill of its own');
   assert.match(lookStatesCss({ rest: REST, off: { fills: [ROSE] } }, '#ffffff'), /\.look:is\(:disabled, \[aria-disabled="true"\]\) \{\n {2}--pu-plate-fills: [^\n]+\n {2}opacity: 1;\n\}\n$/);
-  assert.ok(lookStatesCss({ rest: REST }, '#ffffff', 'buy').endsWith(css.slice(css.indexOf('@media (forced-colors'), css.lastIndexOf('.buy:is(button, a):hover')).trimEnd() + '\n'), 'nothing more with no state');
+  assert.ok(lookStatesCss({ rest: REST }, '#ffffff', 'buy').endsWith(css.slice(css.indexOf('@media (forced-colors'), css.lastIndexOf('@media (hover: hover)')).trimEnd() + '\n'), 'nothing more with no state');
 });
 
 test('in one style, for a Label: what differs has a value for each state, all else is as at rest', () => {
@@ -103,4 +104,14 @@ test('in one style, for a Label: what differs has a value for each state, all el
   assert.deepEqual([vars['--pu-plate-hover'], vars.opacity], ['transparent', undefined]);
   assert.equal(stateVars({ rest: REST, off: { fills: [ROSE] } }).opacity, 1);
   assert.deepEqual(stateVars({ rest: REST }, '#ffffff'), rest);
+});
+
+test('under a finger nothing is hovered: every such rule, of the sheet and of a page, is for a pointer that can rest', () => {
+  const sheet = readFileSync(new URL('../styles/components/plate.css', import.meta.url), 'utf8');
+  for (const [css, count] of [[sheet, 2], [lookStatesCss(STATES, '#ffffff', 'buy'), 2]] as const) {
+    assert.equal(css.match(/:hover/g)!.length, count);
+    assert.equal(css.match(/@media \(hover: hover\) \{\s+[^{}]+:hover[^{}]+\{/g)?.length, count);
+    // Pressed, it is another rule, and stands under no such condition.
+    assert.match(css, /\n(?: {2})?\.[\w-]+:is\(button, a\):active/);
+  }
 });

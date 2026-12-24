@@ -4,9 +4,6 @@
  * LookTiles is StyleTiles (style-tiles.css) with looks in it: a look made for a light ground stands on white, in both
  * themes, and any other on the near-black of every style.
  *
- * A plate whose look has states holds, in each property that differs, a value for every one of them (stateVars): the one
- * whose mark is `initial` is read, and an empty mark leaves its value out.
- *
  * ShadowList: a list of items (lists.css), each led by its colour (a true circle: filled for a shadow outside, a ring for
  * one inside); Add under it, and the chosen shadow's values under that.
  *
@@ -16,29 +13,6 @@
  */
 
 @layer pop-ui.components {
-  .pu-plate {
-    --pu-plate-at-rest: initial;
-    --pu-plate-at-hover: ;
-    --pu-plate-at-press: ;
-    --pu-plate-at-off: ;
-  }
-
-  .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
-    --pu-plate-at-rest: ;
-    --pu-plate-at-hover: initial;
-  }
-
-  .pu-plate:is(button, a):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
-    --pu-plate-at-rest: ;
-    --pu-plate-at-hover: ;
-    --pu-plate-at-press: initial;
-  }
-
-  .pu-plate:is(:disabled, [aria-disabled="true"]) {
-    --pu-plate-at-rest: ;
-    --pu-plate-at-off: initial;
-  }
-
   .pu-styletiles .pu-tiles__picture:not(.pu-skeleton):has(.pu-looktiles__look[data-ground="light"]) {
     background: var(--pu-looks-light);
     color-scheme: light;
@@ -57,6 +31,8 @@
 
     min-width: 0;
     container: pu-shadowlist / inline-size;
+    /* What it asks for where a place is as wide as what stands in it: a container by itself asks for nothing. */
+    contain-intrinsic-inline-size: calc(var(--pu-type-field) * 20);
     font-size: var(--pu-type-field);
   }
 

@@ -93,7 +93,7 @@ const { states, fault } = readLookStates(localStorage.getItem('button'));`,
     'None of its own: it is data.',
   ],
   touch: [
-    'In the rules it writes, nothing is hovered under a finger that has let go: a browser may hold :hover on what was tapped last, as it does for any button.',
+    'Nothing is hovered under a finger, in Label and in the rules it writes (hover: hover): a tap shows the pressed state while it is held, and then the look at rest.',
   ],
   a11y: {
     role: 'None: data.',
