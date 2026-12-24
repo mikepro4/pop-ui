@@ -86,11 +86,14 @@ const FIVE: TimelineGroup[] = Array.from({ length: 5 }, (_, i) => group(`g${i}`,
 /** `follows`: the application draws what the inputs say, as an editor does. */
 type More = Partial<Omit<TimelineProps, 'onGroupCommit'>> & { still?: boolean };
 function scene({ still = false, ...more }: More = {}, rows0: readonly TimelineRow[] = MANY, follows = true) {
-  const log = { inputs: [] as GroupMove[], commits: [] as Commit<GroupMove>[], cancels: [] as GroupMove[], open: [] as [string, boolean][], rows: rows0, times: 0 };
+  const log = { inputs: [] as GroupMove[], commits: [] as Commit<GroupMove>[], cancels: [] as GroupMove[], open: [] as [string, boolean][], rows: rows0, times: 0, set: (_: (rows: readonly TimelineRow[]) => readonly TimelineRow[]): void => {}, show: (_: More): void => {} };
   function Scene() {
     const [rows, setRows] = useState(rows0);
     const [selected, setSelected] = useState<string[]>([]);
+    const [own, setOwn] = useState<More>({});
     log.rows = rows;
+    log.set = (next) => act(() => setRows(next));
+    log.show = (next) => act(() => setOwn(next));
     const put = (move: GroupMove): void =>
       setRows((now) => {
         const to = new Map(move.bars.map((one) => [one.row, one]));
@@ -112,6 +115,7 @@ function scene({ still = false, ...more }: More = {}, rows0: readonly TimelineRo
       ...(still ? {} : { onGroupCommit: (c: Commit<GroupMove>) => (log.commits.push(c), put(c.value)) }),
       onGroupCancel: (from) => (log.cancels.push(from), follows && put(from)),
       ...more,
+      ...own,
       children: [h(Timeline.Ruler, { key: 'r' }), h(Timeline.Playhead, { key: 'p' })],
     });
   }
@@ -237,4 +241,62 @@ test('a finger chooses a group with a tap and moves it after that; without onGro
   await hold(groupEl(still.m, 'g1'), xAt(1), xAt(1.5));
   await letGo(xAt(1.5));
   assert.deepEqual([still.log.inputs.length, groupEl(still.m, 'g1').hasAttribute('data-chosen')], [0, true]);
+});
+
+test('what is taken away while a group is moved is in no input, commit or `from` after that; the group gone, it is a cancel', async () => {
+  const LAYERS: readonly TimelineRow[] = [bar('a', 1, 2), track('fade', [1, 1.5], { depth: 1 }), bar('b', 1, 2), track('rise', [1, 1.5], { depth: 1 })];
+  const those = { groups: [group('g', 1, ['a', 'b'])] };
+  const less = (rows: readonly TimelineRow[]): TimelineRow[] =>
+    rows.filter((row) => row.id !== 'b' && row.id !== 'rise').map((row) => (row.kind === 'track' ? { ...row, keys: row.keys.filter((one) => one.id !== 'fade0') } : row));
+  const says = (move: GroupMove): unknown => [move.bars.map((one) => one.row), move.keys.map((one) => one.key)];
+  for (const last of [true, false]) {
+    const { m, log } = scene(those, LAYERS);
+    await hold(groupEl(m, 'g'), xAt(1), xAt(1.5));
+    log.set(less);
+    const told = log.inputs.length;
+    if (last) await hold(dom.document.body, xAt(1.5), xAt(2));
+    await letGo(xAt(last ? 2 : 1.5));
+    for (const move of [...log.inputs.slice(told), log.commits[0]!.value, log.commits[0]!.from]) assert.deepEqual(says(move), [['a'], ['fade1']]);
+    assert.deepEqual(log.rows.map((row) => row.id), ['a', 'fade']);
+    cleanup();
+  }
+  // By the arrows.
+  const { m, log } = scene(those, LAYERS);
+  await act(async () => groupEl(m, 'g').focus());
+  await act(async () => key(groupEl(m, 'g'), 'keydown', 'ArrowRight'));
+  log.set(less);
+  await act(async () => key(groupEl(m, 'g'), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(groupEl(m, 'g'), 'keyup', 'ArrowRight'));
+  assert.deepEqual([says(log.commits[0]!.value), says(log.commits[0]!.from)], [[['a'], ['fade1']], [['a'], ['fade1']]]);
+  cleanup();
+
+  const gone = scene(those, LAYERS);
+  await hold(groupEl(gone.m, 'g'), xAt(1), xAt(1.5));
+  gone.log.show({ groups: [] });
+  await letGo(xAt(1.5));
+  assert.deepEqual([gone.log.commits.length, gone.log.cancels.length], [0, 1]);
+});
+
+test('Tab still comes to the rows when what had the keyboard is folded away: into its group, or into a folder', async () => {
+  const stops = (m: M): (string | null)[] => m.all<HTMLElement>('.pu-timeline__rows [tabindex="0"], [role="treegrid"] [tabindex="0"]').map((one) => one.getAttribute('data-pu-name') ?? one.getAttribute('data-pu-bar'));
+  const { m, log } = scene({ rowsBy: 'layer' });
+  const on = m.find<HTMLElement>('[data-pu-bar="l3"]')!;
+  await act(async () => pointer(on, 'pointerdown', xAt(0.5)));
+  await letGo(xAt(0.5));
+  assert.deepEqual([...new Set(stops(m))], ['l3']);
+  log.show({ rowsBy: 'moment' });
+  assert.deepEqual([...new Set(stops(m))], ['g0']);
+  // Unfolded it is the layer's again; folded, the group's.
+  await act(async () => twist(m, 'g0').click());
+  assert.deepEqual([...new Set(stops(m))], ['l3']);
+  await act(async () => twist(m, 'g0').click());
+  assert.deepEqual([...new Set(stops(m))], ['g0']);
+  cleanup();
+  const inFolder = (open: boolean): TimelineRow[] => [bar('first', 0, 1), { kind: 'group', id: 'words', name: 'Words', open }, bar('one', 0, 1, { depth: 1 })];
+  const f = scene({ rowsBy: 'layer' }, inFolder(true));
+  await act(async () => f.m.find<HTMLElement>('[data-pu-name="one"]')!.focus());
+  await act(async () => pointer(f.m.find('[data-pu-bar="one"]')!, 'pointerdown', xAt(0.5)));
+  await letGo(xAt(0.5));
+  f.log.set(() => inFolder(false));
+  assert.deepEqual([...new Set(stops(f.m))], ['words']);
 });

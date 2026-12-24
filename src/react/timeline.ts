@@ -835,7 +835,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // -------------------------------------------------------------------------------------- focus, the grid's one stop
   const [focusId, setFocusId] = useState<string | null>(null);
   const firstStop = shown[0] ? `name:${shown[0].row.id}` : null;
-  const stop = focusId && (focusId.startsWith('key:') ? keyIndex.has(focusId.slice(4)) : rowIndex.has(focusId.slice(focusId.indexOf(':') + 1))) ? focusId : firstStop;
+  /** A stop as it can be come to: itself; the name of the group, the folder or the bar it is folded away in; null where its
+   *  row has gone. (With a part in the rows' place, that part draws its keys.) */
+  const reached = (id: string): string | null => {
+    const value = id.slice(id.indexOf(':') + 1);
+    const row = id.startsWith('key:') ? keyIndex.get(value)?.row.id : value;
+    if (row === undefined || !rowIndex.has(row)) return null;
+    if (bare || parted || shown.some((s) => s.row.id === row)) return id;
+    let i = rows.findIndex((r) => r.id === row);
+    let depth = rows[i]!.depth ?? 0;
+    for (i -= 1; i >= 0; i -= 1) {
+      const over = rows[i]!;
+      if ((over.depth ?? 0) >= depth) continue;
+      depth = over.depth ?? 0;
+      if (shown.some((s) => s.row.id === over.id)) return `name:${over.id}`;
+    }
+    return null;
+  };
+  const stop = (focusId && reached(focusId)) ?? firstStop;
   const focusItem = (id: string): void => {
     setFocusId(id);
     const doc = root.current?.ownerDocument;
@@ -934,6 +951,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (!near) return;
       id = `name:${near.row.id}`;
     }
+    id = reached(id) ?? id;
     setFocusId(id);
     itemElement(id)?.focus({ preventScroll: true });
   };
@@ -1156,6 +1174,21 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     drawKeys(null);
     const now = byMomentNow.current?.get(id);
     if (now) drawGroup(now, moveGathered(now, 0, fps, length), el);
+  };
+  const isBar = (id: string): boolean => rowIndex.get(id)?.kind === 'bar';
+  const isKeyOf = (row: string, key: string): boolean => rowIndex.has(row) && keyNow(key)?.row.id === row;
+  /** A group as its gesture found it, without the layers and the keys that have been taken away since. */
+  const present = (g: Gathered): Gathered => ({
+    ...g,
+    spanning: g.spanning.filter((bar) => isBar(bar.id)),
+    moving: { bars: g.moving.bars.filter((bar) => isBar(bar.id)), tracks: g.moving.tracks.map((track) => ({ ...track, keys: track.keys.filter((key) => isKeyOf(track.id, key.id)) })) },
+  });
+  /** A move as it is committed: of what is still there. Null where there is nothing to commit: it is where it was, or the
+   *  group has gone, or all that was in it. */
+  const landing = (move: GroupMove | null): GroupMove | null => {
+    if (!move || Math.abs(move.by) < 1e-9 || !byMomentNow.current?.has(move.group)) return null;
+    const [bars, keys] = [move.bars.filter((bar) => isBar(bar.row)), move.keys.filter((key) => isKeyOf(key.row, key.key))];
+    return bars.length || keys.length ? { ...move, bars, keys } : null;
   };
   const byMomentNow = useRef(gathered);
   byMomentNow.current = gathered;
@@ -1470,7 +1503,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             // Held to anything but what goes with it.
             const own = [from.group.id, ...from.bars.map((bar) => bar.id), ...from.moving.tracks.flatMap((track) => track.keys.map((key) => key.id))];
             const s = landAt(from.from + at.dx / p, at, 'bar', g.targets, new Set(own));
-            const move = moveGathered(from, s.t - from.from, fps, length);
+            if (!byMomentNow.current?.has(from.group.id)) return;
+            const move = moveGathered(present(from), s.t - from.from, fps, length);
             g.move = move;
             drawGroup(from, move, g.el);
             drawKeys(move.keys);
@@ -1555,13 +1589,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               return;
             }
             clearGroupDrag(g);
-            const back = moveGathered(from, 0, fps, length);
-            if (!move || Math.abs(move.by) < 1e-9) {
+            const back = moveGathered(present(from), 0, fps, length);
+            const value = landing(move);
+            if (!value) {
               if (g.sent) p.onGroupCancel?.(back, at.gesture);
               return;
             }
-            p.onGroupCommit?.({ value: move, from: back, gesture: at.gesture, label: words.moveGroup });
-            sayBar(words.moveGroup, spanOf(from, move).from);
+            p.onGroupCommit?.({ value, from: back, gesture: at.gesture, label: words.moveGroup });
+            sayBar(words.moveGroup, spanOf(present(from), value).from);
             return;
           }
           if (g.kind === 'marquee') {
@@ -1610,7 +1645,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           }
           if (g.kind === 'group') {
             clearGroupDrag(g);
-            if (g.sent) p.onGroupCancel?.(moveGathered(g.gathered, 0, fps, length), id);
+            if (g.sent) p.onGroupCancel?.(moveGathered(present(g.gathered), 0, fps, length), id);
             return;
           }
           drawMarquee(null);
@@ -2314,7 +2349,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     n.by += by;
     if (group && groupEl) {
       const from = n.group?.gathered ?? group;
-      const move = moveGathered(from, n.by, fps, length);
+      const move = moveGathered(present(from), n.by, fps, length);
       n.by = move.by;
       n.group = { gathered: from, move, el: groupEl };
       drawGroup(from, move, groupEl);
@@ -2362,11 +2397,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (n.group) {
       const { gathered: from, move, el } = n.group;
       settleGroup(from.group.id, el);
-      const back = moveGathered(from, 0, fps, length);
-      if (Math.abs(move.by) < 1e-9) p.onGroupCancel?.(back, n.gesture);
+      const back = moveGathered(present(from), 0, fps, length);
+      const value = landing(move);
+      if (!value) p.onGroupCancel?.(back, n.gesture);
       else {
-        p.onGroupCommit?.({ value: move, from: back, gesture: n.gesture, label: words.moveGroup });
-        sayBar(words.moveGroup, spanOf(from, move).from);
+        p.onGroupCommit?.({ value, from: back, gesture: n.gesture, label: words.moveGroup });
+        sayBar(words.moveGroup, spanOf(present(from), value).from);
       }
       return;
     }
