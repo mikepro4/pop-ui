@@ -170,9 +170,9 @@ export type TimelineProps = {
 };
 
 /**
- * The line under the rows. Its name stands in the names' column; what is in its lane is yours, and so is every press on it:
- * second `t` stands at `calc(var(--pu-timeline-inset) + var(--pu-timeline-pps) * t)` from the lane's left. It is as tall as a
- * row, or as what you put in it.
+ * The line under the rows. Its name stands in the names' column; what is in its lane is yours, and so is every press on it and
+ * every key pressed in it. Second `t` stands at `calc(var(--pu-timeline-inset) + var(--pu-timeline-pps) * t)` from the lane's
+ * left. It is as tall as a row, or as what you put in it.
  */
 export type TimelineFoot = { name: string; icon?: ReactNode; lane: ReactNode };
 
@@ -2140,8 +2140,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
-    // Keys typed in what the timeline opened (a menu, the popover) are theirs: React carries them up from the portal.
-    if (event.defaultPrevented || isField(target)) return;
+    // Keys typed in what the timeline opened (a menu, the popover) are theirs: React carries them up from the portal. Those
+    // pressed in the line under the rows are the application's.
+    if (event.defaultPrevented || isField(target) || target.closest('.pu-timeline__foot')) return;
     // Any other key than the held arrow (but a modifier on its own) ends the nudge first, as its release would.
     if (nudging.current && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && !['Shift', 'Alt', 'Meta', 'Control'].includes(event.key)) endNudge();
     const el = root.current;

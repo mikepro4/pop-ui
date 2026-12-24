@@ -172,6 +172,8 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
         owned.handlers.onPointerLeave(event);
         setHot(false);
+        // It may leave by a control of its own.
+        setOnOwn(false);
       },
       onFocus: (event: { target: EventTarget; currentTarget: EventTarget }) => {
         if (event.target !== event.currentTarget) return;

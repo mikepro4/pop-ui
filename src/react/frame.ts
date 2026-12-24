@@ -57,10 +57,11 @@ export type FrameProps = {
   onView?(view: View): void;
   /** A press or a double press on the picture where no handle is, in shares of the picture. */
   onPicture?(at: { x: number; y: number }, how: 'press' | 'double', mods: Mods): void;
-  /** A drag on the picture where no handle is: at most once a frame. Two fingers are still the view's. */
-  onPictureDrag?(drag: PictureDrag): void;
-  /** It is let go. */
-  onPictureDragEnd?(drag: PictureDrag): void;
+  /** A drag on the picture where no handle is: at most once a frame. Two fingers are still the view's, and a hold that opened
+   *  a menu is the menu's however it goes on. */
+  onPictureDragInput?(drag: PictureDrag): void;
+  /** It is let go: once a drag, with where it came to. */
+  onPictureDragCommit?(drag: PictureDrag): void;
   /** Esc, or two fingers for the view: nothing else is told of that drag. */
   onPictureDragCancel?(gesture: string): void;
   /** The exact numbers the handles move. */
@@ -289,7 +290,8 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
   });
 
   // A drag where no handle is, and no text being typed over the picture. Its places are read through the view as it is then.
-  const onGround = useRef(false);
+  // The pointer that went down there, or null.
+  const onGround = useRef<number | null>(null);
   const from = useRef<{ x: number; y: number } | null>(null);
   const dragAt = (d: DragAt): PictureDrag => {
     const { view: v, size: s } = latest.current;
@@ -298,20 +300,21 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     return { from: from.current, at: toShares(d), mods: { shift: d.shiftKey, alt: d.altKey, meta: d.metaKey }, gesture: d.gesture };
   };
   const pictureDrag = usePointerDrag<HTMLDivElement>({
-    disabled: off || !(props.onPictureDrag || props.onPictureDragEnd),
-    accept: () => onGround.current && !fingers.current,
+    disabled: off || !(props.onPictureDragInput || props.onPictureDragCommit),
+    // A press whose hold was answered (a menu is open under the finger) is that and no more, as in `onPicture`.
+    accept: () => onGround.current !== null && !wasAnswered(onGround.current) && !fingers.current,
     onStart: () => {
       from.current = null;
       pressed.current = null;
     },
-    onMove: (d) => latest.current.props.onPictureDrag?.(dragAt(d)),
-    onEnd: (d, moved) => void (moved && latest.current.props.onPictureDragEnd?.(dragAt(d))),
+    onMove: (d) => latest.current.props.onPictureDragInput?.(dragAt(d)),
+    onEnd: (d, moved) => void (moved && latest.current.props.onPictureDragCommit?.(dragAt(d))),
     onCancel: (gesture) => latest.current.props.onPictureDragCancel?.(gesture),
   });
   const boxRef = useMemo(() => joinRefs<HTMLDivElement | null>(box, pictureDrag.ref), [pictureDrag.ref]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    onGround.current = empty(event.target) && !typedFieldAt(event.target as Element);
+    onGround.current = empty(event.target) && !typedFieldAt(event.target as Element) ? event.pointerId : null;
     lastType.current = event.pointerType;
     hold.handlers.onPointerDown(event);
     if (event.button !== 0 || !empty(event.target) || !event.isPrimary) return;

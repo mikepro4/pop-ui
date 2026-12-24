@@ -1,7 +1,7 @@
 // What Frame tells of its picture besides a press: a drag where no handle is, in shares of the picture, its end and what
 // gives it up; and a frame with no head of its own.
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { cleanup, mount, sizeAll } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,8 +23,8 @@ function open(more: Partial<FrameProps> = {}) {
     h(Frame, {
       title: 'Glow',
       onPicture: (_at, how) => void told.push(how),
-      onPictureDrag: ({ from, at, mods }) => void told.push(`${from.x},${from.y} to ${at.x},${at.y}${mods.shift ? ' ⇧' : ''}`),
-      onPictureDragEnd: ({ at }) => void told.push(`end ${at.x},${at.y}`),
+      onPictureDragInput: ({ from, at, mods }) => void told.push(`${from.x},${from.y} to ${at.x},${at.y}${mods.shift ? ' ⇧' : ''}`),
+      onPictureDragCommit: ({ at }) => void told.push(`end ${at.x},${at.y}`),
       onPictureDragCancel: () => void told.push('cancel'),
       children: [
         h(Handle, { key: 'h', kind: 'point', label: 'Light', x: 0.5, y: 0.5, onInput() {}, onCommit() {} }),
@@ -71,6 +71,23 @@ test('a drag of a handle, or in words being typed over the picture, is none of t
   await off.drag(off.picture, [200]);
   await off.up(off.picture, 200);
   assert.deepEqual(off.told, []);
+});
+
+test('a finger held still opens the menu, and slid on from there it draws no drag under it', async () => {
+  const { m, told, picture } = open({ menu: [{ id: 'reset', label: 'Reset', onSelect() {} }] });
+  const finger = (type: string, x: number): Promise<void> => act(async () => (pointer(picture, type, x, { y: 100, pointerType: 'touch' }), frame()));
+  await finger('pointerdown', 100);
+  await wait(470);
+  assert.equal(m.all('[role="menu"]').length, 1);
+  await finger('pointermove', 130);
+  await finger('pointerup', 130);
+  assert.deepEqual(told, []);
+  cleanup();
+  const free = open({ menu: [{ id: 'reset', label: 'Reset', onSelect() {} }] });
+  await act(async () => pointer(free.picture, 'pointerdown', 100, { y: 100, pointerType: 'touch' }));
+  await act(async () => (pointer(free.picture, 'pointermove', 200, { y: 100, pointerType: 'touch' }), frame()));
+  await act(async () => pointer(free.picture, 'pointerup', 200, { y: 100, pointerType: 'touch' }));
+  assert.deepEqual(free.told, ['0.25,0.5 to 0.5,0.5', 'end 0.5,0.5'], 'the same finger, not held first, drags');
 });
 
 test('with no head, the title is its name all the same', () => {

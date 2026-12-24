@@ -1535,6 +1535,26 @@ test('a line of your own under the rows: its name in the names’ column, its la
   assert.deepEqual(log, ['pressed']);
 });
 
+test('a key pressed in the line of your own is yours: it deletes, moves and lets go of nothing of the timeline’s', async () => {
+  const log: string[] = [];
+  const heard: string[] = [];
+  const foot = { name: 'Voice', lane: h('button', { id: 'line', onKeyDown: (event: { key: string }) => void heard.push(event.key) }, 'Hello') };
+  const m = mount(h(Timeline, { length: 4, fps: FPS, time: 1, rows: ROWS, defaultSelected: ['a'], onTime: () => void log.push('time'), onSelect: () => void log.push('select'), onKeysCommit: () => void log.push('keys'), foot }));
+  const line = m.find('#line')!;
+  await act(async () => line.focus());
+  const keys = ['Delete', 'Backspace', 'Escape', 'ArrowRight', 'ArrowDown', 'Home'];
+  const kept = [];
+  for (const name of keys) {
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name });
+    await act(async () => void line.dispatchEvent(event));
+    await act(async () => key(line, 'keyup', name));
+    kept.push(event.defaultPrevented);
+  }
+  assert.deepEqual([log, heard, kept], [[], keys, keys.map(() => false)]);
+  await act(async () => key(m.find('[data-pu-name="opacity"]')!, 'keydown', 'Delete'));
+  assert.deepEqual(log, ['keys'], 'anywhere else in it Delete is the timeline’s');
+});
+
 test('the sign that opens a row is a finger’s target of its own, from the row’s start on, and the sign stays as small as it is', () => {
   const blocks = loadSheets().flatMap((s) => s.blocks).filter((b) => b.file === 'components/timeline.css');
   const value = (prelude: string, prop: string) => blocks.find((b) => b.prelude === prelude)?.decls.find((d) => d.prop === prop)?.value;

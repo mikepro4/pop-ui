@@ -209,11 +209,11 @@ A prerelease of everything below is tagged `v0.2.0-rc.6`, its package attached t
 - What an editor built on these parts had to work round (draft, after `v0.2.0-rc.6`; every new prop is optional):
   - `Timeline` takes `foldButton={false}`, where what it stands in folds it, and `cornerLength={false}`, where its length is said elsewhere.
   - A `Timeline`'s `group` row takes an `icon`, as a `bar` row does.
-  - `Timeline` takes `foot` (`TimelineFoot`): a line of your own under the rows, its name in the names' column and its lane on the same seconds, for spoken words or a waveform. No press on it is the timeline's.
+  - `Timeline` takes `foot` (`TimelineFoot`): a line of your own under the rows, its name in the names' column and its lane on the same seconds, for spoken words or a waveform. No press on it and no key pressed in it is the timeline's.
   - `ScenesView` takes `names="under"`: a scene's number, name and length stand under its picture, on the tile's ground. New token: `--pu-scenes-foot`.
-  - `LibraryBrowser` takes `detailsAlone`: while one thing is large, the groups, your tools and the filters are away.
+  - `LibraryBrowser` takes `detailsAlone`: while one thing is large, the groups, your tools and the filters are away, and with them the switch of view where it stands at the end of their line.
   - `CommandPalette` takes `scope`: attributes of your own that its window, its sheet and the line it leaves carry, for a stylesheet that starts from them.
-  - `Frame` tells a drag on its picture where no handle is, in shares of the picture (`onPictureDrag`, `onPictureDragEnd`, `onPictureDragCancel`, with `PictureDrag`), and takes `head={false}`: the title is then its accessible name alone.
+  - `Frame` tells a drag on its picture where no handle is, in shares of the picture (`onPictureDragInput`, `onPictureDragCommit`, `onPictureDragCancel`, with `PictureDrag`), and takes `head={false}`: the title is then its accessible name alone.
   - `Tiles` and `StyleTiles` take `hint={false}`: no name and sentence over a tile that is rested on.
   - A `ReadinessKind` takes `leftOut`: what is said of one of that kind that could not load, in place of `messages.feedback.leftOut`.
   - A `Tab`'s `count` may be a string already written for its reader ("1,000").
@@ -223,9 +223,9 @@ A prerelease of everything below is tagged `v0.2.0-rc.6`, its package attached t
 
 - After `v0.2.0-rc.6`: the size shown over a dragged edge is whole in a `PanelGroup` that is a column: at the end's side it was a sliver with no width.
 - After `v0.2.0-rc.6`: a `Chat` docked in what has no size yet no longer throws; its edges say their sizes once there is room.
-- After `v0.2.0-rc.6`: `LibraryBrowser` with no groups and no tools has its switch of view in the search's line and not on a line of its own; the sign of a filter stands over "Nothing here" only where something is filtered; and a tile rested on tells, as a tile of `Tiles` does, what it does not say itself (a name or a line that is cut, why it cannot be added, what it is where that is not drawn), in place of the browser's own `title`.
+- After `v0.2.0-rc.6`: `LibraryBrowser` with no groups and no tools has its switch of view in the search's line and not on a line of its own (with either, it stands at the end of their line, also while a search of every kind has the groups away); the sign of a filter stands over "Nothing here" only where something is filtered; and a tile rested on tells, as a tile of `Tiles` does, what it does not say itself (a name or a line that is cut, why it cannot be added, what it is where that is not drawn), in place of the browser's own `title`.
 - After `v0.2.0-rc.6`: a flyout of `Inspector.Rail` is 280 px wide (`--pu-inspector-flyout`), so that inside it is as wide as the panel at rest, and its rows keep the names' column that the panel's do.
-- After `v0.2.0-rc.6`: under a finger, the sign that opens a `Timeline`'s row is a target of 44 px. The sign and the row are as they were.
+- After `v0.2.0-rc.6`: under a finger, the sign that opens a `Timeline`'s row is a target of 44 px, which covers the row's icon and the start of its name too: a press there opens or closes the row. The sign and the row look as they did.
 - After `v0.2.0-rc.5`: `Tiles` with a `preview` (draft): a tile that has only come under a pointer that lies still (the list scrolls, a search takes others away) is not rested on until the pointer moves; and a preview is taken back as its tile goes.
 - `useLongPress` forgets only a lift its own press made: letting go of a hold that is not its own, it no longer takes away the lift another element's long press made for the same pointer (a row lifted by its hold inside a `Panel`, whose own long press lets that hold go, could not then be carried).
 - A `Sheet` does not start its own drag while something inside it is carried: it does not move by its body when a drag inside it has already taken the pointer (a row carried after a hold), where both moved at once.
