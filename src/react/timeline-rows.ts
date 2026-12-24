@@ -227,17 +227,17 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineSha
   );
 }
 
-/** A folded row's keys, all of them, small at its foot and not pressable: a folded row still says where its keys are. */
+/** A folded row's keys, a mark for each moment that has any, small at its foot and not pressable: a folded row still says where its keys are. */
 function Summary(props: { times: readonly number[] }): JSX.Element | null {
   if (!props.times.length) return null;
   return h(
     'div',
     { className: 'pu-timeline__summary', 'aria-hidden': true },
-    props.times.map((t, i) => h('span', { key: i, className: 'pu-timeline__dot', style: { left: at(t) } as CSSProperties })),
+    props.times.map((t) => h('span', { key: t, className: 'pu-timeline__dot', style: { left: at(t) } as CSSProperties })),
   );
 }
 
-/** What a row holds beneath it while it is folded: its tracks' keys and its bars' spans. */
+/** What a row holds beneath it while it is folded: the moments its tracks have keys at, each once, and its bars' spans. */
 export type Below = { times: readonly number[]; from: number; to: number };
 
 /** The name cell: the twist, the icon in its well, the name, and for a track its value at the playhead and its diamond. */

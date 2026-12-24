@@ -608,6 +608,12 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const isOver = useContext(OverStripContext);
   const [over, setOver] = useState<HTMLElement | null>(null);
   useBrowserLayoutEffect(() => (isOver ? undefined : lane.take(setOver)), [isOver, lane.take]);
+  // The strip is told that chips stand on its cuts: the ends of its scenes then show their mark where none covers it.
+  useBrowserLayoutEffect(() => {
+    const sheet = grid.current?.closest('.pu-scenes__sheet');
+    sheet?.setAttribute('data-cuts', '');
+    return () => sheet?.removeAttribute('data-cuts');
+  }, [isOver, over]);
 
   const looks = useMemo(() => cuts.map((cut) => lookOf(places, cut.i, timed, cut.frames, fps, overlap, room)), [cuts, places, timed, fps, overlap, room]);
   const chip = (i: number): JSX.Element => {
