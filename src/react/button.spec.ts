@@ -57,16 +57,6 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
   }>;
   ref?: Ref<HTMLButtonElement>;
 };`,
-  example: `function Share({ send }: { send: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <div>
-      <Button tone="quiet" onClick={() => window.history.back()}>Cancel</Button>
-      <Button tone="chosen" loading={busy} keys="⌘ ↵" onClick={async () => { setBusy(true); await send(); setBusy(false); }}>Share</Button>
-      <Button render={<a href="/projects" />}>All projects</Button>
-    </div>
-  );
-}`,
   contract: [
     'A press runs onClick once; a press that slides off the button before release runs nothing (the browser’s click rule).',
     'Loading: the width and colours are held, the word gives way to a whole-circle spinner inside the button, the press does nothing, the button stays focusable and says aria-busy.',

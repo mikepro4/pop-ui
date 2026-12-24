@@ -47,15 +47,6 @@ export type StepsProps = {
   label?: string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `const steps: readonly WorkStep[] = [
-  { id: 'read', label: 'Read the scene', state: 'done' },
-  { id: 'ease', label: 'Eased its entrance', state: 'now' },
-  { id: 'play', label: 'Played it through', state: 'next' },
-];
-
-function Doing({ startedAt, stop }: { startedAt: number; stop: () => void }) {
-  return <Steps steps={steps} startedAt={startedAt} onStop={stop} />;
-}`,
   contract: [
     'Each step has its own state; the component draws what it is given and never advances a step itself.',
     'The seconds count from startedAt, written into the head’s text once a second by a timer outside React (one text write, no render); they go when `over` is given, and `took` stands in their place.',

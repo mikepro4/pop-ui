@@ -205,29 +205,6 @@ export type Taker = {
 
 /** A box's eight handles, clockwise from the middle of its top. */
 const HANDLES: readonly ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];`,
-  example: `type Thing = BoxThing & { colour: string };
-
-function Poster({ start }: { start: readonly Thing[] }) {
-  const [things, setThings] = useState(start);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [drawn, setDrawn] = useState<Transform | null>(null);
-  const history = useHistory({ keys: true });
-  const hit = useMemo(() => createBoxHitTest(things), [things]);
-  const place = (t: Transform) => setThings((now) => now.map((one) => ({ ...one, box: t.boxes?.[one.id] ?? one.box })));
-  return (
-    <div style={{ height: 480 }}>
-      <CanvasView label="Poster" frame={{ width: 960, height: 540 }}>
-        {things.map(({ id, box, colour }) => {
-          const { x, y, w, h, turn = 0 } = drawn?.boxes?.[id] ?? box;
-          return <div key={id} style={{ position: 'absolute', left: x, top: y, width: w, height: h, rotate: turn + 'deg', background: colour }} />;
-        })}
-        <SelectionBox turn hit={hit} selected={selected} onSelect={(ids) => setSelected(ids)}
-          onInput={(t) => setDrawn(t)} onCancel={() => setDrawn(null)}
-          onCommit={(c) => { setDrawn(null); place(c.value); history.record(c, place); }} />
-      </CanvasView>
-    </div>
-  );
-}`,
   contract: [
     'A press: hit.at(point, false, slack) with a slack of 4 screen pixels (14 under a finger) in frame units; a thing chooses it (onSelect([id], "replace")), with ⇧ toggles it in or out, with ⌘ reaches the innermost thing (deep) and, pressed again on the same spot, the one under it (hit.under); the ground chooses nothing (onSelect([], "replace")), unless ⇧ is held. A press on a chosen thing of several keeps the several for a drag; released without travel it chooses that thing alone. Choosing is never a step of history.',
     'A drag of a chosen thing, or from anywhere inside the box, moves them by whole units; a drag of a handle resizes them, the opposite side or corner held (⌥: from the middle; ⇧: keeping the proportion on a corner; a side always one axis), to no less than `minSize`. It starts after 3 px of travel (8 for a finger); ⇧ during a move holds it to one axis.',

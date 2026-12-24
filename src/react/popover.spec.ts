@@ -62,16 +62,6 @@ export type PopoverProps = {
 /** How it was closed: by Esc, by its button (or as its sheet was put away), by a press outside it, by ⇥ past its last
  *  control. */
 type Closed = 'escape' | 'button' | 'outside' | 'tab';`,
-  example: `function KeyPopover() {
-  const [value, setValue] = useState(0.4);
-  const [time, setTime] = useState(0.9);
-  return (
-    <Popover label="Key" trigger={<Button>{time.toFixed(2) + ' s'}</Button>}>
-      <ValueRow label="Value" value={value} min={0} max={1} step={0.01} resetValue={0} onInput={setValue} onCancel={setValue} onCommit={(c) => setValue(c.value)} />
-      <ValueRow label="Time" unit="s" value={time} min={0} max={12} step={0.01} resetValue={0} onInput={setTime} onCancel={setTime} onCommit={(c) => setTime(c.value)} />
-    </Popover>
-  );
-}`,
   contract: [
     'Opening moves focus to initialFocus (its first control by default); closing returns it to the trigger, or to what had it when opened at an anchor. As a sheet it does not by itself put focus in a text field, which would raise the keyboard: the title has it then.',
     'Non-modal (default): role dialog without aria-modal; ⇥ moves through its controls and, past the last, closes it and goes on from the trigger; a press outside closes it without moving focus, and with `stays` leaves it open.',

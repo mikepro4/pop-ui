@@ -116,17 +116,6 @@ type DialogWays = {
     draw(sheet: boolean): ReactNode;
   };
 };`,
-  example: `function DeletePiece({ onDelete }: { onDelete: () => Promise<void> }) {
-  const [ask, confirmation] = useConfirm();
-  return (
-    <>
-      <Button tone="danger" onClick={async () => {
-        if (await ask({ title: 'Delete “Spring launch”?', text: 'It goes from every project and cannot be brought back.', confirm: 'Delete', danger: true })) await onDelete();
-      }}>Delete</Button>
-      {confirmation}
-    </>
-  );
-}`,
   contract: [
     'Modal: role dialog (or alertdialog) with aria-modal; while open everything else is inert and cannot be scrolled (the layer stack); focus moves in (initialFocus, else the surface) and ⇥ is held inside; closing returns focus to what had it when it opened or, with that gone, to the nearest thing left that can take it.',
     'Esc closes it as the top layer (onClose("esc")) when dismissible; a press that starts and ends on the scrim closes it (onClose("scrim")); a drag that starts inside and ends on the scrim does not. The close button and a pull down on its sheet are onClose("close").',

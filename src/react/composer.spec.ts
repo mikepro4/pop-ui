@@ -125,17 +125,6 @@ export type ComposerProps = (Controlled<string> | {
   /** The field. */
   ref?: Ref<HTMLTextAreaElement>;
 };`,
-  example: `function Ask({ onSend, working, onStop }: { onSend: (message: ComposerSend) => void; working: boolean; onStop: () => void }) {
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<readonly Attachment[]>([]);
-  return (
-    <Composer value={text} onChange={setText} attachments={files} working={working} onStop={onStop}
-      draftKey="chat:draft" placeholder="Say what to change"
-      onRemoveAttachment={(id) => setFiles((all) => all.filter((f) => f.id !== id))}
-      onFiles={(dropped) => setFiles((all) => [...all, ...dropped.map((f) => ({ id: f.name, label: f.name }))])}
-      onSend={(message) => { onSend(message); setText(''); setFiles([]); }} />
-  );
-}`,
   contract: [
     'Controlled first: value and onChange, or defaultValue. The Composer never clears itself on send in the controlled form (the consumer sets the value); uncontrolled, it clears after onSend. Answer onSend with false, or a promise of it, and the text is in the field again.',
     '↵ sends; ⇧ ↵ is a new line; ⌘ ↵ sends too, under a finger as well, where ↵ makes a line; ↵ while an input method is composing (event.isComposing) does nothing but finish the word. A text of only spaces with no attachments sends nothing.',

@@ -62,16 +62,6 @@ export type TabBarProps = {
   className?: string;
   ref?: Ref<HTMLElement>;
 };`,
-  example: `function Places({ go }: { go: (id: string) => void }) {
-  const [at, setAt] = useState<string | null>('home');
-  return (
-    <TabBar value={at} onSelect={(id) => { setAt(id); go(id); }} items={[
-      { id: 'home', label: 'Home', icon: HomeIcon },
-      { id: 'projects', label: 'Projects', icon: FolderIcon },
-      { id: 'inbox', label: 'Inbox', icon: BellIcon, badge: 3 },
-    ]} />
-  );
-}`,
   contract: [
     'A press on an item calls onSelect(id); what it means (go to a place, open or close a sheet) is yours. Pressing the open item again calls it too: lower its sheet then.',
     'An item with href is a link with aria-current="page" when chosen; followed by the browser unless onSelect prevents the event’s default; a press with ⌘, ⇧ or the middle button is the browser’s alone. An item with controls is a button with aria-expanded and aria-controls the sheet.',

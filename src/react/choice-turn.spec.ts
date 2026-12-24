@@ -49,15 +49,6 @@ export type ChoiceTurnProps = {
    *  that comes later goes under those that stand, and moves none of them. */
   loading?: number;
 };`,
-  example: `function Grounds({ options, show }: { options: readonly RestOption[]; show: (id: string | null) => void }) {
-  const [kept, setKept] = useState<string | null>(null);
-  return (
-    <ChoiceTurn text="Three grounds in your colours. Rest on one to see it; press to keep it." options={options}
-      note="8 made, 5 thrown away, 3 shown" kept={kept}
-      onPreview={(o) => show(o ? o.id : kept)} onKeep={(o) => { setKept(o.id); show(o.id); }}
-      onUnkeep={() => { setKept(null); show(null); }} />
-  );
-}`,
   contract: [
     'Everything of RestOptions holds: rest (pointer or focus) on an option calls onPreview(option) at once; leaving the set calls onPreview(null); a press calls onKeep(option), and one on the option already kept nothing; Undo this calls onUnkeep.',
     'Keeping is one step of the consumer’s history; the component never applies anything. A second keep of another option is another step.',

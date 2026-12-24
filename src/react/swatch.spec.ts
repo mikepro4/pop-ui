@@ -53,15 +53,6 @@ export type SwatchProps = {
     linked: boolean;
   }>;
 };`,
-  example: `function Choices({ colours, chosen, choose }: { colours: readonly PaletteColour[]; chosen: string | null; choose: (id: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Ground">
-      {colours.map((c) => (
-        <Swatch key={c.id} kind="radio" shape="circle" value={c.value} label={c.name} chosen={c.id === chosen} onPress={() => choose(c.id)} />
-      ))}
-    </div>
-  );
-}`,
   contract: [
     'It draws a colour and says it: `label` is its accessible name, the palette’s name when it has one, else its code: give the one or the other. With `mixed` its name is messages.mixed.',
     'Without onPress it is an image (role img) and takes no focus; with it a button, or a radio when kind is radio, whose press calls onPress once. In a radiogroup the swatches share one tab stop, and the arrows move the focus and choose nothing.',

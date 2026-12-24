@@ -63,14 +63,6 @@ type TooltipLine = string | {
   keys?: string;
   otherKeys?: string;
 };`,
-  example: `function AddKey() {
-  const [keyed, setKeyed] = useState(false);
-  return (
-    <Tooltip label={keyed ? 'Remove the keyframe' : 'Add a keyframe'} more="Keeps this value at this moment.">
-      <button type="button" aria-label="Keyframe" aria-pressed={keyed} onClick={() => setKeyed(!keyed)}>{keyed ? '◆' : '◇'}</button>
-    </Tooltip>
-  );
-}`,
   contract: [
     'It opens after the pointer rests `delay` ms on its control (350 by default), at once on focus by the keyboard, and never on a touch.',
     'Moving from one control to the next while a tooltip shows, or within 400 ms of one closing, opens the next at once: no second wait along a row of icons.',

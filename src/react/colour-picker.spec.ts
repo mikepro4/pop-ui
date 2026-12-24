@@ -215,22 +215,6 @@ export type ColourOffers = {
 export type PickFromScreen = ((signal: AbortSignal) => Promise<string | null>) | false;
 
 export const COLOUR_MESSAGES: ColourMessages;`,
-  example: `function Fill() {
-  const [open, setOpen] = useState(false);
-  const [fill, setFill] = useState<LinkedColour>({ value: '#3cb4c8' });
-  const field = useRef<HTMLButtonElement>(null);
-  const history = useHistory({ keys: true });
-  return (
-    <div>
-      <button ref={field} type="button" aria-label={'Fill, ' + fill.value} onClick={() => setOpen(true)}>
-        <Swatch value={fill.value} label={fill.value} />
-      </button>
-      <ColourPicker open={open} onOpenChange={setOpen} anchor={field} value={fill} alpha
-        onInput={setFill} onCancel={setFill}
-        onCommit={(c) => { setFill(c.value); history.record(c, setFill); }} />
-    </div>
-  );
-}`,
   contract: [
     'It never opens the browser’s colour picker (no input of type color anywhere).',
     'A press on a named colour commits { value, link: its id } at once (gesture "set:n", label messages.colour.link(name)); any other change (the field, the hue, opacity, the code, the numbers, the Dials, the eyedropper, a colour in use or a recent one) commits a colour without a link, called by `label`. A press on the colour it has already commits nothing.',

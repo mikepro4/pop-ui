@@ -233,26 +233,6 @@ type HostWays = {
   /** Its own text field (a value's number) being typed in: the field's menu, then the part's lines after it. */
   fields?: boolean | undefined;
 };`,
-  example: `function Layers() {
-  const [layers, setLayers] = useState(['Title', 'Logo', 'Glow']);
-  const nameOf = (element: Element) => element.getAttribute('data-layer') ?? '';
-  const registry = useMemo(() => defineMenus({
-    commands: {
-      top: { label: 'Bring to the front', run: (t) => setLayers((all) => [nameOf(t.element), ...all.filter((one) => one !== nameOf(t.element))]) },
-      delete: { label: 'Delete', danger: true, run: (t) => setLayers((all) => all.filter((one) => one !== nameOf(t.element))) },
-      add: { label: 'Add a layer', run: () => setLayers((all) => ['Layer ' + (all.length + 1), ...all]) },
-    },
-    menus: { layer: ['top', '-', 'delete'], window: ['add'] },
-    rules: [{ match: '[data-layer]', menu: 'layer', name: '@data-layer' }],
-    window: 'window',
-    nouns: { layer: 'Layer' },
-  }), []);
-  return (
-    <ContextMenuProvider registry={registry}>
-      <ul>{layers.map((name) => <li key={name} data-layer={name} tabIndex={0}>{name}</li>)}</ul>
-    </ContextMenuProvider>
-  );
-}`,
   contract: [
     'Inside the provider’s scope a right click opens POP UI’s menu and prevents the browser’s: the deepest of a part’s own menu, a data-menu attribute, a rule; else a surface; else the window’s menu, which is required. A menu with no command in it counts as none, so where the window’s has none and nothing else answers, the browser’s own opens. A right click that something in the page has answered itself (preventDefault) is left alone.',
     'Text being typed (an input of text, search, email, url, number, tel or password, a textarea, a contenteditable) gets the field tier first: the menu `field` names, or Cut, Copy and Paste by the Clipboard API (writeText, readText) and Select all; then the field’s own lines (the menu its data-menu names, or extend.field). Where the browser refuses to read the clipboard, Paste says messages.frame.pasteByKeys in a live region, and ⌘ V still works.',

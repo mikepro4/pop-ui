@@ -103,19 +103,6 @@ export type TopBarProps = {
 
 /** Which parts leave, under which bar widths. */
 export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 'addWord', number>>;`,
-  example: `function Bar({ addText, openLibrary, share, exportIt }: { addText: () => void; openLibrary: (button: HTMLElement) => void; share: () => void; exportIt: () => void }) {
-  const [title, setTitle] = useState('Spring launch');
-  return (
-    <TopBar title={title} onRename={(c) => setTitle(c.value)} place="Northwind"
-      menu={[{ id: 'export', label: 'Export…', onSelect: exportIt }]}
-      add={{ onAdd: openLibrary }}
-      adds={[{ id: 'text', label: 'Text', icon: TextIcon, onAdd: addText }]}
-      actions={[
-        { id: 'share', node: <Button onClick={share}>Share</Button>, menuLine: { id: 'share', label: 'Share…', onSelect: share } },
-        { id: 'export', node: <Button tone="chosen" onClick={exportIt}>Export</Button>, keep: true },
-      ]} />
-  );
-}`,
   contract: [
     'Its middle only adds: Add… calls add.onAdd with its button, to open a library or a menu at it; each kind beside it calls its onAdd at one press. Nothing in it is armed or chooses a tool.',
     'Shedding is measured on the bar’s own width in a fixed order: the place, then the kinds, then the zoom, then the actions not kept, then Add…’s word. A part that leaves becomes a line at the top of the main menu: the place its name, a kind its label, icon and key, the zoom its zoomLine, an action its menuLine. Without that line the zoom or the action cannot be reached (an action’s is warned of in development).',

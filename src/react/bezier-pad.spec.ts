@@ -47,14 +47,6 @@ export type BezierPadProps = {
   disabled?: boolean | string;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function Curve() {
-  const [ease, setEase] = useState<Ease>('cubic-bezier(0.65, 0, 0.35, 1)');
-  const history = useHistory();
-  return (
-    <BezierPad ease={ease} onInput={setEase} onCancel={setEase}
-      onCommit={(c) => { setEase(c.value); history.record(c, setEase); }} />
-  );
-}`,
   contract: [
     'A handle drag (usePointerDrag, units of the pad, the scale divided out) moves x within 0 to 1 and y within −4 to 4; onInput each frame with the spelled curve (four decimals); one onCommit on release (gesture "drag:n", labelled by `label`, default “Curve”); Esc cancels.',
     'Snapping (default on): x to a third or two thirds of the time, y to the level of its own key (0 for the first handle, 1 for the second) within 6 px; ⌃ held during a drag frees it.',

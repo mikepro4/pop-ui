@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSheets } from '../../scripts/styles/css.ts';
 import { HEARD_ELSEWHERE, KEPT_QUIET, SOURCES, WITHIN } from './keys-told.ts';
+import { codeOf } from './print.ts';
 import { PACKAGE } from './sections.ts';
 import { findParts } from './specs.ts';
 
@@ -40,8 +41,9 @@ test('every TypeScript example compiles against the package, with nothing in it 
   for (const name of REACT) given.set(name, 'react');
   const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-examples-'));
   try {
+    // Where a part has a stage, its code is the example, and stages.test.ts compiles it.
     for (const { slug, spec } of parts) {
-      if (styled(spec.entry)) continue;
+      if (!spec.example || styled(spec.entry)) continue;
       const brought = new Set([...spec.example.matchAll(/^import (?:type )?\{([^}]*)\}/gm)].flatMap(([, names = '']) => names.split(',').map((name) => name.trim())));
       const made = new Set([...spec.example.matchAll(/\b(?:function|const|let|type) (\w+)/g)].map(([, name]) => name));
       // What the page leaves to the reader: where each name it uses comes from.
@@ -78,14 +80,21 @@ test('every TypeScript example compiles against the package, with nothing in it 
   }
 });
 
+/** What a reader copies of a part: the code of its stage, or its spec's example. */
+function exampleOf(slug: string, example = ''): string {
+  const stage = path.join(ROOT, 'site', 'stages', `${slug}.tsx`);
+  return existsSync(stage) ? codeOf(readFileSync(stage, 'utf8')).replace(/^import .*\.\.\/src\/knob\.ts';$/m, '') : example;
+}
+
 test('every import an example writes is an address of the package, and every class and token of a style is there', () => {
   const { exports } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { exports: Record<string, unknown> };
   const sheets = loadSheets().map((sheet) => sheet.text).join('\n');
   const wrong: string[] = [];
   for (const { slug, spec } of parts) {
-    for (const [, from = ''] of spec.example.matchAll(/(?:\bfrom|\bimport|@import)\s*(?:url\()?\s*['"]([^'"]+)['"]/g)) if (from !== 'react' && !(from.startsWith(PACKAGE) && `.${from.slice(PACKAGE.length)}` in exports)) wrong.push(`${slug}: ${from}`);
-    for (const [name] of spec.example.matchAll(/(?<![\w-])--pu-[\w-]+/g)) if (!sheets.includes(name)) wrong.push(`${slug}: no token ${name}`);
-    for (const [, names = ''] of spec.example.matchAll(/\bclass="([^"]*)"/g)) for (const name of names.split(' ')) if (name.startsWith('pu-') && !sheets.includes(`.${name}`)) wrong.push(`${slug}: no class ${name}`);
+    const example = exampleOf(slug, spec.example);
+    for (const [, from = ''] of example.matchAll(/(?:\bfrom|\bimport|@import)\s*(?:url\()?\s*['"]([^'"]+)['"]/g)) if (from !== 'react' && !(from.startsWith(PACKAGE) && `.${from.slice(PACKAGE.length)}` in exports)) wrong.push(`${slug}: ${from}`);
+    for (const [name] of example.matchAll(/(?<![\w-])--pu-[\w-]+/g)) if (!sheets.includes(name)) wrong.push(`${slug}: no token ${name}`);
+    for (const [, names = ''] of example.matchAll(/\bclass="([^"]*)"/g)) for (const name of names.split(' ')) if (name.startsWith('pu-') && !sheets.includes(`.${name}`)) wrong.push(`${slug}: no class ${name}`);
   }
   assert.deepEqual(wrong, []);
 });

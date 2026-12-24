@@ -93,22 +93,6 @@ export type OverlaysMessages = {
   /** The same, when it cannot be done any more. */
   notUndone: string;
 };`,
-  example: `function Layers() {
-  const [layers, setLayers] = useState(['Title', 'Logo', 'Glow']);
-  const history = useHistory({ keys: true });
-  const toast = useToast();
-  const remove = (name: string) => {
-    const less = layers.filter((one) => one !== name);
-    setLayers(less);
-    const undo = history.push({ label: 'Delete ' + name, undo: () => setLayers(layers), redo: () => setLayers(less) });
-    toast.show({ title: name + ' deleted', undo });
-  };
-  return <>{layers.map((name) => <Button key={name} onClick={() => remove(name)}>{'Delete ' + name}</Button>)}</>;
-}
-
-function App() {
-  return <Toaster><Layers /></Toaster>;
-}`,
   contract: [
     'show returns the toast’s id; a toast stays 5 s, or 8 s with undo, an action or the danger tone; one with `loading`, or a duration of 0, stays until it is closed or replaced. Time stops while the pointer, a press or the keyboard is on the toasts and while the page is hidden, and at least 1.5 s are left when it starts again; what is shown meanwhile waits for its turn, the last three.',
     'Undo runs undo() once and closes the toast. A promise is waited for, with a spinner in Undo. `false` or an error keeps the toast, which then says “It can no longer be undone”, or “Undo the later changes first” when later steps of a useHistory stand over its own.',

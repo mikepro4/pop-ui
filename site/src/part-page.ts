@@ -2,6 +2,7 @@
 // whole with no script; what they use of the package is what any page would: its tokens, KeyHint and Button.
 import { createElement as h, Fragment, type ReactElement, type ReactNode } from 'react';
 import { KeyHint } from '../../src/react/key-tiles.ts';
+import { drawCode } from './code.ts';
 import { jobOf, JOBS, shortOf, type Block, type Page, type Part, type Section } from './sections.ts';
 import { ThemeSwitch } from './theme-switch.ts';
 
@@ -25,12 +26,6 @@ export function keysIn(text: string): { keys?: string; word?: string }[] {
 }
 
 const drawKeys = (text: string): ReactNode => h('span', { className: 'doc-keys' }, keysIn(text).map((one, i) => (one.keys ? h(KeyHint, { key: i, keys: one.keys, showOnTouch: true }) : h('span', { key: i }, one.word))));
-
-/** Code, its comments quieter than what they are of. */
-function drawCode(code: string): ReactElement {
-  const parts = code.split(/(\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*)/);
-  return h('pre', { className: 'doc-code', tabIndex: 0 }, h('code', null, parts.map((one, i) => (i % 2 ? h('span', { key: i, className: 'doc-code__said' }, one) : one))));
-}
 
 function drawBlock(block: Block): ReactElement {
   switch (block.kind) {
@@ -60,14 +55,16 @@ function Head(props: { here?: string }): ReactElement {
 const drawSection = (section: Section): ReactElement =>
   h('section', { key: section.id, className: 'doc-section', 'aria-labelledby': section.id }, h('h2', { id: section.id }, section.title), h('div', { className: 'doc-section__body' }, section.blocks.map((one, i) => h(Fragment, { key: i }, drawBlock(one)))));
 
-export function PartPage({ page }: { page: Page }): ReactElement {
+/** `stage` is the part itself, live (stage.ts), where it has one. */
+export function PartPage({ page, stage }: { page: Page; stage?: ReactElement | undefined }): ReactElement {
   return h('div', { className: 'doc' },
     h(Head, { here: page.slug }),
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
+      stage ?? null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
-      drawCode(page.bring),
-      page.sections.map(drawSection)));
+      stage ? null : drawCode(page.bring),
+      page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
 }
 
 /** Every part in one list, under what it does in an editor. */

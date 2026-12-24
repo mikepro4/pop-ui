@@ -48,15 +48,6 @@ export type FoldStripProps = {
   onOpenSpan?(id: string): void;
   label?: string;
 };`,
-  example: `function Folded({ rows, scenes }: { rows: readonly TimelineRow[]; scenes: readonly StripSpan[] }) {
-  const [folded, setFolded] = useState(true);
-  const [time, setTime] = useState(0);
-  const [open, setOpen] = useState(scenes[0]?.id ?? '');
-  return (
-    <Timeline length={12} fps={24} time={time} onTime={setTime} rows={rows} folded={folded} onFold={setFolded}
-      strip={<Timeline.FoldStrip spans={scenes} open={open} onOpenSpan={setOpen} />} />
-  );
-}`,
   contract: [
     'A press jumps, as it lifts, to the moment under the pointer: onTime(t, "jump"). After 3 px of travel (8 for a finger) it is a scrub instead: the playhead moves by --pu-foldstrip-at once a frame outside React; onTimeInput each frame; onTime(t, "scrub") once on release, on a frame. With `open` given, a scrub released in another span calls onOpenSpan first.',
     'Esc during a scrub returns to where it was (onTimeInput of that moment, no onTime).',

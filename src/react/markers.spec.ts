@@ -154,22 +154,6 @@ export type MomentsMessages = {
   loopEnd: string;
   moveLoop: string;
 };`,
-  example: `function Marked({ rows }: { rows: readonly TimelineRow[] }) {
-  const [time, setTime] = useState(0);
-  const [markers, setMarkers] = useState<readonly Marker[]>([{ id: 'm1', t: 0.9, name: 'Lands', hue: 4 }]);
-  const [area, setArea] = useState<WorkArea | null>({ from: 0.4, to: 2.6 });
-  const history = useHistory({ keys: true });
-  return (
-    <Timeline length={3} fps={24} time={time} onTime={setTime} rows={rows}>
-      <Timeline.Ruler />
-      <Timeline.Playhead />
-      <Markers markers={markers} onMarkersInput={setMarkers} onMarkersCancel={(from) => setMarkers(from)}
-        onMarkersCommit={(c) => { setMarkers(c.value); history.record(c, setMarkers); }}
-        workArea={area} onWorkAreaInput={setArea} onWorkAreaCancel={(from) => setArea(from)}
-        onWorkAreaCommit={(c) => { setArea(c.value); history.record(c, setArea); }} />
-    </Timeline>
-  );
-}`,
   contract: [
     'M adds a marker at the playhead, snapped to a frame, named messages.moments.markerNamed(n) (“Marker 3”), with no hue; its popover opens with the name chosen, so typing names it. One commit (label messages.moments.addMarker). While the Timeline plays it is only added and chosen.',
     'A flag dragged (3 px of slop; 8 for a finger, and only a chosen one) moves its marker on frames, snapping within 6 px to the playhead, keys, bars’ ends, other markers and the ends of the loop (⌃ frees it); onMarkersInput each frame, one onMarkersCommit on release (label messages.moments.moveMarker); Esc cancels. A press without travel chooses the marker and moves the playhead to it.',

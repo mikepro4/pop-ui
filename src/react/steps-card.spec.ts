@@ -57,17 +57,6 @@ export type StepsCardProps = {
   label?: string;
   ref?: Ref<HTMLElement>;
 };`,
-  example: `function SignIn({ step, act }: { step: number; act: (id: string) => void }) {
-  const state = (i: number): CardStepState => (i < step ? 'done' : i === step ? 'next' : 'to-come');
-  return (
-    <StepsCard title="Connect your account" lead="Two steps, about a minute, once." onAction={act}
-      done={{ title: 'Connected', lead: 'Ask for anything.' }}
-      steps={[
-        { id: 'install', title: 'Install the helper', more: 'For Mac, 12 MB.', state: state(0), action: 'Download' },
-        { id: 'approve', title: 'Approve this browser', more: 'It asks once.', state: state(1), action: 'Approve' },
-      ]} />
-  );
-}`,
   contract: [
     'The steps’ states are the consumer’s and drawn as given; done in the success colour, next in the accent, to come in grey: colour says the state and nothing else, and the number or tick and the words say it too.',
     'Only the next step has a button (its `action`), and of several that are next only the first; a press calls onAction with the step’s id. A next step with no action, or a card with no onAction, shows its `aside` (a “Waiting…”, a code) in its place.',

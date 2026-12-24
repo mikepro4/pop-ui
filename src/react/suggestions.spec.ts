@@ -49,12 +49,6 @@ export type SuggestionsProps = {
   /** The row's name: who wrote them (\`writtenBy\` of the chat's messages). Default: "Next steps". */
   label?: string;
 };`,
-  example: `function Next({ turns, typing, working, send }: { turns: readonly Turn[]; typing: boolean; working: boolean; send: (text: string) => void }) {
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const items = typing || working ? [] : nextOf(turns).filter((s) => !hidden.has(s.id));
-  return <Suggestions items={items} label="Written for this piece by Ada" onPick={(s) => send(s.text)}
-    onDismiss={(s) => setHidden((h) => new Set(h).add(s.id))} />;
-}`,
   contract: [
     'Data only: the suggestions arrive with an answer (Turn.next, read by nextOf). The component holds no list, no default, no fallback and no example; with no items it renders nothing (null) and keeps no room, no empty row and no placeholder.',
     'At most four are drawn, in the order given; a fifth and more are ignored.',

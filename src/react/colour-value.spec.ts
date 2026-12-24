@@ -44,20 +44,6 @@ export type ColourValueProps = Controlled<LinkedColour> & ValueEvents<LinkedColo
   bare?: boolean;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function Painted({ start }: { start: LightsValue }) {
-  const [lights, setLights] = useState(start);
-  const history = useHistory({ keys: true });
-  const paint = (id: string, colour: string): LightsValue => ({ ...lights, lights: lights.lights.map((l) => (l.id === id ? { ...l, colour } : l)) });
-  return (
-    <Lights value={lights} onInput={setLights} onCancel={setLights}
-      onCommit={(c) => { setLights(c.value); history.record(c, setLights); }}
-      renderColour={(id, colour) => (
-        <ColourValue bare label={'Light ' + (lights.lights.findIndex((l) => l.id === id) + 1)} value={{ value: colour }}
-          onInput={(v) => setLights(paint(id, v.value))} onCancel={(v) => setLights(paint(id, v.value))}
-          onCommit={(c) => { const next = paint(id, c.value.value); setLights(next); history.record({ ...c, value: next, from: paint(id, c.from.value) }, setLights); }} />
-      )} />
-  );
-}`,
   contract: [
     'Everything of the picker’s contract holds: a press on the field opens ColourPicker beside it (a Popover anchored to the field; a Sheet under touch), a second press closes it, and its inputs, commits and cancels are this value’s own.',
     'Lights’ renderColour(id, colour) is filled by a bare ColourValue: the consumer applies its inputs and cancels to the light’s colour and records its commit as a commit of the whole LightsValue (value and from both made from the light’s colour), so one change of colour is one step of the same history as the rest of Lights (the example).',

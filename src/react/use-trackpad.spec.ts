@@ -42,28 +42,6 @@ export type TrackpadOptions = {
   /** Swallow a sideways swipe that has nowhere to go, and set overscroll-behavior-x: none on the area and the scroller. Default true. Read when the hook mounts its elements. */
   swallowBack?: boolean;
 };`,
-  example: `function WideStrip({ children }: { children: ReactNode }) {
-  const area = useRef<HTMLDivElement>(null);
-  const lanes = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  const zoom = useRef(1);
-  const [shown, setShown] = useState(1);
-  useTrackpad(area, lanes, (factor, at) => {
-    const next = Math.min(40, Math.max(1, zoom.current * factor));
-    const left = (lanes.current!.scrollLeft + at.x) * (next / zoom.current) - at.x;
-    zoom.current = next;
-    inner.current!.style.width = next * 100 + '%';
-    lanes.current!.scrollLeft = left;
-  }, [], { onEnd: () => setShown(zoom.current) });
-  return (
-    <div ref={area}>
-      <output>{Math.round(shown * 100) + '%'}</output>
-      <div ref={lanes} style={{ overflowX: 'auto', contain: 'inline-size' }}>
-        <div ref={inner}>{children}</div>
-      </div>
-    </div>
-  );
-}`,
   contract: [
     'A pinch (Chrome and Firefox: a wheel with ctrlKey; Safari on a Mac: gesturechange) and ⌘ with a wheel (a mouse) call onZoom(factor, at) and prevent the page’s zoom.',
     'Safari’s gesturechange counts only while no touch pointer is down, so a pinch on an iPad’s screen, which also sends pointers, is left to useTouchView.',

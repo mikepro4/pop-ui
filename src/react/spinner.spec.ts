@@ -26,14 +26,6 @@ export type SpinnerProps = {
   /** What is loading, for a reader, when nothing beside it says so. Left out, it is decoration. */
   label?: string;
 };`,
-  example: `function Exporting() {
-  return (
-    <p>
-      <Spinner size="sm" /> Exporting
-      <Spinner label="Loading the fonts" />
-    </p>
-  );
-}`,
   contract: [
     'The circle is whole at every moment: what turns is the brightness along it, never a gap; its thickness is the same all round; it is drawn inside its box, concentric with it.',
     'It takes the colour of the text round it (currentColor), so on the accent fill it is white and in a danger button the danger colour.',

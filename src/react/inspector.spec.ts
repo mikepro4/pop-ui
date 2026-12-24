@@ -168,20 +168,6 @@ export type InspectorMessages = {
   tryAgain: string;
   replace: string;
 };`,
-  example: `function Inspecting({ name, opacity, setOpacity }: { name: string; opacity: number; setOpacity: (v: number) => void }) {
-  const [tab, setTab] = useState<'design' | 'motion'>('design');
-  const [query, setQuery] = useState('');
-  return (
-    <Inspector subject={{ kind: 'one', name, what: 'Text' }} tab={tab} onTab={setTab}
-      tabs={[{ id: 'design', label: 'Design', keys: '⌥ 1' }, { id: 'motion', label: 'Motion', keys: '⌥ 2' }]}
-      search={{ query, onQuery: setQuery }}>
-      <Section title="Layer">
-        <ValueRow label="Opacity" look="track" unit="%" value={opacity} min={0} max={100} step={1} resetValue={100}
-          onCommit={(c) => setOpacity(c.value)} />
-      </Section>
-    </Inspector>
-  );
-}`,
   contract: [
     'A housing: POP UI draws the tabs, the subject’s line, the search field, the status line and the rail; you fill the body with Sections of ValueRows for the tab and decide what each subject shows. Nothing of an editor’s content is built in.',
     'The tabs are one set in one order for every subject; a tab that applies(tab) gives a reason for (Motion with nothing chosen) is dimmed in place with the reason in its tooltip, its count and dot taken off, never removed, so no tab moves. Show a tab that applies: the inspector does not change `tab` by itself.',

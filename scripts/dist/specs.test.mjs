@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { compared, declarationsIn, dist, given, homeOf, modules, owner, specs, stillWeighs, typesOf, weighed } from '../specs.mjs';
+import { compared, dist, given, homeOf, modules, owner, specs, stillWeighs, typesOf, weighed } from '../specs.mjs';
+import { declarationsIn } from '../words.mjs';
 import { loadSheets, readSheet } from '../styles/css.ts';
 
 test('every name the package gives belongs to one spec, and every spec names only what is given', () => {

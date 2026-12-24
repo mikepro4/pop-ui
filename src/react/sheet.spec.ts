@@ -86,15 +86,6 @@ type StackApi = {
   pop(): void;
   depth: number;
 };`,
-  example: `function GlowSheet() {
-  const [detent, setDetent] = useState<Detent | 'closed'>('half');
-  const [glow, setGlow] = useState(20);
-  return (
-    <Sheet title="Glow" detent={detent} onDetent={setDetent}>
-      <Dial label="Glow" unit="px" value={glow} min={0} max={100} step={1} resetValue={20} onInput={setGlow} onCommit={(c) => setGlow(c.value)} />
-    </Sheet>
-  );
-}`,
   contract: [
     'The detent is its state (closed included): controlled by detent and onDetent, uncontrolled by defaultDetent. onDetent is called for every change, also when a drag returns to the same detent.',
     'Dragged by its grabber or head; by its body too below full; at full or fit the body scrolls, and only a pull down from its top is the sheet’s. A field in it never starts a drag. 8 px of travel decide; past the ends it gives at a quarter of the travel.',

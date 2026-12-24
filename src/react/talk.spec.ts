@@ -170,17 +170,6 @@ export type TalkProps = TalkHandlers & {
  * answer is on its way, and after one that failed or was stopped, it is an empty list.
  */
 export function nextOf(turns: readonly Turn[]): readonly Suggestion[];`,
-  example: `function Thread() {
-  const [turns, setTurns] = useState<readonly Turn[]>([
-    { kind: 'said', id: 't1', text: 'Make the opening calmer.' },
-    { kind: 'answer', id: 't2', by: 'Ada', state: 'done', text: 'The first scene now eases in over a second.',
-      changes: [{ id: 'c1', label: 'Slowed the title to 4 s', where: 'Scene 1' }], undoable: true, took: '19 s',
-      next: [{ id: 'n1', text: 'Ease the ending the same way', why: 'The ending still cuts in at once.' }] },
-  ]);
-  const mark = (id: string, undone: boolean) =>
-    setTurns((all) => all.map((t) => (t.id === id && t.kind === 'answer' ? { ...t, undone } : t)));
-  return <Talk turns={turns} onUndo={(id) => mark(id, true)} onRedo={(id) => mark(id, false)} />;
-}`,
   contract: [
     'Controlled: the turns come in and Talk draws them; it never adds, removes, reorders or edits a turn itself. Every press is told by its handler with the turn’s id, and a control whose handler is not given is not drawn.',
     'Kept at the latest only while the reader is there: within 40 px of the end, whatever comes keeps the end in view, also when the window is made lower; scrolled up, nothing moves, and “Latest” appears to go down. Nothing moves either while a press is held on the talk or a menu is open on a turn. A new said turn always brings the end into view (the person just sent it).',

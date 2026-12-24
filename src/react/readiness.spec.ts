@@ -222,17 +222,6 @@ export type ProgressRingProps = {
 };
 
 export const FEEDBACK_MESSAGES: FeedbackMessages;`,
-  example: `function Loading({ store, saved, load }: { store: Readiness; saved: ReactNode; load: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <ReadinessBadge store={store} rest={saved} open={open} onOpen={setOpen} />
-      <ReadinessList store={store} open={open} onClose={() => setOpen(false)}
-        kinds={{ font: { name: 'Font', plural: 'Fonts' }, picture: { name: 'Picture', plural: 'Pictures' } }}
-        onRetry={(id) => { store.set({ id, state: 'loading' }); load(id); }} />
-    </>
-  );
-}`,
   contract: [
     'Five states for every need: waiting (in the queue), loading (bytes coming), preparing (here, being made ready: a font decoded, a program built), ready, failed with a reason. The loaders are the consumer’s; each reports through set; the store fetches nothing.',
     'Nothing shows for a load that ends within showAfter (400 ms). Once shown, the badge stays at least hold (600 ms); when every need is ready it gives way to rest (the saved dot), unless its list is open: then it says “Everything is here”.',

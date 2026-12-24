@@ -92,31 +92,6 @@ export type PointerDragOptions = {
    */
   touchAction?: string;
 };`,
-  example: `function PlaceField({ onCommit }: { onCommit: (commit: Commit<{ x: number; y: number }>) => void }) {
-  const puck = useRef<HTMLSpanElement>(null);
-  const place = useRef({ x: 0.5, y: 0.5 });
-  const inside = (share: number) => Math.min(1, Math.max(0, share));
-  const draw = (at: { x: number; y: number }) => {
-    puck.current!.style.left = inside(at.x) * 100 + '%';
-    puck.current!.style.top = inside(at.y) * 100 + '%';
-  };
-  const drag = usePointerDrag<HTMLDivElement>({
-    units: 'share',
-    fromPress: true,
-    onMove: draw,
-    onEnd: (at) => {
-      const value = { x: inside(at.x), y: inside(at.y) };
-      onCommit({ value, from: place.current, gesture: at.gesture, label: 'Place' });
-      place.current = value;
-    },
-    onCancel: () => draw(place.current),
-  });
-  return (
-    <div ref={drag.ref} style={{ position: 'relative', height: 160, touchAction: 'none', background: 'var(--pu-well)' }}>
-      <span ref={puck} style={{ position: 'absolute', left: '50%', top: '50%', width: 12, height: 12, margin: -6, borderRadius: 6, background: 'var(--pu-accent)' }} />
-    </div>
-  );
-}`,
   contract: [
     'onPress at pointerdown of the primary button (a finger, a pen tip, the left mouse button); nothing for the right button.',
     'After the slop, `accept` and then onStart are asked; false from either hands the gesture back, nothing captured and nothing more called. Otherwise the pointer is captured and data-dragging is set. With `fromPress` all of it happens at the press.',

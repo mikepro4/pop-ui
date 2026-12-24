@@ -67,18 +67,6 @@ export type BeatsProps = {
     label: string;
   }[];
 };`,
-  example: `function OnTheBeat({ rows, sceneStart, length }: { rows: readonly TimelineRow[]; sceneStart: number; length: number }) {
-  const [time, setTime] = useState(0);
-  const tempo: Tempo = { bpm: 128, first: 0.12 };
-  return (
-    <Timeline length={length} fps={24} tempo={128} time={time} onTime={setTime} rows={rows}>
-      <Timeline.Ruler />
-      <Timeline.Playhead />
-      <Beats tempo={tempo} offset={sceneStart}
-        cuts={[{ t: 0, label: 'The cut into this scene' }, { t: length, label: 'The cut out of it' }]} />
-    </Timeline>
-  );
-}`,
   contract: [
     'beatsIn gives every beat first + k × 60 ÷ bpm inside the span (k a whole number, negative before the first beat), its number k + 1 and bar true when k is a multiple of perBar; a moment within 1e-6 s of the span’s end is in it.',
     'offBeat rounds (t − nearest beat) × fps to whole frames: 0 is on the beat; a cut is drawn on the beat when its offBeat is 0.',

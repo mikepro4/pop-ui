@@ -42,19 +42,6 @@ export type KeyframeProps = {
 type RenderProp<S> = ReactElement | ((props: HTMLAttributes<HTMLElement> & {
   ref?: Ref<HTMLElement>;
 }, state: S) => ReactElement);`,
-  example: `function Glow() {
-  const [time, setTime] = useState(0);
-  const [keys, setKeys] = useState<readonly number[]>([0]);
-  const here = keys.includes(time);
-  return (
-    <div>
-      <Value label="Time" value={time} min={0} max={2} step={0.5} resetValue={0} unit="s"
-        onInput={setTime} onCommit={(c) => setTime(c.value)} />
-      <Keyframe label="Glow" state={keys.length === 0 ? 'none' : here ? 'here' : 'some'}
-        onToggle={() => setKeys(here ? keys.filter((t) => t !== time) : [...keys, time])} />
-    </div>
-  );
-}`,
   contract: [
     'A press calls onToggle once. The diamond never changes its own state: `state` comes in.',
     'What a press means is yours to write: by convention none or some adds a key at the playhead with the value there, and here deletes the key here, each one step of your history.',

@@ -112,16 +112,6 @@ export type BeforeAfterProps = {
   follow?: boolean;
   ref?: Ref<HTMLDivElement>;
 };`,
-  example: `function Films({ films, open }: { films: readonly { id: string; name: string; still: string; clip: string }[]; open: (id: string) => void }) {
-  return (
-    <LiveLimit most={3}>
-      {films.map((f) => (
-        <Card key={f.id} name={f.name} facts="Film · 16:9" badge="0:12" onOpen={() => open(f.id)}
-          picture={({ live, near }) => (live ? <video src={f.clip} autoPlay muted loop /> : near ? <img src={f.still} alt="" /> : null)} />
-      ))}
-    </LiveLimit>
-  );
-}`,
   contract: [
     'The picture is the consumer’s. A function picture is told { live, near }: live is true for at most `most` cards at once inside a LiveLimit (3 by default; the card under the pointer or with focus first, then the most recently asked), near for a card within 240 px of the view. Outside a LiveLimit nothing is live.',
     'A press, ↵ or Space calls onOpen; the second click of a double-click does nothing more. onDetails is a line of its menu; F2 calls onRename.',

@@ -63,11 +63,6 @@ export type NumberPadProps = {
   onDone: (value: number, note?: string) => void;
   onClose: () => void;
 };`,
-  example: `function Exposure() {
-  const [stops, setStops] = useState(0);
-  return <Dial label="Exposure" value={stops} min={-3} max={3} step={0.1} resetValue={0}
-    onInput={setStops} onCancel={setStops} onCommit={(c) => setStops(c.value)} />;
-}`,
   contract: [
     'A finger on the ruler: onInput each time the value changes. Lifted slowly, one commit (gesture “dial:n”). A finger or a pen lifted with speed (over 0.5 px/ms across the last 100 ms), the ruler runs on, slowing (velocity × 0.95 a frame at 60 frames a second) and stopping at the range’s ends, with one commit when it rests, under the same gesture. A mouse lets go where it stops, and so does a hand with a second finger down.',
     'A finger that lands while it runs stops it: the run commits where it stopped, and a new gesture begins. So does any other press, and any key but Esc, which cancels the run.',

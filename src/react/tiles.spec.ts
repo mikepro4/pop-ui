@@ -65,15 +65,6 @@ export type TileState = {
   resting: boolean;
   chosen: boolean;
 };`,
-  example: `function Looks({ value, onCommit }: { value: string; onCommit: (c: Commit<string>) => void }) {
-  return (
-    <Tiles label="Look" value={value} onCommit={onCommit} items={[
-      { id: 'paper', name: 'Paper', picture: <img src="/grounds/paper.jpg" alt="" /> },
-      { id: 'linen', name: 'Linen', picture: <img src="/grounds/linen.jpg" alt="" /> },
-      { id: 'slate', name: 'Slate', picture: <img src="/grounds/slate.jpg" alt="" /> },
-    ]} />
-  );
-}`,
   contract: [
     'A press on a tile is one commit: onCommit({ value: id, from: the value before, gesture: "set:n", label }). A press on the chosen tile commits nothing.',
     'The arrows move the choice as the radio pattern asks: each step calls onInput and the release commits once (gesture "key:n"), so a held arrow, or two held together, is one commit.',

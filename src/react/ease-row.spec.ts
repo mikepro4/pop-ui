@@ -45,14 +45,6 @@ export type EaseRowProps = EaseChoices & {
 };
 
 export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | 'disabled';`,
-  example: `function MotionEase() {
-  const [ease, setEase] = useState<Ease>('cubic-bezier(0.16, 1, 0.3, 1)');
-  const history = useHistory();
-  return (
-    <EaseRow label="Arrives" ease={ease} onInput={(e) => setEase(e)} onCancel={(from) => setEase(from)}
-      onCommit={(c) => { setEase(c.value); history.record(c, setEase); }} />
-  );
-}`,
   contract: [
     'A drag on the glyph (3 px of slop, 8 for a finger) bends the curve from the feel nearest it: balance + dx ÷ 60, strength − dy ÷ 80; onInput each frame (the glyph and the picture follow); one onCommit on release (gesture "drag:n", labelled by `label`, default “Easing”); Esc cancels with onCancel(from).',
     'A bend of steps, a hold or a curve through points starts from the plain curve nearest it in shape: the commit turns it into a cubic-bezier, said by the name changing. A spring stays a spring: up and down change its bounce, sideways its felt length.',

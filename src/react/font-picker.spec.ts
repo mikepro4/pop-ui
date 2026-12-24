@@ -100,19 +100,6 @@ export type FontFilters = {
   italic?: boolean;
   script?: string;
 };`,
-  example: `function Typeface({ families, load }: { families: readonly FontFamily[] | null; load: (family: string, signal: AbortSignal) => Promise<string | null> }) {
-  const [font, setFont] = useState<string | null>('Inter');
-  const [trying, setTrying] = useState<string | null>(null);
-  return (
-    <div>
-      <p style={{ fontFamily: trying ?? font ?? 'inherit' }}>The words</p>
-      <FontPicker label="Font" families={families} value={font} pinned={[{ title: 'Recent', families: ['Inter'] }]}
-        loadFace={(family) => { const c = new AbortController(); return { done: load(family, c.signal), cancel: () => c.abort() }; }}
-        onInput={(f) => setTrying(f)} onCancel={() => setTrying(null)}
-        onCommit={(c) => { setTrying(null); setFont(c.value); }} />
-    </div>
-  );
-}`,
   contract: [
     'A press on a row or ↵ on the row in hand is one commit (label its own) and closes the list; the family it already has commits nothing. Resting on a row or moving to it by the arrows calls onInput(family, gesture) once a change of what is shown, all in one gesture, which the commit then has (`preview` false: none). The pointer leaving the rows, a search or a filter, and closing without choosing (Esc, a press outside, ⇥ past its last control) call onCancel(from) once something was shown, so the preview goes back.',
     'The list is virtual: only the rows in view and four either side exist, placed over a spacer of the whole height (useVirtualRows), so the page holds as few for two thousand families as for twenty; the row in hand and the chosen are always drawn.',

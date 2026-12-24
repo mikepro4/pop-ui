@@ -58,14 +58,6 @@ export type JobRowsProps = {
   /** Draws this many skeleton rows in place of \`jobs\`, for as long as they are on their way. */
   loading?: number;
 };`,
-  example: `const jobs: readonly Job[] = [
-  { id: 'a', title: 'Square cut', state: 'making', line: 'began 0:41 ago', progress: 0.6 },
-  { id: 'b', title: 'Tall cut', state: 'failed', why: 'The font could not be loaded.', action: 'Try again' },
-];
-
-function Renders({ stop, retry }: { stop: (id: string) => void; retry: (id: string) => void }) {
-  return <JobRows label="Renders" jobs={jobs} onStop={stop} onAction={retry} />;
-}`,
   contract: [
     'Each job has one named state and one action, always in the same place: Stop while making (onStop), otherwise the job’s own action (onAction) or none. The action column keeps the width of the widest action it has held, so nothing moves when a job changes state. A press counts for what the button did when the person went for it: one on its way to Stop as the job fails is not a Try again.',
     'The state words come from messages.chat.jobState; the consumer’s line follows the word (“Waiting · for your yes”, “Making · began 0:41 ago”).',

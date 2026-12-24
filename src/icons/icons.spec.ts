@@ -245,13 +245,6 @@ export type IconMarkupOptions = {
   /** Written as data-pu-icon, as the components do. */
   name?: string;
 };`,
-  example: `import { DiamondFilledIcon, createIcon } from '@mikepro4/pop-ui/icons';
-
-const TallyIcon = createIcon('tally', <path d="M4.75 3v10M7.75 3v10M10.75 3v10" />);
-
-function Keyed({ name }: { name: string }) {
-  return <span><DiamondFilledIcon size="sm" label="Keyed" /> {name} <TallyIcon size="sm" /></span>;
-}`,
   contract: [
     'Each icon is its own export; the package marks only its CSS as having side effects, so unused icons are dropped by any bundler.',
     'An icon is an svg of viewBox 0 0 16 16, fill none, stroke currentColor, stroke-width 1.5, round caps and joins, focusable false.',
