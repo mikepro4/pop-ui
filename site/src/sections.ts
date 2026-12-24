@@ -10,7 +10,7 @@ export type Block =
   | { kind: 'list'; items: readonly string[]; counted?: boolean }
   | { kind: 'rows'; heads: readonly [string, string]; rows: readonly Row[]; keys?: boolean }
   | { kind: 'names'; names: readonly string[] }
-  | { kind: 'code'; language: 'ts' | 'tsx' | 'css' | 'sh'; code: string }
+  | { kind: 'code'; language: 'ts' | 'tsx' | 'css' | 'html' | 'sh'; code: string }
   | { kind: 'choices'; choices: readonly { do: string; dont: string }[] }
   | { kind: 'links'; links: readonly { name: string; slug: string }[] };
 

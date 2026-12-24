@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { loadSheets } from '../../scripts/styles/css.ts';
 import { HEARD_ELSEWHERE, KEPT_QUIET, SOURCES, WITHIN } from './keys-told.ts';
 import { codeOf } from './print.ts';
+import { contractsOf, STEP } from './contracts.ts';
+import { FOUNDATIONS } from './foundations.ts';
 import { PACKAGE } from './sections.ts';
-import { findParts } from './specs.ts';
+import { findParts, readSetup } from './specs.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const parts = await findParts();
@@ -56,6 +58,7 @@ test('every TypeScript example compiles against the package, with nothing in it 
       const head = [...from].map(([home, names]) => `import { ${names.join(', ')} } from '${home}';`).join(' ');
       writeFileSync(path.join(dir, `${slug}.tsx`), `${head} export {};\n${spec.example}\n`);
     }
+    writeFileSync(path.join(dir, 'contracts.tsx'), `export {};\n${STEP}\n`);
     writeFileSync(
       path.join(dir, 'tsconfig.json'),
       JSON.stringify({
@@ -207,11 +210,13 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
 ];
 
 test('no page says how a part came to be, what it was tried on, or what is to come', () => {
-  const wrong = parts.flatMap(({ slug, spec }) =>
-    strings({ ...spec, release: '' }).flatMap(({ at, text }) =>
+  const pages = [...parts.map(({ slug, spec }) => [slug, { ...spec, release: '' }] as const), ['foundations', FOUNDATIONS] as const, ['contracts', contractsOf(readSetup())] as const];
+  const wrong = pages.flatMap(([slug, page]) =>
+    strings(page).flatMap(({ at, text }) =>
       NEVER.flatMap(([word, why]) => {
         const found = word.exec(text);
-        return found ? [`${slug} ${at}: “${text.slice(Math.max(0, found.index - 40), found.index + found[0].length + 20).replace(/\s+/g, ' ')}” (${why})`] : [];
+        // The foundations' own numbers are worked out from the tokens as the site is built.
+        return found && !(slug === 'foundations' && why.startsWith('a measurement')) ? [`${slug} ${at}: “${text.slice(Math.max(0, found.index - 40), found.index + found[0].length + 20).replace(/\s+/g, ' ')}” (${why})`] : [];
       }),
     ),
   );

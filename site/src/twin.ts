@@ -1,8 +1,10 @@
 // The Markdown twin of a part's page, and llms.txt: the same words for a reader that is a program.
+import type { Contracts } from './contracts.ts';
+import type { Foundation, PartTokens, TokenBlock } from './foundations.ts';
 import { jobOf, JOBS, PACKAGE, shortOf, SITE, type Block, type Page, type Part } from './sections.ts';
 
 /** What stands at the head of every text a program reads: which package, and which it is not. */
-export type Setup = { version: string; about: string; rules: readonly string[] };
+export type Setup = { version: string; about: string; rules: readonly string[]; example: string };
 
 const FENCE = '```';
 const fenced = (language: string, code: string): string => `${FENCE}${language}\n${code}\n${FENCE}`;
@@ -44,6 +46,40 @@ export function twinOf(page: Page, setup: Setup): string {
   ].join('\n\n').trimEnd() + '\n';
 }
 
+/** The pages that are not a part's, as llms.txt names them. */
+const BESIDE = [
+  ['foundations', 'Foundations', 'the shared tokens with their values: colour in both themes, type, space, corners, motion, icons, density, layers; your own accent and font.'],
+  ['foundations/tokens', 'The parts’ tokens', 'each part’s own.'],
+  ['contracts', 'Contracts', 'what an application must know: inputs and commits, undo while typing, who gets a key, what scrolls, touch, accessibility. Read it before you write an editor.'],
+  ['changelog', 'Changelog', 'by release, with what to change at each break.'],
+] as const;
+
+const tokenTable = (block: TokenBlock): string => {
+  const noted = block.rows.some((one) => one.note);
+  return [
+    ...(block.title ? [`### ${block.title}`, ''] : []),
+    `| Token | ${block.heads.join(' | ')} |${noted ? ' |' : ''}`,
+    `| ${[...block.heads, 'Token', ...(noted ? [''] : [])].map(() => '---').join(' | ')} |`,
+    ...block.rows.map((one) => `| \`${one.name}\` | ${one.cells.map(cell).join(' | ')} |${noted ? ` ${cell(one.note ?? '')} |` : ''}`),
+  ].join('\n');
+};
+
+export function foundationTwin(page: Foundation): string {
+  return [
+    `# ${page.name}`,
+    // A program presses nothing.
+    page.lead.replace(/ Press a name.*$/, ''),
+    ...page.sections.flatMap((one) => [`## ${one.title}`, one.says.replace(/ Press one.*$/, ''), ...one.blocks.map((block) => (block.kind === 'tokens' ? tokenTable(block) : block.kind === 'shown' ? (block.what === 'densities' || block.what === 'yours' ? block.text.replace(/:$/, '.') : `${block.text}\n\n${block.names.join(', ')}`) : written(block)))]),
+    `Each part’s own: ${SITE}/foundations/tokens.md`,
+  ].join('\n\n') + '\n';
+}
+
+export const contractsTwin = (page: Contracts): string =>
+  [`# ${page.name}`, page.lead, ...page.sections.flatMap((one) => [`## ${one.title}`, one.says, ...one.blocks.flatMap((block) => (block.kind === 'live' ? [] : [written(block)])), ...(one.more ? [`In full: ${one.more.map((part) => `[${part.name}](${SITE}/components/${part.slug}.md)`).join(', ')}`] : [])])].join('\n\n') + '\n';
+
+export const tokensTwin = (page: { name: string; lead: string; parts: readonly PartTokens[] }): string =>
+  [`# ${page.name}`, page.lead, ...page.parts.flatMap((one) => [`## ${one.name}`, ...one.tables.map(tokenTable)])].join('\n\n') + '\n';
+
 /** Instructions first, then a line for each part, under what it does in an editor. */
 export function llmsOf(parts: readonly Part[], setup: Setup): string {
   const line = ({ slug, spec }: Part): string => `- [${spec.name}](${SITE}/components/${slug}.md) \`${spec.entry}\`: ${shortOf(spec.purpose)}`;
@@ -60,6 +96,8 @@ export function llmsOf(parts: readonly Part[], setup: Setup): string {
     ].join('\n'),
     '## Undo, and words still being typed',
     setup.rules.map((one) => `- ${one}`).join('\n'),
+    '## Beside the parts',
+    BESIDE.map(([address, name, says]) => `- [${name}](${SITE}/${address}.md): ${says}`).join('\n'),
     ...JOBS.flatMap((job) => {
       const mine = parts.filter((one) => jobOf(one.spec) === job);
       return mine.length ? [`## ${job.name}`, mine.map(line).join('\n')] : [];

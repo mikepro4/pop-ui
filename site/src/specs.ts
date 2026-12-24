@@ -30,6 +30,7 @@ export function readSetup(root = ROOT): Setup {
   const about = readme.split('\n').find((line) => line && !line.startsWith('#'));
   const undo = /^## Undo, and words still being typed\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? '';
   const rules = [...undo.replace(/```[\s\S]*?```/g, '').matchAll(/^- (.+)$/gm)].map(([, rule = '']) => rule);
-  if (!about || !rules.length) throw new Error('README.md has lost its first sentence, or the rules under “Undo, and words still being typed”');
-  return { version, about, rules };
+  const example = /```tsx\n([\s\S]*?)\n```/.exec(undo)?.[1];
+  if (!about || !rules.length || !example) throw new Error('README.md has lost its first sentence, or the rules or the example under “Undo, and words still being typed”');
+  return { version, about, rules, example };
 }

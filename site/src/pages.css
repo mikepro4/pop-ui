@@ -51,6 +51,7 @@
 
   h1,
   h2,
+  h3,
   p,
   dl,
   dd,
@@ -72,18 +73,22 @@
     padding: 0 var(--doc-edge) 96px;
   }
 
-  .doc-head,
+  /* The same bar on every page: the name, the books, and what the page can be had as. On a phone the books have a line of
+     their own, and on a very narrow one that line alone goes sideways. */
+  .doc-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 28px;
+    min-height: 64px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
   .doc-head nav,
   .doc-head__acts {
     display: flex;
     align-items: center;
-  }
-
-  .doc-head {
-    justify-content: space-between;
-    min-height: 64px;
-    font-size: 14px;
-    font-weight: 500;
   }
 
   .doc-head nav {
@@ -96,14 +101,12 @@
 
   .doc-head a {
     padding: 10px 0;
-    text-decoration: none;
-  }
-
-  .doc-head nav a:last-child,
-  .doc-head__acts a {
     color: var(--pu-ink-2);
+    text-decoration: none;
+    white-space: nowrap;
   }
 
+  .doc-head .doc-head__home,
   .doc-head nav a[aria-current],
   .doc-head a:hover {
     color: var(--pu-ink-1);
@@ -141,6 +144,145 @@
     line-height: 1.45;
     letter-spacing: -0.01em;
     text-wrap: pretty;
+  }
+
+  /* What is said to a reader who hears the page, or for a moment to one who sees it. */
+  .doc-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A press copies it, and says so on the very words, so that nothing moves. */
+  .doc-copy {
+    position: relative;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .doc-copy:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--pu-ink-3);
+    text-underline-offset: 0.22em;
+  }
+
+  .doc-copy:focus-visible {
+    border-radius: 2px;
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: 3px;
+  }
+
+  .doc-copy[data-said] > * {
+    visibility: hidden;
+  }
+
+  .doc-copy[data-said]::after {
+    content: "Copied";
+    position: absolute;
+    inset: 0 auto auto 0;
+    font-family: var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .doc-copy[data-said="refused"]::after {
+    content: "Not copied";
+  }
+
+  @media (hover: none), (scripting: none) {
+    .doc-copy:hover {
+      text-decoration: none;
+    }
+  }
+
+  /* To each part of a long page, and what finds in it. */
+  .doc-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    padding-bottom: 8px;
+    font-size: 14px;
+  }
+
+  .doc-jump a {
+    padding: 6px 0;
+    color: var(--pu-ink-2);
+    text-decoration: none;
+  }
+
+  .doc-jump a:hover {
+    color: var(--pu-ink-1);
+  }
+
+  .doc-find {
+    position: relative;
+    max-width: 420px;
+    margin-top: 28px;
+  }
+
+  .doc-find input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 40px;
+    padding: 0 112px 0 14px;
+    border: 0;
+    border-radius: 12px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: 400 15px / 1 var(--pu-font-sans);
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .doc-find input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  /* How many are found, in the field's own end. */
+  .doc-find [role="status"] {
+    position: absolute;
+    inset: 0 14px 0 auto;
+    display: grid;
+    align-items: center;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .doc-find input:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .doc-find input:focus {
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: -1.5px;
+  }
+
+  .doc-find input::placeholder {
+    color: var(--pu-ink-2);
+    opacity: 1;
+  }
+
+  @media (scripting: none) {
+    .doc-find {
+      display: none;
+    }
+  }
+
+  [hidden] {
+    display: none !important;
   }
 
   /*
@@ -309,6 +451,20 @@
     max-width: 820px;
   }
 
+  .doc-section--wide .doc-section__body {
+    max-width: none;
+    gap: 36px;
+  }
+
+  /* The name of a long section stays beside what is in it. */
+  @media (width >= 760px) {
+    .doc-section--wide > :first-child {
+      position: sticky;
+      top: 16px;
+      align-self: start;
+    }
+  }
+
   h2 {
     font-size: 15px;
     font-weight: 600;
@@ -318,11 +474,28 @@
   .doc-section__says {
     max-width: 22em;
     font-size: 14px;
+    text-wrap: pretty;
+  }
+
+  .doc-section__more {
+    margin-top: 8px;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+  }
+
+  h3 {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
   }
 
   code {
     font-family: var(--pu-font-mono);
     font-size: 0.92em;
+  }
+
+  .doc-whole {
+    white-space: nowrap;
   }
 
   .doc-code {
@@ -588,8 +761,42 @@
       padding: 4px 0 12px;
     }
 
+    .doc-head {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-top: 6px;
+    }
+
+    .doc-head nav {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      justify-content: space-between;
+      gap: 12px;
+      margin-inline: calc(-1 * var(--doc-edge));
+      padding-inline: var(--doc-edge);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
     .doc-head a {
       padding: 12px 0;
+    }
+
+    .doc-jump {
+      gap: 0 18px;
+    }
+
+    .doc-jump a {
+      padding: 10px 0;
+    }
+
+    .doc-find {
+      max-width: none;
+    }
+
+    .doc-find input {
+      height: 44px;
+      /* A phone zooms the page to a field of smaller letters. */
+      font-size: 16px;
     }
   }
 }
