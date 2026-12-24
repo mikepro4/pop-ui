@@ -62,6 +62,8 @@ export type TopBarProps = {
    *  given the button, to open a menu or a list at it. Once the place has left the bar, and in the phone's form, it is
    *  the first line of the main menu, and what is given is that menu's button. */
   onPlace?(button: HTMLElement): void;
+  /** What that press opens, for a reader to say of the button (its aria-haspopup). Left out, nothing is said of it. */
+  placeOpens?: 'menu' | 'listbox' | 'dialog';
   title: string;
   /** Renamed in place (a press on the title): one commit. */
   onRename?(commit: Commit<string>): void;
@@ -147,7 +149,7 @@ export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 
     name: '`label`, default messages.frame.bar; the main menu’s button by messages.frame.mainMenu.',
     says: 'The title is named “Spring launch, in Northwind”, visiting “Spring launch, in Northwind, Not saved”; a status is your own node and names itself. Nothing is announced as a part leaves the bar.',
     notes: [
-      'The title is a button with onRename, else a heading of level 1. The place is a button with onPlace, named by its own words, else plain text. Add… says aria-expanded by add.open.',
+      'The title is a button with onRename, else a heading of level 1. The place is a button with onPlace, named by its own words, else plain text; placeOpens says what it opens (aria-haspopup). Add… says aria-expanded by add.open.',
       'Reduced motion: nothing animates as parts leave.',
     ],
   },

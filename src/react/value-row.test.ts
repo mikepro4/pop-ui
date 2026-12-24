@@ -577,6 +577,30 @@ test('the held values are one stop of ⇥, walked by the arrows; kept by the key
   assert.equal(dom.document.activeElement?.id, 'control');
 });
 
+test('the focus goes on to the control once: from then on the row, drawn anew, takes it from nobody', async () => {
+  let again = (): void => {};
+  const kept: number[] = [];
+  function Probe() {
+    const [held, setHeld] = useState([{ value: 5, count: 2 }, { value: 24, count: 17 }]);
+    const [n, setN] = useState(0);
+    again = () => setN(n + 1);
+    const keep = (value: number): void => (kept.push(value), setHeld([{ value, count: 19 }]));
+    return h(ValueRow, { ...base({ step: 1, max: 100 }), value: held[0]!.value, held, onKeep: keep } as ValueRowProps);
+  }
+  const t = mountTree(h(Probe));
+  const [most] = heldIn(t.q('.pu-value-row'));
+  await act(async () => most!.focus());
+  await act(async () => most!.click());
+  assert.deepEqual(kept, [24]);
+  const control = dom.document.activeElement as HTMLElement;
+  assert.ok(t.q('.pu-value-row').contains(control), 'the control has it');
+  // A press on the page, and then the page is drawn anew for a reason of its own.
+  await act(async () => control.blur());
+  same(dom.document.activeElement, dom.document.body);
+  await act(async () => again());
+  same(dom.document.activeElement, dom.document.body);
+});
+
 test('a drag that sets one value for all keeps the room of the held values until the hand lets go, and none is kept by it', async () => {
   const kept: number[] = [];
   function Probe() {
