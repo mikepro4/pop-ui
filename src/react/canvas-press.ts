@@ -80,10 +80,13 @@ export type Taker = {
   double?(spot: Spot): boolean;
   /** A right click or a hold; true when it has opened its menu. */
   menu?(spot: Spot, place: MenuPlace): boolean;
+  /** A hold there opens a menu of the part's own, whatever is round the picture. */
+  holds?(spot: Spot): boolean;
 };
 
-/** The order presses are offered in. */
-export const ORDER = { hand: 0, handles: 10, zones: 11, things: 20, ground: 30 } as const;
+/** The order presses are offered in. The rulers are drawn over all but the hand's; a guide in the picture is a mouse's before
+ *  the things it lies over, and a finger's after them. */
+export const ORDER = { hand: 0, rulers: 5, handles: 10, zones: 11, guides: 15, things: 20, guidesByFinger: 25, ground: 30 } as const;
 
 /** How near a thing counts as on it, in pixels. */
 const SLACK = { mouse: 4, touch: 14 };
@@ -110,6 +113,8 @@ export type Presses = {
   show(cursor: NonNullable<Grab['cursor']>): void;
   /** A right click or a hold at a place of the page: whether a part answered it. */
   menu(place: MenuPlace): boolean;
+  /** Whether a finger's hold there is one of a part's that has a menu of its own. */
+  holds(place: MenuPlace): boolean;
   /** Two fingers have come down on the picture, or fewer are left. */
   fingers(two: boolean): void;
   /** Whether the view is two fingers': not while a pen is down, whose hand rests there. */
@@ -537,6 +542,10 @@ export function createPresses(surface: Surface): Presses {
       if (place.how !== 'keyboard') takeKeyboard();
       const spot = spotAt(place, NO_KEYS, place.how === 'hold');
       return spot !== null && takers.some((taker) => taker.menu?.(spot, place));
+    },
+    holds(place) {
+      const spot = spotAt(place, NO_KEYS, true);
+      return spot !== null && takers.some((taker) => taker.holds?.(spot));
     },
     fingers(down) {
       two = down && !pen;

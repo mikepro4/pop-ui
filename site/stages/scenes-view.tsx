@@ -59,6 +59,6 @@ export const stage: StageOf = {
   first: ['open', 'time', 'overlap', 'names', 'find', 'least', 'fps', 'label'],
   defaults: { names: 'over', fps: 30, find: 'auto' },
   knobs: { open: { options: ['interview', 'reception', 'group', 'demo', 'credits'] }, time: { min: 0, max: 12, step: 0.1, unit: 's' }, least: { min: 0, max: 120, step: 1, unit: 'px' }, fps: { options: [24, 25, 30, 60] } },
-  inCode: { scenes: 'Each scene: its name and its seconds.', acts: 'Runs of scenes with a name.', ready: 'How ready each scene is.', selected: 'The scenes chosen together; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', snap: 'What a cut or the playhead is drawn to.', tempo: 'The film’s beat.', clock: 'A player’s moment.', children: 'A TransitionLane, or a Minimap.' },
+  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', scenes: 'Each scene: its name and its seconds.', acts: 'Runs of scenes with a name.', ready: 'How ready each scene is.', selected: 'The scenes chosen together; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', snap: 'What a cut or the playhead is drawn to.', tempo: 'The film’s beat.', clock: 'A player’s moment.', children: 'A TransitionLane, or a Minimap.' },
   wide: true,
 };

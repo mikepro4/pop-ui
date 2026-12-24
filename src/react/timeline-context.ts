@@ -29,6 +29,12 @@ export type BarRow = {
   to: number;
   open?: boolean;
   locked?: boolean;
+  /**
+   * What a move of its group leaves in place, with the rows by moment. `end`, for a layer that lasts to the scene's end: it
+   * begins later or earlier with its keys, and its end stays and holds nothing back, down to a bar of one frame. `both`, for
+   * what repeats under a layer: it stays whole, with its keys, and is not counted as a layer, nor in the group's span. By itself a pinned bar is dragged as any other.
+   */
+  pinned?: 'end' | 'both';
   hidden?: boolean;
   actions?: ReactNode;
 };
@@ -183,6 +189,8 @@ export type TimelineShared = {
   chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
   editable: boolean;
+  /** Groups can be moved, by moment. */
+  groupsEditable: boolean;
   barsEditable: boolean;
   /** The key or bar held by a drag, for its tag. */
   held: string | null;

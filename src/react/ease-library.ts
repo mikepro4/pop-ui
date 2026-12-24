@@ -60,6 +60,11 @@ export type EaseChoices = {
 };
 
 export type EaseLibraryProps = EaseChoices & {
+  /** The easings a team keeps, with their names: a shelf of its own before the person's own. Nothing on it is renamed or
+   *  deleted here. Left out or empty, there is no such shelf. */
+  house?: readonly OwnEase[];
+  /** What that shelf is called: the team's name, a short one. Default "House". */
+  houseName?: string;
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
   /** The easing in hand: its row or tile is chosen. */
@@ -89,8 +94,8 @@ export type EaseLibraryProps = EaseChoices & {
   ref?: Ref<HTMLDivElement>;
 };
 
-type Shelf = 'all' | 'starred' | 'recent' | 'yours';
-const SHELVES: readonly Shelf[] = ['all', 'starred', 'recent', 'yours'];
+type Shelf = 'all' | 'starred' | 'recent' | 'house' | 'yours';
+const SHELVES: readonly Shelf[] = ['all', 'starred', 'recent', 'house', 'yours'];
 const RECENT_KEPT = 8;
 const QUICK_PICKS = 6;
 const NONE: readonly OwnEase[] = [];
@@ -123,6 +128,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const { value, layout = 'dock', loading = false, allows } = props;
   const may = <T extends { ease: Ease }>(list: readonly T[]): readonly T[] => (allows ? list.filter(({ ease }) => allows(ease)) : list);
   const own = may(props.own ?? NONE);
+  const house = may(props.house ?? NONE);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.easings;
@@ -135,7 +141,9 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const touch = useTouchScope(() => root.current);
   const find = useRef<HTMLInputElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
-  const [shelf, setShelf] = useState<Shelf>('all');
+  const [chosenShelf, setShelf] = useState<Shelf>('all');
+  // The team's may go while it is the one that is open.
+  const shelf = chosenShelf === 'house' && !house.length ? 'all' : chosenShelf;
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<EaseGroup | 'all'>('all');
   const [ownStarred, setOwnStarred] = useState<readonly string[]>(props.defaultStarred ?? []);
@@ -157,6 +165,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   told.current = props;
 
   const doc = (): Document | undefined => root.current?.ownerDocument;
+  const shelfName = (s: Shelf): string => (s === 'house' ? (props.houseName ?? words.houseShelf) : words.shelves[s]);
   const groupName = (g: EaseGroup): string => words.groupNames[g] ?? EASE_GROUPS.find((x) => x.id === g)?.name ?? g;
 
   const sections = useMemo<Section[]>(() => {
@@ -164,7 +173,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     const ofPreset = (p: EasePreset): Item => ({ id: `p-${p.id}`, ease: p.ease, name: presetName(p, words), preset: p });
     const ofEase = (ease: Ease, i: number): Item => {
       const preset = presets.find((p) => p.ease === ease);
-      return { ...(preset ? ofPreset(preset) : { ease }), id: `r-${i}`, name: easeTitle(ease, words, presets, own) };
+      return { ...(preset ? ofPreset(preset) : { ease }), id: `r-${i}`, name: easeTitle(ease, words, presets, [...own, ...house]) };
     };
     if (shelf === 'all') {
       return EASE_GROUPS.filter((g) => layout !== 'sheet' || group === 'all' || g.id === group)
@@ -181,8 +190,9 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       return [{ id: 'starred', title: words.shelves.starred, items }];
     }
     if (shelf === 'recent') return [{ id: 'recent', title: words.shelves.recent, items: recent.slice(0, RECENT_KEPT).map(ofEase).filter((item) => hit(item)) }];
+    if (shelf === 'house') return [{ id: 'house', title: shelfName('house'), items: house.map((o, i) => ({ id: `h-${i}`, ease: o.ease, name: o.name })).filter((item) => hit(item)) }];
     return [{ id: 'yours', title: words.shelves.yours, items: loading ? [] : own.map((o, i) => ({ id: `o-${i}`, ease: o.ease, name: o.name, own: o })).filter((item) => hit(item)) }];
-  }, [shelf, query, group, layout, presets, starred, recent, own, loading, words]);
+  }, [shelf, query, group, layout, presets, starred, recent, own, house, props.houseName, loading, words]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   // When the list changes (a letter typed, a shelf or a group chosen), a row may come to lie under a pointer that has
@@ -507,7 +517,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const shelves = h(
     'div',
     { className: 'pu-easelibrary__shelves', role: 'group', 'aria-label': label },
-    SHELVES.map((s) =>
+    SHELVES.filter((s) => s !== 'house' || house.length > 0).map((s) =>
       h(
         'button',
         {
@@ -521,7 +531,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             setActive(null);
           },
         },
-        words.shelves[s],
+        shelfName(s),
       ),
     ),
   );
@@ -555,7 +565,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         'div',
         { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove, onBlur }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
         picks.map((ease) => {
-          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets, own);
+          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets, [...own, ...house]);
           return h(
             Tooltip,
             { key: ease, label: n, kind: 'label', children: h(
@@ -625,6 +635,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 g === 'all' ? words.shelves.all : groupName(g),
               ),
             ),
+            house.length ? h('button', { type: 'button', className: 'pu-easelibrary__chip', ...pressKeys, 'aria-pressed': shelf === 'house', onClick: () => setShelf('house') }, shelfName('house')) : null,
             own.length || shelf === 'yours' ? h('button', { type: 'button', className: 'pu-easelibrary__chip', ...pressKeys, 'aria-pressed': shelf === 'yours', onClick: () => setShelf('yours') }, words.shelves.yours) : null,
           ),
           findField,

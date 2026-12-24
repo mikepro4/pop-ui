@@ -35,6 +35,21 @@ export type CanvasMessages = {
   /** The read-out's: the size at rest and while it changes, the angle while a thing is turned ("−8°"). */
   size: (w: number, h: number) => string;
   angle: (degrees: number) => string;
+  /** The rulers and the guides over a picture, and a guide by its axis: `x` stands upright, `y` lies level. */
+  guides: string;
+  guide: (axis: 'x' | 'y') => string;
+  /** A ruler as a button (`x`: across the top): pressed by the keyboard it adds a guide. */
+  rulerOf: (axis: 'x' | 'y') => string;
+  /** What a commit of the guides is called in the history. */
+  addGuide: string;
+  moveGuide: string;
+  removeGuide: string;
+  /** The line of a guide's menu that has its place typed, and the name of the field it is typed in. */
+  placeGuide: string;
+  placeOfGuide: (guide: string) => string;
+  /** Said after a guide is dropped, and once it is taken away. */
+  guideIs: (guide: string, at: string) => string;
+  guideGone: string;
 };
 
 /** A number as it is read: with a minus that is seen and said as one. */
@@ -62,6 +77,16 @@ export const CANVAS_MESSAGES: CanvasMessages = {
   turnedTo: (degrees) => `Turned to ${read(degrees)} ${Math.abs(degrees) === 1 ? 'degree' : 'degrees'}`,
   size: (w, h) => `${w} × ${h}`,
   angle: (degrees) => `${read(degrees)}°`,
+  guides: 'Guides',
+  guide: (axis) => (axis === 'x' ? 'Upright guide' : 'Level guide'),
+  rulerOf: (axis) => (axis === 'x' ? 'Top ruler: add a level guide' : 'Left ruler: add an upright guide'),
+  addGuide: 'Add a guide',
+  moveGuide: 'Move the guide',
+  removeGuide: 'Take the guide away',
+  placeGuide: 'Type its place',
+  placeOfGuide: (guide) => `${guide}, its place`,
+  guideIs: (guide, at) => `${guide}, ${at}`,
+  guideGone: 'The guide is taken away',
 };
 
 /** The words in force where a part is drawn: POP UI's, with the consumer's `canvas` over them. */
