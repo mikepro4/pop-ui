@@ -2,7 +2,7 @@
 // custom property its sheets declare, with what it holds in dark and light, in each density, and where less motion is asked
 // for. Nothing here is a number written by hand, so a page cannot say other than the code does.
 import { arithmetic, context, resolve, type Scope, type Theme } from '../../scripts/styles/contrast.ts';
-import { contrast, over, parseColour, toHex } from '../../scripts/styles/colour.ts';
+import { contrast, over, parseColour, toHex, type Rgba } from '../../scripts/styles/colour.ts';
 import { declared, loadSheets, props, selectors } from '../../scripts/styles/css.ts';
 import { INTERNAL } from '../../src/styles/tokens.ts';
 
@@ -70,6 +70,24 @@ export function tokenOf(name: string): Token {
   return { name, across: 'one', cells: [densities[0] ?? ''], colour };
 }
 
+/** What a table has no column for: the other densities of a value that has its two themes there, and a pointer that changes it. */
+export function besides(one: Token): string | undefined {
+  const { name, across } = one;
+  const out: string[] = [];
+  if (across === 'theme' && new Set(DENSITIES.map((density) => said(seen.dark[density], name))).size > 1) out.push(`In compact. ${DENSITIES.slice(1).map((density) => `${word(density)}: \`${said(seen.dark[density], name)}\` and \`${said(seen.light[density], name)}\``).join('. ')}`);
+  for (const block of SHEETS.flatMap((sheet) => sheet.blocks)) {
+    const value = block.path.includes('@layer pop-ui.tokens') ? block.decls.find((decl) => decl.prop === name)?.value : undefined;
+    const where = value === undefined ? undefined : Object.entries(POINTERS).find(([media]) => block.path.includes(media))?.[1];
+    if (where) out.push(`\`${value}\` ${where}`);
+  }
+  return out.length ? out.join('. ') : undefined;
+}
+/** The questions of the pointer that set a few tokens by themselves. The one that chooses touch for a finger is the density's. */
+const POINTERS: Readonly<Record<string, string>> = {
+  '@media not all and (any-pointer: coarse)': 'in touch where no finger can be',
+  '@media (pointer: fine) and (any-pointer: coarse)': 'where a touch screen stands beside a mouse',
+};
+
 /** A colour's two values, whether or not they differ. */
 export const inBothThemes = (name: string): Token => ({ name, across: 'theme', cells: [said(seen.dark.compact, name), said(seen.light.compact, name)], colour: true });
 export const inEachDensity = (name: string): Token => ({ name, across: 'density', cells: DENSITIES.map((one) => said(seen.dark[one], name)), colour: false });
@@ -78,12 +96,20 @@ export const withLessMotion = (name: string): Token => ({ name, across: 'motion'
 /** What a variable holds in one density, as the words of a page say it. */
 export const inWords = (name: string, density: Scope = 'compact'): string => said(seen.dark[density], name).replace(/(?<=\d)px$/, ' px');
 
+/** As a screen draws a channel: in whole steps. */
+const step = (x: number): number => Math.round(x * 255) / 255;
+
 /** How far an ink stands off a ground, at its faintest density: 4.5 or more is right for words. */
 export function readsAt(ink: string, ground: string, theme: Theme): number {
   const least = DENSITIES.map((density) => {
     const held = seen[theme][density];
-    const under = over(parseColour(resolve(held, held.get(ground) ?? '')), { r: 0, g: 0, b: 0, a: 1 });
-    return contrast(parseColour(resolve(held, held.get(ink) ?? '')), under);
+    const drawn = (name: string, under: Rgba): Rgba => {
+      const colour = parseColour(resolve(held, held.get(name) ?? ''));
+      const { r, g, b } = over({ ...colour, a: step(colour.a) }, under);
+      return { r: step(r), g: step(g), b: step(b), a: 1 };
+    };
+    const under = drawn(ground, { r: 0, g: 0, b: 0, a: 1 });
+    return contrast(drawn(ink, under), under);
   });
   return Math.min(...least);
 }

@@ -1,16 +1,21 @@
 // The pages beside the parts': the foundations show every token the styles declare and no other, the contracts name nothing
 // that is not there, and the changelog leaves out no line of its file.
+import { dom, key } from '../../src/react/dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createElement as h } from 'react';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { act, createElement as h, useState, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
+import { fileURLToPath } from 'node:url';
 import { renderToString } from 'react-dom/server';
 import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
 import { TOKENS } from '../../src/styles/tokens.ts';
 import { ChangelogPage, ReleasePage } from './changelog-page.ts';
 import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './changelog.ts';
 import { ContractsPage } from './contracts-page.ts';
-import { contractsOf } from './contracts.ts';
+import { BUNDLE } from '../stages.mjs';
+import { contractsOf, STEP } from './contracts.ts';
 import { FoundationsPage, TokensPage } from './foundations-page.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart, YOURS, YOURS_CODE } from './foundations.ts';
 import { LIVES } from './lives.ts';
@@ -53,6 +58,48 @@ test('the contracts name only what the package has, and every example of them is
   for (const id of Object.keys(LIVES)) assert.equal(html.split(`data-live="${id}"`).length, 2, id);
   for (const { slug, name } of [...contracts.sections.flatMap((one) => one.more ?? []), ...FOUNDATIONS.sections.flatMap((one) => one.more ?? [])]) assert.ok(parts.some(({ slug: at, spec }) => at === slug && (spec.name === name || spec.exports.includes(name))), `${slug} is not called ${name}`);
   for (const rule of setup.rules) assert.ok(contractsTwin(contracts).includes(rule));
+});
+
+test('the example of a value and its undo, run with two rows: what was changed last is taken back first', async () => {
+  type Layer = { id: string; name: string; size: number };
+  const dir = new URL(`../.made/step-${process.pid}/`, import.meta.url);
+  mkdirSync(dir, { recursive: true });
+  try {
+    const made = await build({ ...BUNDLE, stdin: { contents: STEP, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'tsx' }, write: false });
+    writeFileSync(new URL('step.mjs', dir), made.outputFiles[0]?.text ?? '');
+    const { Editor } = (await import(new URL('step.mjs', dir).href)) as { Editor: ComponentType<{ layers: Layer[]; save(id: string, size: number): void }> };
+    let now: number[] = [];
+    const Page = () => {
+      const [layers, set] = useState<Layer[]>([{ id: 'a', name: 'Headline', size: 48 }, { id: 'b', name: 'Caption', size: 48 }]);
+      now = layers.map((one) => one.size);
+      return h(Editor, { layers, save: (id, size) => set((was) => was.map((one) => (one.id === id ? { ...one, size } : one))) });
+    };
+    const host = dom.document.createElement('div');
+    dom.document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(h(Page)));
+    const rows = [...host.querySelectorAll<HTMLInputElement>('.pu-value-row input')];
+    assert.equal(rows.length, 2);
+    const after: number[][] = [];
+    for (const at of [0, 1, 0]) {
+      await act(async () => rows[at]!.focus());
+      await act(async () => key(rows[at]!, 'keydown', 'ArrowUp'));
+      await act(async () => key(rows[at]!, 'keyup', 'ArrowUp'));
+      await act(async () => rows[at]!.blur());
+      after.push([...now]);
+    }
+    assert.deepEqual(after, [[49, 48], [49, 49], [50, 49]]);
+    const back: number[][] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => key(dom.document.body, 'keydown', 'z', { ctrlKey: true }));
+      back.push([...now]);
+    }
+    assert.deepEqual(back, [[49, 49], [49, 48], [48, 48]]);
+    await act(async () => root.unmount());
+    host.remove();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the changelog: each release has its page, no line of the file is left out, and a part’s name leads to its page', () => {

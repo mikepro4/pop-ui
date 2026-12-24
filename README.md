@@ -43,8 +43,9 @@ import { useState } from 'react';
 import { useHistory } from '@mikepro4/pop-ui/react';
 import { ValueRow } from '@mikepro4/pop-ui/draft';
 
-export function Glow() {
+export function Editor() {
   const [glow, setGlow] = useState(0.64);
+  // One history for the whole editor, handed down to its rows: one in each would take changes back out of order.
   // One undo step a gesture; ⌘ Z and ⇧ ⌘ Z (Ctrl Z, Ctrl Y elsewhere) on the document.
   const history = useHistory({ keys: true });
   return (
@@ -55,6 +56,16 @@ export function Glow() {
   );
 }
 ```
+
+Import the styles once, at the root. What resets bare elements has to come before their cascade layer, `pop-ui`, or buttons lose their ground, corners and padding. With Tailwind 4, import both from your stylesheet and from nowhere else, under the order of the layers:
+
+```css
+@layer theme, base, pop-ui, components, utilities;
+@import 'tailwindcss';
+@import '@mikepro4/pop-ui/styles.css';
+```
+
+Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer, wherever it is imported. The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
 
 A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
 

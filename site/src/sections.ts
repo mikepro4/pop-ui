@@ -29,11 +29,22 @@ export type Page = {
   sections: readonly Section[];
 };
 
-/** A part as the build finds it: its spec, and its address, which is the name of the spec's file. */
-export type Part = { slug: string; spec: Spec };
+/**
+ * A part as the build finds it: its spec, its address, which is the name of the spec's file, and which of its names another
+ * entry of the package gives.
+ */
+export type Part = { slug: string; spec: Spec; elsewhere?: Readonly<Record<string, string>> };
 
 export const PACKAGE = '@mikepro4/pop-ui';
 export const SITE = 'https://ui.poppp.design';
+
+/** What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite, with its imports in either order. */
+export const WITH_TAILWIND = `@layer theme, base, pop-ui, components, utilities;
+@import 'tailwindcss';
+@import '${PACKAGE}/styles.css';`;
+/** What it is for, said wherever it stands. */
+export const RESETS = 'What resets bare elements has to come before `pop-ui`, or buttons lose their ground, corners and padding.';
+export const OWN_RESET = 'Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer, wherever it is imported.';
 
 /** The parts by what they do in an editor, not by what kind of control they are. Each part stands under one. */
 export const JOBS: readonly { id: string; name: string; says: string; families: readonly string[] }[] = [
@@ -103,6 +114,8 @@ export function pageOf(part: Part, all: readonly Part[], staged?: string): Page 
   const job = jobOf(spec);
   const beside = all.filter((one) => one !== part && jobOf(one.spec) === job);
   const styles = spec.entry === '/styles.css';
+  const others = Object.entries(part.elsewhere ?? {});
+  const elsewhere = [...new Set(others.map(([, entry]) => entry))].map((entry) => `From \`${PACKAGE}${entry}\`, and not \`${PACKAGE}${spec.entry}\`: ${others.filter(([, one]) => one === entry).map(([name]) => `\`${name}\``).join(', ')}.`);
   const sections = [
     says('usage', 'In use', { kind: 'code', language: styles ? 'css' : 'tsx', code: staged ?? spec.example ?? '' }),
     says('contract', 'What it keeps to', list(spec.contract, true)),
@@ -121,7 +134,7 @@ export function pageOf(part: Part, all: readonly Part[], staged?: string): Page 
       ],
     }, list(spec.a11y.notes ?? [])),
     says('choices', 'Do and do not', spec.doDont.length > 0 && { kind: 'choices', choices: spec.doDont }),
-    says('api', 'API', spec.exports.length > 0 && { kind: 'names', names: spec.exports }, { kind: 'code', language: styles && !spec.exports.length ? 'css' : 'ts', code: spec.api }),
+    says('api', 'API', spec.exports.length > 0 && { kind: 'names', names: spec.exports }, elsewhere.length > 0 && { kind: 'text', text: elsewhere.join(' ') }, { kind: 'code', language: styles && !spec.exports.length ? 'css' : 'ts', code: spec.api }),
     says('tokens', 'Tokens it reads', spec.tokens.length > 0 && { kind: 'names', names: spec.tokens }),
     says('size', 'Size', spec.size !== undefined && { kind: 'text', text: `${kB(spec.size)}, minified and gzipped, with everything of POP UI it needs and without React or the styles. Parts share much of it, so a second one adds less.` }),
     says('beside', `Also in ${job.name}`, beside.length > 0 && { kind: 'links', links: beside.map((one) => ({ name: one.spec.name, slug: one.slug })) }),
