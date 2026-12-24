@@ -51,7 +51,10 @@
     gap: 8px;
     align-items: flex-start;
 
-    &:has(> .pu-steps__stop) > :not(.pu-steps__stop) {
+    /* Each part by its name: with none named, a browser tries the rule on every element it styles, the page's too. */
+    &:has(> .pu-steps__stop) > .pu-steps__ring,
+    &:has(> .pu-steps__stop) > .pu-steps__title,
+    &:has(> .pu-steps__stop) > .pu-steps__time {
       margin-block: max(0px, (var(--pu-button-h) - 8px - 1.35 * var(--pu-type)) / 2);
     }
   }

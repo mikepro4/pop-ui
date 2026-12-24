@@ -347,6 +347,8 @@ A prerelease of everything below is tagged `v0.2.0-rc.6`, its package attached t
 - After `v0.2.0-rc.5`: in `EaseLibrary`, ↵ on a button of its own (a shelf, a group) presses that button while an easing is in hand; it kept the easing in its place.
 - After `v0.2.0-rc.5`: after a drag of a `Handle`, or of the crop in a `Focus`, Space and ↵ bound with `useKeys` run, as after a drag of any other slider. It is drawn on a button, and was taken for one.
 - After `v0.2.0-rc.5`: a press on the scroll bar of a `Talk`, and a key that scrolls it down, are a hand's scroll from their first step. In Safari, older turns that came in the very moment of a long first step threw the reader to another place.
+- After `v0.2.0-rc.6`: `LibraryBrowser` in its window at a desk, given one kind: the grid has the whole width. There is no rail of kinds then, and the grid stood in the narrow column kept for it, one card wide in a window of 1,440 px.
+- After `v0.2.0-rc.6`: the rule that sets the head of `Steps` level with its Stop is tried on the parts of that head alone. It did not name what it dresses, so a browser tried it on every element it styled, the page's own too, with no `Steps` there either. It looks as it did.
 - After `v0.2.0-rc.3`: `LibraryBrowser`, with nothing asked:
   - A kind, group, filter or search come back to while the browser is open stands where it was left, with the tile that was in hand, once its things are there; it began at the top. A search that is typed starts at its best match, and cleared, the grid is where it was.
   - The keyboard is in the first tile of the next kind when the open list of every group goes with its kind, as when a chip does. ⇥ from the grid or the details, with no stop after them, goes to the window's first; it left the window.
