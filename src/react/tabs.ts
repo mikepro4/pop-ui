@@ -29,7 +29,8 @@ export type Tab<T extends string = string> = {
   label: string;
   /** Needed for the icon form in a narrow panel. */
   icon?: IconLike;
-  count?: number;
+  /** A number, or one already written for its reader ("1,000"). */
+  count?: number | string;
   /** Something new or keyed in this view: a dot of the accent or the key colour. */
   dot?: 'accent' | 'key';
   /** Shown in its tooltip: "⌥ 1". */

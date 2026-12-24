@@ -3,7 +3,7 @@
 // rested on that has only come under a pointer that lies still, and a preview goes back as its tile goes.
 import { dom } from './dom.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, focusByKeys, mount, moveOnto, press, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
@@ -162,4 +162,12 @@ test('Tiles: one that has only come under a pointer that lies still is not reste
   assert.deepEqual(said, []);
   real('pointermove', 43, 3);
   assert.deepEqual(said, ['b']);
+});
+
+test('without its hint a style rested on is only previewed, and its sentence is still a reader’s', () => {
+  shown({ preview: true, hint: false });
+  moveOnto(tile('tall'));
+  act(() => mock.timers.tick(1000));
+  assert.deepEqual([all('[role="tooltip"]').length, log], [0, ['input tall rest']]);
+  assert.equal(doc.getElementById(tile('tall').getAttribute('aria-describedby')!)!.textContent, 'Narrow and high');
 });

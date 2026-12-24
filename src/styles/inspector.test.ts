@@ -95,3 +95,8 @@ test('a key hint: the Mac’s spelling unless <html> names another system; none 
 test('in a contrast theme the chosen tab’s word keeps its colour: no plate of the ground is laid under it', () => {
   assert.equal(decl('tabs', '.pu-tabs__tab[data-chosen]', 'forced-color-adjust', 'forced-colors'), 'none');
 });
+
+test('a rail’s flyout is as wide inside as the panel at rest, and is measured as the panel is', () => {
+  assert.equal(decl('inspector', '.pu-inspectorrail__fly', 'inline-size'), decl('inspector', '.pu-inspector', 'contain-intrinsic-inline-size'));
+  assert.equal(decl('inspector', '.pu-inspectorrail__fly', 'container'), 'pu-inspector / inline-size');
+});

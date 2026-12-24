@@ -857,3 +857,13 @@ describe('what a window stands in', () => {
     undo();
   });
 });
+
+describe('a docked window whose room is not laid out yet', () => {
+  it('says of its own edge how wide it is, and nothing of the edges of a floating one', () => {
+    const { window } = open({ housing: 'docked' }, standIn({ w: 0, h: 0 }));
+    const [dock, end] = [dom.document.createElement('div'), dom.document.createElement('div')];
+    window.edge('dock', dock);
+    window.edge('e', end);
+    assert.deepEqual([dock.hasAttribute('aria-valuenow'), end.hasAttribute('aria-valuenow')], [true, false]);
+  });
+});

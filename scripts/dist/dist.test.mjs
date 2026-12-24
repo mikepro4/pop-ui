@@ -542,7 +542,7 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const ceilings = {
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018.
-    Inspector: 46400,
+    Inspector: 46450,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
       InspectorRail: 33300,
@@ -734,7 +734,7 @@ test('several at once and an item of a list, from dist: the parts render on a se
   // tooltip: 28567 and 33987. With one answer to a finger held still, and keys that end at a button: 29585 for Chips.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 30750, ListItem: 35000 };
+  const ceilings = { Chips: 30750, ListItem: 35050 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

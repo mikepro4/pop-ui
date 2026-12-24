@@ -1026,3 +1026,49 @@ test('no listener of the window or the document is left when the view goes', asy
     probe.unmount();
   }
 });
+
+test('the application’s line under the rows stays under the curves: the same line, with the keyboard it had, and no key and no press in it is the timeline’s or the curves’', async () => {
+  const heard: string[] = [];
+  const chosen: string[] = [];
+  const foot = { name: 'Voice', lane: h('button', { id: 'line', onKeyDown: (event: { key: string }) => void heard.push(event.key) }, 'Hello') };
+  const m = open({ view: 'layers', timeline: { foot, time: 1, onSelect: () => void chosen.push('row') }, onSelect: () => void chosen.push('curve') });
+  const line = $('#line')!;
+  act(() => line.focus());
+  await act(async () => show('curves'));
+  const part = $('.pu-timeline__part')!;
+  assert.ok(part.nextElementSibling === $('.pu-timeline__foot') && $('#line') === line && dom.document.activeElement === line);
+  assert.equal(all('.pu-curves .pu-timeline__foot').length, 0);
+  const keys = ['k', 'Backspace', 'Delete', 'ArrowRight', 'ArrowUp', 'Home', 'F9', 'h', 'e', ',', '+', 'Escape', 'Enter', ' '];
+  const kept: string[] = [];
+  for (const name of keys) {
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name });
+    await act(async () => void line.dispatchEvent(event));
+    await act(async () => key(line, 'keyup', name));
+    if (event.defaultPrevented) kept.push(name);
+  }
+  const lane = $('.pu-timeline__foot .pu-timeline__lane')!;
+  await act(async () => pointer(lane, 'pointerdown', onScreen(200)));
+  await act(async () => (pointer(dom, 'pointermove', onScreen(300)), frame()));
+  await act(async () => pointer(dom, 'pointerup', onScreen(300)));
+  assert.deepEqual([heard, kept, chosen, log.commits, log.inputs, log.times], [keys, [], [], [], [], []]);
+  // The curves' own keys are theirs still.
+  act(() => $<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!.focus());
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Backspace'));
+  assert.equal(log.commits.length, 1);
+  m.unmount();
+});
+
+test('the application’s line under the rows with the library open and folded: the same line either way, its name as wide as the names and what is docked (styles/curves-view.test.ts), its lane at the ruler’s own', async () => {
+  const foot = { name: 'Voice', lane: h('i', { id: 'line' }) };
+  const m = open({ library: true, timeline: { foot } });
+  const line = $('#line')!;
+  assert.deepEqual([dock(), all('.pu-easelibrary').length], [236, 1]);
+  assert.ok($('.pu-timeline__part')!.nextElementSibling === $('.pu-timeline__foot') && $('.pu-timeline__foot')!.contains(line));
+  assert.ok(sheet().contains($('.pu-timeline__foot')) && sheet().contains($('.pu-timeline__ruler-lane')), 'in one sheet with the ruler, so one scroll takes both');
+  await resize('pu-curves__graph', 760, 180);
+  await resize('pu-curves', 960, 180);
+  assert.ok($('.pu-curves')!.hasAttribute('data-folded'));
+  assert.deepEqual([dock(), all('.pu-easelibrary').length, all('.pu-timeline__foot').length], [0, 0, 1]);
+  assert.ok($('#line') === line);
+  m.unmount();
+});

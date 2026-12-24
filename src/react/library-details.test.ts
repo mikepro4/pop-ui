@@ -1,8 +1,8 @@
 // LibraryBrowser's details: where a thing is from and its bookmark, all that is said of it, the application's own part
 // under that and its place among the live pictures, and what can be done with it at the foot's end, each with its key.
 import { dom } from './dom.test-helper.ts';
-import { all, got, item, key, Page, q, tile, type Got, type Props } from './library-page.test-helper.ts';
-import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { all, field, got, item, key, Page, q, tile, type, type Got, type Props } from './library-page.test-helper.ts';
+import { cleanup, focusByKeys, hover, leave, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -220,4 +220,75 @@ test('↵ adds and Space goes back with the keyboard on a before and after, whos
   typeKey(line(), ' ');
   assert.equal(page(), null);
   same(dom.document.activeElement, tile(GLOW.id), 'back in the grid, on its tile');
+});
+
+test('alone, the details have nothing over them that narrows the grid; back, it is there again', () => {
+  const over = (): number => all('.pu-librarybrowser__groups').length;
+  open(got());
+  assert.equal(over(), 1);
+  cleanup();
+  open(got(), { detailsAlone: true });
+  assert.equal(over(), 0);
+  press(q('.pu-librarybrowser__detailshead button')!);
+  assert.equal(over(), 1);
+});
+
+test('a tile rested on tells what it does not say itself: why it is not to be had, or what it is where that is not drawn', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const rest = (id: string): string | undefined => {
+    hover(tile(id));
+    act(() => mock.timers.tick(400));
+    const said = dom.document.querySelector('[role="tooltip"]')?.textContent;
+    leave(tile(id));
+    return said;
+  };
+  const more: Props = { items: [GLOW, PLAIN], whyNot: (it) => (it.id === PLAIN.id ? 'Only for words' : null) };
+  mount(h(Page, { got: got(), more }));
+  assert.deepEqual([rest(GLOW.id), rest(PLAIN.id)], [undefined, 'Item 2Only for words']);
+  cleanup();
+  mount(h(Page, { got: got(), more: { ...more, defaultView: 'dense' } }));
+  assert.equal(rest(GLOW.id), 'Item 1Box 1');
+});
+
+test('a pointer that leaves a tile by a button of its own has left it: come to by the keyboard, the tile tells what it is', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  mount(h(Page, { got: got(), more: { items: [GLOW], defaultView: 'large', whyNot: () => 'Only for words', onBookmark() {} } }));
+  const told = (): string | undefined => dom.document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
+  const own = tile(GLOW.id).querySelector('.pu-librarybrowser__acts button')!;
+  hover(tile(GLOW.id));
+  hover(own);
+  act(() => mock.timers.tick(400));
+  assert.notEqual(told(), 'Item 1Only for words', 'on its button, the button’s name');
+  leave(own);
+  act(() => mock.timers.tick(1000));
+  assert.equal(told(), undefined);
+  key(dom.document.body, 'ArrowRight');
+  focusByKeys(tile(GLOW.id));
+  act(() => mock.timers.tick(400));
+  assert.equal(told(), 'Item 1Only for words');
+});
+
+test('the switch of view stands where it stood while everything is searched: at the end of the line of groups', () => {
+  mount(h(Page, { got: got() }));
+  const views = q('.pu-librarybrowser__bar > .pu-librarybrowser__views')!;
+  type(field(), 'i');
+  assert.equal(all('.pu-librarybrowser__groups').length, 0, 'a search of every kind has no groups');
+  same(q('.pu-librarybrowser__bar')!.lastElementChild, views);
+  assert.equal(all('.pu-librarybrowser__views').length, 1);
+  cleanup();
+  mount(h(Page, { got: got(), touch: true, more: { defaultQuery: 'item' } }));
+  assert.equal(all('.pu-librarybrowser__bar').length, 0, 'under a finger it is in the search’s line, and an empty line is not drawn');
+});
+
+test('the switch of view has no line to itself: with no groups and no tools it is in the search’s', () => {
+  mount(h(Page, { got: got() }));
+  assert.equal(all('.pu-librarybrowser__bar .pu-librarybrowser__views').length, 1);
+  cleanup();
+  mount(h(Page, { got: got(), startKind: 'rings' }));
+  assert.deepEqual([all('.pu-librarybrowser__bar').length, all('.pu-librarybrowser__head .pu-librarybrowser__views').length], [0, 1]);
+});
+
+test('an empty kind has no sign of a filter over its words where nothing is filtered', () => {
+  mount(h(Page, { got: got(), more: { kinds: [{ id: 'boxes', label: 'Boxes' }], items: [] } }));
+  assert.deepEqual([all('.pu-librarybrowser__nothing').length, all('.pu-librarybrowser__emptyicon').length], [1, 0]);
 });

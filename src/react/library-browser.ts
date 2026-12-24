@@ -185,6 +185,10 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   /** What else can be done with a thing, as buttons beside Add in its details: lines of a menu, each with its key there,
    *  and off with its reason. (The same lines may stand in its `menu`.) */
   actions?(item: T): readonly MenuItem[];
+  /** While one thing is large, the groups, your tools and the filters are away: what is under them belongs to the grid. So is
+   *  the switch of view where it stands at the end of their line (at a desk, where there are groups or tools); in the search's
+   *  line it stays. Default false: a press on one of them goes back to the grid. */
+  detailsAlone?: boolean;
   /**
    * A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. It is shown and said as you answer, and not before: with
    * nothing, or with `{ say: 'Glow put on 3 layers' }` in your own words (an empty `say` where you say it elsewhere; a thing
@@ -1422,8 +1426,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         : null;
 
   const placeholder = props.placeholder ?? words.search(kindNow?.label ?? words.library);
-  // The switch of view: at the end of the line of chips, or under a finger at the end of the search's own row.
+  // A search of every kind says nothing of one kind's groups and filters. A popover's filters are the consumer's to draw.
+  const strip = chips && !everywhere ? createElement(Groups, { key: kind, label: words.groups, options: chips, chosen: group, words, onChoose: chooseGroup, onFocus, onBlur }) : null;
+  const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
+  // The switch of view: at the end of the line of chips and tools; where the open kind has neither, or under a finger, at the end
+  // of the search's own row. A search of every kind takes the chips away and not their line: the switch stands where it stood.
   const views = form === 'popover' ? null : createElement(ViewSwitch, { view, words, onView: chooseView });
+  const viewsBySearch = touch || !(chips || tools) ? views : null;
+  const viewsInBar = viewsBySearch ? null : views;
   const head = createElement(
     'div',
     { ref: headEl, className: 'pu-librarybrowser__head' },
@@ -1448,16 +1458,15 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       }),
       query ? createElement(IconButton, { icon: CloseIcon, label: words.clear, tabIndex: -1, onClick: clear }) : null,
     ),
-    touch ? views : null,
+    viewsBySearch,
     // A sheet has its own, and so has a popover with a title.
     touch || (form === 'popover' && props.title !== undefined) ? null : createElement(IconButton, { icon: CloseIcon, label: words.close, keys: 'Esc', onKeyDownCapture: pressOnce, onClick: () => b.close('button') }),
   );
 
-  // A search of every kind says nothing of one kind's groups and filters. A popover's filters are the consumer's to draw.
-  const strip = chips && !everywhere ? createElement(Groups, { key: kind, label: words.groups, options: chips, chosen: group, words, onChoose: chooseGroup, onFocus, onBlur }) : null;
-  const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
-  const bar = strip || tools || (views && !touch) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, touch ? null : views) : null;
-  const cuts = filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;
+  // What narrows the grid may be away while one thing is large. The controls are of how a thing is drawn: they stay.
+  const alone = Boolean(details && props.detailsAlone);
+  const bar = !alone && (strip || tools || viewsInBar) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, viewsInBar) : null;
+  const cuts = !alone && filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;
   const controls = props.controls?.items.length && !everywhere ? createElement(Controls, { key: `${kind} controls`, own: props.controls }) : null;
   const titleRow = low
     ? createElement(
@@ -1567,7 +1576,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     ? createElement(
         'div',
         { ref: emptyEl, className: 'pu-librarybrowser__empty' },
-        createElement(FilterIcon, { className: 'pu-librarybrowser__emptyicon' }),
+        cutBy.length ? createElement(FilterIcon, { className: 'pu-librarybrowser__emptyicon' }) : null,
         createElement('p', { className: 'pu-librarybrowser__nothing' }, nothingSaid),
         cutBy.length ? createElement(Button, { onClick: showAll, children: words.showAll }) : null,
       )

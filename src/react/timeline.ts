@@ -144,12 +144,18 @@ export type TimelineProps = {
   model?: TimeModel;
   /** The head's two sides; false: no head (the transport is then placed by the consumer). */
   head?: { start?: ReactNode; end?: ReactNode } | false;
+  /** Its button that folds it, at the head's end, with the hairline before it. false: what it stands in folds it. */
+  foldButton?: boolean;
   /** What the folded head shows where snapping and zoom were. Default a FoldStrip of the whole length. */
   strip?: ReactNode;
   /** A row of your own; null draws it as usual. */
   renderRow?(row: TimelineRow, parts: TimelineParts): ReactNode | null;
   /** Its accessible name, and the corner's words. Default: the timeline's word for it. */
   label?: string;
+  /** The length after the corner's words. false where it is said elsewhere (a field that sets it). */
+  cornerLength?: boolean;
+  /** A line of your own under the rows, on the same seconds: words that are spoken, a waveform. */
+  foot?: TimelineFoot;
   /** Drawn inside a surface of yours: no ground, ring or shadow of its own. */
   flush?: boolean;
   /** A grip on the top edge that resizes it (between --pu-timeline-height-least and -most). Left out, its height is your layout's. */
@@ -162,6 +168,13 @@ export type TimelineProps = {
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
+
+/**
+ * The line under the rows. Its name stands in the names' column; what is in its lane is yours, and so is every press on it and
+ * every key pressed in it. Second `t` stands at `calc(var(--pu-timeline-inset) + var(--pu-timeline-pps) * t)` from the lane's
+ * left. It is as tall as a row, or as what you put in it.
+ */
+export type TimelineFoot = { name: string; icon?: ReactNode; lane: ReactNode };
 
 export type TimelineParts = {
   Ruler: (props: RulerProps) => JSX.Element | null;
@@ -366,6 +379,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const look = props.look ?? 'bars';
   const model = props.model ?? TIME_MODEL;
   const label = props.label ?? words.timeline;
+  const { foldButton = true, cornerLength = true, foot } = props;
   const editable = Boolean(props.onKeysCommit);
   const barsEditable = Boolean(props.onBarCommit);
   const newKeyEase = props.newKeyEase ?? 'linear';
@@ -1496,12 +1510,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const el = sheet.current;
     const target = event.target as Element;
     const taken = fromParts((a) => a.press?.(event) || null) !== null;
-    ownTap.current = taken || target.closest('[data-pu-key], button') !== null;
+    ownTap.current = taken || target.closest('[data-pu-key], .pu-timeline__foot, button') !== null;
     if (!el || taken || event.button !== 0) return;
     const touch = event.pointerType === 'touch';
     const adding = event.shiftKey || event.metaKey || (event.ctrlKey && !hasCommand(el.ownerDocument));
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
-    if (ofPart(target) || target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
+    if (ofPart(target) || target.closest('[data-pu-name], [data-pu-twist], .pu-timeline__foot, button, input')) return;
     if (target.closest('[data-pu-ruler]')) {
       scrub(event);
       return;
@@ -2182,8 +2196,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
-    // Keys typed in what the timeline opened (a menu, the popover) are theirs: React carries them up from the portal.
-    if (event.defaultPrevented || isField(target)) return;
+    // Keys typed in what the timeline opened (a menu, the popover) are theirs: React carries them up from the portal. Those
+    // pressed in the line under the rows are the application's.
+    if (event.defaultPrevented || isField(target) || target.closest('.pu-timeline__foot')) return;
     // Any other key than the held arrow (but a modifier on its own) ends the nudge first, as its release would.
     if (nudging.current && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && !['Shift', 'Alt', 'Meta', 'Control'].includes(event.key)) endNudge();
     const el = root.current;
@@ -2605,8 +2620,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                   ),
                 ),
             narrow ? h(Menu, { label: words.more, items: moreItems, trigger: h(IconButton, { icon: glyph('more'), label: words.more, className: 'pu-timeline__more' }) }) : null,
-            h('span', { className: 'pu-timeline__divider', 'aria-hidden': true }),
-            h(IconButton, { icon: glyph(folded ? 'unfold' : 'fold'), label: folded ? words.unfold : words.fold, pressed: folded, onClick: () => foldTo(!folded), className: 'pu-timeline__fold' }),
+            foldButton ? h('span', { className: 'pu-timeline__divider', 'aria-hidden': true }) : null,
+            foldButton && h(IconButton, { icon: glyph(folded ? 'unfold' : 'fold'), label: folded ? words.unfold : words.fold, pressed: folded, onClick: () => foldTo(!folded), className: 'pu-timeline__fold' }),
           ),
         );
 
@@ -2640,7 +2655,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             ? h(
                 'div',
                 { className: 'pu-timeline__ruler-row' },
-                h('div', { className: 'pu-timeline__corner' }, h('span', { className: 'pu-timeline__label' }, label), h('span', { className: 'pu-timeline__length' }, `${seconds(length)} ${words.secondsShort}`)),
+                h('div', { className: 'pu-timeline__corner' }, h('span', { className: 'pu-timeline__label' }, label), cornerLength ? h('span', { className: 'pu-timeline__length' }, `${seconds(length)} ${words.secondsShort}`) : null),
                 h('div', { className: 'pu-timeline__ruler-lane' }, h(PlaceContext.Provider, { value: 'ruler' }, sorted.ruler, sorted.moments, playheadEl)),
               )
             : null,
@@ -2661,6 +2676,20 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                 },
                 drawn,
               ),
+          foot
+            ? h(
+                'div',
+                { className: 'pu-timeline__foot', role: 'group', 'aria-label': foot.name },
+                h(
+                  'div',
+                  { className: 'pu-timeline__name', 'aria-hidden': true },
+                  h('span', { className: 'pu-timeline__twist', 'data-empty': '' }),
+                  foot.icon ? h('span', { className: 'pu-timeline__icon', 'data-pu-kind-hue': 'group' }, foot.icon) : null,
+                  h('span', { className: 'pu-timeline__title', 'data-kind': 'bar' }, foot.name),
+                ),
+                h('div', { className: 'pu-timeline__lane' }, foot.lane),
+              )
+            : null,
           h(
             'div',
             { className: 'pu-timeline__overlay', 'aria-hidden': true },

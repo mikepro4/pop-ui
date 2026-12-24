@@ -989,3 +989,9 @@ test('what a consumer keeps in its rows stays while a search’s count comes and
   same(doc.getElementById('kept'), kept);
   assert.equal(mounts, 1);
 });
+
+test('a flyout’s tab stands in the panel’s own container and view, so its names’ column is the panel’s', () => {
+  mount(h(Rail));
+  press(railTabs()[0]!);
+  assert.equal(doc.querySelector('.pu-inspectorrail__fly > .pu-inspector__view > #fly-design') !== null, true);
+});

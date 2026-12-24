@@ -128,7 +128,7 @@ export function InspectorRail<T extends string = string>(props: InspectorRailPro
             side: 'left',
             tone: 'plain',
           }),
-          children: h('div', { className: 'pu-inspectorrail__fly' }, fly?.tab === tab.id ? renderTab(tab.id) : null),
+          children: h('div', { className: 'pu-inspectorrail__fly' }, fly?.tab === tab.id ? h('div', { className: 'pu-inspector__view' }, renderTab(tab.id)) : null),
         }),
         tabMarks(tab),
       );

@@ -215,6 +215,7 @@ export const TOKENS = [
   '--pu-scenes-gap',
   '--pu-scenes-acts',
   '--pu-scenes-shade',
+  '--pu-scenes-foot',
   '--pu-scenes-band',
   '--pu-scenes-dim',
   '--pu-transport-gap',

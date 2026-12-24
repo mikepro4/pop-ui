@@ -95,8 +95,9 @@ export type DialogWays = {
   /** It has closed and is drawn no more. */
   onGone?(): void;
   /** Drawn whole by the part (the command palette), which is told whether it is a sheet: no head, no foot, its title said and not
-   *  shown, and under a finger a full sheet. With the classes of its window, of that window's layer and of its sheet. */
-  whole?: { className: string; layer: string; sheet: string; draw(sheet: boolean): ReactNode };
+   *  shown, and under a finger a full sheet. With the classes of its window, of that window's layer and of its sheet, and
+   *  what the layer of either carries besides. */
+  whole?: { className: string; layer: string; sheet: string; scope?: Readonly<Record<string, string>> | undefined; draw(sheet: boolean): ReactNode };
 };
 
 const FIT: readonly Detent[] = ['fit'];
@@ -520,6 +521,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     scrim: () => asked('scrim'),
     says,
     firm: true,
+    scope: whole?.scope,
     ...scrim,
   };
   return createElement(
@@ -541,15 +543,15 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
           }),
         )
       : form
-        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': width }, children: inside })
+        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, scope: whole?.scope, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': width }, children: inside })
         : null,
   );
 }
 
-type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; layerClass: string | undefined; props: Record<string, unknown>; children: ReactNode };
+type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; layerClass: string | undefined; scope: Readonly<Record<string, string>> | undefined; props: Record<string, unknown>; children: ReactNode };
 
 /** The desk's form: a scrim, and the dialog in the middle of what is left of the window, a little above it. */
-function DialogWindow({ open, home, asked, scrim, layerClass, props, children }: WindowProps): JSX.Element {
+function DialogWindow({ open, home, asked, scrim, layerClass, scope, props, children }: WindowProps): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   // A tablet with a mouse has a keyboard on its screen too: the dialog stands above it.
   useInsets(true);
@@ -566,7 +568,7 @@ function DialogWindow({ open, home, asked, scrim, layerClass, props, children }:
   return createPortal(
     createElement(
       'div',
-      { ref: layer, className: cx('pu-dialog-layer', layerClass), 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
+      { ref: layer, className: cx('pu-dialog-layer', layerClass), 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scope, ...scopeAt(home.current) },
       createElement('div', {
         className: 'pu-dialog__scrim',
         'aria-hidden': true,

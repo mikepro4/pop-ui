@@ -29,6 +29,9 @@ test('it has no panel of its own: the names’ column, what is docked and the la
   const start = 'calc(var(--pu-timeline-names) + var(--pu-timeline-dock))';
   assert.deepEqual([timeline('.pu-timeline__corner', 'width'), timeline('.pu-timeline__overlay', 'left'), timeline('.pu-timeline__over', 'margin-left')], [start, start, start]);
   assert.equal(timeline('.pu-timeline__ruler-lane', 'width'), 'calc(100% - var(--pu-timeline-names) - var(--pu-timeline-dock))');
+  // So does the lane of the application's line under it, which keeps its height while the graph takes the rest.
+  const foot = '.pu-timeline__foot > .pu-timeline__name';
+  assert.deepEqual([timeline(foot, 'width'), timeline(foot, 'padding-right'), timeline('.pu-timeline__foot', 'flex')], [start, 'calc(var(--pu-space-1) + var(--pu-timeline-dock))', 'none']);
 });
 
 test('the column, the library, the foot and the words of an empty value stay in view while the lanes scroll, over the playhead’s line', () => {

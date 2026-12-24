@@ -593,3 +593,12 @@ test('unmounted mid-drag, modal and open: no listener, no layer, no inert left',
   assert.equal(watch.live(), 0);
   watch.stop();
 });
+
+test('a modal sheet with no scrim leaves the page as it is, and a press beside it still closes it', async () => {
+  const log: string[] = [];
+  mount(h(Sheet, { title: 'Light', modal: true, scrim: false, detent: 'half', onDetent: (d) => void log.push(d), children: 'x' }));
+  const beside = dom.document.querySelector<HTMLElement>('.pu-sheet__scrim')!;
+  assert.equal(beside.hasAttribute('data-clear'), true);
+  await act(async () => beside.click());
+  assert.deepEqual(log, ['closed']);
+});

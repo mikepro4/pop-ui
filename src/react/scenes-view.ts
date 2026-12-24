@@ -67,6 +67,9 @@ export type ScenesViewProps = {
    * near the view (240 px; draw nothing else) and how wide it is drawn. Keep it the same function between renders.
    */
   picture?(scene: Scene, state: ScenePictureState): ReactNode;
+  /** Where a scene's number, name and length stand once it has a picture: 'over' it, on a shade (the default), or 'under'
+   *  it, on the tile's ground, where nothing of the picture lies behind them. */
+  names?: 'over' | 'under';
   /** How ready each scene is, by id; one that is not named is ready. Left out, nothing is said of it. */
   ready?: Readonly<Record<string, SceneReady>>;
   selected?: readonly string[];
@@ -1001,6 +1004,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       'data-alone': tl ? undefined : '',
       'data-acts': runs.length ? '' : undefined,
       'data-find': finding || undefined,
+      'data-names': props.names === 'under' ? 'under' : undefined,
       'data-widened': places.widened > 0 || undefined,
       ...ownEvents({
         // Where nothing here has a menu, what is round it answers, and never the browser's; in a Timeline, the ruler and the map answer with the timeline's.

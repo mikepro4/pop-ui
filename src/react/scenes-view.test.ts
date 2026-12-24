@@ -765,3 +765,10 @@ test('a server draws the film as it will stand; the browser takes it over withou
     }
   }
 });
+
+test('the names stand under the pictures where they are asked to', () => {
+  const app = openFilm({ view: { picture: () => h('i') } });
+  assert.equal(app.root.hasAttribute('data-names'), false);
+  app.set({ names: 'under' });
+  assert.equal(app.root.getAttribute('data-names'), 'under');
+});

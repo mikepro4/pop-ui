@@ -248,6 +248,8 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
   const tell = (): void => {
     if (!edges.size || (!ground && read().housing !== 'docked')) return;
     for (const [grip, el] of edges) {
+      // Docked before the ground is known, the dock's edge has its size and the others have nothing to say yet.
+      if (!ground && grip !== 'dock') continue;
       const { now, least, most } = measured(grip);
       const said = { now: String(now), min: String(least), max: String(most), text: read().size(now) };
       for (const [name, value] of Object.entries(said)) if (el.getAttribute(`aria-value${name}`) !== value) el.setAttribute(`aria-value${name}`, value);
