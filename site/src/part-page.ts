@@ -82,6 +82,7 @@ export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElem
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
       stage ?? null,
+      page.seen ? h('p', { className: 'doc-seen' }, page.seen.map((one, i) => h(Fragment, { key: i }, typeof one === 'string' ? one : h('a', { href: `/components/${one.slug}` }, one.name)))) : null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
       stage ? null : drawCode(page.bring),
       agent ?? null,

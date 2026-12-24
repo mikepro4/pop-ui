@@ -1,0 +1,179 @@
+import type { Spec } from '../spec.ts';
+
+export const SPEC: Spec = {
+  name: 'LookEditor',
+  family: 'labels',
+  release: '0.5',
+  entry: '/draft',
+  exports: [
+    'LookEditor',
+    'LookEditorProps',
+    'LOOKS_MESSAGES',
+    'LooksMessages',
+  ],
+  purpose: 'One look made by hand in its states: at rest, under the pointer, pressed and off. The person’s own words stand on it at the top in the state that is chosen; under them its fill, border, corners, words and shadows. What a state has not of its own follows rest, and says so.',
+  anatomy: [
+    { part: 'Picture', measure: 'The words on the look, 120 px tall, scaled down as a whole to fit and never up; on `ground`, else on the ground the look was made for, else on the theme’s; held at the top of what scrolls' },
+    { part: 'State', measure: 'Segmented across the whole width: At rest, Hover, Pressed, Off; under it a line of which the room is kept' },
+    { part: 'Group', measure: 'Fill, Border, Corners, Words, Shadows, parted by hairlines; the head has the name, “As at rest” or “Its own”, and with something of its own the button that gives it back' },
+    { part: 'Rows', measure: 'Each group’s first choice across the whole width, then its values: ColourValue, Stops, ValueRow, Pair, Switch, ShadowList' },
+  ],
+  api: `import type { JSX, ReactNode, Ref } from 'react';
+// LookState: see LookStates.
+// LookStates: see LookStates.
+// LookColour: see Look.
+// LookPaint: see Look.
+// LookShadow: see Look.
+// Controlled: see Value.
+// ValueEvents: see useValue.
+
+export function LookEditor(props: LookEditorProps): JSX.Element;
+
+export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> & {
+  /** Its name, and the label of a commit that has no better one. Default "Look". */
+  label?: string;
+  /** The words drawn on it: a person's own. Default "Button". */
+  sample?: string;
+  /** The colour it sits on. Default the ground the look was made for, else the theme's. */
+  ground?: LookColour;
+  /** Draws the icon the look names; without one it is left out. */
+  iconFor?: (name: string) => ReactNode;
+  /** The state that is shown and changed. Left out, the part keeps it, at rest to begin with. */
+  state?: LookState;
+  onStateChange?(state: LookState): void;
+  /** The words on the look, over the values and held in sight as they scroll. false where your own picture shows it. Default true. */
+  preview?: boolean;
+  /** true, or the reason as words. */
+  disabled?: boolean | string;
+  ref?: Ref<HTMLDivElement>;
+};
+
+export const LOOKS_MESSAGES: LooksMessages;
+
+export type LooksMessages = {
+  /** Several of one kind are told apart by their number: "Outer 2". */
+  numbered: (name: string, number: number) => string;
+  /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
+  shadowKind: string;
+  shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
+  addShadow: string;
+  removeShadow: string;
+  duplicate: string;
+  /** The eye's names: of a shadow that is drawn, and of one that is not. */
+  hide: (name: string) => string;
+  show: (name: string) => string;
+  noShadows: string;
+  /** Why no more can be added. */
+  mostShadows: (most: number) => string;
+  /** The two numbers of how far it falls, and their letters. */
+  offset: string;
+  across: string;
+  down: string;
+  letters: Readonly<Record<'across' | 'down', string>>;
+  blur: string;
+  spread: string;
+  colour: string;
+  opacity: string;
+  look: string;
+  /** The words drawn on the look, where none are given. */
+  sample: string;
+  /** The choice of a state, and its four words. */
+  state: string;
+  states: Readonly<Record<LookState, string>>;
+  /** What the picture shows, to a reader: "Look, pressed". */
+  shown: (label: string, state: string) => string;
+  /** Under the choice, in a state with no fill of its own: what the plate does by itself. */
+  byItself: Readonly<Record<Exclude<LookState, 'rest'>, string>>;
+  /** What a commit is called: the group, what was changed, and the state it is of when it is not rest. */
+  changed: (group: string, what: string, state: string | null) => string;
+  /** Beside a group's name, in a state: it has nothing of its own; and it has. */
+  asAtRest: string;
+  itsOwn: string;
+  /** The button that takes away what a state has of its own: "Fill: as at rest". */
+  followRest: (group: string) => string;
+  groups: Readonly<Record<'fill' | 'border' | 'corners' | 'words' | 'shadows', string>>;
+  /** The choice of what a fill or a border is made of. */
+  paint: string;
+  none: string;
+  paints: Readonly<Record<'solid' | 'gradient', string>>;
+  gradient: string;
+  gradients: Readonly<Record<Exclude<LookPaint['kind'], 'solid'>, string>>;
+  angle: string;
+  centre: string;
+  /** Fills under the one that is edited. */
+  under: (count: number) => string;
+  line: string;
+  lines: Readonly<Record<'solid' | 'dashed', string>>;
+  width: string;
+  cornerKind: string;
+  corners: Readonly<Record<'pill' | 'circle' | 'round', string>>;
+  radius: string;
+  smooth: string;
+  /** In place of the corners' controls, in a state of a look that is a circle. */
+  staysCircle: string;
+  size: string;
+  weight: string;
+  tracking: string;
+  caps: string;
+  room: string;
+  /** Under the words' colour, in a state. */
+  sameWords: string;
+};`,
+  contract: [
+    'The value is the look with its states (LookStates), whole. Each gesture, in whichever control, is many inputs and one commit of it; Esc gives onCancel, and commits nothing. Choosing a state is no change: it gives onStateChange alone.',
+    'What is changed goes into the state that is shown, and into rest when that is the one. A field a state has not of its own is drawn as at rest and follows it; a group with one of its own says “Its own”, and its button gives that back in one commit.',
+    'The state chosen is the one drawn. Until a state has a fill of its own it answers as every plate does (it lifts, deepens or dims by itself), the picture shows that, and the line under the choice says so.',
+    'What would move the words is set at rest alone: their size, weight, tracking and capitals, the room round them, and how the corners are drawn.',
+    'Lengths are shown and typed in px at the words’ size, and kept in ems.',
+    'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
+    'During a gesture the picture alone is drawn again by the part itself.',
+  ],
+  states: [
+    { state: 'rest', shows: 'The look at rest; the groups with no word of what follows, since nothing does.' },
+    { state: 'hover', shows: 'Each control’s own.' },
+    { state: 'following', shows: 'In another state, a group with nothing of its own: “As at rest” beside its name, in a quieter ink.' },
+    { state: 'own', shows: '“Its own”, and the button that gives it back.' },
+    { state: 'focus', shows: 'Each control’s own even accent ring.' },
+    { state: 'disabled', shows: 'Its states can still be looked at; no value can be changed. A reason given as words stands at the foot.' },
+  ],
+  keys: [
+    { keys: '← →', does: 'On the choice of a state: the one before or after, shown at the release.' },
+    { keys: '⇥', does: 'From the choice of a state through the groups, control by control.' },
+    { keys: 'Esc', does: 'During a gesture: put the look back as it was before it.' },
+  ],
+  pointer: [
+    'Drag the name of a value, or type in its field: that value. Press a colour: its picker.',
+    'The picture does not answer the pointer: the state it shows is the one chosen.',
+  ],
+  touch: [
+    'The same part, as wide as what holds it. A tap on a value’s row opens its Dial in a sheet, on a colour its picker, and the picture stays in sight over them (dimmed with the page while a Dial is open).',
+  ],
+  a11y: {
+    role: 'A group named by `label`: the picture an img, the choice of a state a radiogroup, and each group of values a group.',
+    name: 'The picture “Look, pressed”; a group its name and, in a state, whether it follows: “Fill, As at rest”; the button that gives it back “Fill: as at rest”.',
+    says: 'Each control’s own.',
+    notes: [
+      'It does not judge the words: ask readable for each state, on the ground the look will sit on, and say it beside the editor.',
+      'Its words are LOOKS_MESSAGES, replaced through MessagesProvider’s `looks`.',
+    ],
+  },
+  tokens: [
+    '--pu-lookeditor-picture',
+    '--pu-ground-panel',
+    '--pu-ground-sheet',
+    '--pu-ground-sunken',
+    '--pu-radius-asset',
+    '--pu-hairline',
+    '--pu-line',
+    '--pu-row-inset',
+    '--pu-ink-1',
+    '--pu-ink-3',
+    '--pu-font-label',
+  ],
+  doDont: [
+    { do: 'Give the person’s own words as `sample`, and the ground they will stand on.', dont: 'Judge a button for a white page on the panel’s dark ground.' },
+    { do: 'Change in a state the one thing that tells it apart.', dont: 'Set every group of every state: nothing then follows rest.' },
+    { do: 'Write the commits into your own history, one step each.', dont: 'Keep the inputs: they are drawn, not kept.' },
+  ],
+  size: 107283,
+};

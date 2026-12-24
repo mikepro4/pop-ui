@@ -426,6 +426,11 @@
     --pu-listitem-name: 40px;
     --pu-listitem-control: 72px;
     --pu-listitem-control-least: 48px;
+    /* A look made by hand: how tall the picture of it is, the white a look made for a light ground stands on, and a shadow's
+       colour, written by the list. */
+    --pu-lookeditor-picture: 120px;
+    --pu-looks-light: #fff;
+    --pu-shadowlist-colour: transparent;
     --pu-listitem-drop: 2px;
     --pu-listitem-scroll-edge: 24px;
     --pu-chips-count: 9px;

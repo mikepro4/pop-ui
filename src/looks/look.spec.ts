@@ -118,6 +118,7 @@ export type LookRing = {
   opacity: number;
 };
 
+/** \`off\`: kept and not drawn. */
 export type LookShadow = {
   kind: 'drop' | 'inner' | 'glow';
   x: number;
@@ -126,6 +127,7 @@ export type LookShadow = {
   spread: number;
   colour: LookColour;
   opacity: number;
+  off?: boolean;
 };
 
 export type LookShape = {

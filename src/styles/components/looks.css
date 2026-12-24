@@ -1,0 +1,183 @@
+/*
+ * Looks made and chosen by hand: LookTiles, ShadowList and LookEditor.
+ *
+ * LookTiles is StyleTiles (style-tiles.css) with looks in it: a look made for a light ground stands on white, in both
+ * themes, and any other on the near-black of every style.
+ *
+ * ShadowList: a list of items (lists.css), each led by its colour (a true circle: filled for a shadow outside, a ring for
+ * one inside); Add under it, and the chosen shadow's values under that.
+ *
+ * LookEditor: the words on the look, held at the top of what scrolls; the choice of a state with one line under it, whose
+ * room is kept; and a group for each thing that is set, parted by hairlines. A group that follows rest says so beside its
+ * name; one with something of its own says that, with the button that gives it back at the end of the line.
+ */
+
+@layer pop-ui.components {
+  .pu-styletiles .pu-tiles__picture:not(.pu-skeleton):has(.pu-looktiles__look[data-ground="light"]) {
+    background: var(--pu-looks-light);
+    color-scheme: light;
+  }
+
+  .pu-looktiles__look {
+    display: block;
+  }
+
+  .pu-shadowlist {
+    /* Two of a kind differ by the last letter of their names: in a narrow place the strength gives way first. */
+    --pu-listitem-name: 56px;
+
+    min-width: 0;
+  }
+
+  .pu-shadowlist__colour {
+    display: block;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-shadowlist-colour);
+    box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+
+    &[data-kind="inner"] {
+      background: radial-gradient(closest-side, transparent 45%, var(--pu-shadowlist-colour));
+    }
+
+    &[data-kind="glow"] {
+      background: radial-gradient(closest-side, var(--pu-shadowlist-colour) 30%, transparent);
+    }
+  }
+
+  .pu-shadowlist__none {
+    margin: 0;
+    padding: var(--pu-space-2) var(--pu-row-inset);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type) / 1.4 var(--pu-font-sans);
+  }
+
+  .pu-shadowlist__foot {
+    padding-block: var(--pu-space-1);
+  }
+
+  .pu-shadowlist__rows {
+    padding-block-start: var(--pu-space-1);
+  }
+
+  .pu-lookeditor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pu-space-2);
+    min-width: 0;
+  }
+
+  /* It stays as the values go under it, down to the gap that parts it from them. */
+  .pu-lookeditor__held {
+    position: sticky;
+    z-index: calc(var(--pu-z-raised) + 1);
+    top: 0;
+    margin-block-end: calc(-1 * var(--pu-space-2));
+    padding-block-end: var(--pu-space-2);
+    background: var(--pu-ground-panel);
+
+    /* What the keyboard comes to is not left under it. */
+    & ~ .pu-lookeditor__groups :is(button, input, [tabindex]) {
+      scroll-margin-block-start: calc(var(--pu-lookeditor-picture) + var(--pu-space-4));
+    }
+  }
+
+  .pu-sheet__body .pu-lookeditor__held {
+    top: calc(-1 * var(--pu-space-2));
+    background: var(--pu-ground-sheet);
+  }
+
+  .pu-lookeditor__picture {
+    position: relative;
+    height: var(--pu-lookeditor-picture);
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-sunken);
+    box-shadow: 0 0 0 var(--pu-hairline) var(--pu-line);
+  }
+
+  .pu-lookeditor__room {
+    position: absolute;
+    inset: var(--pu-space-3);
+
+    /* Not seen at the wrong size, not even for a frame. */
+    &:not([data-fitted]) {
+      visibility: hidden;
+    }
+  }
+
+  .pu-lookeditor__sample {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: block;
+    translate: -50% -50%;
+    width: max-content;
+    white-space: pre;
+  }
+
+  .pu-lookeditor__note {
+    min-height: 1.4em;
+    margin: 0;
+    padding: var(--pu-space-1) var(--pu-row-inset) 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
+  }
+
+  .pu-lookeditor__states {
+    min-width: 0;
+  }
+
+  .pu-lookeditor__group {
+    position: relative;
+    min-width: 0;
+    padding-block: var(--pu-space-1) var(--pu-space-3);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  .pu-lookeditor__head {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    min-height: max(var(--pu-control-sm), var(--pu-target));
+    padding-inline-start: var(--pu-row-inset);
+  }
+
+  .pu-lookeditor__first {
+    padding-block-end: var(--pu-space-1);
+  }
+
+  .pu-lookeditor__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+  }
+
+  .pu-lookeditor__says {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
+  }
+
+  .pu-lookeditor__group:not([data-follows]) .pu-lookeditor__says {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lookeditor__group .pu-stops {
+    margin-block: var(--pu-space-1);
+  }
+}

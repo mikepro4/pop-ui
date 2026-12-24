@@ -1,0 +1,178 @@
+// LookEditor: a value changed in a state is that state's alone, and all else in it follows rest and says so; the state that
+// is chosen is the one that is drawn; a gesture is many inputs and one commit of the look with its states, and Esc commits
+// nothing; and what a look has that is not edited here is kept.
+import { dom } from './dom.test-helper.ts';
+import { useTestClock } from './clock.test-helper.ts';
+import { cleanup, press as click } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act } from 'react';
+import { typeInto } from './consumers.test-helper.ts';
+import { drag, escape, mountPart, press, type Tree } from './numbers.test-helper.ts';
+import { LookEditor, type LookEditorProps } from './look-editor.ts';
+import type { LookState, LookStates } from '../looks/look-states.ts';
+import type { Look } from '../looks/look.ts';
+
+useTestClock();
+afterEach(() => {
+  cleanup();
+  dom.document.documentElement.removeAttribute('data-density');
+});
+
+const UNDER = { paint: { kind: 'solid', colour: '#0000ff' }, opacity: 0.5 } as const;
+const REST: Look = {
+  v: 1,
+  shape: { corners: 0.6, smooth: true, padX: 1, padY: 0.5 },
+  fills: [{ paint: { kind: 'solid', colour: '#1b2a6b' }, opacity: 1 }, UNDER],
+  border: null,
+  ring: { width: 0.1, gap: 0.1, paint: { kind: 'solid', colour: '#00ff00' }, opacity: 1 } as Look['ring'],
+  shadows: [{ kind: 'drop', x: 0, y: 0.2, blur: 0.6, spread: 0, colour: '#000000', opacity: 0.4 }],
+  glass: null,
+  light: { top: 0.2, edge: 0 },
+  words: { size: 20, weight: 600, tracking: 0, caps: false, family: 'sans', colour: '#ffffff' },
+  icon: { name: 'plus', side: 'start', colour: '#ffffff', size: 1, gap: 0.4 },
+  ground: 'dark',
+};
+const shown = (start: LookStates = { rest: REST }, props: Partial<LookEditorProps> = {}, consumer: 'E' | 'C' = 'E') => mountPart<LookStates, LookEditorProps>(LookEditor, consumer, start, { sample: 'Save', ...props });
+
+const group = (t: Tree, name: string): HTMLElement => t.q(`[data-group="${name}"]`);
+const says = (t: Tree, name: string): string | undefined => group(t, name).querySelector('.pu-lookeditor__says')?.textContent ?? undefined;
+const row = (at: Element, name: string): HTMLElement => {
+  const found = Array.from(at.querySelectorAll<HTMLElement>('.pu-value-row')).find((one) => one.querySelector('.pu-value-row__word, .pu-value-row__name')?.textContent === name);
+  assert.ok(found, `no row "${name}"`);
+  return found;
+};
+const pick = (at: Element, word: string): void => {
+  const found = Array.from(at.querySelectorAll<HTMLElement>('[role="radio"]')).find((one) => one.textContent === word);
+  assert.ok(found, `no choice "${word}"`);
+  click(found);
+};
+const toState = (t: Tree, word: string): void => pick(t.q('.pu-lookeditor__states'), word);
+const plate = (t: Tree): HTMLElement => t.q('.pu-lookeditor__sample .pu-plate');
+const drawn = (t: Tree, name: string): string => plate(t).style.getPropertyValue(name);
+const across = Array.from({ length: 6 }, (_, i): [number, number] => [100 + i * 8, 10]);
+async function enter(input: HTMLInputElement, text: string): Promise<void> {
+  await act(async () => input.focus());
+  await typeInto(input, text);
+  await press(input, 'Enter');
+}
+
+test('what is changed under the pointer is that state’s alone; the rest of it follows, and says which it does', async () => {
+  const { t, probe } = shown();
+  assert.equal(says(t, 'fill'), undefined, 'at rest nothing follows');
+  toState(t, 'Hover');
+  assert.deepEqual(['fill', 'border', 'corners', 'words', 'shadows'].map((name) => says(t, name)), Array(5).fill('As at rest'));
+  assert.equal(probe.commits.length, 0, 'a state is looked at, not changed');
+  await enter(row(group(t, 'corners'), 'Radius').querySelector('input')!, '4');
+  assert.deepEqual(probe.value(), { rest: REST, hover: { corners: 0.2 } });
+  assert.equal(probe.commits[0]!.label, 'Corners, radius, hover');
+  assert.deepEqual([says(t, 'corners'), says(t, 'fill')], ['Its own', 'As at rest']);
+  // Rest changes: what the state has of its own stays, the rest of it goes along.
+  toState(t, 'At rest');
+  await enter(row(group(t, 'corners'), 'Radius').querySelector('input')!, '10');
+  pick(group(t, 'border'), 'Dashes');
+  toState(t, 'Hover');
+  assert.equal(row(group(t, 'corners'), 'Radius').querySelector('input')!.value, '4');
+  assert.ok(row(group(t, 'border'), 'Width'));
+  assert.equal(says(t, 'border'), 'As at rest');
+});
+
+test('given back to rest: one commit, and a state with nothing left is not kept', () => {
+  const { t, probe } = shown({ rest: REST, press: { ink: '#ff0000' } }, { state: 'press' });
+  assert.equal(says(t, 'words'), 'Its own');
+  click(t.q('button[aria-label="Words: as at rest"]'));
+  assert.deepEqual(probe.value(), { rest: REST });
+  assert.equal(probe.commits.length, 1);
+  assert.equal(says(t, 'words'), 'As at rest');
+  assert.equal(t.host.querySelector('button[aria-label="Words: as at rest"]'), null);
+});
+
+test('the state chosen is the one drawn: its own values, and what the plate does by itself until it has a fill', () => {
+  const states: LookStates = { rest: REST, hover: { fills: [{ paint: { kind: 'solid', colour: '#b03060' }, opacity: 1 }] }, off: { ink: '#777777' } };
+  const { t } = shown(states);
+  const note = (): string => t.q('.pu-lookeditor__states .pu-lookeditor__note').textContent!;
+  assert.deepEqual([drawn(t, '--pu-plate-step'), note(), plate(t).textContent], ['', '', 'Save']);
+  toState(t, 'Hover');
+  assert.match(drawn(t, '--pu-plate-fills'), /#b03060/);
+  assert.deepEqual([drawn(t, '--pu-plate-step'), note()], ['', '']);
+  toState(t, 'Pressed');
+  assert.match(drawn(t, '--pu-plate-fills'), /#1b2a6b/);
+  assert.equal(drawn(t, '--pu-plate-step'), 'var(--pu-plate-down)');
+  assert.match(note(), /deepens by itself/);
+  toState(t, 'Off');
+  assert.deepEqual([drawn(t, '--pu-plate-ink'), plate(t).style.opacity], ['#777777', '0.4']);
+  assert.equal(t.q('.pu-lookeditor__picture').getAttribute('aria-label'), 'Look, off');
+});
+
+test('the state is the consumer’s when it is given: a choice is told and nothing changes by itself', () => {
+  const told: LookState[] = [];
+  const { t } = shown({ rest: REST }, { state: 'rest', onStateChange: (state) => void told.push(state) });
+  toState(t, 'Pressed');
+  assert.deepEqual([told, t.q('.pu-lookeditor__picture').getAttribute('data-state')], [['press'], 'rest']);
+});
+
+for (const consumer of ['E', 'C'] as const)
+  test(`a gesture is many inputs and one commit of the whole; the picture follows it; Esc commits nothing (${consumer === 'E' ? 'inputs applied' : 'commits alone applied'})`, async () => {
+    const start: LookStates = { rest: REST };
+    const { t, probe } = shown(start, {}, consumer);
+    const before = drawn(t, '--pu-plate-radius');
+    const name = row(group(t, 'corners'), 'Radius').querySelector('.pu-value-row__name')!;
+    await drag(name, across, { release: false });
+    assert.ok(probe.inputs.length > 3);
+    assert.notEqual(drawn(t, '--pu-plate-radius'), before, 'drawn while it goes on');
+    await escape();
+    assert.deepEqual([probe.commits.length, probe.cancels.length, drawn(t, '--pu-plate-radius')], [0, 1, before]);
+    assert.deepEqual(probe.value(), start);
+    await drag(name, across);
+    assert.equal(probe.commits.length, 1);
+    assert.deepEqual(probe.commits[0]!.from, start);
+    assert.deepEqual({ ...probe.value().rest, shape: REST.shape }, REST, 'nothing else of it changed');
+    // The list of shadows is a part of its own, and its gesture is one of the whole too.
+    await drag(row(group(t, 'shadows'), 'Blur').querySelector('.pu-value-row__name')!, across);
+    assert.equal(probe.commits.length, 2);
+    assert.equal(probe.commits[1]!.label, 'Shadows, blur');
+    assert.ok(probe.value().rest.shadows[0]!.blur > 0.6);
+  });
+
+test('its fill: none, one colour or a gradient that begins with it; the fills under it, the ring and the light are kept', () => {
+  const { t, probe } = shown();
+  pick(group(t, 'fill'), 'Gradient');
+  const { paint } = probe.value().rest.fills[0]!;
+  assert.ok(paint.kind === 'linear' && paint.stops[0]![1] === '#1b2a6b' && paint.stops.length === 2);
+  pick(row(group(t, 'fill'), 'Shape'), 'Conic');
+  assert.equal(probe.value().rest.fills[0]!.paint.kind, 'conic');
+  pick(group(t, 'fill'), 'Colour');
+  assert.deepEqual(probe.value().rest, REST);
+  assert.match(group(t, 'fill').textContent!, /1 more fill under it/);
+  pick(group(t, 'fill'), 'None');
+  assert.deepEqual(probe.value().rest, { ...REST, fills: [UNDER] });
+  assert.equal(probe.commits.length, 4);
+});
+
+test('the words’ colour takes with it an icon of the same; their size is rest’s alone', async () => {
+  const { t, probe } = shown();
+  await enter(row(group(t, 'words'), 'Size').querySelector('input')!, '30');
+  assert.equal(probe.value().rest.words.size, 30);
+  toState(t, 'Hover');
+  assert.ok(!Array.from(group(t, 'words').querySelectorAll('.pu-value-row')).some((one) => one.textContent!.startsWith('Size')));
+  assert.match(group(t, 'words').textContent!, /as at rest in every state/);
+});
+
+test('a circle is one in every state, and can be made something else at rest', () => {
+  const { t, probe } = shown({ rest: { ...REST, shape: { ...REST.shape, corners: 'circle' } } });
+  toState(t, 'Hover');
+  assert.match(group(t, 'corners').textContent!, /A circle in every state/);
+  assert.equal(group(t, 'corners').querySelector('[role="radio"]'), null);
+  toState(t, 'At rest');
+  pick(group(t, 'corners'), 'Pill');
+  assert.equal(probe.value().rest.shape.corners, 'pill');
+});
+
+test('off, its states can be looked at and nothing is changed', () => {
+  const { t, probe } = shown({ rest: REST }, { disabled: 'Saved already' });
+  toState(t, 'Hover');
+  assert.equal(t.q('.pu-lookeditor__picture').getAttribute('data-state'), 'hover');
+  pick(group(t, 'fill'), 'None');
+  assert.equal(probe.commits.length + probe.inputs.length, 0);
+  assert.match(t.host.textContent!, /Saved already/);
+});

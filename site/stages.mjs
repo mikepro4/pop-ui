@@ -21,24 +21,28 @@ export const alias = Object.fromEntries(Object.entries(ENTRIES).map(([name, file
 /** The options every bundle of the stages has. @satisfies {import('esbuild').BuildOptions} */
 export const BUNDLE = /** @type {const} */ ({ bundle: true, format: 'esm', jsx: 'automatic', alias, external: ['react', 'react-dom', 'react/*', 'react-dom/*'], define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
 
-/** The parts that have no stage, and why. Every other one has: a test holds the two together. @type {Readonly<Record<string, string>>} */
-export const WITHOUT = {
-  colour: 'Variables of a stylesheet: they take no props, and every other stage is drawn in them.',
-  corners: 'Variables of a stylesheet: they take no props, and every other stage has these corners.',
-  cursors: 'Variables of a stylesheet: seen only as a pointer rests on a part that sets one.',
-  density: 'Every stage has it: the choice beside Copy.',
-  kinds: 'Classes and an attribute for elements of your own: they are seen in Layers, Timeline and ToolRail.',
-  motion: 'Variables of a stylesheet: seen as any other part moves.',
-  tokens: 'The list of the names of all the variables.',
-  type: 'Classes and variables for words of your own: every other stage is set in them.',
-  'hit-test': 'Sums, with nothing drawn: at work in SelectionBox.',
-  'key-table': 'A table and its checks, with nothing drawn: KeysSheet shows one.',
-  look: 'A type and its sums, with nothing drawn: Label and Plate draw one.',
-  'safe-area': 'Room for a notch and a keyboard, which a stage in the middle of a page does not have.',
-  scrollbars: 'One script for the head of a whole page: this site has it.',
-  'time-model': 'Sums, with nothing drawn: Timeline and CurveEditor show them.',
-  'track-bar-key': 'What Timeline hands to a row you draw yourself: types alone.',
+/**
+ * The parts that show nothing by themselves, each with the one sentence its page has in the place of a stage: where it is seen.
+ * `{slug}` is a link to that part's page. Every other part has a stage: the build and the tests refuse one with neither (`shownBy`).
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SEEN = {
+  look: 'It is a description, and draws nothing by itself: {label} and {plate} draw the look they are given.',
+  'safe-area': 'It is room and no drawing: seen at the edges of a phone’s screen, where a {sheet} stands clear of the home strip.',
+  scrollbars: 'It is the bars of a whole page: seen on this one, on Windows and Linux alone.',
 };
+
+/** What is wrong where a part has neither a stage nor a sentence, or both, or its sentence leads nowhere. */
+export function shownBy(/** @type {readonly { slug: string }[]} */ parts, /** @type {{ has(slug: string): boolean }} */ stages, seen = SEEN) {
+  const slugs = new Set(parts.map((one) => one.slug));
+  return [
+    ...parts.flatMap(({ slug }) => (stages.has(slug) ? (seen[slug] ? [`${slug} has a stage, and a sentence in SEEN (site/stages.mjs) that says it has none`] : []) : seen[slug] ? [] : [`${slug} cannot be tried: give it a stage (site/stages/${slug}.tsx) or, where it shows nothing by itself, a sentence that says where it is seen (SEEN, site/stages.mjs)`])),
+    ...Object.entries(seen).flatMap(([slug, says]) => [
+      ...(slugs.has(slug) ? [] : [`SEEN (site/stages.mjs) names ${slug}, and no part has this name`]),
+      ...[...says.matchAll(/\{([^}]*)\}/g)].flatMap(([, to = '']) => (stages.has(to) ? [] : [`SEEN (site/stages.mjs): ${slug} is not seen in ${to}, which has no stage`])),
+    ]),
+  ];
+}
 
 /** The slugs that have a stage. */
 export const stageNames = () => globSync('stages/*.tsx', { cwd: here }).map((file) => path.basename(file, '.tsx')).sort();
@@ -73,6 +77,7 @@ export async function readStages(parts) {
     }
     stages.set(slug, { code, knobs, first: stage.first.length, start: stage.start, ...(stage.touch ? { touch: stage.touch } : {}), ...(stage.width ? { width: stage.width } : {}), ...(stage.height ? { height: stage.height } : {}), ...(stage.wide ? { wide: stage.wide } : {}) });
   }
+  wrong.push(...shownBy(parts, stages));
   if (wrong.length) throw new Error(wrong.join('\n'));
   return { stages, Stage, drawn: new Map(Object.entries(files).map(([slug, one]) => /** @type {const} */ ([slug, one.default]))) };
 }
