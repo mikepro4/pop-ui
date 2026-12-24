@@ -19,7 +19,7 @@
  * at a desk, for a control that needs the width.
  *
  * With its dial (data-dial, a number's row under a finger) the row is one line of 52 px: the name with its sentence,
- * the value written on the right (15 px, tabular, its unit 13 px in ink 3), and the key slot; the whole row but the
+ * what is wrong or why it is off in words under that (13 px), the value written on the right (15 px, tabular, its unit 13 px in ink 3), and the key slot; the whole row but the
  * slot is the target whose tap opens the Dial in a sheet.
  */
 
@@ -119,6 +119,17 @@
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
     line-height: 1.3;
+  }
+
+  .pu-value-row__why {
+    flex-basis: 100%;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type-sm);
+    line-height: 1.35;
+  }
+
+  .pu-value-row[data-state="error"] .pu-value-row__why {
+    color: var(--pu-danger);
   }
 
   .pu-value-row__link {

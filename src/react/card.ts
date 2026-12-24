@@ -151,7 +151,7 @@ export function Card(props: CardProps): JSX.Element {
           'span',
           { className: 'pu-card__failed' },
           createElement('span', { className: 'pu-card__dot', 'data-pu-round': '', 'aria-hidden': true }),
-          failed || words.notDrawn,
+          failed,
         )
       : null,
     badge !== undefined && badge !== null && !loading ? createElement('span', { className: 'pu-card__badge' }, badge) : null,

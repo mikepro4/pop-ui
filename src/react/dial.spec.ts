@@ -58,8 +58,6 @@ export type NumberPadProps = {
   min?: number;
   max?: number;
   unit?: string;
-  /** As useValue takes them. The pad has no key for a unit, so none is typed on it. */
-  units?: Readonly<Record<string, number>>;
   resetValue?: number;
   /** The figure kept; note says it was out of range and set to the end. */
   onDone: (value: number, note?: string) => void;
