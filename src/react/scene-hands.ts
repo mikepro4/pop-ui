@@ -8,7 +8,7 @@
 import { lengthWords } from './film-words.ts';
 import { onceLifted, wasAnswered } from './hold.ts';
 import { hasCommand } from './match-keys.ts';
-import type { FilmMoment, Scene, SceneLength } from './scene-places.ts';
+import { lasting, type FilmMoment, type Scene, type SceneLength } from './scene-places.ts';
 import { carriedShifts, insertBlock, nearestSlot } from './scene-order.ts';
 import type { FilmStage } from './scene-stage.ts';
 import { INSET } from './timeline-math.ts';
@@ -125,7 +125,7 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
     return stage.scroller ? read().scenes.findIndex((s) => s.id === id) : -1;
   };
   const scaleOf = (i: number): number => {
-    const { seconds } = read().scenes[i]!;
+    const seconds = lasting(camera.drawn[i]!);
     return seconds > 0 ? camera.places.w[i]! / seconds : camera.places.pps;
   };
   const snapped = (seconds: number, under: Pick<SceneSnapAt, 'what' | 'scene' | 'pps' | 'px'>, { shiftKey, altKey, metaKey, ctrlKey }: DragAt): number => {
@@ -154,7 +154,7 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
     camera.hold(g.scene, g.at);
     stage.paint();
     const words = wordsOf(g.at);
-    stage.tag(camera.xOf({ i: g.scene, t: g.at }), words);
+    stage.tag(INSET + camera.places.x[g.scene]! + camera.places.w[g.scene]!, words);
     g.written = stage.tiles.get(g.scene)?.querySelector('.pu-scenes__length') ?? null;
     if (g.written) g.written.textContent = words;
   };
@@ -166,7 +166,8 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
   const length = (g: Length, at: DragAt): void => {
     const now = read();
     if (!(g.pps > 0)) return;
-    const start = camera.axis.starts[g.scene] ?? 0;
+    // The end in hand is where the next scene comes in: before its own last moment, by what of it is under that one.
+    const start = (camera.axis.starts[g.scene] ?? 0) - (camera.drawn[g.scene]?.under ?? 0);
     const under = start + g.from + (sheetX(at) - g.startX) / g.pps;
     const asked = snapped(under, { what: 'cut', scene: g.id, pps: g.pps, px: (other) => Math.abs(other - under) * g.pps }, at) - start;
     // A length between two frames is left as it is until the hand asks for another frame.

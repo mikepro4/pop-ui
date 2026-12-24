@@ -218,6 +218,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
   - A `ReadinessKind` takes `leftOut`: what is said of one of that kind that could not load, in place of `messages.feedback.leftOut`.
   - A `Tab`'s `count` may be a string already written for its reader ("1,000").
   - A modal `Sheet` takes `scrim={false}`: the page stays as bright as it is, and a press beside the sheet still closes it.
+- After `v0.2.0-rc.6`: `ScenesView` takes `overlap` (draft): the scenes run into one another by their `join`, so the film is shorter than its scenes together by every transition, and the strip, its ruler, its map and each moment told are that film’s. A scene holds the strip up to where the next comes in, and its own length is still all of it. Without it nothing changes.
 
 ### Changed
 

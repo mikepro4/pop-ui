@@ -32,7 +32,7 @@ import type { FilmAnchor } from './scene-camera.ts';
 import { FindField, SceneSheets } from './scene-find.ts';
 import { lengthOnFrame, sceneHands, type HandsNow, type SceneSnap } from './scene-hands.ts';
 import { inPlaceOf, stepBlock } from './scene-order.ts';
-import { actRuns, filmAxis, placeScenes, SCENE_LEAST, sceneHits, type Act, type ActRun, type FilmMoment, type Scene, type SceneLength, type ScenePlaces } from './scene-places.ts';
+import { actRuns, filmAxis, lasting as holding, overlapped, placeScenes, SCENE_LEAST, sceneHits, type Act, type ActRun, type FilmMoment, type Scene, type SceneLength, type ScenePlaces } from './scene-places.ts';
 import { readyRuns, SceneRuler } from './scene-ruler.ts';
 import { filmStage, type FilmStage } from './scene-stage.ts';
 import { readinessOf, readySaid, SceneTile, type SceneReady, type ScenePictureState } from './scene-tile.ts';
@@ -58,6 +58,13 @@ export type ScenesViewProps = {
   onOpen(id: string): void;
   /** Runs of scenes with a name, by the ids of their first and last scene. One level. */
   acts?: readonly Act[];
+  /**
+   * The scenes run into one another: each `join` is a stretch where the next scene is already there, so the film is shorter
+   * than its scenes together by every one of them, and the strip, its ruler, the map and every moment told are that film's.
+   * A scene then holds the strip up to where the next comes in; its own length is still all of it. Default: they stand one
+   * after the other, and a `join` only keeps a scene from being made too short.
+   */
+  overlap?: boolean;
   /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */
   least?: number;
   /**
@@ -190,14 +197,15 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const indexOf = useMemo(() => new Map(scenes.map((scene, i) => [scene.id, i])), [scenes]);
   const runs = useMemo(() => actRuns(props.acts, scenes), [props.acts, scenes]);
   const openAt = indexOf.get(props.open) ?? -1;
-  /** The film as it is drawn now, for what React writes: the strip's own axis has other scenes only once they are drawn. */
-  const film = useMemo(() => filmAxis(scenes, placeScenes(scenes, 1, 0)), [scenes]);
+  /** The scenes as the axis reads them, and the film as it is drawn now, for what React writes: the strip's own axis has other scenes only once they are drawn. */
+  const timed = useMemo(() => (props.overlap ? overlapped(scenes) : scenes), [scenes, props.overlap]);
+  const film = useMemo(() => filmAxis(timed, placeScenes(timed, 1, 0)), [timed]);
 
   // ----------------------------------------------------------------------------------------------- the strip
   const [size, setSize] = useState({ least: props.least ?? SCENE_LEAST, room: ROOM, seam: 1, measured: false });
   const [stage] = useState(() => {
     const made = filmStage();
-    made.camera.set(scenes, size.least, size.room);
+    made.camera.set(timed, size.least, size.room);
     return made;
   });
   const { camera } = stage;
@@ -763,7 +771,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       drawnIds.current = ids;
       hands.cancel();
     }
-    const moved = camera.set(scenes, size.least, size.room);
+    const moved = camera.set(timed, size.least, size.room);
     stage.paint();
     if (going.current && !headed(timeNow(), props.open)) setGoing(null);
     if (!busy()) stage.show(restMoment());
@@ -883,7 +891,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const isReady = (i: number): boolean => readinessOf(props.ready?.[scenes[i]!.id]).state === 'ready';
   const readyCount = readied ? scenes.filter((_, i) => isReady(i)).length : count;
   const shared = { stage, places, words, second, language };
-  const lengthOf = ({ from, to }: ActRun): number => scenes.slice(from, to + 1).reduce((sum, scene) => sum + scene.seconds, 0);
+  const lengthOf = ({ from, to }: ActRun): number => timed.slice(from, to + 1).reduce((sum, scene) => sum + holding(scene), 0);
   const actProps = runs.length ? { ...shared, runs, lengths: runs.map(lengthOf), open: openAt, touch, strip, onMenu: (run: ActRun, place: MenuPlace, from: HTMLElement) => openMenu('act', run.act.id, place, from) } : null;
   const several = chosen.size > 1 ? words.scenesHold(chosen.size, lengthWords(secondsOf(chosen), second, language)) : null;
   const keysOn = foundAt ?? active;
@@ -921,6 +929,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       key: scene.id,
       ...shared,
       scene,
+      holds: holding(timed[i]!),
       i,
       count,
       id: tileId(i),
