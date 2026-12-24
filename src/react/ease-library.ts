@@ -48,6 +48,20 @@ import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, type MenuPlace } f
 
 export type OwnEase = { name: string; ease: Ease };
 
+/** Which easings a part with a library in it offers, beside the library's 58. */
+export type EaseChoices = {
+  /** Easings of your own, with their names: on the library's shelf for them, and called so wherever one is in hand. */
+  own?: readonly OwnEase[];
+  /** Whether an easing may be chosen here. One that may not is nowhere to be chosen: the library is without it, the menu
+   *  has no line that sets it, and it cannot be pasted. A curve a hand makes is told as ever, for `onCommit` to refuse. */
+  allows?(ease: Ease): boolean;
+};
+
+/** What the library of such a part shows. */
+export function offered({ own = [], allows }: EaseChoices): { own: readonly OwnEase[]; presets: readonly EasePreset[] } {
+  return allows ? { own: own.filter((o) => allows(o.ease)), presets: PRESETS.filter((p) => allows(p.ease)) } : { own, presets: PRESETS };
+}
+
 export type EaseLibraryProps = {
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
@@ -151,7 +165,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     const ofPreset = (p: EasePreset): Item => ({ id: `p-${p.id}`, ease: p.ease, name: presetName(p, words), preset: p });
     const ofEase = (ease: Ease, i: number): Item => {
       const preset = presets.find((p) => p.ease === ease);
-      return preset ? { ...ofPreset(preset), id: `r-${i}` } : { id: `r-${i}`, ease, name: easeTitle(ease, words, presets) };
+      return { ...(preset ? ofPreset(preset) : { ease }), id: `r-${i}`, name: easeTitle(ease, words, presets, own) };
     };
     if (shelf === 'all') {
       return EASE_GROUPS.filter((g) => layout !== 'sheet' || group === 'all' || g.id === group)
@@ -509,7 +523,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         'div',
         { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove, onBlur }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
         picks.map((ease) => {
-          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets);
+          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets, own);
           return h(
             Tooltip,
             { key: ease, label: n, kind: 'label', children: h(
@@ -564,7 +578,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                   type: 'button',
                   className: 'pu-easelibrary__chip',
                   ...pressKeys,
-                  'aria-pressed': group === g,
+                  'aria-pressed': shelf === 'all' && group === g,
                   onClick: () => {
                     setShelf('all');
                     setGroup(g);
@@ -573,6 +587,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 g === 'all' ? words.shelves.all : groupName(g),
               ),
             ),
+            own.length || shelf === 'yours' ? h('button', { type: 'button', className: 'pu-easelibrary__chip', ...pressKeys, 'aria-pressed': shelf === 'yours', onClick: () => setShelf('yours') }, words.shelves.yours) : null,
           ),
           findField,
           h(

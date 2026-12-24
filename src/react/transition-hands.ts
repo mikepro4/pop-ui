@@ -35,6 +35,8 @@ export type JoinsNow = {
   onBegin(): void;
   /** A finger tapped a chip. */
   onTap(scene: string): void;
+  /** A mouse pressed a chip that was chosen already, and let go of it where it was. */
+  onAgain(scene: string): void;
   onFrames(scene: string, frames: number, how: How, gesture: string): void;
   onCut(cut: CutMove, from: CutMove, how: How, gesture: string): void;
 };
@@ -42,7 +44,7 @@ export type JoinsNow = {
 /** What is in hand: the end of a transition, or its cut, `by` frames from where it began and never past its room. */
 type Held = { what: 'edge' | 'cut'; cut: Cut; by: number; back: number; on: number; told: boolean };
 /** The press a drag may come of, and what it follows once it has: the scale at the press, and where the view stood. */
-type Grab = { on: Element; scene: string; edge: boolean; finger: boolean; view: Window; inView: number; from: number; pps: number; scroll: number };
+type Grab = { on: Element; scene: string; edge: boolean; finger: boolean; again: boolean; view: Window; inView: number; from: number; pps: number; scroll: number };
 
 /** How near a side of the view the strip runs on, how fast at most (px a frame), and after how much travel: as for its scenes. */
 const EDGE = 32;
@@ -50,8 +52,8 @@ const RUN = 12;
 const TRAVEL = 8;
 
 export type JoinHands = {
-  /** A pointer goes down on a chip, or on the edge of one. */
-  press(event: PointerEvent, chip: HTMLElement, scene: string, edge: boolean): void;
+  /** A pointer goes down on a chip, or on the edge of one; `again`, a mouse on one it had chosen before. */
+  press(event: PointerEvent, chip: HTMLElement, scene: string, edge: boolean, again?: boolean): void;
   /** The chip lost the pointer. */
   lost(event: PointerEvent): void;
   /** Keys: an edge or a cut taken `by` frames from where the gesture began. A commit alone is a whole gesture. */
@@ -240,10 +242,10 @@ export function joinHands(read: () => JoinsNow): JoinHands {
       over();
       grab = null;
       if (moved) return end('commit', at.gesture);
-      if (!g?.finger) return;
+      if (!g?.finger && !g?.again) return;
       keepTyped(g.on);
       // What was typed may have been the scene's, and have taken it away.
-      if (cutOf(g.scene)) read().onTap(g.scene);
+      if (cutOf(g.scene)) read()[g.finger ? 'onTap' : 'onAgain'](g.scene);
     },
     onCancel: (gesture) => {
       over();
@@ -257,13 +259,13 @@ export function joinHands(read: () => JoinsNow): JoinHands {
   }));
 
   return {
-    press(event, chip, scene, edge) {
+    press(event, chip, scene, edge, again = false) {
       const view = chip.ownerDocument.defaultView;
       const { scroller } = read().lane.stage;
       if (!busy && view && scroller) {
         const box = scroller.getBoundingClientRect();
         const scale = scroller.offsetWidth > 0 && box.width > 0 ? box.width / scroller.offsetWidth : 1;
-        grab = { on: event.target as Element, scene, edge, finger: event.pointerType === 'touch', view, inView: (event.clientX - box.left) / scale, from: 0, pps: 0, scroll: 0 };
+        grab = { on: event.target as Element, scene, edge, finger: event.pointerType === 'touch', again, view, inView: (event.clientX - box.left) / scale, from: 0, pps: 0, scroll: 0 };
       }
       engine.press(event, chip);
     },

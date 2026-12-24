@@ -47,7 +47,7 @@ export type { EaseGlyphProps } from './ease-glyph.ts';
 export { EaseRow } from './ease-row.ts';
 export type { EaseRowProps, EaseRowState } from './ease-row.ts';
 export { EaseLibrary } from './ease-library.ts';
-export type { EaseLibraryProps, OwnEase } from './ease-library.ts';
+export type { EaseChoices, EaseLibraryProps, OwnEase } from './ease-library.ts';
 export { BezierPad } from './bezier-pad.ts';
 export type { BezierPadProps } from './bezier-pad.ts';
 export { CurveEditor } from './curve-editor.ts';

@@ -1,6 +1,7 @@
 /*
- * The popover: a small surface on the raised ground, 8 px inside, as wide as its content up to 320 px (and the
- * window less 16), with no arrow pointing at its control. Held to its room, its body scrolls and its head stays.
+ * The popover: a small surface on the raised ground, 8 px inside, as wide as its content up to 320 px, or as
+ * its `width` says (and the window less 16), with no arrow pointing at its control. Held to its room, its body scrolls
+ * and its head stays.
  */
 
 @layer pop-ui.components {

@@ -185,7 +185,7 @@ test('an easing: ⌃ ⌘ C on a Mac, Ctrl C off one, and not the other way round
 
 test('a timeline and a curve editor: [ and ] on a German and a French PC, which write them with AltGr', () => {
   on('windows');
-  const keys = [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }];
+  const keys = [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.25, 1, 0.5, 1)' }];
   const said: string[] = [];
   const told = ({ label }: { label: string }): void => void said.push(label);
   const parts: readonly (readonly [ReactNode, string])[] = [

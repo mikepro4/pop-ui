@@ -1132,3 +1132,28 @@ test('server: every state is drawn whole without a page, and the browser takes i
   }
   assert.deepEqual(errors, []);
 });
+
+test('an application’s own paces and the ones it allows: on their shelf and called by their names, and nothing else is offered', async () => {
+  const own = [{ name: 'Brand', ease: 'cubic-bezier(0.3, 0, 0.1, 1)' }];
+  const allows = (ease: Ease): boolean => ease !== 'in' && !ease.startsWith('steps');
+  const s = mountStagger('C', { ...START, pace: 'out' }, { own, allows });
+  assert.deepEqual(s.picks().map((el) => el.getAttribute('aria-label')), ['Even', 'Quickening']);
+  assert.equal(s.t.q('.pu-easelibrary__all').textContent, 'All 53');
+  rightClick(s.square());
+  assert.deepEqual([line('Slowing'), line('Even').textContent], [undefined, 'Even']);
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  await act(async () => s.t.q<HTMLButtonElement>('.pu-easelibrary__all').click());
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__shelf')].at(-1)!.click());
+  const rows = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')];
+  assert.deepEqual(rows.map((el) => el.querySelector('.pu-easelibrary__name')!.textContent), ['Brand']);
+  await act(async () => rows[0]!.click());
+  assert.equal(s.probe.commits.at(-1)!.value.pace, own[0]!.ease);
+  assert.match(said(), /, brand$/);
+  // Kept last, it stands in the strip under its own name.
+  assert.deepEqual(s.picks().map((el) => el.getAttribute('aria-label')), ['Even', 'Quickening', 'Brand']);
+  const had = s.probe.commits.length;
+  clip.text = '{"gap":0.02,"order":"middle","pace":"in"}';
+  rightClick(s.square());
+  await act(async () => line('Paste the stagger').click());
+  assert.deepEqual([s.probe.commits.length, said()], [had, 'No stagger to paste']);
+});

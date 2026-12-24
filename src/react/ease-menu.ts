@@ -33,14 +33,15 @@ export function copyText(text: string, doc: Document | undefined, words?: string
   );
 }
 
-/** Reads an easing from the clipboard of `doc`: its stored spelling, or nothing (said) when the text is not one. */
-export function pasteEase(doc: Document | undefined, words: EaseMessages, use: (ease: Ease) => void): void {
+/** Reads an easing from the clipboard of `doc`: its stored spelling, or nothing (said) when the text is not one, or is
+ *  one that `allows` does not have. */
+export function pasteEase(doc: Document | undefined, words: EaseMessages, use: (ease: Ease) => void, allows?: (ease: Ease) => boolean): void {
   const clipboard = doc?.defaultView?.navigator.clipboard;
   if (!clipboard?.readText) return;
   clipboard.readText().then(
     (text) => {
       const ease = parseEase(text);
-      if (ease === null) announce(words.nothingToPaste, doc);
+      if (ease === null || allows?.(ease) === false) announce(words.nothingToPaste, doc);
       else use(ease);
     },
     () => undefined,
@@ -55,6 +56,8 @@ export type EaseMenuActions = {
   openLibrary?: () => void;
   /** One commit of a new easing, by a line of the menu. */
   set: (ease: Ease) => void;
+  /** Which easings there are to set: no line sets another. */
+  allows?: ((ease: Ease) => boolean) | undefined;
   disabled?: boolean;
   mixed?: boolean;
 };
@@ -67,11 +70,10 @@ export function easeLines(a: EaseMenuActions): MenuEntry[] {
   if (a.openLibrary) lines.push({ id: 'library', label: words.everyEasing, keys: EASE_KEYS.library, disabled: off, onSelect: a.openLibrary });
   lines.push(
     { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, otherKeys: EASE_KEYS_ELSEWHERE.copy, disabled: Boolean(a.mixed), onSelect: () => copyText(ease, a.doc(), words.copied) },
-    { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, otherKeys: EASE_KEYS_ELSEWHERE.paste, disabled: off, onSelect: () => pasteEase(a.doc(), words, a.set) },
+    { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, otherKeys: EASE_KEYS_ELSEWHERE.paste, disabled: off, onSelect: () => pasteEase(a.doc(), words, a.set, a.allows) },
     { id: 'css', label: words.copyAsCss, disabled: Boolean(a.mixed), onSelect: () => copyText(toCSS(ease), a.doc(), words.copied) },
-    { type: 'separator' },
-    { id: 'linear', label: words.linear, disabled: off, onSelect: () => a.set('linear') },
-    { id: 'hold', label: words.hold, disabled: off, onSelect: () => a.set('hold') },
   );
+  const plain = (['linear', 'hold'] as const).filter((one) => a.allows?.(one) !== false);
+  if (plain.length) lines.push({ type: 'separator' }, ...plain.map((one) => ({ id: one, label: words[one], disabled: off, onSelect: () => a.set(one) })));
   return lines;
 }

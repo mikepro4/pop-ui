@@ -41,6 +41,8 @@ export type BezierPadProps = {
   mixed?: boolean;
   /** Its right-click menu; a default is given; false: none of its own. */
   menu?: readonly MenuEntry[] | false;
+  /** Which easings may be pasted here, or set by a line of its own menu. Left out, every one. */
+  allows?(ease: Ease): boolean;
   disabled?: boolean | string;
   ref?: Ref<HTMLDivElement>;
 };
@@ -383,7 +385,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     }
     if (isKeys(event, EASE_KEYS.paste, doc())) {
       event.preventDefault();
-      pasteEase(doc(), words, (e) => commitSet(e, 'menu'));
+      pasteEase(doc(), words, (e) => commitSet(e, 'menu'), props.allows);
       return;
     }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
@@ -531,6 +533,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     disabled: off,
     mixed,
     set: (e) => commitSet(e, 'menu'),
+    allows: props.allows,
   });
 
   const note = h('p', { className: 'pu-bezierpad__note' }, mixed ? messages.mixed : (words.notACurve[kind as keyof typeof words.notACurve] ?? words.kindNames[kind]));

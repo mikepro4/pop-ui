@@ -203,10 +203,7 @@ export function easeKeys(keys: readonly Key[], chosen: ReadonlySet<string>): Key
 
 /** ] and [: a step stronger or softer for every chosen key's arriving easing. */
 export function strongerEvery(row: string, keys: readonly Key[], chosen: ReadonlySet<string>, by: 1 | -1): KeyMove[] {
-  return easeEvery(row, keys, chosen, (was) => {
-    const kind = kindOf(was);
-    return kind === 'curve' || kind === 'linear' ? stronger(was === 'linear' ? spell(STRAIGHT) : was, by) : stronger(was, by);
-  });
+  return easeEvery(row, keys, chosen, (was) => stronger(was, by));
 }
 
 /**

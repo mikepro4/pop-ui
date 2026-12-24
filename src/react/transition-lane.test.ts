@@ -358,6 +358,35 @@ test('a press without travel chooses, and a press on a scene chooses none; a dou
   assert.equal(app.m.all('.pu-transitions__card').length, 1);
 });
 
+test('a second press of the mouse on a chip opens its card, as a double click and Enter do; one that is dragged does not, and one that closes the card leaves it closed', async () => {
+  const app = openLane();
+  const cards = (): number => app.m.all('.pu-transitions__card').length;
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual([app.news(), cards()], [['chosen a'], 0]);
+  await app.drag(app.chip('a'), [190, 200, 210]);
+  assert.equal(cards(), 0, 'a drag of a chosen chip');
+  assert.match(app.news().at(-1)!, /^Move the cut: /);
+  await app.press(app.chip('a'), 190, { button: 2 });
+  assert.equal(cards(), 0, 'the other button is the menu’s');
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual([app.news(), cards()], [[], 1]);
+  await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  // The next one is beside the card, and closes it: it does not open it again.
+  await app.press(app.chip('a'), 190);
+  assert.equal(cards(), 0);
+  await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  await app.press(app.chip('a'), 190);
+  assert.equal(cards(), 1);
+  app.m.unmount();
+  // Where nothing can be changed it is a look at it: one, though the double click comes after the second press.
+  const plays: string[] = [];
+  const shown = openLane({ lane: { onJoinsCommit: undefined, onPlay: (scene: string) => void plays.push(scene) } as never });
+  await shown.press(shown.chip('b'), 444);
+  await shown.press(shown.chip('b'), 444);
+  await act(async () => void shown.chip('b').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
+  assert.deepEqual(plays, ['b']);
+});
+
 test('only a press of the first button chooses: no other, nor ⌃ and a press on a Mac, which is its right click', async () => {
   const page = dom.document.documentElement;
   page.setAttribute('data-os', 'mac');
