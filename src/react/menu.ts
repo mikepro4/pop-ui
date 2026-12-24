@@ -105,6 +105,8 @@ type ListProps = {
   anchorKey: string;
   /** What had the focus as it opened, or opened it. */
   opener: () => Element | null;
+  /** What stays the same while the menu's levels come and go. */
+  part: object;
   /** The element whose scope the level takes. */
   scopeFrom: () => Element | null;
   side: Side;
@@ -170,7 +172,7 @@ function MenuList(props: ListProps): JSX.Element {
   };
   useEffect(() => stopSubTimer, []);
 
-  useLeaving(panel);
+  useLeaving(panel, props.part);
   // Every level is a layer: Esc closes the top one, a press outside closes each level it misses.
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),
@@ -350,6 +352,7 @@ function MenuList(props: ListProps): JSX.Element {
           },
           anchorKey: String(sub.index),
           opener: () => lines.current.get(sub.index) ?? panel.current,
+          part: props.part,
           scopeFrom: () => lines.current.get(sub.index) ?? panel.current,
           side: isRtl(panel.current) ? 'left' : 'right',
           align: 'start',
@@ -548,6 +551,7 @@ export function Menu(props: MenuProps): JSX.Element {
         anchor: anchorEdges,
         anchorKey: `${anchorKey} ${along}`,
         opener: () => triggerEl.current ?? opener.current.element ?? scopeFrom(),
+        part: opener,
         standsAt,
         scopeFrom,
         side,

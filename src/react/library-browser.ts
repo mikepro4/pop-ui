@@ -485,7 +485,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     return rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
   });
   const escapeRef = useRef<() => boolean>(() => false);
-  useLeaving(layer, OVER_GOES);
+  useLeaving(layer, o.home, OVER_GOES);
   useLayer(true, {
     modal: true,
     holds: (node) => Boolean(sheet.current?.contains(node)),

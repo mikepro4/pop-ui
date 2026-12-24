@@ -15,26 +15,82 @@ export function durationOf(el: HTMLElement, token: string): number {
 /** What goes, inside the part and by selector: it fades, and where `shrinks` it draws in too. Default: the part itself. */
 export type Goes = readonly { at: string; shrinks?: boolean }[];
 
-/** A copy of an element that says nothing to a reader, to a form or to what looks an id up. */
+/** What is no part of a picture: it does something, and is not seen. */
+const UNSEEN = /^(script|link|meta|base)$/;
+/** What would run, load or sound again if there were a second one: a page in a frame, a player, an element of your own. */
+const ALIVE = /^(iframe|frame|fencedframe|audio|embed|object|applet)$|-/;
+/** What stands still as it is, and goes along itself once it is free: a second canvas would be blank, a second image asked for. */
+const STILL = /^(canvas|img)$/;
+/** What an attribute would do, or what may be there only once: an id, one of a set of radio buttons, focus as it comes in. */
+const DOES = /^(on.*|name|autofocus|autoplay)$/;
+
+function plain(el: Element): void {
+  // A drawing's own ids are what its fills are named by.
+  for (const name of el.getAttributeNames()) if (DOES.test(name) || (name === 'id' && !el.closest('svg'))) el.removeAttribute(name);
+}
+
+/** An element that stands in for `was`, at its size and with its look from outside. */
+function inPlaceOf(was: HTMLElement, tag: string, home: Document): HTMLElement {
+  const el = home.createElement(tag);
+  const { display, objectFit, objectPosition } = was.ownerDocument.defaultView!.getComputedStyle(was);
+  el.className = was.className;
+  el.style.cssText = was.style.cssText;
+  Object.assign(el.style, { boxSizing: 'border-box', width: `${was.offsetWidth}px`, height: `${was.offsetHeight}px`, flex: 'none', display: display === 'inline' ? 'inline-block' : display, objectFit, objectPosition });
+  return el;
+}
+
+/** The frame a film stands at, no larger than it is seen; null where it has none yet. */
+function stillOf(film: HTMLVideoElement): HTMLElement | null {
+  const { videoWidth, videoHeight, offsetWidth, offsetHeight, ownerDocument: page } = film;
+  if (film.readyState < 2 || !videoWidth || !videoHeight || !offsetWidth) return null;
+  const still = inPlaceOf(film, 'canvas', page) as HTMLCanvasElement;
+  const by = Math.min(1, Math.max(offsetWidth / videoWidth, offsetHeight / videoHeight) * (page.defaultView!.devicePixelRatio || 1));
+  still.width = Math.round(videoWidth * by);
+  still.height = Math.round(videoHeight * by);
+  const pen = still.getContext('2d');
+  pen?.drawImage(film, 0, 0, still.width, still.height);
+  return pen && still;
+}
+
+/** A copy of an element that says nothing to a reader, to a form or to what looks an id up, and in which nothing runs. It
+ *  is built in a document that is shown nowhere: what would begin by being copied has nowhere to, and what would begin as
+ *  the copy comes into the page is not in it by then. */
 function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
-  const copy = el.cloneNode(true) as HTMLElement;
-  const were = [el, ...el.querySelectorAll<HTMLElement>('*')];
-  const are = [copy, ...copy.querySelectorAll<HTMLElement>('*')];
+  const home = el.ownerDocument.implementation.createHTMLDocument('');
   const after: (() => void)[] = [];
-  were.forEach((was, i) => {
-    const is = are[i]!;
-    // A drawing's own ids are what its fills are named by.
-    if (is.id && !is.closest('svg')) is.removeAttribute('id');
+  const copyOf = (node: Node): Node | null => {
+    if (node.nodeType === 3) return home.importNode(node);
+    if (node.nodeType !== 1) return null;
+    const was = node as HTMLElement;
+    const kind = was.localName;
+    if (UNSEEN.test(kind)) return null;
+    if (STILL.test(kind)) {
+      const room = home.createElement('span');
+      after.unshift(() => {
+        if (was.isConnected || !el.contains(was)) return;
+        plain(was);
+        room.replaceWith(was);
+      });
+      return room;
+    }
+    if (kind === 'video' || ALIVE.test(kind) || was.hasAttribute('is') || was.shadowRoot) {
+      const box = inPlaceOf(was, 'div', home);
+      const still = kind === 'video' ? stillOf(was as HTMLVideoElement) : null;
+      if (still) after.unshift(() => box.replaceWith(still));
+      return box;
+    }
+    const is = home.importNode(was);
+    for (const child of was.childNodes) {
+      const copied = copyOf(child);
+      if (copied) is.appendChild(copied);
+    }
     const { scrollTop, scrollLeft } = was;
     if (scrollTop || scrollLeft) after.push(() => Object.assign(is, { scrollTop, scrollLeft }));
-    if (was.localName === 'input' || was.localName === 'textarea') {
-      // One of a set, copied, would take the choice from the others.
-      is.removeAttribute('name');
-      if ((was as HTMLInputElement).type !== 'file') (is as HTMLInputElement).value = (was as HTMLInputElement).value;
-    } else if (was.localName === 'iframe') is.removeAttribute('src');
-    // What is drawn on a canvas, and the frame a film stands at, are in no copy: the thing itself goes along, once it is free.
-    else if (was.localName === 'canvas' || was.localName === 'video') after.unshift(() => !was.isConnected && el.contains(was) && is.replaceWith(was));
-  });
+    if ((kind === 'input' && (was as HTMLInputElement).type !== 'file') || kind === 'textarea' || kind === 'select') (is as HTMLInputElement).value = (was as HTMLInputElement).value;
+    return is;
+  };
+  const copy = copyOf(el) as HTMLElement;
+  for (const one of [copy, ...copy.querySelectorAll('*')]) plain(one);
   for (const name of ['role', 'data-pu-menu', 'data-pu-popover']) copy.removeAttribute(name);
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('inert', '');
@@ -42,39 +98,44 @@ function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
   return { copy, shown: () => after.forEach((run) => run()) };
 }
 
-/** The pictures still to be seen, by the part they are of. */
-const going = new WeakMap<RefObject<HTMLElement | null>, () => void>();
+/** The pictures still to be seen, by what they are of: each is taken out by a call. */
+const going = new WeakMap<object, Set<() => void>>();
 
 /** Leaves the picture of `surface` where it stood, as the component that calls this goes: one that is there only while the
- *  part is open. Call it before the part's other effects: they take its place on the stack and its scope from it. */
-export function useLeaving(surface: RefObject<HTMLElement | null>, goes?: Goes): void {
+ *  part is open. `part` is what stays the same from one opening to the next (a ref of the component that opens it): a part
+ *  open again is not seen under its last picture. Call it before the part's other effects: they take its place on the stack
+ *  and its scope from it. */
+export function useLeaving(surface: RefObject<HTMLElement | null>, part: object = surface, goes?: Goes): void {
   useBrowserLayoutEffect(() => {
-    // Open again before its picture was gone.
-    going.get(surface)?.();
+    const seen = going.get(part) ?? new Set();
+    going.set(part, seen);
+    for (const over of seen) over();
     return () => {
       const el = surface.current;
       const parent = el?.parentNode;
       const ms = el && typeof el.animate === 'function' ? durationOf(el, '--pu-duration-close') : 0;
       if (!el || !parent || !(ms > 0)) return;
       const { copy, shown } = pictureOf(el);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const over = (): void => {
+        clearTimeout(timer);
+        copy.remove();
+        seen.delete(over);
+      };
+      seen.add(over);
       // Once React has taken the part out, and before the page is painted without it. (Strict mode takes nothing out.)
       queueMicrotask(() => {
-        if (el.isConnected || !parent.isConnected) return;
+        if (!seen.has(over)) return;
+        if (el.isConnected || !parent.isConnected) return over();
         parent.appendChild(copy);
         shown();
         // Nothing in a picture begins again; what turns for ever goes on.
         for (const one of copy.getAnimations?.({ subtree: true }) ?? []) if (one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
         const scale = copy.ownerDocument.defaultView!.getComputedStyle(copy).getPropertyValue('--pu-close-scale').trim() || '1';
         const timing: KeyframeAnimationOptions = { duration: ms, easing: 'ease', fill: 'forwards' };
-        const parts = goes ? goes.flatMap(({ at, shrinks }) => [...copy.querySelectorAll<HTMLElement>(at)].map((part) => ({ part, shrinks }))) : [{ part: copy, shrinks: true }];
-        for (const { part, shrinks } of parts) part.animate({ opacity: 0, ...(shrinks ? { scale } : {}) }, timing);
-        const over = (): void => {
-          clearTimeout(timer);
-          copy.remove();
-          if (going.get(surface) === over) going.delete(surface);
-        };
-        const timer = setTimeout(over, ms);
-        going.set(surface, over);
+        const parts = goes ? goes.flatMap(({ at, shrinks }) => [...copy.querySelectorAll<HTMLElement>(at)].map((one) => ({ one, shrinks }))) : [{ one: copy, shrinks: true }];
+        for (const { one, shrinks } of parts) one.animate({ opacity: 0, ...(shrinks ? { scale } : {}) }, timing);
+        timer = setTimeout(over, ms);
       });
     };
   }, []);
