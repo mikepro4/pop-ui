@@ -48,7 +48,18 @@ import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, type MenuPlace } f
 
 export type OwnEase = { name: string; ease: Ease };
 
-export type EaseLibraryProps = {
+/** Which easings there are to choose, in the library and in a part that has one in it. */
+export type EaseChoices = {
+  /** Easings of your own, with their names: your data, on the library's shelf for them, and called so wherever one is in
+   *  hand. */
+  own?: readonly OwnEase[];
+  /** Whether an easing may be chosen here. One that may not is nowhere to be chosen: it is on no shelf and among no quick
+   *  picks, the menu has no line that sets it, and it cannot be pasted. A curve a hand makes is told as ever, for
+   *  `onCommit` to refuse. One tried on as it stops being allowed is put back. */
+  allows?(ease: Ease): boolean;
+};
+
+export type EaseLibraryProps = EaseChoices & {
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
   /** The easing in hand: its row or tile is chosen. */
@@ -57,8 +68,6 @@ export type EaseLibraryProps = {
   onPreview?(ease: Ease | null): void;
   /** A press keeps it. Return `false` when you do not take it: then it is not one of the recent, and is not said. */
   onPick(ease: Ease): void;
-  /** The consumer's own saved curves: their data, their shelf. */
-  own?: readonly OwnEase[];
   /** Keep the easing in hand on the own shelf, under a name typed in place. */
   onSave?(saved: OwnEase): void;
   /** Rename one of your own (its line in the row's menu is there only when this is given). */
@@ -84,6 +93,7 @@ type Shelf = 'all' | 'starred' | 'recent' | 'yours';
 const SHELVES: readonly Shelf[] = ['all', 'starred', 'recent', 'yours'];
 const RECENT_KEPT = 8;
 const QUICK_PICKS = 6;
+const NONE: readonly OwnEase[] = [];
 const CARD_MS = 1100;
 
 /** One easing as the library lists it. */
@@ -110,11 +120,13 @@ function Runner(props: { ease: Ease; run: boolean }): JSX.Element {
 }
 
 export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
-  const { value, layout = 'dock', loading = false, own = [] } = props;
+  const { value, layout = 'dock', loading = false, allows } = props;
+  const may = <T extends { ease: Ease }>(list: readonly T[]): readonly T[] => (allows ? list.filter(({ ease }) => allows(ease)) : list);
+  const own = may(props.own ?? NONE);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.easings;
-  const presets = props.presets ?? PRESETS;
+  const presets = may(props.presets ?? PRESETS);
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   // One ref callback for its life: React would let go of the element at every drawing, also while the strip's popover
@@ -129,7 +141,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const [ownStarred, setOwnStarred] = useState<readonly string[]>(props.defaultStarred ?? []);
   const starred = props.starred ?? ownStarred;
   const [ownRecent, setOwnRecent] = useState<readonly Ease[]>([]);
-  const recent = props.recent ?? ownRecent;
+  const recentAll = props.recent ?? ownRecent;
+  const recent = allows ? recentAll.filter((ease) => allows(ease)) : recentAll;
   /** The option in hand: by the pointer resting on it, or by the keys (then it has the ring). */
   const [active, setActive] = useState<{ id: string; by: 'pointer' | 'keys' } | null>(null);
   /** A tile shown by a tap (sheet): a second tap on it keeps it. */
@@ -151,7 +164,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     const ofPreset = (p: EasePreset): Item => ({ id: `p-${p.id}`, ease: p.ease, name: presetName(p, words), preset: p });
     const ofEase = (ease: Ease, i: number): Item => {
       const preset = presets.find((p) => p.ease === ease);
-      return preset ? { ...ofPreset(preset), id: `r-${i}` } : { id: `r-${i}`, ease, name: easeTitle(ease, words, presets) };
+      return { ...(preset ? ofPreset(preset) : { ease }), id: `r-${i}`, name: easeTitle(ease, words, presets, own) };
     };
     if (shelf === 'all') {
       return EASE_GROUPS.filter((g) => layout !== 'sheet' || group === 'all' || g.id === group)
@@ -193,6 +206,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     told.current.onPreview?.(ease);
   };
   const keep = (item: Item): void => {
+    // (A menu may be open on one that is allowed no more.)
+    if (told.current.allows?.(item.ease) === false) return;
     previewing.current = false;
     worn.current = null;
     setShown(null);
@@ -213,6 +228,40 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     },
     [],
   );
+
+  // ------------------------------------------------------------------------------------------ the quick picks
+  const first = may(props.first ?? NONE);
+  const picks: Ease[] = [];
+  if (layout === 'strip') for (const e of [...first.map((o) => o.ease), ...presets.filter((p) => starred.includes(p.id)).map((p) => p.ease), ...recent]) if (!picks.includes(e) && picks.length < QUICK_PICKS) picks.push(e);
+  /** The pick that has the keyboard, and the picks as they stood. */
+  const focused = useRef<Ease | null>(null);
+  const stood = useRef<readonly Ease[]>([]);
+  /** The keyboard is being given to a pick because the one that had it went: that tries nothing on. */
+  const given = useRef(false);
+  // One tried on that is offered no more is put back, by its one cancel. Where it had the keyboard, the pick that stood
+  // after it has it, else the one before, else the button that opens the whole library.
+  useBrowserLayoutEffect(() => {
+    const was = stood.current;
+    stood.current = picks;
+    const tried = worn.current;
+    if (previewing.current && tried !== null && (layout === 'strip' ? !picks.includes(tried) : allows?.(tried) === false)) {
+      setShown(null);
+      setActive(null);
+      preview(null);
+    }
+    const had = focused.current;
+    if (had === null || picks.includes(had)) return;
+    focused.current = null;
+    // (Unless it has been put somewhere already.)
+    const now = doc()?.activeElement;
+    if (now && now !== doc()?.body) return;
+    const at = was.indexOf(had);
+    const next = [...was.slice(at + 1), ...was.slice(0, at).reverse()].find((ease) => picks.includes(ease));
+    const buttons = root.current?.querySelectorAll<HTMLElement>('.pu-easelibrary__pick, .pu-easelibrary__all');
+    given.current = true;
+    buttons?.[next === undefined ? buttons.length - 1 : picks.indexOf(next)]?.focus({ preventScroll: true });
+    given.current = false;
+  });
 
   const reach = (item: Item | undefined, by: 'pointer' | 'keys'): void => {
     if (!item) return;
@@ -495,9 +544,6 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   };
 
   if (layout === 'strip') {
-    const first = props.first ?? [];
-    const picks: Ease[] = [];
-    for (const e of [...first.map((o) => o.ease), ...presets.filter((p) => starred.includes(p.id)).map((p) => p.ease), ...recent]) if (!picks.includes(e) && picks.length < QUICK_PICKS) picks.push(e);
     // The keyboard leaving the strip leaves the library, as the pointer does: what was is put back.
     const onBlur = (event: ReactFocusEvent<HTMLElement>): void => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) preview(null);
@@ -509,7 +555,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         'div',
         { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove, onBlur }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
         picks.map((ease) => {
-          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets);
+          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets, own);
           return h(
             Tooltip,
             { key: ease, label: n, kind: 'label', children: h(
@@ -523,7 +569,13 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 'data-chosen': value === ease ? '' : undefined,
                 // A finger that lands on one may be scrolling the page: its tap wears it, and keeps it.
                 onPointerEnter: (event: ReactPointerEvent) => event.pointerType !== 'touch' && preview(ease),
-                onFocus: () => preview(ease),
+                onFocus: () => {
+                  focused.current = ease;
+                  if (!given.current) preview(ease);
+                },
+                onBlur: () => {
+                  focused.current = null;
+                },
                 onClick: () => keep({ id: ease, ease, name: n }),
               },
               h(EaseGlyph, { ease, run: false }),
@@ -564,7 +616,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                   type: 'button',
                   className: 'pu-easelibrary__chip',
                   ...pressKeys,
-                  'aria-pressed': group === g,
+                  'aria-pressed': shelf === 'all' && group === g,
                   onClick: () => {
                     setShelf('all');
                     setGroup(g);
@@ -573,6 +625,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 g === 'all' ? words.shelves.all : groupName(g),
               ),
             ),
+            own.length || shelf === 'yours' ? h('button', { type: 'button', className: 'pu-easelibrary__chip', ...pressKeys, 'aria-pressed': shelf === 'yours', onClick: () => setShelf('yours') }, words.shelves.yours) : null,
           ),
           findField,
           h(

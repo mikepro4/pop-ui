@@ -205,11 +205,32 @@ test('feel: the corners, and feelOf finds the feel a curve was made from', () =>
   }
 });
 
-test('stronger: the next preset of its group, its ends held; a curve of its own by 0.1 of strength', () => {
-  assert.equal(stronger('cubic-bezier(0.22, 1, 0.36, 1)', 1), 'cubic-bezier(0.19, 1, 0.22, 1)');
-  assert.equal(stronger('cubic-bezier(0.22, 1, 0.36, 1)', -1), 'cubic-bezier(0.25, 1, 0.5, 1)');
-  assert.equal(stronger('cubic-bezier(0.2, 0, 0, 1)', 1), 'cubic-bezier(0.2, 0, 0, 1)');
-  assert.equal(stronger('steps(2)', -1), 'steps(2)');
+test('stronger: the next preset of its family, its ends held, and one that has none stays; a curve of its own by 0.1 of strength', () => {
+  const byId = (id: string): string => PRESETS.find((p) => p.id === id)!.ease;
+  const to = (id: string, by: 1 | -1): string => PRESETS.find((p) => p.ease === stronger(byId(id), by))!.id;
+  const walk = (id: string, by: 1 | -1): string[] => {
+    const ids = [id];
+    while (to(ids.at(-1)!, by) !== ids.at(-1)) ids.push(to(ids.at(-1)!, by));
+    return ids;
+  };
+  const families = [
+    'out out-sine out-quad out-cubic out-quart out-quint out-expo out-fold',
+    'in-quick in in-sine in-quad in-cubic in-quart in-quint in-expo',
+    'drift in-out-sine in-out in-out-quad in-out-cubic in-out-quart in-out-quint in-out-expo snap',
+    'out-soft emphasized',
+    'out-touch out-pop out-back out-well-past',
+    'spring-calm spring-smooth spring-gentle spring-snappy spring-settle spring-slow spring-bouncy spring-lively spring-wobbly',
+    'steps-2 steps-4 steps-8 steps-12',
+  ].map((ids) => ids.split(' '));
+  /** How far a curve lies from the straight line, over its whole way. */
+  const bend = (id: string): number => Array.from({ length: 200 }, (_, i) => Math.abs(easeAt(byId(id), i / 200) - i / 200)).reduce((sum, d) => sum + d, 0);
+  for (const ids of families) {
+    assert.deepEqual(walk(ids[0]!, 1), ids);
+    assert.deepEqual(walk(ids.at(-1)!, -1), [...ids].reverse());
+  }
+  for (const ids of families.slice(0, 5)) ids.slice(1).forEach((id, i) => assert.ok(bend(id) > bend(ids[i]!), `${id} is no stronger than ${ids[i]}`));
+  for (const id of PRESETS.map((p) => p.id).filter((one) => one !== 'linear' && !families.flat().includes(one))) assert.deepEqual([to(id, 1), to(id, -1)], [id, id]);
+  assert.deepEqual([stronger('linear', 1), stronger('linear', -1)], [spell(feel(0, 0.1)), 'linear']);
   const own = spell(feel(0.7, 0.4));
   const up = feelOf(bezierOf(stronger(own, 1))!);
   assert.ok(Math.abs(up.strength - 0.5) < 0.01 && Math.abs(up.balance - 0.7) < 0.01, JSON.stringify(up));

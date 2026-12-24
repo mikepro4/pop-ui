@@ -8,7 +8,7 @@ import { SplitIcon } from '../icons/icons.ts';
 import type { Ease } from '../time/types.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import type { IconLike } from './parts.ts';
-import type { ScenePlaces } from './scene-places.ts';
+import type { Lasting, ScenePlaces } from './scene-places.ts';
 import { cutAt } from './transition-math.ts';
 import type { TransitionsMessages } from './transitions-messages.ts';
 
@@ -19,8 +19,8 @@ export type JoinKind = { id: string; name: string; icon?: IconLike; group?: stri
 export type CutLook = { x: number; width: number; plain: boolean; seam: boolean };
 
 /** How the cut after scene `i` is drawn, given the least a scene may be wide for a chip to stand at its end. */
-export function lookOf(places: Pick<ScenePlaces, 'x' | 'w'>, i: number, seconds: number, frames: number, fps: number, room: number): CutLook {
-  const { x, width } = cutAt(places, i, seconds, frames, fps);
+export function lookOf(places: Pick<ScenePlaces, 'x' | 'w'>, i: number, scenes: readonly Lasting[], frames: number, fps: number, overlap: boolean, room: number): CutLook {
+  const { x, width } = cutAt(places, i, scenes, frames, fps, overlap);
   return { x, width, plain: frames === 0, seam: Math.min(places.w[i] ?? 0, places.w[i + 1] ?? 0) < room - 0.01 };
 }
 

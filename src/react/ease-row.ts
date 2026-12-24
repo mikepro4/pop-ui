@@ -26,7 +26,7 @@ import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
 import { EaseGlyph, paintGlyph } from './ease-glyph.ts';
-import { EaseLibrary } from './ease-library.ts';
+import { EaseLibrary, type EaseChoices } from './ease-library.ts';
 import { EASE_KEYS, copyText, easeLines, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { easeTitle, easeFigures } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -46,7 +46,7 @@ import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
 
-export type EaseRowProps = {
+export type EaseRowProps = EaseChoices & {
   /** The row's name. Default the easing words' easing ("Easing"). */
   label?: string;
   ease: Ease;
@@ -89,7 +89,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const nameId = useId();
   const off = Boolean(disabled);
   const reason = typeof disabled === 'string' ? disabled : undefined;
-  const easeName = mixed ? messages.mixed : easeTitle(ease, words, PRESETS);
+  const titleOf = (one: Ease): string => easeTitle(one, words, PRESETS, props.own);
+  const easeName = mixed ? messages.mixed : titleOf(ease);
   const numbers = mixed ? '' : easeFigures(ease, words);
   const read = useMemo(() => readerOf(), []);
 
@@ -112,14 +113,14 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   /** Draws an easing into the picture, the name and the numbers by ref; null draws the props again. */
   const paint = (next: Ease | null): void => {
     paintGlyph(glyph.current, next);
-    const n = next === null ? easeName : easeTitle(next, words, PRESETS);
+    const n = next === null ? easeName : titleOf(next);
     const nums = next === null ? numbers : easeFigures(next, words);
     if (nameText.current) nameText.current.textContent = n;
     if (numbersText.current) numbersText.current.textContent = nums;
   };
   const painter = useRef(paint);
   painter.current = paint;
-  const say = (value: Ease): void => announce(words.easeSaid(easeTitle(value, words, PRESETS), easeFigures(value, words)), doc());
+  const say = (value: Ease): void => announce(words.easeSaid(titleOf(value), easeFigures(value, words)), doc());
 
   // -------------------------------------------------------------------------------------------- the bend
   const bend = useRef<{ from: Ease; back: () => Ease; start: BendStart; now: Ease } | null>(null);
@@ -297,7 +298,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     }
     if (isKeys(event, EASE_KEYS.paste, doc())) {
       event.preventDefault();
-      pasteEase(doc(), words, (e) => commitSet(e));
+      pasteEase(doc(), words, (e) => commitSet(e), props.allows);
       return;
     }
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && isPlain(event) && !mixed) {
@@ -315,7 +316,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const lines: readonly MenuEntry[] =
     props.menu
       ? props.menu
-      : easeLines({ ease, words, doc, disabled: off, mixed, openLibrary: () => openLibrary(), set: (e) => commitSet(e) });
+      : easeLines({ ease, words, doc, disabled: off, mixed, openLibrary: () => openLibrary(), set: (e) => commitSet(e), allows: props.allows });
 
   // -------------------------------------------------------------------------------------------- drawing
   const state: EaseRowState = off ? 'disabled' : dragging ? 'dragging' : mixed ? 'mixed' : focus ? 'focus' : hover ? 'hover' : 'rest';
@@ -371,6 +372,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   // A kept tile closes the sheet; in the popover the library stays, beside the pad.
   const library = (layout: 'dock' | 'sheet') =>
     h(EaseLibrary, {
+      ...(props.own ? { own: props.own } : {}),
+      ...(props.allows ? { allows: props.allows } : {}),
       layout,
       value: rest.current?.from ?? ease,
       onPreview: preview,
@@ -396,6 +399,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
             h(BezierPad, {
               ease: worn ?? ease,
               label: words.curve,
+              ...(props.allows ? { allows: props.allows } : {}),
               onCommit: (c: Commit<Ease>) => {
                 kept.keep(c);
                 const result = latest.current.onCommit(c);

@@ -1,7 +1,7 @@
 // The transitions over a film's strip: each chip as wide as its frames and its end on the cut, plain cuts and those with
 // no room for a chip, an edge and a cut taken by a hand and by the keys, in whole frames and never past their room, what
 // is told of each gesture and what is said of it, the beat, and what a finger does otherwise.
-import { dom, frame, key, pointer } from './dom.test-helper.ts';
+import { contextMenu, dom, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, rightClick } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -15,7 +15,7 @@ import { withTimers } from './scenes.test-helper.ts';
 import { ScenesView } from './scenes-view.ts';
 import { joinHands } from './transition-hands.ts';
 import { TransitionLane } from './transition-lane.ts';
-import { filmOf, FPS, joinOf, JOINS, KINDS, NARROW, openLane, PX, THREE, written } from './transitions.test-helper.ts';
+import { filmOf, FPS, joinOf, JOINS, KINDS, NARROW, openLane, PX, THREE, written, type LaneApp, type LaneOptions } from './transitions.test-helper.ts';
 
 afterEach(cleanup);
 
@@ -356,6 +356,49 @@ test('a press without travel chooses, and a press on a scene chooses none; a dou
   await app.press(app.chip('a'), 190);
   await act(async () => void app.chip('a').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
   assert.equal(app.m.all('.pu-transitions__card').length, 1);
+});
+
+test('a second press of the mouse on a chip opens its card, as a double click and Enter do; one that is dragged does not, and one that closes the card leaves it closed', async () => {
+  const app = openLane();
+  const cards = (): number => app.m.all('.pu-transitions__card').length;
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual([app.news(), cards()], [['chosen a'], 0]);
+  await app.drag(app.chip('a'), [190, 200, 210]);
+  assert.equal(cards(), 0, 'a drag of a chosen chip');
+  assert.match(app.news().at(-1)!, /^Move the cut: /);
+  await app.press(app.chip('a'), 190, { button: 2 });
+  assert.equal(cards(), 0, 'the other button is the menu’s');
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual([app.news(), cards()], [[], 1]);
+  await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  // The next one is beside the card, and closes it: it does not open it again.
+  await app.press(app.chip('a'), 190);
+  assert.equal(cards(), 0);
+  await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  await app.press(app.chip('a'), 190);
+  assert.equal(cards(), 1);
+  app.m.unmount();
+  // Where nothing can be changed it is a look at it: one, though the double click comes after the second press.
+  const plays: string[] = [];
+  const shown = openLane({ lane: { onJoinsCommit: undefined, onPlay: (scene: string) => void plays.push(scene) } as never });
+  await shown.press(shown.chip('b'), 444);
+  await shown.press(shown.chip('b'), 444);
+  await act(async () => void shown.chip('b').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
+  assert.deepEqual(plays, ['b']);
+});
+
+test('a press of a chosen chip that puts a menu away does that alone; the next one opens its card', async () => {
+  const app = openLane({ chosen: 'a' });
+  const open = (): number[] => ['[role="menu"]', '.pu-transitions__card'].map((what) => dom.document.querySelectorAll(what).length);
+  for (const scene of ['a', 'b']) {
+    // Its own menu, and another chip's that chose that one: pressed there it is only chosen.
+    await act(async () => void contextMenu(app.chip(scene)));
+    assert.deepEqual(open(), [1, 0]);
+    await app.press(app.chip('a'), 190);
+    assert.deepEqual(open(), [0, 0], `the menu of ${scene}`);
+  }
+  await app.press(app.chip('a'), 190);
+  assert.deepEqual(open(), [0, 1]);
 });
 
 test('only a press of the first button chooses: no other, nor ⌃ and a press on a Mac, which is its right click', async () => {
@@ -884,4 +927,54 @@ test('an application that no longer takes what is in hand has it put back once: 
     assert.deepEqual(app.news(), []);
     app.m.unmount();
   }
+});
+
+// ------------------------------------------------------------------------------- over scenes that overlap
+/** Told that its scenes overlap, a film of 91, 96 and 40 frames with 43 of them seen twice is 184 long: a frame is 4 px, as in the others. */
+const RUN_IN: LaneOptions = { scenes: filmOf(91, 96, 40), joins: [joinOf('a', 43)], view: { overlap: true } };
+/** Where the near edge of a chip stands: its far end less its width. */
+const nearEdge = (app: LaneApp, scene: string): number => app.at(scene).x - app.at(scene).width;
+
+test('where the scenes overlap, a long transition is as wide as it lasts, from where the next scene comes in to where its own ends', () => {
+  const app = openLane(RUN_IN);
+  // The second scene comes in after 48 frames; the first ends 43 after that.
+  assert.deepEqual([app.at('a'), nearEdge(app, 'a')], [{ x: 12 + 91 * PX, width: 43 * PX }, 12 + 48 * PX]);
+  assert.deepEqual(app.at('b'), { x: 12 + 144 * PX, width: 0 });
+  // A film whose scenes stand one after the other has it over its own scene's last frames, as ever.
+  app.setView({ overlap: false });
+  const { x, width } = app.at('a');
+  assert.ok(Math.abs(width / (x - 12) - 43 / 91) < 1e-3);
+});
+
+test('where the scenes overlap, the edge of a transition stays under the hand and its far end where it is, whatever the application takes', async () => {
+  for (const takes of ['all', 'commits', 'nothing'] as const) {
+    const app = openLane({ ...RUN_IN, takes });
+    const [near, far] = [nearEdge(app, 'a'), app.at('a').x];
+    await app.down(app.edge('a'), near);
+    for (const by of [8, 24, 80, 140, 60, -4]) {
+      await app.move(near + by);
+      assert.deepEqual([nearEdge(app, 'a'), app.at('a').x], [near + by, far], `${takes}: ${by} px`);
+    }
+    await app.move(near + 80);
+    await app.up(near + 80);
+    assert.match(app.told.at(-1)!, /^Shorten the transition: a dissolve 23 in-out/);
+    app.m.unmount();
+  }
+});
+
+test('where the scenes overlap, a cut lands where the film plays it on a beat: the scene before it ends there, and its mark says so', async () => {
+  // Twelve frames to a beat. The first scene ends at 91, the second at 144.
+  const app = openLane({ ...RUN_IN, view: { overlap: true, tempo: { bpm: 120 } } });
+  const beats = (): (string | null)[] => ['a', 'b'].map((scene) => app.chip(scene).getAttribute('data-beat'));
+  assert.deepEqual(beats(), ['off', 'on']);
+  // Eleven frames on is a frame from a beat, which is within reach of it.
+  await app.drag(app.chip('b'), [588, 600, 588 + 11 * PX]);
+  assert.match(app.told.at(-1)!, /^Move the cut: b 4\.5 c 1\.1667 from b 4 c 1\.6667/);
+  assert.deepEqual(beats(), ['off', 'on']);
+  app.m.unmount();
+  // One with a transition of its own: 91 and 6 is 97, and the beat is at 96.
+  const own = openLane({ ...RUN_IN, view: { overlap: true, tempo: { bpm: 120 } } });
+  await own.drag(own.chip('a'), [300, 312, 300 + 6 * PX]);
+  assert.match(own.told.at(-1)!, /^Move the cut: a 4 b /);
+  assert.equal(own.chip('a').getAttribute('data-beat'), 'on');
 });

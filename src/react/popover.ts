@@ -60,6 +60,10 @@ export type PopoverProps = {
   align?: Align;
   /** Distance from the anchor. Default 6. */
   offset?: number;
+  /** How wide it is. Left out, as its content asks up to 320 px. `'content'`: as its content asks, however much. A number:
+   *  so many pixels, for what takes the width it is given and asks for none (a `StaggerPad` has its two columns from 540).
+   *  Never wider than the window less 16; the sheet it is under a finger is as wide as every sheet. */
+  width?: number | 'content';
   /** Hold focus inside and make the rest inert. Default false. */
   modal?: boolean;
   /** Where focus goes on opening. Default 'first' (its first control). */
@@ -76,7 +80,7 @@ export type PopoverProps = {
 };
 
 export function Popover(props: PopoverProps): JSX.Element {
-  const { label, title, open: given, defaultOpen = false, trigger, anchor, side = 'bottom', align = 'start', offset = 6, modal = false, initialFocus = 'first', children } = props;
+  const { label, title, open: given, defaultOpen = false, trigger, anchor, side = 'bottom', align = 'start', offset = 6, modal = false, initialFocus = 'first', width, children } = props;
   const messages = useMessages();
   const id = useId();
   const [own, setOwn] = useState(defaultOpen);
@@ -282,6 +286,7 @@ export function Popover(props: PopoverProps): JSX.Element {
           'data-state': 'open',
           'data-modal': modal || undefined,
           'data-pu-popover': '',
+          ...(width === undefined ? {} : { style: { ...(width === 'content' ? {} : { width }), maxWidth: 'calc(100vw - 16px)' } }),
           onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
             onKeyDown(event);
             if (modal) endKey(event);

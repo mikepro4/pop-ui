@@ -26,7 +26,7 @@ export type SceneLength = { scene: string; seconds: number };
 
 /** What the axis reads of a scene: how long it lasts, and the seconds at its end that the next one is over (0 or none: they stand
  *  one after the other). It holds the strip only up to there, and is seen on under the next. */
-type Lasting = { seconds: number; under?: number };
+export type Lasting = { seconds: number; under?: number };
 
 /** A scene's least width where none is asked for. */
 export const SCENE_LEAST = 24;

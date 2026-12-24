@@ -143,6 +143,10 @@ test('a cut held: the scene before it longer by what the one after it loses, and
   camera.hold(10, null);
   assert.deepEqual([camera.given === FILM, camera.drawn === FILM], [true, true]);
   camera.places.x.forEach((x, i) => near(x, were.x[i]!, 1e-6));
+  // Its transition into the next held instead: that one comes in as much sooner, and all after it with it.
+  camera.hold(10, FILM[10]!.seconds, undefined, 0.25);
+  FILM.forEach((_, i) => near(camera.places.x[i]!, were.x[i]! - (i > 10 ? 0.25 * were.pps : 0), 1e-6));
+  camera.hold(10, null);
   // The last scene has nothing after it to hold.
   camera.hold(FILM.length - 1, 5, 1);
   assert.equal(camera.drawn.length, FILM.length);

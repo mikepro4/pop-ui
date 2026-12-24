@@ -16,8 +16,10 @@ export function presetOf(ease: Ease, presets: readonly EasePreset[]): EasePreset
 /** A preset's name in the words in force: translated by its id, else its own English name. */
 export const presetName = (preset: EasePreset, words: EaseMessages): string => words.easeNames[preset.id] ?? preset.name;
 
-/** What an easing is called: its preset's name, or its kind's. */
-export function easeTitle(ease: Ease, words: EaseMessages, presets: readonly EasePreset[]): string {
+/** What an easing is called: the name the application's own of it has, its preset's, or its kind's. */
+export function easeTitle(ease: Ease, words: EaseMessages, presets: readonly EasePreset[], own: readonly { name: string; ease: Ease }[] = []): string {
+  const mine = own.find((o) => o.ease === ease);
+  if (mine) return mine.name;
   const preset = presetOf(ease, presets);
   if (preset) return presetName(preset, words);
   const kind = kindOf(ease);

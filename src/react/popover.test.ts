@@ -668,3 +668,15 @@ test('its anchor scrolled off and back again to where it was: it is beside it ea
   restore();
   m.unmount();
 });
+
+test('as wide as it is told, or as its content asks, and never wider than the window; left out, the stylesheet’s 320', () => {
+  const style = (width?: number | 'content'): (string | undefined)[] => {
+    const m = form({ defaultOpen: true, ...(width === undefined ? {} : { width }) });
+    const { width: w, maxWidth } = surface()!.style;
+    m.unmount();
+    return [w, maxWidth];
+  };
+  assert.deepEqual(style(), ['', '']);
+  assert.deepEqual(style('content'), ['', 'calc(100vw - 16px)']);
+  assert.deepEqual(style(560), ['560px', 'calc(100vw - 16px)']);
+});

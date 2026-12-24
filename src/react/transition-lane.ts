@@ -14,11 +14,13 @@ import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { paintGlyph } from './ease-glyph.ts';
+import type { EaseChoices } from './ease-library.ts';
 import { copyText, EASE_KEYS, easeLines, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { FilmLaneContext, OverStripContext, type FilmLane, type FilmPlace } from './film-lane.ts';
 import { keySteps } from './key-steps.ts';
 import { nextGesture } from './gesture.ts';
+import { pressedAway } from './layers.ts';
 import { guardLift } from './lift-guard.ts';
 import { hasCommand } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
@@ -46,7 +48,8 @@ import { useWhole } from './whole-value.ts';
 export type { CutMove, Join } from './transition-math.ts';
 export type { JoinKind } from './transition-chip.ts';
 
-export type TransitionLaneProps = {
+/** The easings it offers are those a transition may have: `own` and `allows` are of those. */
+export type TransitionLaneProps = EaseChoices & {
   /** The transitions, each by the scene it comes after; a cut that is not named is a plain one. */
   joins: readonly Join[];
   /** The kinds you offer, for their names and to choose among. */
@@ -97,7 +100,7 @@ type Shown = { what: 'menu' | 'card' | 'library'; scene: string; at?: MenuPlace 
 
 function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | null {
   const { lane, kinds } = props;
-  const { stage, scenes, places, fps, tempo, touch } = lane;
+  const { stage, scenes, overlap, timed, places, fps, tempo, touch } = lane;
   const { camera } = stage;
   const words = useTransitionsMessages();
   const easeWords = useEaseWords();
@@ -108,8 +111,11 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const moves = props.onCutCommit !== undefined;
 
   // ----------------------------------------------------------------------------------------- the transitions
+  const easings: EaseChoices = { ...(props.own ? { own: props.own } : {}), ...(props.allows ? { allows: props.allows } : {}) };
+  /** The easing a transition begins with: one it may have. */
+  const firstEase = props.allows?.(FIRST_EASE) === false ? (PRESETS.find(({ ease }) => props.allows?.(ease))?.ease ?? FIRST_EASE) : FIRST_EASE;
   /** What a cut has on it in a list of them, or what the first length it is given makes of it. */
-  const joinOf = (joins: readonly Join[], scene: string): Join => joins.find((join) => join.scene === scene) ?? { scene, kind: kinds[0]?.id ?? '', frames: 0, ease: FIRST_EASE };
+  const joinOf = (joins: readonly Join[], scene: string): Join => joins.find((join) => join.scene === scene) ?? { scene, kind: kinds[0]?.id ?? '', frames: 0, ease: firstEase };
   const kindOf = (join: Join | undefined): JoinKind | undefined => kinds.find(({ id }) => id === join?.kind);
   const nameOf = (join: Join | undefined, frames: number): string => (frames ? (kindOf(join)?.name ?? join?.kind ?? '') : words.cut);
   /** The commit under way: what is said of it is what it changed. */
@@ -128,7 +134,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (!change) return;
     const [was, now] = [commit.from, joins].map((list) => filmLength(scenes, cutsOf(scenes, list, fps), fps)) as [number, number];
     const { label } = commit;
-    const left = label === words.changeEasing ? easeTitle(change.now.ease, easeWords, PRESETS) : label === words.changeKind ? nameOf(change.now, 1) : change.now.frames ? words.frames(change.now.frames) : '';
+    const left = label === words.changeEasing ? easeTitle(change.now.ease, easeWords, PRESETS, props.own) : label === words.changeKind ? nameOf(change.now, 1) : change.now.frames ? words.frames(change.now.frames) : '';
     announce(words.changed(label, left, was === now ? undefined : now), doc());
   };
   /** What the gesture in hand changes, of all that the list holds. */
@@ -248,7 +254,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   /** Everything at its place, as the strip and the gesture in hand have it now. */
   const place = (): void => {
     // The strip is given the scenes after what stands over it is drawn, and paints then: until it does, they are not its own.
-    if (camera.given !== scenes) return;
+    if (camera.given !== timed) return;
     const now = liveNow();
     const { held } = hands;
     const hand = held !== null || reached.current !== null || worn.current !== null;
@@ -260,7 +266,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       const cut = now.cuts.get(scene);
       if (!cut) continue;
       const { i, frames } = cut;
-      const look = lookOf(camera.places, i, cut.scene.seconds, frames, fps, room);
+      const look = lookOf(camera.places, i, camera.drawn, frames, fps, overlap, room);
       if (taken.current?.scene === scene) look.seam = taken.current.seam;
       writeLook(el, look, now.off?.[i]);
       // Where the strip only goes by, what the chips say is as React drew it.
@@ -269,7 +275,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       if (holding) el.setAttribute('data-dragging', holding);
       else el.removeAttribute('data-dragging');
       const tried = worn.current?.scene === scene ? worn.current : cut.join;
-      paintGlyph(el.querySelector('.pu-easeglyph'), tried?.ease ?? FIRST_EASE);
+      paintGlyph(el.querySelector('.pu-easeglyph'), tried?.ease ?? firstEase);
       const name = el.querySelector('.pu-transitions__name');
       const said = nameOf(tried ?? joinOf(value, scene), tried?.frames ? tried.frames : frames);
       if (name && name.textContent !== said) name.textContent = said;
@@ -281,15 +287,21 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (!band.current) return;
     band.current.hidden = !over;
     if (!over) return;
-    const { x, width } = cutAt(camera.places, over.i, over.scene.seconds, over.frames, fps);
+    const { x, width } = cutAt(camera.places, over.i, camera.drawn, over.frames, fps, overlap);
     band.current.style.left = `${x - width}px`;
     band.current.style.width = `${width}px`;
   };
   const placer = useLatest(place);
 
   // ---------------------------------------------------------------------------------------------- the hands
-  const sooner = (i: number): number => soonerBy([...liveNow().cuts.values()], fps)[i] ?? 0;
-  /** A moment of the strip on a beat of the film as it plays: with each transition before it, a cut comes sooner. */
+  /** How many seconds sooner a cut falls as the film plays than the moment the strip has for it: by each transition before
+   *  it. Where the scenes overlap, that moment is the film's already, and is the next scene's first: the cut, which is where
+   *  the one before it ends, falls later, by its own transition. */
+  const sooner = (i: number): number => {
+    const now = [...liveNow().cuts.values()];
+    return overlap ? -(now[i]?.frames ?? 0) / fps : (soonerBy(now, fps)[i] ?? 0);
+  };
+  /** A moment of the strip that has the cut on a beat of the film as it plays. */
   const onTempo = (i: number, seconds: number, { pps, keys }: Pick<SceneSnapAt, 'pps' | 'keys'>): number => onBeat(seconds - sooner(i), tempo, { pps, fps, keys }) + sooner(i);
   const now = useLatest<JoinsNow>({
     lane,
@@ -305,6 +317,10 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     onBegin: () => {
       steps.leave();
       run.settle();
+    },
+    onAgain: (scene) => {
+      byPress.current = true;
+      act(scene);
     },
     onTap: (scene) => {
       // What this opens has the keyboard before the finger is up, and may stand in the lane's place: the mouse press that
@@ -408,7 +424,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       edits,
       room: moves ? cutRoom(cuts, cut.i, fps) : null,
       off: off?.[cut.i],
-      easing: easeLines({ ease: join.ease, words: easeWords, doc, openLibrary: () => open('library', id), set: (ease) => void keep(id, { ease }, 'menu') }),
+      easing: easeLines({ ease: join.ease, words: easeWords, doc, openLibrary: () => open('library', id), set: (ease) => void keep(id, { ease }, 'menu'), allows: props.allows }),
       onEdit: () => open('card', id),
       onChooseKind: props.onChooseKind && (() => props.onChooseKind?.(id)),
       onKind: (kind) => void keep(id, asKind(id, kind), 'menu'),
@@ -443,6 +459,8 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   );
   /** The last press was a finger's. */
   const finger = useRef(false);
+  /** The last press has opened its chip: the double click it may end does not do so again. */
+  const byPress = useRef(false);
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     if (stage.two && event.pointerType === 'touch') return;
     held.handlers.onPointerDown(event);
@@ -455,11 +473,15 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (scene !== null && chooses) keepTyped(on);
     const cell = scene === null ? undefined : cells.get(scene);
     if (scene === null || !cell) return;
+    // One that is chosen already is opened as the mouse lets go of it, where it has not been dragged, and where the press
+    // has not closed something that was open over it (its card, a menu): that is all such a press does.
+    const again = chooses && scene === chosenNow.current && !pressedAway(event.nativeEvent, on);
+    byPress.current = false;
     if (chooses) {
       setCursor(scene);
       choose(scene);
     }
-    hands.press(event.nativeEvent, cell, scene, on.closest('[data-pu-edge]') !== null);
+    hands.press(event.nativeEvent, cell, scene, on.closest('[data-pu-edge]') !== null, again);
   };
   /** A press on a scene chooses none: a mouse's as it goes down, a finger's as it lifts, for it may be scrubbing. */
   const beside = useLatest((event: Event): void => {
@@ -489,7 +511,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const walkTo = (i: number): void => {
     const cut = cuts[i];
     if (!cut) return;
-    const { x, width } = cutAt(camera.places, i, cut.scene.seconds, cut.frames, fps);
+    const { x, width } = cutAt(camera.places, i, camera.drawn, cut.frames, fps, overlap);
     stage.scrollTo(scrollToShow(x - width, x, stage.scroll(), camera.room, Math.min(BESIDE, Math.max(0, (camera.room - width) / 2))));
     wanted.current = cut.scene.id;
     setCursor(cut.scene.id);
@@ -521,7 +543,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (along && shift && !alt && !command && moves) return take(() => stepBy('cut', cut, along, event));
     const { ease } = joinOf(value, id);
     if (is(EASE_KEYS.copy)) return take(() => void (frames && copyText(ease, doc(), easeWords.copied)));
-    if (is(EASE_KEYS.paste) && edits) return take(() => void (frames && pasteEase(doc(), easeWords, (next) => void keep(id, { ease: next }))));
+    if (is(EASE_KEYS.paste) && edits) return take(() => void (frames && pasteEase(doc(), easeWords, (next) => void keep(id, { ease: next }), props.allows)));
     if (shift || !isPlain(event)) return;
     if (target.closest('[data-pu-edge]')) {
       const by = along ? -along : key === 'ArrowUp' ? 1 : key === 'ArrowDown' ? -1 : key === 'End' ? Infinity : key === 'Home' ? -Infinity : 0;
@@ -579,7 +601,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const [over, setOver] = useState<HTMLElement | null>(null);
   useBrowserLayoutEffect(() => (isOver ? undefined : lane.take(setOver)), [isOver, lane.take]);
 
-  const looks = useMemo(() => cuts.map((cut) => lookOf(places, cut.i, cut.scene.seconds, cut.frames, fps, room)), [cuts, places, fps, room]);
+  const looks = useMemo(() => cuts.map((cut) => lookOf(places, cut.i, timed, cut.frames, fps, overlap, room)), [cuts, places, timed, fps, overlap, room]);
   const chip = (i: number): JSX.Element => {
     const { scene, join, frames, most } = cuts[i]!;
     return h(TransitionChip, {
@@ -592,7 +614,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       name: nameOf(join, frames),
       frames,
       most,
-      ease: join?.ease ?? FIRST_EASE,
+      ease: join?.ease ?? firstEase,
       off: off?.[i],
       chosen: scene.id === chosen,
       stop: scene.id === stop,
@@ -641,6 +663,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       },
       onWear: (next) => wear(next === null ? null : as({ ease: next })),
       onKeep: (next) => keepEase(id, next),
+      easings,
       shelves: { starred, onStarred: setStarred, recent },
       onChooseKind: props.onChooseKind && (() => props.onChooseKind?.(id)),
       onPlay: props.onPlay && (() => props.onPlay?.(id)),
@@ -672,7 +695,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
         onLostPointerCapture: (event: ReactPointerEvent) => hands.lost(event.nativeEvent),
         onDoubleClick: (event: ReactMouseEvent) => {
           const scene = joinAt(event.target);
-          if (scene !== null && !finger.current) act(scene);
+          if (scene !== null && !finger.current && !byPress.current) act(scene);
         },
         // Pressed by assistive technology, with no pointer: as a tap is.
         onClick: (event: ReactMouseEvent) => {

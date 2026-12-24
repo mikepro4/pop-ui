@@ -468,3 +468,76 @@ test('the row that holds the long press keeps a held finger from selecting its w
   assert.match(root, /^ {4}user-select: none;$/m);
   assert.match(root, /^ {4}-webkit-touch-callout: none;$/m);
 });
+
+/** A curve of an application's own, with its name, and one of the library's words that it cannot use. */
+const BRAND = { name: 'Brand', ease: 'cubic-bezier(0.3, 0, 0.1, 1)' };
+
+test('an application’s own easings: on their shelf of the row’s library, kept by a press, and called by their names', async () => {
+  const t = row('out', { own: [BRAND] });
+  const button = (word: string): HTMLElement => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary button')].find((b) => b.textContent === word)!;
+  const options = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary [role="option"]')];
+  await act(async () => press(t.glyph));
+  await act(async () => button('Yours').click());
+  assert.deepEqual(options().map((o) => o.querySelector('.pu-easelibrary__name')!.textContent), ['Brand']);
+  await act(async () => options()[0]!.click());
+  assert.equal(t.log.commits.at(-1)!.value, BRAND.ease);
+  assert.deepEqual([t.q('.pu-easerow__name').textContent, t.glyph.getAttribute('aria-label')], ['Brand', 'Easing: Brand']);
+  t.unmount();
+  // Under a finger they are a group of the sheet of tiles, beside the library's own.
+  const touched = row(BRAND.ease, { own: [BRAND] });
+  await act(async () => press(touched.glyph, { pointerType: 'touch', clientX: 20, clientY: 10 }));
+  assert.equal(options().length, 58);
+  await act(async () => button('Yours').click());
+  assert.deepEqual([options().length, options()[0]!.hasAttribute('data-chosen'), button('Yours').getAttribute('aria-pressed'), button('All').getAttribute('aria-pressed')], [1, true, 'true', 'false']);
+  await act(async () => button('Arrive').click());
+  assert.equal(options().length, 10);
+  touched.unmount();
+  // One that gives none is not told of any.
+  const plain = row('out');
+  await act(async () => press(plain.glyph, { pointerType: 'touch', clientX: 20, clientY: 10 }));
+  assert.equal(button('Yours'), undefined);
+  plain.unmount();
+});
+
+test('the easings an application allows: the library is without the rest, the menu has no line that sets one, and none is pasted', async () => {
+  let clip = 'steps(4)';
+  const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: async () => clip, writeText: async () => {} } });
+  const allows = (ease: Ease): boolean => ease !== 'hold' && ease !== 'smooth' && !ease.startsWith('steps');
+  const t = row('out', { own: [BRAND, { name: 'Clock', ease: 'steps(60)' }], allows });
+  const words = (): (string | null)[] => [...dom.document.querySelectorAll('[role="menu"] [role="menuitem"] .pu-menu__word')].map((l) => l.textContent);
+  rightClick(t.glyph);
+  assert.deepEqual(words(), ['Every easing', 'Copy easing', 'Paste easing', 'Copy as CSS', 'Linear']);
+  const paste = (): Promise<void> =>
+    act(async () => {
+      [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((l) => l.textContent?.includes('Paste easing'))!.click();
+      await tick();
+    });
+  await paste();
+  assert.deepEqual([t.log.commits.length, dom.document.querySelector('[data-pop-ui-announcer]')?.textContent], [0, 'No easing to paste']);
+  clip = 'ease-in';
+  rightClick(t.glyph);
+  await paste();
+  assert.equal(t.log.commits.at(-1)!.value, 'in');
+  await act(async () => press(t.glyph));
+  const names = (): (string | null)[] => [...dom.document.querySelectorAll('.pu-easelibrary [role="option"] .pu-easelibrary__name')].map((n) => n.textContent);
+  assert.equal(names().length, 53, 'all but Hold and the four of steps');
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__shelf')].at(-1)!.click());
+  assert.deepEqual(names(), ['Brand']);
+  // The pad over the library too.
+  clip = 'hold';
+  const had = t.log.commits.length;
+  await act(async () => {
+    key(dom.document.querySelector('.pu-popover .pu-bezierpad__handle')!, 'keydown', 'v', { ctrlKey: true });
+    await tick();
+  });
+  assert.equal(t.log.commits.length, had);
+  clip = 'linear';
+  await act(async () => {
+    key(dom.document.querySelector('.pu-popover .pu-bezierpad__handle')!, 'keydown', 'v', { ctrlKey: true });
+    await tick();
+  });
+  assert.equal(t.log.commits.at(-1)!.value, 'linear');
+  t.unmount();
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: undefined });
+});

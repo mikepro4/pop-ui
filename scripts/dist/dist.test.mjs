@@ -449,8 +449,8 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // beside it: 40520, 40211 before. A drag tells of a press that came to nothing: 40666. A press that keeps what its Dial
     // goes on with: 40711; with the second line of a menu's line, 40871. A ceiling is there to catch a part that comes in by mistake, not a mend of a hundred bytes. Held
     // close over the measure, this one stopped every second join of two changes for a few dozen; so it has some 4 per cent
-    // of room now, and so have Layers, ColourPicker, ColourValue and Confirm.
-    'react/index.js': { EaseLibrary: 43350 },
+    // of room now, and so have Layers, ColourPicker, ColourValue and Confirm. With closing by motion, and the easings an application allows: 43471.
+    'react/index.js': { EaseLibrary: 45200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -1402,11 +1402,11 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
-    // CurveEditor, which it is in a Timeline's lanes: 78854 by itself, 83898 measured with what joins the two; beside a
-    // Timeline and a CurveEditor 757.
-    CurvesView: 86800,
-    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 87074
-    // measured; beside a ScenesView and those 12129.
+    // CurveEditor, which it is in a Timeline's lanes: 80799 by itself, 86786 measured with what joins the two; beside a
+    // Timeline and a CurveEditor 772. Some 4 per cent of room, as EaseLibrary, which it carries, has.
+    CurvesView: 90250,
+    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89347
+    // measured; beside a ScenesView and those 12430.
     TransitionLane: 90600,
     // How long a transition may last: 126 measured.
     joinMost: 145,

@@ -16,7 +16,7 @@ import { announce } from './announce.ts';
 import { BezierPad, paintPad } from './bezier-pad.ts';
 import { onClipboardKey } from './clipboard-keys.ts';
 import { useTouchScope } from './density.ts';
-import { EaseLibrary, openAll, type OwnEase } from './ease-library.ts';
+import { EaseLibrary, openAll, type EaseChoices, type OwnEase } from './ease-library.ts';
 import { copyText, EASE_KEYS, isKeys } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -37,7 +37,8 @@ import { useEaseWords } from './use-ease-words.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { useWhole, type Whole, type WholeValue } from './whole-value.ts';
 
-export type StaggerPadProps = {
+/** The easings it offers are its paces: `own` and `allows` are of those. */
+export type StaggerPadProps = EaseChoices & {
   value: Stagger;
   onInput?(value: Stagger, gesture: string): void;
   /** One gesture's end, the whole stagger; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
@@ -78,6 +79,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   const read = useRef<HTMLSpanElement | null>(null);
   const touch = useTouchScope(() => root.current);
   const label = props.label ?? words.stagger;
+  const allows = (pace: Ease): boolean => props.allows?.(pace) !== false;
   const count = Number.isFinite(props.count) ? Math.max(0, Math.floor(props.count)) : 0;
   const off = Boolean(disabled);
   const reason = typeof disabled === 'string' ? disabled : undefined;
@@ -98,8 +100,8 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     { name: words.paces.even, ease: 'linear' },
     { name: words.paces.slowing, ease: 'in' },
     { name: words.paces.quickening, ease: 'out' },
-  ];
-  const paceName = (pace: Ease): string => paces.find((p) => p.ease === pace)?.name ?? easeTitle(pace, easeWords, PRESETS);
+  ].filter(({ ease }) => allows(ease));
+  const paceName = (pace: Ease): string => paces.find((p) => p.ease === pace)?.name ?? easeTitle(pace, easeWords, PRESETS, props.own);
 
   // ------------------------------------------------------------------------------------ one gesture over the whole
   const bars = useRef<(next: Stagger) => void>(() => {});
@@ -188,7 +190,8 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   // ------------------------------------------------------------------------------------------ the keys, the menu
   const copied = (): string => JSON.stringify(run.begun() ?? run.now());
   const paste = (text: string, how: 'menu' | 'key'): void => {
-    if (readStagger(text, value) === null) announce(words.noStagger, doc());
+    const read = readStagger(text, value);
+    if (read === null || !allows(read.pace)) announce(words.noStagger, doc());
     else run.set((now) => readStagger(text, now)!, how);
   };
   const lines: MenuEntry[] = off
@@ -283,12 +286,14 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
         'div',
         { className: 'pu-staggerpad__pace' },
         h('span', { className: 'pu-staggerpad__title', 'aria-hidden': true }, words.startOver),
-        h(BezierPad, { ref: pad, ease: drawn.pace, label: words.startOver, mixed, menu: off ? false : lines, disabled, ...eventsOf('pace', true) }),
+        h(BezierPad, { ref: pad, ease: drawn.pace, label: words.startOver, mixed, menu: off ? false : lines, disabled, ...(props.allows ? { allows: props.allows } : {}), ...eventsOf('pace', true) }),
       ),
       h(
         'div',
         { className: 'pu-staggerpad__paces', inert: off },
         h(EaseLibrary, {
+          ...(props.own ? { own: props.own } : {}),
+          ...(props.allows ? { allows: props.allows } : {}),
           layout: 'strip',
           label: words.pace,
           first: paces,

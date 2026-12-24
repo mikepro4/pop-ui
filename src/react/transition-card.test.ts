@@ -567,3 +567,51 @@ test('its words are the application’s where it gives them: the names, the reas
   await app.key('Backspace');
   assert.match(app.said(), /^Harter Schnitt/);
 });
+
+test('the easings a transition may have: none but those are offered, in the card, in the library, in the menu or by a paste; the application’s own have their names', async () => {
+  const brand = 'cubic-bezier(0.3, 0, 0.1, 1)';
+  let clip = 'smooth';
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {}, readText: async () => clip } });
+  try {
+    const allows = (ease: string): boolean => ease !== 'in-out' && ease !== 'hold' && ease !== 'smooth' && !ease.startsWith('steps');
+    const app = openLane({ joins: [joinOf('a', 12, { ease: 'out' })], lane: { allows, own: [{ name: 'Brand', ease: brand }, { name: 'Clock', ease: 'steps(60)' }] } });
+    await ask(app, 'a');
+    await click(line('Its easing'));
+    assert.deepEqual(lines(), ['Every easing', 'Copy easing', 'Paste easing', 'Copy as CSS', 'Linear']);
+    await click(line('Paste easing'));
+    assert.deepEqual([app.news().filter((told) => !told.startsWith('chosen')), app.said()], [[], 'No easing to paste']);
+    await app.focus('a');
+    await app.key('v', { ctrlKey: true });
+    assert.deepEqual(app.news(), []);
+    clip = 'linear';
+    await app.key('v', { ctrlKey: true });
+    assert.deepEqual(plain(app.news()), ['Transition easing: a dissolve 12 linear']);
+    await app.key('Enter');
+    assert.deepEqual(all('.pu-transitions__ease .pu-easelibrary__pick').map((el) => el.getAttribute('aria-label')), ['Linear', 'Ease in', 'Ease out']);
+    assert.equal(one('.pu-transitions__ease .pu-easelibrary__all').textContent, 'All 52');
+    await click(one('.pu-transitions__ease .pu-easelibrary__all'));
+    await click(all('.pu-easelibrary__shelf').at(-1)!);
+    assert.equal(all('.pu-easelibrary [role="option"]').length, 1);
+    await click(option('Brand'));
+    assert.deepEqual([plain(app.news()), app.said()], [[`Transition easing: a dissolve 12 ${brand}`], 'Transition easing, Brand']);
+    assert.equal(one('.pu-transitions__ease .pu-easerow__name').textContent, 'Brand');
+    // A transition that is given a length begins with one it may have.
+    const plainCut = openLane({ joins: [], lane: { allows } });
+    await choose(plainCut, 'b', 'Longer by a frame');
+    assert.deepEqual(plain(plainCut.news()).at(-1), 'Lengthen the transition: b dissolve 1 linear');
+  } finally {
+    Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: undefined });
+  }
+});
+
+test('the card’s quick picks lose an easing the application no longer allows, also one that was kept from there', async () => {
+  const app = openLane({ joins: [joinOf('a', 12)] });
+  await app.focus('a');
+  await app.key('Enter');
+  const names = (): (string | null)[] => all('.pu-transitions__ease .pu-easelibrary__pick').map((el) => el.getAttribute('aria-label'));
+  await click(one('.pu-transitions__ease .pu-easelibrary__all'));
+  await click(option('Four steps'));
+  assert.deepEqual(names(), ['Linear', 'Ease in', 'Ease out', 'Ease in and out', 'Four steps']);
+  app.set({ allows: (ease) => !ease.startsWith('steps') });
+  assert.deepEqual(names(), ['Linear', 'Ease in', 'Ease out', 'Ease in and out']);
+});

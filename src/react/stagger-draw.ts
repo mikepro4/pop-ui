@@ -112,7 +112,7 @@ const PLACES = Array.from({ length: 19 }, (_, i) => (i + 1) / 20);
 
 type Read = { n: number; v: number };
 /** What a hand on a piece gives: the pace that starts it `to` of the way through the spread, or as near as it can. */
-type Pull = (to: number) => Ease;
+export type StaggerPull = (to: number) => Ease;
 
 /**
  * The bends of a pace that keep its balance (or a spring's felt length): one for each strength (or bounce) from the
@@ -123,7 +123,7 @@ type Pull = (to: number) => Ease;
  * The others need not: where a pace turns back on itself on its way (a very bouncy spring, some of the presets of several
  * bends), one step of the hand can still move them far.
  */
-function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | null): Pull {
+function pullAlong(start: BendStart, share: number, pace: Ease, past: StaggerPull | null): StaggerPull {
   const now = start.kind === 'spring' ? start.bounce : start.strength;
   const [least, most] = start.kind === 'spring' ? [0, 0.9] : [Math.min(0, now - FADES), Math.max(1, now + FADES)];
   const at = (n: number): Ease => bent(start, 0, (now - n) * STRENGTH_PX);
@@ -138,7 +138,7 @@ function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | nul
 
   /** The way for a piece that goes later (1) or earlier (-1): its reads from the pace's own to the farthest of them, and
    *  what goes on from there. */
-  const wayOf = (sign: 1 | -1): { way: readonly Read[]; on: Pull } => {
+  const wayOf = (sign: 1 | -1): { way: readonly Read[]; on: StaggerPull } => {
     const by = (r: Read): number => (r.v - own.v) * sign;
     const [down, up] = [reads.filter((r) => r.n < now).reverse(), reads.filter((r) => r.n > now)].map((rest) => {
       const way = [own, ...rest];
@@ -186,16 +186,25 @@ function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | nul
 
 /**
  * A hand on a piece `share` of the way through the order: the pace that starts it `to` of the way through the spread.
+ *
+ * For whoever draws the starts and lets one be pulled, as the pad's bars and ticks are: call it once as the hand takes
+ * hold, then what it gave for each place the hand comes to, which is seconds after the first start over the spread (with
+ * no spread there is nothing to pull). The share is the piece's rank (staggerRanks) less the least of the ranks, over
+ * what lies between the least and the greatest. The pieces then start where staggerStarts has them at the pace it gives.
+ *
+ *   const pull = pullOf(stagger.pace, share);
+ *   const next = { ...stagger, pace: pull((start + dx / pixelsPerSecond) / spread) };
+ *
  * Where the piece already stands, the pace is what it was, to the letter. The pace keeps its balance down to no strength
  * at all, a straight line; that one has no side, and goes to the one the piece is pulled to. So a bar taken past even by
  * one drag comes back through it by the next.
  */
-export function pullOf(pace: Ease, share: number): Pull {
+export function pullOf(pace: Ease, share: number): StaggerPull {
   const read = readerOf();
   const here = startAt(pace, share);
   const start = bendStart(read, pace);
-  const sides = new Map<-1 | 1, Pull>();
-  const side: Pull = (to) => {
+  const sides = new Map<-1 | 1, StaggerPull>();
+  const side: StaggerPull = (to) => {
     const balance = to < share ? -1 : 1;
     const known = sides.get(balance) ?? pullAlong({ ...LINE, balance }, share, pace, null);
     sides.set(balance, known);

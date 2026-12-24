@@ -5,7 +5,7 @@
 import { createContext } from 'react';
 import type { Tempo } from '../time/beats.ts';
 import type { SceneSnap, SceneSnapAt } from './scene-hands.ts';
-import type { Scene, SceneLength, ScenePlaces } from './scene-places.ts';
+import type { Lasting, Scene, SceneLength, ScenePlaces } from './scene-places.ts';
 import type { FilmStage } from './scene-stage.ts';
 
 /** What a lane asks of the scenes under it, whoever makes them longer or shorter. */
@@ -20,6 +20,11 @@ export type FilmLane = {
   stage: FilmStage;
   /** As they are drawn: as given, or as the last commit left them while a store that applies it late is silent. */
   scenes: readonly Scene[];
+  /** They run into one another by their transitions: the strip is as long as the film plays, and a scene gives way to the
+   *  next where that one comes in, which is before its own end. */
+  overlap: boolean;
+  /** The same scenes as the strip was given them, each with what of it the next is over. */
+  timed: readonly Lasting[];
   /** The scene that is open. */
   open: string;
   /** Where they stand, at rest. */

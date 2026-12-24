@@ -57,16 +57,32 @@ export function feelOf(curve: Bezier): { balance: number; strength: number } {
   return { balance: thousandth(best.balance), strength: thousandth(best.strength) };
 }
 
+/** The presets that are one another's, made stronger: each does what the one before it does, only more. The rest (a
+ *  circle's, two bends of different kinds, a bounce) are alone, and beside each of these on the shelf may stand one that
+ *  does something else. */
+const FAMILIES: readonly (readonly string[])[] = [
+  ['out', 'out-sine', 'out-quad', 'out-cubic', 'out-quart', 'out-quint', 'out-expo', 'out-fold'],
+  ['in-quick', 'in', 'in-sine', 'in-quad', 'in-cubic', 'in-quart', 'in-quint', 'in-expo'],
+  ['drift', 'in-out-sine', 'in-out', 'in-out-quad', 'in-out-cubic', 'in-out-quart', 'in-out-quint', 'in-out-expo', 'snap'],
+  // CSS's ease, and the strong one of its kind.
+  ['out-soft', 'emphasized'],
+  ['out-touch', 'out-pop', 'out-back', 'out-well-past'],
+  ['spring-calm', 'spring-smooth', 'spring-gentle', 'spring-snappy', 'spring-settle', 'spring-slow', 'spring-bouncy', 'spring-lively', 'spring-wobbly'],
+  ['steps-2', 'steps-4', 'steps-8', 'steps-12'],
+];
+
 /**
- * The next preset of its group (by 1) or the one before (by −1), staying at the group's ends. A cubic-bezier of one's
- * own gains (or loses) 0.1 of strength, keeping its balance. Anything else is returned as it is.
+ * The next preset of its family (by 1) or the one before (by −1): the sine that arrives, the quad, the cubic and on. At a
+ * family's end, and for a preset that has none, it stays. A cubic-bezier of one's own gains (or loses) 0.1 of strength,
+ * keeping its balance, and the straight line gains it slow at both ends. Anything else is returned as it is.
  */
 export function stronger(ease: Ease, by: 1 | -1): Ease {
+  if (ease === 'linear') return by > 0 ? spell(feel(0, 0.1)) : ease;
   const preset = PRESETS.find((p) => p.ease === ease);
   if (preset) {
-    const group = PRESETS.filter((p) => p.group === preset.group);
-    const at = group.indexOf(preset) + by;
-    return group[Math.min(group.length - 1, Math.max(0, at))]!.ease;
+    const family = FAMILIES.find((ids) => ids.includes(preset.id)) ?? [];
+    const next = family[family.indexOf(preset.id) + by];
+    return family.length ? (PRESETS.find((p) => p.id === next)?.ease ?? ease) : ease;
   }
   if (kindOf(ease) !== 'curve') return ease;
   const handles = bezierOf(ease)!;

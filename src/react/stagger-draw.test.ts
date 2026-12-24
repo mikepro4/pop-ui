@@ -9,6 +9,7 @@ import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import { staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
+import { pullOf as pullPublic, type StaggerPull } from '../draft/index.ts';
 import { bendStart, bent, FADE_PX, STRENGTH_PX } from './ease-bend.ts';
 import { readerOf } from './ease-draw.ts';
 import { across, barsOf, eachOf, ORDERS, otherSeed, pieceNear, pullOf, readStagger, startAt, ticksOf, walkOf } from './stagger-draw.ts';
@@ -339,4 +340,21 @@ test('a stagger read from text: one written by JSON, its gap held to half a seco
   for (const [gap, kept] of [[0, 0], [0.5, 0.5], [0.51, 0.5], [1e9, 0.5]]) assert.equal(readStagger(JSON.stringify({ gap, order: 'ends', pace: 'in' }), now)?.gap, kept);
   for (const text of ['', 'none', '12', 'null', '{}', '[1]', '{"gap":0.1,"order":"ends"}', '{"gap":-1,"order":"ends","pace":"in"}', '{"gap":0.1,"order":"sideways","pace":"in"}', '{"gap":"0.1","order":"ends","pace":"in"}', '{"gap":0.1,"order":"ends","pace":4}'])
     assert.equal(readStagger(text, now), null, text);
+});
+
+test('a start pulled by an application that draws its own: its share from the ranks, and the piece starts where it was sent', () => {
+  const stagger: Stagger = { gap: 0.05, order: 'middle', pace: 'out' };
+  const count = 9;
+  const ranks = staggerRanks(count, stagger.order);
+  const [least, most] = [Math.min(...ranks), Math.max(...ranks)];
+  const spread = stagger.gap * (most - least);
+  for (const piece of [1, 2, 6]) {
+    const pull: StaggerPull = pullPublic(stagger.pace, (ranks[piece]! - least) / (most - least));
+    const start = staggerStarts(stagger, count)[piece]!;
+    assert.equal(pull(start / spread), stagger.pace, 'where it stands, the pace is what it was');
+    for (const by of [-0.02, 0.01]) {
+      const next = staggerStarts({ ...stagger, pace: pull((start + by) / spread) }, count)[piece]!;
+      assert.ok(Math.abs(next - start - by) < 0.0005, `piece ${piece} sent ${by} went ${next - start}`);
+    }
+  }
 });

@@ -190,7 +190,7 @@ export type { ChatGroup, ChatListProps, ChatSummary } from '../react/chat-list.t
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):
-// a spring by its feel, what it does on its way, and each thing's start.
+// a spring by its feel, what it does on its way, each thing's start, and the pace a start that is pulled asks for.
 export { SpringPad } from '../react/spring-pad.ts';
 export type { SpringPadProps } from '../react/spring-pad.ts';
 export { StaggerPad } from '../react/stagger-pad.ts';
@@ -199,6 +199,8 @@ export { MOTION_MESSAGES } from '../react/motion-messages.ts';
 export type { MotionMessages } from '../react/motion-messages.ts';
 export { feltOf, springByFeel, springFacts } from '../time/felt.ts';
 export type { SpringFacts } from '../time/felt.ts';
+export { pullOf } from '../react/stagger-draw.ts';
+export type { StaggerPull } from '../react/stagger-draw.ts';
 export { staggerRanks, staggerStarts } from '../time/stagger.ts';
 export type { Stagger, StaggerOrder } from '../time/stagger.ts';
 // A gradient's stops, and their sums, which need neither React nor a page.
