@@ -39,7 +39,9 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
     'A hidden shadow stays in the list with `off: true`: it is not drawn, not written by lookCss and not counted by readable. Shown again, it does not say so.',
     'The first is chosen until another is. The choice goes with its shadow as the order changes; when that shadow is taken away, what stands in its place is chosen. A new one goes on top, a double under its own, and is chosen.',
     'With `em`, the words’ size in px, lengths are shown and typed in px and kept in ems; without it they are in ems. A glow has no offset: its row is dimmed.',
+    'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
+    'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger.',
     'Two of a kind are told apart by their number, from the top: “Outer 2”.',
   ],
   states: [
@@ -65,6 +67,7 @@ export type ShadowListProps = Controlled<readonly LookShadow[]> & ValueEvents<re
     'Right click an item, or press ⋯: Duplicate and Remove.',
   ],
   touch: [
+    'A strength is never cut: its field is wider there, and in a list under 19 times its type’s size its % goes before a figure does.',
     'The same list with items 52 px tall; a finger held on an item lifts it to be moved, and let go in its place opens its menu.',
     'A tap on a value’s row opens its Dial in a sheet, on the colour its picker; each is one commit.',
   ],

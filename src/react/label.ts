@@ -16,15 +16,17 @@ import {
 } from 'react';
 import type { Look, LookColour } from '../looks/look.ts';
 import { iconVars } from '../looks/look-css.ts';
+import type { LookStates } from '../looks/look-states.ts';
 import { describe, keepPressKeys } from './button.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, warnOnce } from './parts.ts';
-import { useLookVars } from './plate.ts';
+import { atRest, useLookVars } from './plate.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type LabelBase = Omit<HTMLAttributes<HTMLElement>, 'children' | 'onClick'> & {
-  look: Look;
+  /** One look, or a look with its states: a button or a link then shows each of them as it is in it. */
+  look: Look | LookStates;
   /** The words: one line, never cut. */
   children: string;
   /** The colour it sits on, against which its states are worked out. Default the theme's. */
@@ -53,10 +55,11 @@ export type LabelProps = LabelBase &
 type Any = LabelBase & { onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void; href?: string; type?: string; disabled?: boolean | string; loading?: boolean; ref?: Ref<HTMLElement> };
 
 export function Label(props: LabelProps): JSX.Element {
-  const { look, children, ground, iconFor, className, style, onClick, href, type = 'button', disabled = false, loading: busy = false, onKeyDown, onKeyUp, ...rest } = props as unknown as Any;
+  const { look: given, children, ground, iconFor, className, style, onClick, href, type = 'button', disabled = false, loading: busy = false, onKeyDown, onKeyUp, ...rest } = props as unknown as Any;
   const messages = useMessages();
   const id = useId();
-  const vars = useLookVars(look, ground);
+  const vars = useLookVars(given, ground);
+  const look = atRest(given);
   const tag = href !== undefined ? 'a' : onClick ? 'button' : 'span';
   const pressed = tag !== 'span';
   const off = pressed && disabled !== false;
@@ -91,6 +94,8 @@ export function Label(props: LabelProps): JSX.Element {
       style: {
         ...vars,
         ...(icon ? iconVars(icon) : {}),
+        // An icon in the words' own colour goes with them from state to state.
+        ...(given !== look && icon?.colour === look.words.colour ? { '--pu-label-icon-ink': 'var(--pu-plate-ink)' } : {}),
         ...style,
       } as CSSProperties,
       'data-shape': look.shape.corners === 'circle' ? 'circle' : undefined,

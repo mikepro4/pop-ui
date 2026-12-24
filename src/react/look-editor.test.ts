@@ -77,14 +77,27 @@ test('what is changed under the pointer is that state’s alone; the rest of it 
   assert.equal(says(t, 'border'), 'As at rest');
 });
 
-test('given back to rest: one commit, and a state with nothing left is not kept', () => {
+test('given back to rest: one commit, and a state with nothing left is not kept; the keyboard goes on to the group’s first control', async () => {
   const { t, probe } = shown({ rest: REST, press: { ink: '#ff0000' } }, { state: 'press' });
   assert.equal(says(t, 'words'), 'Its own');
-  click(t.q('button[aria-label="Words: as at rest"]'));
+  const back = t.q<HTMLButtonElement>('button[aria-label="Words: as at rest"]');
+  await act(async () => back.focus());
+  click(back);
   assert.deepEqual(probe.value(), { rest: REST });
   assert.equal(probe.commits.length, 1);
   assert.equal(says(t, 'words'), 'As at rest');
   assert.equal(t.host.querySelector('button[aria-label="Words: as at rest"]'), null);
+  assert.ok(group(t, 'words').contains(dom.document.activeElement));
+});
+
+test('what is done to a shadow is called by its own words, with the state it was done in', () => {
+  const { t, probe } = shown();
+  const eye = (): HTMLElement => group(t, 'shadows').querySelector<HTMLElement>('.pu-listitem__acts button')!;
+  click(eye());
+  toState(t, 'Hover');
+  click(eye());
+  pick(group(t, 'corners'), 'Pill');
+  assert.deepEqual(probe.commits.map(({ label }) => label), ['Hide a shadow', 'Show a shadow, hover', 'Corners, hover']);
 });
 
 test('the state chosen is the one drawn: its own values, and what the plate does by itself until it has a fill', () => {

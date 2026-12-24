@@ -9,9 +9,9 @@
 //   components/…      the pages of the parts and what is beside them (pages.mjs), which nothing links to yet
 //   *.br, *.gz        each text again, compressed: the server sends these to a browser that takes them
 //
-// The pages of the parts can fail without the first page: then none of them goes in, and the site is the first page as it
-// always was. (With no site/out at all, the server falls back once more, to site/public.) It still ends with an error, so
-// that CI and a person hear of it; with --host, which is how the host builds, it says what went wrong and goes on.
+// A page of the parts that cannot be made is left out alone, and named. That is an error for CI and for a person; with
+// --host, which is how the host builds, the rest goes out. Where none can be made it is an error there too, and the host
+// keeps the site it has up (ending.mjs).
 //
 // The script's and the sheet's names carry a hash of their content, so site/serve.mjs can let a browser keep them for a
 // year: a deploy changes their names, and the HTML, which is never kept, names the new ones.
@@ -24,6 +24,7 @@ import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { endOf } from './ending.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, 'out');
@@ -84,13 +85,19 @@ console.log(`Built site/out: index.html, ${js}, ${css}, favicon.svg, 404.html.`)
 
 const host = process.argv.includes('--host');
 if (!process.argv.includes('--first')) {
+  /** @type {Parameters<typeof endOf>[0]} */
+  let came;
   try {
     const { addPages } = await import('./pages.mjs');
-    console.log(`And ${await addPages(out)}.`);
+    const { says, left } = await addPages(out);
+    console.log(`And ${says}.`);
+    came = { left };
   } catch (error) {
-    console.error(`The pages of the parts are not in the site, which is its first page alone: ${error instanceof Error ? error.message : error}`);
-    if (!host) process.exitCode = 1;
+    came = { error: error ?? 'no reason was given' };
   }
+  const end = endOf(came, host);
+  if (end.says) console.error(end.says);
+  process.exitCode = end.code;
 }
 
 for (const file of globSync('**/*.{html,css,js,svg,md,txt}', { cwd: out })) {

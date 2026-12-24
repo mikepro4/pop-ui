@@ -123,9 +123,9 @@ test('what is written: gradients in OKLab, a hairline of a pixel, one stylesheet
   const jsx = lookJsx(plain('ink'), 'Say "hi" {now}', true);
   assert.deepEqual(parseLook(/look=\{(.+)\} iconFor/.exec(jsx)![1]), plain('ink'));
   assert.ok(jsx.endsWith('onClick={() => {}}>{"Say \\"hi\\" {now}"}</Label>'));
-  // The plate's sheet is these rules, in POP UI's layer.
+  // The plate's sheet is these rules, in POP UI's layer; its second block is the marks of a look with states.
   const sheet = readFileSync(new URL('../styles/components/plate.css', import.meta.url), 'utf8');
-  assert.equal(/@layer pop-ui\.components \{\n([\s\S]*)\n\}\n$/.exec(sheet)![1]!.replaceAll(/^ {2}/gm, ''), PLATE_RULES.trimEnd());
+  assert.equal(/@layer pop-ui\.components \{\n([\s\S]*?)\n\}\n/.exec(sheet)![1]!.replaceAll(/^ {2}/gm, ''), PLATE_RULES.trimEnd());
 });
 
 test('sampleLook weighs each colour by its opacity, as the browser does', () => {

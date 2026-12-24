@@ -99,8 +99,10 @@ test('added on top and chosen; hidden, it is kept; doubled under itself; and no 
   click(button('Hide Outer 2'));
   assert.deepEqual(probe.value()[1], { ...FAR, off: true });
   assert.equal(chosen(t), 1, 'the choice stays');
+  assert.equal(probe.commits.at(-1)!.label, 'Hide a shadow');
   click(button('Show Outer 2'));
   assert.deepEqual(probe.value()[1], FAR, 'and says nothing of it once it is drawn');
+  assert.equal(probe.commits.at(-1)!.label, 'Show a shadow');
   click(button('Add a shadow'));
   assert.equal(probe.value().length, 3);
   assert.ok(button('Add a shadow').matches(':disabled, [aria-disabled="true"]'));
@@ -117,6 +119,25 @@ test('put in order and taken away by keys, one commit each; the choice goes with
   assert.deepEqual(probe.value(), [FAR, EDGE]);
   assert.deepEqual(probe.commits.map(({ label }) => label), ['Reorder Outer 1', 'Remove a shadow']);
   assert.equal(chosen(t), 1);
+});
+
+test('one taken away gives the keyboard to the next, else to the one before, and the last to Add; twins too, in a page that keeps a copy', async () => {
+  const twins = [NEAR, NEAR, FAR];
+  const { t, probe } = shown(twins);
+  const set = probe.set.bind(probe);
+  probe.set = (list) => set(structuredClone(list) as List);
+  const has = (): number => items(t).indexOf(dom.document.activeElement as HTMLElement);
+  click(items(t)[0]!.querySelector('.pu-listitem__name')!);
+  await act(async () => items(t)[0]!.focus());
+  const twin = items(t)[1];
+  await press(items(t)[0]!, 'Backspace');
+  assert.deepEqual([probe.value(), has(), items(t)[0] === twin], [[NEAR, FAR], 0, true]);
+  click(items(t)[1]!.querySelector('.pu-listitem__name')!);
+  await act(async () => items(t)[1]!.focus());
+  await press(items(t)[1]!, 'Backspace');
+  assert.deepEqual([probe.value(), has(), chosen(t)], [[NEAR], 0, 0]);
+  await press(items(t)[0]!, 'Backspace');
+  assert.deepEqual([probe.value(), dom.document.activeElement], [[], button('Add a shadow')]);
 });
 
 test('none at all says so; off, nothing changes it', async () => {
