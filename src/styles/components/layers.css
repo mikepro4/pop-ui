@@ -30,7 +30,8 @@
     position: relative;
     flex: 1 1 auto;
     min-block-size: 0;
-    overflow-y: auto;
+    /* Never sideways: a lifted row stands 4 px toward its end. */
+    overflow: hidden auto;
 
     &[data-scrolls] {
       overscroll-behavior: contain;
@@ -377,6 +378,33 @@
     visibility: visible;
   }
 
+  /* Several being chosen: a mark in the eye's own room, a ring that is filled once the row is. The lock says that it is
+     closed, and takes no press. */
+  .pu-layerrow__pick {
+    display: grid;
+    place-items: center;
+    inline-size: var(--pu-layerrow-pick);
+    block-size: var(--pu-layerrow-pick);
+    margin: calc((var(--pu-layerrow-act) - var(--pu-layerrow-pick)) / 2);
+    border-radius: 50%;
+    corner-shape: round;
+    box-shadow: inset 0 0 0 1.5px var(--pu-ink-3);
+  }
+
+  .pu-layerrow[data-chosen] .pu-layerrow__pick {
+    background: var(--pu-accent-fill);
+    box-shadow: none;
+    color: var(--pu-on-accent);
+  }
+
+  .pu-layerrow[data-choosing] .pu-layerrow__act {
+    pointer-events: none;
+
+    &:not([data-on]) {
+      visibility: hidden;
+    }
+  }
+
   .pu-layerrow[data-solo] .pu-layerrow__act[data-act="eye"] {
     color: var(--pu-accent);
   }
@@ -519,6 +547,34 @@
     gap: 2px;
     padding: var(--pu-space-1) var(--pu-space-1-5);
     box-shadow: 0 calc(var(--pu-hairline) * -1) 0 var(--pu-line);
+  }
+
+  /* While several are chosen, in the foot's place: how many, the consumer's controls, and Done. Where the rows scroll with
+     what is round them it stays in sight. */
+  .pu-layers__bar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: calc(var(--pu-z-raised) + 1);
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+    padding: var(--pu-space-1) var(--pu-space-1-5);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 calc(var(--pu-hairline) * -1) 0 var(--pu-line);
+
+    & > .pu-layers__many {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      font-size: var(--pu-type-sm);
+    }
+  }
+
+  .pu-layers__do {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
   }
 
   .pu-layers__path {

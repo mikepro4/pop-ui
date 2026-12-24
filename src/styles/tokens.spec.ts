@@ -108,7 +108,7 @@ export const SPEC: Spec = {
 
 /* And from @mikepro4/pop-ui/styles/tokens: */
 /** Every custom property of POP UI's styles that is for you to read or set, in the order they first appear. */
-export const TOKENS: readonly ['--pu-raw-black', '--pu-raw-white', '--pu-raw-ink' /* and 867 more */];
+export const TOKENS: readonly ['--pu-raw-black', '--pu-raw-white', '--pu-raw-ink' /* and 871 more */];
 
 export type Token = (typeof TOKENS)[number];
 

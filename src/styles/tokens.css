@@ -376,6 +376,11 @@
     --pu-handle-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
     --pu-handle-chosen: 3.5px;
     --pu-handle-halo: rgb(255 255 255 / 0.24);
+    /* The loupe over a finger that moves something on a picture: how wide it is, and the light and the dark of its rings,
+       which are seen on any picture. */
+    --pu-loupe-size: 112px;
+    --pu-loupe-light: rgb(255 255 255 / 0.92);
+    --pu-loupe-dark: rgb(0 0 0 / 0.55);
     /* Lights, on the picture: a light's outline, a light switched off or locked, the frame's own line, the whole
        arrangement's outline, and the dark line under each so it reads on a bright picture; beside it, the most height
        of the list before it scrolls, a name's least width, an amount's widths, the sequence's bar and its ticks; and
@@ -408,6 +413,7 @@
     --pu-layers-find: 24px;
     --pu-layers-path: 22px;
     --pu-layers-scroll-edge: 24px;
+    --pu-layerrow-pick: 18px;
     --pu-layersrail-count: 13px;
     --pu-layersrail-mark: 5px;
     --pu-layersrail-tint: 14%;

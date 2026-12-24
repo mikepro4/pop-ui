@@ -26,6 +26,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, Ref } from 'react';
 // Mods: see Frame.
+// LoupePaint: see useLoupe.
 // Commit: see useValue.
 // MenuEntry: see Menu.
 
@@ -87,6 +88,9 @@ export type HandleProps = {
   onRemove?(): void;
   /** Its menu: lines, or a function that builds them as the menu opens (so they read what is true then). */
   menu?: readonly MenuEntry[] | false | (() => readonly MenuEntry[]);
+  /** Draft, and may still change. While a finger drags it, a small loupe over the finger shows the place it has reached:
+   *  paint the picture into it, in shares of the picture (\`LoupePaint\`). Left out, there is none. */
+  loupe?: LoupePaint;
   disabled?: boolean | string;
   ref?: Ref<HTMLButtonElement>;
 };
@@ -99,6 +103,7 @@ export type TagCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left
     'What the place means (an angle from a knob, a radius from a ring) is the consumer’s: the handle reports places; ⇧ to snap a turn to 15° and the like is the consumer’s to read from the mods of onInput.',
     'Drawn at the picture’s edge as a ring when its place lies outside what is shown; dragged from there without a jump.',
     'Its tooltip after 350 ms says its name and value; its accessible name is the same words.',
+    'The loupe (`loupe`, draft) follows a finger alone, never a mouse, a pen or the keys, and says nothing to a reader: the slider’s own value does.',
     'Never: a mark with no dark ring round it; a drag that renders React per move inside the handle.',
   ],
   states: [
@@ -125,6 +130,7 @@ export type TagCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left
     '44 px to hit. With `selected` given, a tap chooses it first and only then does a drag move it.',
     'A second finger during its drag cancels it and puts it back (two fingers are the view).',
     'A long press: its menu as a sheet of lines; with no menu, its name and value over it for 1,400 ms.',
+    'With `loupe` (draft), a round glass over the finger shows the place the handle has reached while it is dragged, painted by your function in shares of the picture; it is gone as the finger lifts.',
   ],
   a11y: {
     role: 'A slider of two values (role slider, aria-roledescription “handle”, aria-valuenow the first value, aria-valuetext saying both: “across 0.41, down 0.62”), moved by the arrows. aria-valuenow is the place across (down, when it is held to y), or `range` when given. Chosen is said in the description, “Chosen”.',

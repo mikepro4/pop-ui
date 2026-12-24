@@ -319,8 +319,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
     // as its gesture begins: 24765 measured. What it carries has grown since, to 26558; the keys (their names in Button, and
-    // which of them a layer lets through) make it 27220.
-    Handle: 30400,
+    // which of them a layer lets through) make it 27220. With the loupe over a finger (0.9 kB): 31043.
+    Handle: 31500,
     // Its rows already brought the Sheet and the menu; the sheet forms of Menu and Popover added to them, and then the
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
     // with the sheet forms alone, 59473 before them). About a tenth of room. Then the hold of a late store's commits, one
@@ -512,7 +512,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // and 31803 before. With a name that gives way to one given meanwhile, and ⇥ out of it: 41959 for the tree.
     // With one answer to a finger held still, and keys that end at a button: 33472 for the rail.
     // The tree is 41737 now; its room is for a few mends in what it carries, as EaseLibrary's is.
-    'draft/index.js': { LayerRow: 33600, Layers: 45600, LayersRail: 35200 },
+    // With several rows chosen by a finger, and the bar for them (1.0 kB): 46215.
+    'draft/index.js': { LayerRow: 33600, Layers: 46700, LayersRail: 35200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -1343,9 +1344,10 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // one matcher and the hold (29.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
   // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338,
   // and again for its rulers and guides, with the field a place is typed in and its sums (7.4 kB): 49766.
+  // SelectionBox and TurnHandle with the loupe over a finger (0.9 kB): 42659 and 14043.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 52250, SelectionBox: 42600, TurnHandle: 13500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 52250, SelectionBox: 43100, TurnHandle: 14500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

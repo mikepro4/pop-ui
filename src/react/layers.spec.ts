@@ -25,6 +25,7 @@ export const SPEC: Spec = {
     { part: 'Drop line', measure: 'While dragging: a straight 2 px accent line with square ends at the row boundary, starting at the target depth’s indent, with a 6 px true circle at its start; “into” a group: the group row at the accent soft fill with an even 1.5 px accent ring inside its straight edges' },
     { part: 'Sticky head', measure: 'In a long list (past foldPast rows): the group the first row in view belongs to, drawn at the tree’s top over the rows, with a hairline under it; a press scrolls to the group' },
     { part: 'Path', measure: 'In the foot (once past foldPast layers, or with path): the chosen layer after the groups it stands in, as 22 px buttons in 11 px, the last in ink 1; past three, “…” and the last two; several chosen: “3 chosen · all text”; none: “Nothing chosen”; then two icon buttons, Open to the selection and Fold every group (Open every group when none is open)' },
+    { part: 'Choosing', measure: 'While several are chosen by a press each (draft): a round 18 px mark in the eye’s place in every row, a ring in ink 3, filled with the accent and a tick once the row is chosen; and in the foot’s place, over a hairline, a bar with how many are chosen, your controls (renderChoosing) and Done' },
   ],
   api: `import type { JSX, ReactElement, ReactNode, Ref } from 'react';
 // IconComponent: see Icons.
@@ -143,6 +144,10 @@ export type LayersMessages = {
   /** A layer still loading, by its share; and one waiting in line. */
   loadingShare: (share: number) => string;
   waiting: string;
+  /** Choosing several by a finger: the bar's name, said as it begins; its button; and what is said once it is over. */
+  choosing: string;
+  done: string;
+  choosingOver: string;
   /** A name repeated among its neighbours: "#2". */
   ordinal: (place: number) => string;
 };
@@ -152,6 +157,23 @@ export type LayersProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
+  /**
+   * Draft, and may still change. Whether several rows are being chosen, each by a press of its own: every row then shows
+   * whether it is chosen, a press adds it or takes it away (onSelect with 'toggle'), and a bar at the foot says how many and
+   * has Done. Left out, the tree keeps it (see \`holdChooses\`). Given, it is yours, so a button of your own begins it by
+   * setting true. Done and Esc end it and leave what is chosen; so does taking the last one away.
+   */
+  choosing?: boolean;
+  /** Draft, and may still change. Choosing began or ended, or asked to when \`choosing\` is given. */
+  onChoosingChange?(choosing: boolean): void;
+  /**
+   * Draft, and may still change. A finger or a pen held still on a row begins choosing with that row, where it would have
+   * opened the row's menu; while choosing goes on, a hold opens the menu, for all that are chosen. A hold that goes on to a
+   * carry moves the row as before; one of several chosen carries them all. Default false.
+   */
+  holdChooses?: boolean;
+  /** Draft, and may still change. What to do with the chosen rows, in the bar while choosing: icon buttons, one to three. */
+  renderChoosing?(ids: readonly string[]): ReactNode;
   /** Open groups, by id. Past foldPast rows, the default is the way to the selection only. */
   open?: readonly string[];
   defaultOpen?: readonly string[];
@@ -242,6 +264,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     'Long lists: past foldPast rows (40) the rows are virtual (useVirtualRows, six either side, the focused and dragged rows pinned) and the groups start folded except the way to the selection (in a shorter list they start open; open or defaultOpen says otherwise); the first chosen row is placed a third of the way down; a sticky head names the group of the first row in view.',
     'Find: ⌘ F opens the field; names that hold the words (any case) are kept with their groups, forced open, the words marked; kind chips keep one kind (⇧ adds); Esc clears and closes. A long list is only ever searchable this way (the browser’s find cannot reach rows not drawn).',
     'The rows have one tab stop (the focused row); a row’s actions are reached by its keys and its menu, never by ⇥. The find’s field and chips and the foot’s buttons are tab stops of their own.',
+    'Choosing several, each by a press of its own (draft): it begins with a finger or a pen held on a row (holdChooses), or with a button of yours that sets `choosing`; what begins and ends it goes out as onChoosingChange. A press then adds a row or takes it away, and goes out as onSelect with toggle; a group’s twist still folds. Done, Esc or the last one taken away ends it, and Done and Esc leave what is chosen. With neither prop, nothing of it is there.',
     'Never: a rounded row; a line along one edge of a row to say chosen; a React render per pointer move or scroll frame; a row that moves under the pointer when it is hovered (actions keep their space); a product’s kinds or words built in.',
   ],
   states: [
@@ -275,9 +298,9 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     { keys: '⌥ ⇧ L', does: 'Open to the selection: every other group folds and the selection scrolls into view.' },
     { keys: '⌘ F', does: 'Find a layer by name, with focus on a row.' },
     { keys: '⌘ A', does: 'Choose every row that is not folded away; while finding, every layer found.' },
-    { keys: 'Esc', does: 'During a drag: put the rows back. Renaming: put the name back. In the find field: clear and close. On a row: one layer chosen in a group, the group; else nothing chosen.' },
+    { keys: 'Esc', does: 'During a drag: put the rows back. Renaming: put the name back. In the find field: clear and close. On a row: one layer chosen in a group, the group; else nothing chosen. While several are being chosen: end it, and leave them chosen.' },
     { keys: '⇥', does: 'To the focused row and on: the find’s field and chips before the rows, the foot’s buttons after.' },
-    { keys: 'Space', does: 'Press the focused button of the find or the foot. On a row the tree leaves it to the application (Play, say).' },
+    { keys: 'Space', does: 'Press the focused button of the find or the foot. On a row the tree leaves it to the application (Play, say), but while several are being chosen: it adds the row or takes it away, and the arrows and a first letter move the focus alone.' },
     { keys: '⇧ F10', does: 'The chosen rows’ menu, or the focused row’s when it is not one of them (it is chosen first).' },
   ],
   pointer: [
@@ -294,6 +317,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     'A tap chooses; a double tap on the name (within 350 ms) renames. A second single tap does nothing.',
     'A long press (450 ms) lifts the row: moved more than 8 px after it, it drags; released without moving, its menu opens as a sheet of lines. Without onMove the menu opens at the long press itself.',
     'Vertical travel before the long press scrolls the list. In a panel’s Sheet the tree is as tall as its rows and the sheet scrolls them, the find with them; opening the find brings its field into view.',
+    'With `holdChooses` (draft), a row held and let go begins choosing with it, in place of its menu; each tap then adds a row or takes it away, a hold opens the menu for all that are chosen, and a hold on a chosen row that goes on to a drag carries them all. Offer a button that sets `choosing` as well: a hold is not found by looking.',
   ],
   a11y: {
     role: 'tree (the APG Tree View pattern, multiselectable) of treeitems with aria-level, aria-setsize, aria-posinset and aria-expanded, so a virtual list is counted whole.',
@@ -303,6 +327,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
       'The focused row is pinned, so it is never removed from the page; arrows scroll it into view.',
       'A row’s actions are named (“Hide Title”, “Lock Title”) in their tooltips and hidden from readers: they are reached by keys (⇧ ⌘ H, ⇧ ⌘ L) and the menu, not by ⇥.',
       'Reduced motion: lifted rows do not move sideways; the twist is turned at once.',
+      'Choosing is said as it begins, with what is chosen (“Choosing layers, …”), and as it ends (“Done choosing”); the bar is a group of that name whose count is a polite live region, and each row says that it is chosen by aria-selected, its mark being hidden from readers.',
     ],
   },
   tokens: [
