@@ -139,12 +139,16 @@ test('a menu’s sheet going down keeps its scrim under the finger: a quick seco
   assert.equal(decl('.pu-sheet-layer[data-closing] > .pu-sheet__scrim:has(+ .pu-sheetmenu-sheet)', 'pointer-events'), 'auto');
 });
 
-test('in a contrast theme a disabled line of the sheet of lines is GrayText, its reason too', () => {
+test('in a contrast theme a disabled line of a menu, and of its sheet, is GrayText, with all that has an ink of its own in it', () => {
   const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
   const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled]'), 'GrayText');
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why'), 'GrayText', 'the reason does not keep its own ink');
-  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more'), 'GrayText', 'nor what it does');
+  for (const [menu, parts] of [
+    ['.pu-menu', ['icon', 'mark', 'keys', 'hint', 'more']],
+    ['.pu-sheetmenu', ['icon', 'mark', 'why', 'more']],
+  ] as const) {
+    assert.equal(colour(`${menu}__line[aria-disabled]`), 'GrayText');
+    for (const part of parts) assert.equal(colour(`${menu}__line[aria-disabled] ${menu}__${part}`), 'GrayText', `${menu}: ${part}`);
+  }
 });
 
 test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {

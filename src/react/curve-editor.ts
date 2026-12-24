@@ -858,7 +858,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const hold = (kind: 'key' | 'menu' = 'key'): void => {
     if (loading) return;
     const r = toggleHold(row, keys, chosenOrHand(), held.current);
-    const moves = allowed(r.moves);
+    // (What it gives back was the key's own: that is not chosen.)
+    const moves = r.moves.filter((move) => allowed([move]).length || held.current.get(move.key) === move.ease);
     if (!moves.length) return;
     held.current = r.kept;
     commitNow(moves, words.hold, kind);

@@ -263,6 +263,18 @@ test('what stands there is left out below by what it is, and not by its id: a pa
   assert.deepEqual(sections.map(({ title, rows }) => [title, ...rows.map(({ label }) => label)]), [['Recent', 'home'], ['Pages', 'Home']]);
 });
 
+test('asked the same words again the sections stand as they stood, whatever has come on or gone off; one that was not there stands under them', () => {
+  const off = (id: string): Part<Findable> => ({ ...part(id, []), rows: [row(`Row ${id}`, { disabled: true })] });
+  const on = (id: string, more?: Partial<Part<Findable>>): Part<Findable> => part(id, [`Row ${id}`], more);
+  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were }).map(({ id }) => id).join('');
+  for (const typed of ['', 'row']) {
+    assert.equal(order([off('A'), on('B'), on('C')], [], typed), 'BCA');
+    assert.equal(order([on('A'), off('B'), on('C')], ['B', 'C', 'A'], typed), 'BCA');
+    assert.equal(order([on('N'), on('A'), on('B'), on('C')], ['B', 'C', 'A'], typed), 'BCAN');
+    assert.equal(order([on('N'), on('A', { came: 2 }), on('B', { came: 1 }), part('W', null, { came: Infinity })], ['B', 'A'], typed), 'BANW');
+  }
+});
+
 test('what was run lately is held to six, off ones last; and is not moved by a source that comes late', () => {
   const commands = part('Commands', ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'], { commands: true });
   const off = { ...commands, rows: commands.rows!.map((one) => (one.label === 'One' ? { ...one, disabled: true } : one)) };

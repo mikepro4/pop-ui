@@ -246,14 +246,15 @@ export const RECENT = ':recent';
 /**
  * The sections as they stand, the empty ones left out. With words typed, the one that has the best row is first, so that the first
  * row is the best answer there is. With none, what was run lately stands in place of the commands. A section in which nothing can be
- * done, every row of it off, stands after those in which something can.
+ * done, every row of it off, stands after those in which something can. That is settled as the words are asked: `were` are the
+ * sections as they stood for the same ones, by id, and they stand so still, whatever has come on or gone off since.
  *
  * What comes late stands under what was there, in the order it came, and what is still coming under that: nothing that is there
  * already is moved. Asked anew, a section keeps its place and its height: what it said before stands in it, as far as that answers
  * the new words too, and a place is held for each row that does not. So a source that takes a moment does not blink at each letter;
  * and one that had nothing is not there until it has.
  */
-export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title }: { typed: string; within: string | null; recent: readonly string[]; title: string }): readonly Standing<T>[] {
+export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title, were = [] }: { typed: string; within: string | null; recent: readonly string[]; title: string; were?: readonly string[] }): readonly Standing<T>[] {
   const now = asked(typed);
   const { words } = now;
   let given = parts.filter(({ id }) => within === null || id === within);
@@ -279,10 +280,10 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
     const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
     const off = shown.length > 0 && shown.every((row) => row.disabled);
-    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, at };
+    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, stood: were.includes(id) ? were.indexOf(id) : Infinity, at };
   });
-  // (Of two that are both still coming the first is no number, and the rest decides.)
-  standing.sort((a, b) => a.came - b.came || b.best - a.best || Number(a.off) - Number(b.off) || a.at - b.at);
+  // (Of two that were not there, and of two that are both still coming, the first or the second is no number, and the rest decides.)
+  standing.sort((a, b) => a.stood - b.stood || a.came - b.came || b.best - a.best || Number(a.off) - Number(b.off) || a.at - b.at);
   const there = standing.filter((one) => one.rows.length || one.coming || one.failed);
   const next = standing.find((one) => one.waits);
   if (next && !there.length && !lately.length) there.push({ ...next, coming: 1 });

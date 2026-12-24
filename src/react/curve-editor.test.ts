@@ -873,6 +873,29 @@ test('easings of an application’s own are called by their names; one it does n
   else delete (dom.navigator as { clipboard?: unknown }).clipboard;
 });
 
+test('H gives back the curve it kept, also one that may not be chosen there; what it did not keep is asked of `allows`', async () => {
+  const made = keyOf(START, 'b').ease;
+  const press = (t: ReturnType<typeof editor>): Promise<void> =>
+    act(async () => {
+      const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
+      key(b, 'keydown', 'h');
+      key(b, 'keyup', 'h');
+    });
+  const t = editor({ allows: (ease) => ease === 'hold' });
+  assert.notEqual(made, 'hold');
+  await press(t);
+  assert.equal(keyOf(t.log.tracks(), 'b').ease, 'hold');
+  await press(t);
+  assert.deepEqual([keyOf(t.log.tracks(), 'b').ease, t.log.commits.length], [made, 2]);
+  t.unmount();
+  // Held before the editor was there: Linear is all it could be made.
+  const held = START.map((one) => ({ ...one, keys: one.keys.map((k) => (k.id === 'b' ? { ...k, ease: 'hold' as Ease } : k)) }));
+  const u = editor({ allows: (ease) => ease === 'hold' }, true, held);
+  await press(u);
+  assert.deepEqual([keyOf(u.log.tracks(), 'b').ease, u.log.commits.length], ['hold', 0]);
+  u.unmount();
+});
+
 test('under a finger the library of the curve editor has the application’s own easings too', async () => {
   const t = mountTree(h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['b'], own: [{ name: 'Brand', ease: 'cubic-bezier(0.2, 0, 0, 1)' as Ease }], onCommit() {} })));
   await act(async () => {});

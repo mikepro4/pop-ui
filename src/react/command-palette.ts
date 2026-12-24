@@ -68,7 +68,8 @@ export type CommandPaletteProps = {
   /** Where each command lives, by id: { duplicate: 'Edit' }. */
   where?: Readonly<Record<string, string>>;
   /** The commands stand in sections by where each lives, in the order they come in, each with its chip; one whose commands are
-   *  all off stands after the others. Those that `where` does not name stand under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
+   *  all off as the words are asked stands after the others, and none moves until they change. Those that `where` does not name stand
+   *  under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
   sections?: boolean;
   /** What else it finds: layers, pages. */
   sources?: readonly PaletteSource[];
@@ -289,14 +290,17 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   // It opens on a thing as that thing's own menu does: who is told of it then is told now (it is made the selection), and the commands
   // are worked out after that. Not while React draws: a part may draw itself as it is told.
   const met = useRef(false);
+  /** That is done, and the sources have been asked: from here on the sections keep their order. */
+  const settled = useRef(false);
   useBrowserLayoutEffect(() => {
     const tell = met.current || !registry || !had ? null : answered(() => menus?.meet(had), () => UNREAD);
     met.current = true;
-    if (!tell) return;
     queueMicrotask(() => {
-      if (!isOpen()) return;
-      flushSync(tell);
-      flushSync(workOutAnew);
+      if (tell && isOpen()) {
+        flushSync(tell);
+        flushSync(workOutAnew);
+      }
+      settled.current = true;
     });
   }, []);
   /** The commands' own sections: one, or one for each place that they live in. */
@@ -319,10 +323,18 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const taken = useRef<Taken>({ asked: '', key: '', at: 0, byHand: false, byKeys: false, kept: NONE });
   const byHand = taken.current.asked === asked && taken.current.byHand;
   const kept = byHand ? taken.current.kept : NONE;
+  /** The sections as they were drawn last, less those that had not answered. For as long as the words are the same they stand so: what
+   *  a pointer at rest is on, or a finger comes down on, is not moved by a command that has come on or gone off. */
+  const drawnLast = useRef<{ asked: string; ids: readonly string[] }>({ asked: '', ids: NONE }).current;
   const stand = useMemo(() => {
-    return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent });
+    const were = settled.current && drawnLast.asked === asked ? drawnLast.ids : NONE;
+    return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent, were });
   }, [own, parts, said, within, recent, words]);
   const sections = useMemo(() => standOn(kept, stand, (one) => parts.some((part) => part.id === one)), [kept, stand, parts]);
+  useBrowserLayoutEffect(() => {
+    drawnLast.asked = asked;
+    drawnLast.ids = sections.map((one) => one.id).filter((one) => !parts.some((part) => part.id === one && part.came === Infinity));
+  });
   const trail = said && trailing ? trailing(said) : null;
   const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, within: one.id, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, within: one.id, line }))));
   const found = stops.filter(({ line }) => line).length;
