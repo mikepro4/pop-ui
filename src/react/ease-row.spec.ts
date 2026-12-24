@@ -19,13 +19,16 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, Ref } from 'react';
 // Ease: see Time model.
-// EaseChoices: see EaseLibrary.
+// EaseChoices, EaseLibraryProps: see EaseLibrary.
 // Commit: see useValue.
 // MenuEntry: see Menu.
 
 export function EaseRow(props: EaseRowProps): JSX.Element;
 
 export type EaseRowProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the row's library, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   /** The row's name. Default the easing words' easing ("Easing"). */
   label?: string;
   ease: Ease;
@@ -39,8 +42,9 @@ export type EaseRowProps = EaseChoices & {
   open?: boolean;
   mixed?: boolean;
   disabled?: boolean | string;
-  /** Its right-click menu; a default is given. */
-  menu?: readonly MenuEntry[] | false;
+  /** Its right-click menu: lines of yours in the place of its own; a function of its own lines, to add to them or leave some
+   *  out; or none. */
+  menu?: readonly MenuEntry[] | false | ((lines: readonly MenuEntry[]) => readonly MenuEntry[]);
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -51,6 +55,7 @@ export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | '
     'A press without travel opens the library: onOpenLibrary when given; otherwise a Popover anchored to the row with BezierPad over the library (its dock), the keyboard in the find field; a Sheet with the library’s tiles under a finger.',
     'An easing rested on in the library is an input (gesture "rest:n"), leaving it a cancel; a press is the commit.',
     'Keys on the glyph: ← → balance by 0.1, ↑ ↓ strength by 0.05, each press one commit (a held key one commit on key up); ↵ and Space open the library.',
+    '`menu` may be lines of yours, in the place of its own, or a function: it is given the row’s own lines and gives back those to show, so a line of yours stands beside them.',
     'The default menu: Every easing (E), Copy easing (⌃ ⌘ C), Paste easing (⌃ ⌘ V), Copy as CSS, a separator, Linear, Hold. Each line one commit or one copy.',
     '`own`, easings of your own with their names, are in its library, and the row calls one by its name when it is the easing in hand. `allows` says of an easing whether it may be chosen here: one that may not is not in the library, has no line in the menu, and pasted it is said to be nothing to paste. A curve made by hand (a bend, the pad’s handles) is told as ever, for your onCommit to refuse.',
     'Never: a commit per move; a second button on the row; the numbers wrapped onto a second line.',

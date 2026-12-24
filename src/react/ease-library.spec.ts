@@ -45,6 +45,11 @@ export type EaseChoices = {
 };
 
 export type EaseLibraryProps = EaseChoices & {
+  /** The easings a team keeps, with their names: a shelf of its own before the person's own. Nothing on it is renamed or
+   *  deleted here. Left out or empty, there is no such shelf. */
+  house?: readonly OwnEase[];
+  /** What that shelf is called: the team's name, a short one. Default "House". */
+  houseName?: string;
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
   /** The easing in hand: its row or tile is chosen. */
@@ -88,6 +93,8 @@ export type EaseMessages = {
   findEasing: string;
   noEasing: string;
   shelves: Readonly<Record<'all' | 'starred' | 'recent' | 'yours', string>>;
+  /** The shelf of the easings a team keeps, where the application gives them no name (\`houseName\`). */
+  houseShelf: string;
   noneStarred: string;
   noneRecent: string;
   noneYours: string;
@@ -184,6 +191,7 @@ export type EaseMessages = {
     'Resting on a row or a tile (or focusing it) calls onPreview(ease); leaving the library calls onPreview(null); a press calls onPick(ease). Previewing is drawing only: the consumer stores nothing on it.',
     'What opens it puts the keyboard in its find field (EaseRow’s popover, the strip’s, CurveEditor’s E), so typing narrows the list at once; a sheet does not, so no keyboard rises. Find matches the easings’ names and, in All and Starred, the groups’ names, without case or accents; three letters or more also match words inside names (“exp” finds Out, expo).',
     'Shelves: All (by group, gentlest first), Starred, Recent (the last 8 picks, newest first), Yours (own, with Keep as… when onSave is given). A shelf with nothing on it says what puts things there. Starred and recent are the library’s own until you pass them.',
+    'The easings a team keeps are given as `house`: a shelf of their own before Yours (a chip in the sheet of tiles), called `houseName` (“House”), and there only while it has one. They are used, found and named as your own are, and nothing here renames or deletes them.',
     'Easings of your own are given as `own`, each with its name: they are on the shelf Yours, and wherever one is in hand it is called by that name. In the sheet of tiles they are one more chip, Yours, after the groups.',
     '`allows` says of an easing whether it may be chosen here. One that may not is on no shelf and among no quick picks, also where it was picked or starred before. One being tried on as it stops being allowed is put back by one onPreview(null), and the keyboard, where a quick pick had it, goes to the pick beside it.',
     'A row’s right-click menu: Use, Star or Unstar, Copy as CSS (toCSS’s text on the clipboard), and for one of your own, after a separator, Rename… (with onRename) and Delete (with onDelete).',

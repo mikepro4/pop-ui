@@ -24,8 +24,8 @@ export default function Easings() {
 
 export const stage: StageOf = {
   start: { value: 'spring(0.5, 0.3)' },
-  first: ['value', 'own', 'allows', 'layout', 'loading', 'label'],
+  first: ['value', 'house', 'houseName', 'own', 'allows', 'layout', 'loading', 'label'],
   defaults: { layout: 'dock' },
-  knobs: { own: { named: ['house'] }, allows: { named: ['calm'] }, value: { kind: 'text' } },
+  knobs: { house: { named: ['house'] }, own: { named: ['house'] }, allows: { named: ['calm'] }, value: { kind: 'text' } },
   inCode: { starred: 'The presets with a star.', defaultStarred: 'Those that have one at first.', recent: 'The easings picked last.', first: 'What the strip leads with.', presets: 'The presets it shows.' },
 };

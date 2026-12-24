@@ -7,7 +7,7 @@
 //
 // One axis (scene-places.ts) says where a moment is and which moment is at a place, for everything here. What follows
 // a hand is written straight to the elements (scene-stage.ts, scene-hands.ts); React draws the same where it rests.
-import { Children, createElement as h, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { Children, createElement as h, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { FitIcon, PlusIcon } from '../icons/icons.ts';
 import type { Tempo } from '../time/beats.ts';
 import type { TimeClock } from '../time/types.ts';
@@ -28,6 +28,7 @@ import { useMessages } from './messages-provider.ts';
 import { MapContext, NONE, type MapSource, type MapView } from './minimap-source.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { peekTeller } from './peek.ts';
 import { SceneActs } from './scene-acts.ts';
 import { SceneAsk } from './scene-asks.ts';
 import type { FilmAnchor } from './scene-camera.ts';
@@ -115,6 +116,12 @@ export type ScenesViewProps = {
   menu?(scene: Scene, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
   /** The live moment of a scrub, in seconds of the film: in a Timeline too, whose own is the open scene's. */
   onTimeInput?(seconds: number): void;
+  /**
+   * The moment under a mouse that rests on the ruler or the strip, in seconds of the film: at most once a frame, and only as
+   * it changes; null at once as it leaves or a press begins, and as the timeline is folded. It draws nothing by itself. In a
+   * Timeline too: its own `onPeek` is of the rows, which this stands in place of.
+   */
+  onPeek?(seconds: number | null): void;
   /** Outside a Timeline: the moment, in seconds of the film; what moves it; its frames a second (30); a player's clock. */
   time?: number;
   onTime?(seconds: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
@@ -303,6 +310,18 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     at.current.busy = false;
     redraw();
   };
+
+  /** Tells where a resting mouse is; null: nowhere. */
+  const [tellPeek] = useState(() => peekTeller(() => latest.current.onPeek));
+  const peek = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (event.pointerType !== 'mouse') return;
+    const el = event.currentTarget;
+    const box = el.getBoundingClientRect();
+    const x = (event.clientX - box.left) / (el.offsetWidth && box.width ? box.width / el.offsetWidth : 1);
+    tellPeek(el.ownerDocument.defaultView, event.buttons || !count ? null : wholeAt(camera.under(stage.scroll() + x)));
+  };
+  // Folded or taken away under the mouse, there is no strip for it to leave.
+  useEffect(() => () => tellPeek(null, null), [folded, tellPeek]);
 
   // ---------------------------------------------------------------------------------------- open and chosen
   const [cursor, setCursor] = useState<string | null>(null);
@@ -1068,7 +1087,10 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
         className: 'pu-scenes__scroller',
         ...ownEvents({
           onPointerDown: press.handlers.onPointerDown,
-          onPointerMove: press.handlers.onPointerMove,
+          onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+            press.handlers.onPointerMove(event);
+            peek(event);
+          },
           onPointerUp: press.handlers.onPointerUp,
           onPointerCancel: press.handlers.onPointerCancel,
           onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
@@ -1081,7 +1103,12 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
             if (more && i >= 0) openMenu('scene', scenes[i]!.id, { ...placeAt(more), how: 'pointer' }, strip.current);
           },
         }),
-        onPointerLeave: press.handlers.onPointerLeave,
+        // Any press ends it, on what a lane draws over the strip as well.
+        onPointerDownCapture: () => tellPeek(null, null),
+        onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
+          press.handlers.onPointerLeave(event);
+          tellPeek(null, null);
+        },
       },
       h(
         'div',

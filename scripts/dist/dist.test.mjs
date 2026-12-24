@@ -1302,8 +1302,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // carries parts the Timeline has too: beside a Timeline (88945) Beats add 1.6 kB and Markers 21.7, of which the fields
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
-  // three.
-  const ceilings = { Markers: 80000, Beats: 35700, 'Timeline, Markers, Beats': 120000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
+  const ceilings = { Markers: 80000, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1330,10 +1330,11 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 39649,
   // 39231, 12918 and 1515. The view carries the button, the menu with its sheet of lines, the wheel, the fingers, the keys'
   // one matcher and the hold (29.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
-  // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338.
+  // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338,
+  // and again for its rulers and guides, with the field a place is typed in and its sums (7.4 kB): 49766.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 42450, SelectionBox: 41900, TurnHandle: 13500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 52250, SelectionBox: 42600, TurnHandle: 13500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1414,8 +1415,8 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
     // Timeline and a CurveEditor 794. Some 4 per cent of room, as EaseLibrary, which it carries, has.
     CurvesView: 90250,
     // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89388
-    // measured; beside a ScenesView and those 12430.
-    TransitionLane: 90600,
+    // measured; beside a ScenesView and those 12430. Raised with the shelf a team keeps its easings on: 90826.
+    TransitionLane: 92600,
     // How long a transition may last: 126 measured.
     joinMost: 145,
   };

@@ -146,6 +146,7 @@ const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, o
 const STOPS = (): ReactNode => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onInput: acts, onCommit: acts });
 const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h: 50 } }]), selected: ['a'], onSelect: acts, onInput: acts, onCommit: acts };
 const PICTURE = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own' }, h(CanvasView.Zoom), h(SelectionBox, { ...CHOSEN, turn: true }));
+const GUIDED = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own', rulers: true, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
 function Says(): ReactNode {
   const { show } = useToast();
   useEffect(() => void show('Own'), [show]);
@@ -175,6 +176,8 @@ const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onInput: acts, onCommit: acts }) },
   { part: 'CanvasView', file: 'canvas-view.ts', on: '.pu-canvas', opens: 'row', tree: PICTURE },
+  // The picture hears every press, by where its guides are drawn: canvas-guides.test.ts lays one out.
+  { part: 'CanvasView, a guide', file: 'canvas-rulers.ts', on: '[data-guide]', keys: null, opens: 'row', tree: GUIDED },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: acts, onRename: acts }) },
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: acts }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: acts }) },

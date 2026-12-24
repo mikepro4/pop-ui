@@ -13,6 +13,7 @@ import { LockIcon } from '../icons/icons.ts';
 import { Angle } from './angle.ts';
 import { AnswererChip } from './answerer-chip.ts';
 import { Button } from './button.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { ChatButton } from './chat-button.ts';
 import { ChatList } from './chat-list.ts';
@@ -147,6 +148,7 @@ const LINES: readonly Line[] = [
   { of: 'dial-field', at: '.pu-dialfield__readout', part: h(DialField, number), touch: true },
   { of: 'dial', at: '.pu-dial__figure, .pu-dial__step, .pu-dial__reset', part: h(Dial, number) },
   { of: 'dial', at: '.pu-pad__key', part: h(Dial.Pad, { open: true, label: 'Width', value: 4, step: 1, onDone: tell, onClose: tell }) },
+  { of: 'canvas-rulers', at: 'button.pu-rulers__ruler', part: h(CanvasView, { frame: { width: 1920, height: 1080 }, rulers: true, guides: [], onGuidesCommit: tell }) },
   { of: 'ease-row', at: '.pu-easerow__glyph', part: h(EaseRow, { ease: 'out', onCommit: tell }) },
   { of: 'ease-library', at: '.pu-easelibrary__shelf, .pu-easelibrary__keep-as', part: eases('dock'), before: () => press([...dom.document.querySelectorAll('.pu-easelibrary__shelf')].at(-1)!) },
   { of: 'ease-library', at: '.pu-easelibrary__chip, .pu-easelibrary__keep', part: eases('sheet'), before: () => press(one('.pu-easelibrary__tile')) },

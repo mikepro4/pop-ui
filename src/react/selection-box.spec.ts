@@ -199,6 +199,8 @@ export type Taker = {
   double?(spot: Spot): boolean;
   /** A right click or a hold; true when it has opened its menu. */
   menu?(spot: Spot, place: MenuPlace): boolean;
+  /** A hold there opens a menu of the part's own, whatever is round the picture. */
+  holds?(spot: Spot): boolean;
 };
 
 // Not exported: what the types above are made of.

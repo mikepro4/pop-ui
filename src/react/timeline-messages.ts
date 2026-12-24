@@ -56,6 +56,9 @@ export type TimelineMessages = {
   duplicateKeys: string;
   keyTime: string;
   moveBar: string;
+  /** The label of the commit that moves a group (`rowsBy="moment"`), and how many layers it is said to hold. */
+  moveGroup: string;
+  layersIn: (count: number) => string;
   barStart: string;
   barEnd: string;
   /** A bar's description: "from 0.40 to 3.00 seconds". */
@@ -124,6 +127,8 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   duplicateKeys: 'Duplicate keyframes',
   keyTime: 'Keyframe time',
   moveBar: 'Move bar',
+  moveGroup: 'Move group',
+  layersIn: (count) => (count === 1 ? '1 layer' : `${count} layers`),
   barStart: 'Bar start',
   barEnd: 'Bar end',
   span: (from, to) => `from ${from} to ${to} seconds`,

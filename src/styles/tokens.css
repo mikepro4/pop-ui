@@ -690,6 +690,7 @@
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+    --pu-canvas-guide: var(--pu-raw-hue-5);
 
     /* Under the keyboard of the sheet of keys. */
     --pu-keyssheet-ground: rgb(0 0 0 / 0.25);
@@ -788,6 +789,7 @@
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
+    --pu-canvas-guide: var(--pu-raw-hue-5);
 
     --pu-keyssheet-ground: var(--pu-ground-sunken);
 

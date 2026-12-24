@@ -80,6 +80,10 @@ export type Surface = {
   /** Names the box ⇧ 2 shows, while a part has one; `first`, before any other. */
   selection(box: () => Box | null, first?: boolean): () => void;
   selected(): Box | null;
+  /** What is chosen stands elsewhere, or is something else: told by the part that has it, as it draws it. */
+  tellSelected(): void;
+  /** Hears that, outside React. */
+  hearSelected(listener: () => void): () => void;
 
   /** Moves the view as a hand does. It is over when `rest` is called, or `SETTLES_AFTER` its last move with `soon` (a
    *  wheel's: under a hand that has the view it is the hand's to end). */
@@ -159,6 +163,7 @@ export function createSurface(first: View = FIT): Surface {
   const listeners = new Set<() => void>();
   const followers = new Set<(now: Drawn) => void>();
   let boxes: (() => Box | null)[] = [];
+  const hearing = new Set<() => void>();
 
   const tellAll = (): void => {
     for (const listener of [...listeners]) listener();
@@ -382,7 +387,13 @@ export function createSurface(first: View = FIT): Surface {
       boxes = first ? [box, ...boxes] : [...boxes, box];
       return () => {
         boxes = boxes.filter((one) => one !== box);
+        surface.tellSelected();
       };
+    },
+    tellSelected: () => hearing.forEach((listener) => listener()),
+    hearSelected(listener) {
+      hearing.add(listener);
+      return () => void hearing.delete(listener);
     },
     selected() {
       for (const read of boxes) {

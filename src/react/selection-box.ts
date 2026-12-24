@@ -169,6 +169,7 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
     const gesture = presses.dragging ? hand.kind : null;
     if (gesture) group.setAttribute('data-gesture', gesture);
     else group.removeAttribute('data-gesture');
+    surface.tellSelected();
   };
   const hand = createHand(now, paint);
   /** The box of what can be changed, as it is drawn. */
