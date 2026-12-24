@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BUNDLE, WITHOUT, readStages, startCode, type Staged } from '../stages.mjs';
+import { BUNDLE, SEEN, readStages, shownBy, startCode, type Staged } from '../stages.mjs';
 import type { Value, Values } from './knob.ts';
 import type { Knob } from './panel-of.ts';
 import { printed } from './print.ts';
@@ -75,9 +75,16 @@ test('what is copied is what stands on the stage, whatever its props', async () 
   }
 });
 
-test('every part has a stage, or a reason for having none', () => {
-  const none = parts.map((part) => part.slug).filter((slug) => !stages.has(slug));
-  assert.deepEqual(none.sort(), Object.keys(WITHOUT).sort());
+test('every part can be tried on its page, or its page says in one sentence where it is seen', () => {
+  assert.equal(stages.size + Object.keys(SEEN).length, parts.length);
+  assert.deepEqual(shownBy(parts, stages), []);
+  for (const [slug, says] of Object.entries(SEEN)) assert.match(says, /^[^.]+\.$/, `${slug}: one sentence`);
+  // What the build says of a part that comes without either, of a sentence left behind, and of one that leads nowhere.
+  const [told = ''] = shownBy([...parts, { slug: 'a-new-part' }], stages);
+  assert.match(told, /^a-new-part cannot be tried: give it a stage \(site\/stages\/a-new-part\.tsx\)/);
+  assert.equal(shownBy(parts, stages, { ...SEEN, dial: 'Seen in {menu}.' }).length, 1);
+  assert.equal(shownBy(parts, stages, { ...SEEN, look: 'Seen in {nothing}.' }).length, 1);
+  assert.equal(shownBy(parts, stages, { ...SEEN, gone: 'Seen in {menu}.' }).length, 1);
 });
 
 test('the code of a stage carries nothing of the site’s own, and no line of it runs off the page', () => {

@@ -29,6 +29,8 @@ export type StageOf = {
   inCode?: Readonly<Record<string, string>>;
   /** Props of another part in the code that change what this one is, each with that part's name. The file reads one as `{knobs.x}`. */
   also?: Readonly<Record<string, string>>;
+  /** Controls of what is no prop: a class, a variable, a value the code writes by itself. The file reads one as `knobs.x`. */
+  own?: Readonly<Record<string, { says: string; kind?: 'text' | 'number' | 'switch'; options?: readonly string[]; min?: number; max?: number; step?: number; unit?: string }>>;
   /** The export the panel is of (or the type its props are), where it is not the spec's first; null where there are no props:
    *  a hook, shown at work. */
   of?: string | null;

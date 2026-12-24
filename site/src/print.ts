@@ -46,7 +46,9 @@ export function printed(code: string, order: readonly string[], values: Values, 
     .replace(/^( *)\{\.\.\.knobs\}\n/gm, (_, room: string) => names.map((name) => `${room}${attribute(name, values[name])}\n`).join(''))
     // A hook's options are an object, not props.
     .replace(/^( *)\.\.\.knobs,\n/gm, (_, room: string) => names.map((name) => `${room}${name}: ${written(values[name])},\n`).join(''))
-    .replace(/\{knobs\.(\w+)\}/g, (_, name: string) => words(values[name]));
+    .replace(/([\w-]+)=\{knobs\.(\w+)\}/g, (_, prop: string, name: string) => attribute(prop, values[name]))
+    .replace(/(?<!\$)\{knobs\.(\w+)\}/g, (_, name: string) => words(values[name]))
+    .replace(/\bknobs\.(\w+)/g, (_, name: string) => written(values[name]));
 
   // Where nothing is given, nothing is held open for it.
   out = out.replace(/^( *)(<[\w.]+)\n *\/>/gm, '$1$2 />').replace(/^( *)\{\n *\},\n/gm, '');

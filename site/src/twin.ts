@@ -36,6 +36,7 @@ export function twinOf(page: Page, setup: Setup): string {
   return [
     `# ${page.name}`,
     page.purpose,
+    ...(page.seen ? [page.seen.map((one) => (typeof one === 'string' ? one : `[${one.name}](${SITE}/components/${one.slug}.md)`)).join('')] : []),
     page.facts.map((one) => `- ${one.name}: ${one.text}`).join('\n'),
     fenced('ts', page.bring),
     `${WARNING} It is not on a registry yet, and installs from its release:`,

@@ -85,10 +85,10 @@ test('every TypeScript example compiles against the package, with nothing in it 
   }
 });
 
-/** What a reader copies of a part: the code of its stage, or its spec's example. */
+/** What a reader copies of a part: the code of its stage, its spec's example, or both. */
 function exampleOf(slug: string, example = ''): string {
   const stage = path.join(ROOT, 'site', 'stages', `${slug}.tsx`);
-  return existsSync(stage) ? codeOf(readFileSync(stage, 'utf8')).replace(/^import .*\.\.\/src\/knob\.ts';$/m, '') : example;
+  return existsSync(stage) ? codeOf(readFileSync(stage, 'utf8')).replace(/^import .*\.\.\/src\/knob\.ts';$/m, '') + `\n${example}` : example;
 }
 
 test('every import an example writes is an address of the package, and every class and token of a style is there', () => {
