@@ -621,6 +621,62 @@ test('a section that comes on, or goes off, while the palette is open does not m
   }
 });
 
+test('a row that has gone off stands where it stood in its section, under the finger that is on it', async () => {
+  const page = (off: string): ReactNode => h(Editor, { start: true, registry: null, sources: [{ id: 'pages', title: 'Pages', find: () => ['One', 'Two', 'Three'].map((label) => ({ id: label, label, disabled: label === off, run: () => void log.push(label) })) }] });
+  const m = mount(page(''));
+  await settle();
+  over(rowOf('Two'));
+  m.render(page('Two'));
+  assert.deepEqual(labels(), ['One', 'Two', 'Three']);
+  assert.equal(rowOf('Two').getAttribute('aria-disabled'), 'true');
+  press(rows()[1]!);
+  assert.deepEqual(log, [], 'and not the one that would have come there');
+  await typeInto(field(), 't');
+  assert.deepEqual(labels(), ['Three', 'Two']);
+});
+
+test('a section that is full has a newcomer under what stands, past its most: one that went and came back, the very word typed, and the only one that can be run', async () => {
+  const FIVE = ['Glow one', 'Glow two', 'Glow three', 'Glow four', 'Glow fifth'];
+  const page = (names: readonly string[], off: readonly string[] = []): ReactNode => h(Editor, { start: true, registry: null, sources: [{ id: 'looks', title: 'Looks', find: () => names.map((label) => ({ id: label, label, disabled: off.includes(label), run: () => void log.push(label) })) }, { id: 'pages', title: 'Pages', find: () => [{ id: 'p', label: 'Glow page', run() {} }] }] });
+  const shown = (): string[] => listed()[0]!.replace('Looks: ', '').split(', ');
+  for (const words of ['', 'glow']) {
+    const m = mount(page(FIVE));
+    await settle();
+    if (words) await typeInto(field(), words);
+    const four = shown();
+    assert.equal(four.length, 4);
+    const [fifth] = FIVE.filter((one) => !four.includes(one));
+    // One goes, the fifth fills its place, and it is back.
+    m.render(page(FIVE.filter((one) => one !== four[1])));
+    assert.deepEqual(shown(), [four[0], four[2], four[3], fifth]);
+    m.render(page(FIVE));
+    assert.deepEqual(shown(), [four[0], four[2], four[3], fifth, four[1]]);
+    m.render(page(FIVE));
+    assert.equal(shown().length, 5, 'and stays');
+    cleanup();
+    // One is off: the fifth was there to be shown and was not, and nothing under the section moves for it. All four are: it is shown.
+    const n = mount(page(FIVE));
+    await settle();
+    if (words) await typeInto(field(), words);
+    n.render(page(FIVE, [four[0]!]));
+    assert.deepEqual(shown(), four);
+    n.render(page(FIVE, four));
+    assert.deepEqual(shown(), [...four, fifth]);
+    if (words) {
+      n.render(page(['Glow', ...FIVE], four));
+      assert.deepEqual(shown(), [...four, fifth, 'Glow']);
+    }
+    afresh();
+  }
+  // And with all of them on.
+  const m = mount(page(FIVE));
+  await settle();
+  await typeInto(field(), 'glow');
+  const four = shown();
+  m.render(page(['Glow', ...FIVE]));
+  assert.deepEqual(shown(), [...four, 'Glow']);
+});
+
 test('a dialog that the command opens gives the keyboard back to what had it before the palette', async () => {
   const had = opened();
   await typeInto(field(), 'exp');

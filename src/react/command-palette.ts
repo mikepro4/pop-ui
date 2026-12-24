@@ -31,7 +31,7 @@ import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { Chips, FindBeside } from './chips.ts';
-import { marksBeside, marksIn, standOn, standSections, standTo, type Part, type Run, type Standing } from './command-find.ts';
+import { marksBeside, marksIn, RECENT, standFar, standOn, standSections, type Part, type Run, type Standing, type Stood } from './command-find.ts';
 import { useCommandMessages, type CommandMessages } from './command-messages.ts';
 import { useSources, type PaletteItem, type PaletteSource } from './command-sources.ts';
 import { keyboardPoint, lineOf, useMenusAbove, type MenuRegistry, type MenuTarget } from './context-menu.ts';
@@ -101,9 +101,9 @@ type Line = PaletteItem & {
 
 /** What the arrows go through: a row, or a section that could not be searched, by its source. */
 type Stop = { key: string; within?: string; line?: Line; failed?: string };
-/** The row in hand, by its key, for some words, and its place; whether the person took it, by the arrows or not, and then what stood
- *  down to it. */
-type Taken = { asked: string; key: string; at: number; byHand: boolean; byKeys: boolean; kept: readonly Standing<Line>[] };
+/** The row in hand, by its key, for some words, and its place; whether the person took it, by the arrows or not, and then its
+ *  section and what stood down to it. */
+type Taken = { asked: string; key: string; within?: string | undefined; at: number; byHand: boolean; byKeys: boolean; kept: readonly Standing<Line>[] };
 
 const OWN_KEYS = ['⌘ K'];
 const NONE: readonly never[] = [];
@@ -323,17 +323,24 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const taken = useRef<Taken>({ asked: '', key: '', at: 0, byHand: false, byKeys: false, kept: NONE });
   const byHand = taken.current.asked === asked && taken.current.byHand;
   const kept = byHand ? taken.current.kept : NONE;
-  /** The sections as they were drawn last, less those that had not answered. For as long as the words are the same they stand so: what
-   *  a pointer at rest is on, or a finger comes down on, is not moved by a command that has come on or gone off. */
-  const drawnLast = useRef<{ asked: string; ids: readonly string[] }>({ asked: '', ids: NONE }).current;
+  /** The sections as they were drawn last, with their rows, less what had not answered. For as long as the words are the same they
+   *  stand so: a command that has come on or gone off moves none of them. */
+  const drawnLast = useRef<{ asked: string; were: readonly Stood<Line>[] }>({ asked: '', were: NONE }).current;
   const stand = useMemo(() => {
-    const were = settled.current && drawnLast.asked === asked ? drawnLast.ids : NONE;
+    const were = settled.current && drawnLast.asked === asked ? drawnLast.were : NONE;
     return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent, were });
   }, [own, parts, said, within, recent, words]);
-  const sections = useMemo(() => standOn(kept, stand, (one) => parts.some((part) => part.id === one)), [kept, stand, parts]);
+  const handIn = byHand ? taken.current.within : undefined;
+  const sections = useMemo(() => standOn(kept, stand, (one) => one === RECENT || [...own, ...parts].some((part) => part.id === one), handIn), [kept, stand, own, parts, handIn]);
   useBrowserLayoutEffect(() => {
     drawnLast.asked = asked;
-    drawnLast.ids = sections.map((one) => one.id).filter((one) => !parts.some((part) => part.id === one && part.came === Infinity));
+    drawnLast.were = sections.flatMap(({ id: one, rows }) => {
+      const part = parts.find((other) => other.id === one);
+      const now = stand.find((other) => other.id === one);
+      // (A row that waits, for a hand that is under it, has not come yet.)
+      const of = now?.of?.filter((row) => rows.includes(row) || !now.rows.includes(row));
+      return part?.came === Infinity ? [] : [{ id: one, rows: part && !part.rows ? NONE : rows, of }];
+    });
   });
   const trail = said && trailing ? trailing(said) : null;
   const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, within: one.id, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, within: one.id, line }))));
@@ -364,8 +371,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const take = (stop: Stop, byKeys: boolean): void => {
     const to = placeOf.get(stop.key)!;
     // What has been gone through stays as it stood: what the hand goes back over does not change under it.
-    const reach = kept.reduce((n, one) => n + (one.failed ? 1 : one.rows.length), 0);
-    taken.current = { asked, key: stop.key, at: to, byHand: true, byKeys, kept: to < reach ? kept : standTo(sections, stop.within, stop.line) };
+    taken.current = { asked, key: stop.key, within: stop.within, at: to, byHand: true, byKeys, kept: standFar(kept, sections, stop.within, stop.line) };
     redraw();
   };
   const numbers = useRef(new Map<string, number>()).current;
@@ -626,7 +632,11 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
             h('div', { id: titled, className: 'pu-command__title', dir: 'auto' }, one.title),
             one.failed
               ? h(Failed, { key: 'failed', ...optionAt(`${one.id}\n`), words: words.notSearched(one.title), again: words.tryAgain })
-              : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`, line.keys, line.otherKeys, props.sections && line.where === one.title)),
+              : (one.slots ?? one.rows).map((line) =>
+                  one.rows.includes(line)
+                    ? drawn(line, `${one.id}\n${line.id}`, line.keys, line.otherKeys, props.sections && line.where === one.title)
+                    : h('div', { key: `gone ${line.id}`, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }),
+                ),
             Array.from({ length: one.coming }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, one.over ? null : h('span', { className: 'pu-skeleton' }))),
           );
         }),

@@ -1444,9 +1444,9 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const ceilings = {
     scorePaletteItem: 2250,
     // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel; with the
-    // closing with motion of what it opens, and the sections in which nothing can be done put last, 53854 measured. Its ceiling
-    // is held close over that, a hundredth.
-    CommandPalette: 54400,
+    // closing with motion of what it opens, the sections in which nothing can be done put last, and what stands over the row in hand
+    // held as tall as it was, 54553 measured. Its ceiling is held close over that, a hundredth.
+    CommandPalette: 55100,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
