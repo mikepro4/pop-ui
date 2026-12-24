@@ -47,6 +47,8 @@ export type HandsNow = {
   language: string;
   /** The scenes carried when this one is: every chosen one when it is among several, else itself. */
   taken(i: number): readonly number[];
+  /** The fewest frames a scene keeps, beside what `lengthOnFrame` leaves it. */
+  fewest(i: number): number;
   /** What a lane over the strip asks of the scenes' ends; null with none. */
   rule: CutRule | null;
   onPress(i: number, how: PressHow): void;
@@ -65,7 +67,7 @@ export type HandsNow = {
 
 /**
  * A length on a frame, as near to `seconds` as it may be: never under a frame, nor under the transitions it takes part
- * in, nor under the fewest frames a lane over the strip leaves it.
+ * in, nor under the `fewest` frames a view leaves it.
  */
 export function lengthOnFrame(scenes: readonly Scene[], i: number, seconds: number, fps: number, fewest = 0): number {
   const joins = Math.max(scenes[i]?.join ?? 0, scenes[i - 1]?.join ?? 0, 0);
@@ -179,7 +181,7 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
     // Where the application's own snapping leaves it alone, a lane over the strip may have something for it to land on.
     const asked = (own === under && now.rule ? now.rule.lands(g.scene, under, { pps: g.pps, keys: at }) : own) - start;
     // A length between two frames is left as it is until the hand asks for another frame.
-    const next = Math.round(asked * now.fps) === Math.round(g.from * now.fps) ? g.from : lengthOnFrame(now.scenes, g.scene, asked, now.fps, now.rule?.least(g.scene));
+    const next = Math.round(asked * now.fps) === Math.round(g.from * now.fps) ? g.from : lengthOnFrame(now.scenes, g.scene, asked, now.fps, now.fewest(g.scene));
     if (next === g.at) return;
     g.at = next;
     drawLength(g);

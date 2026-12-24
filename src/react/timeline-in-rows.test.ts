@@ -398,7 +398,7 @@ test('with something docked the ruler and a mouse at rest read the moment that s
   sheet.getBoundingClientRect = () => ({ left: -body().scrollLeft, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} }) as DOMRect;
   const peek = async (x: number, buttons = 0): Promise<number | null> => {
     await act(async () => void sheet.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, buttons, clientX: x, clientY: 60 })));
-    return root.hasAttribute('data-peek') ? parseFloat(root.style.getPropertyValue('--pu-timeline-peek')) : null;
+    return root.hasAttribute('data-peek') ? parseFloat(root.querySelector<HTMLElement>('.pu-timeline__peek')!.style.getPropertyValue('--pu-timeline-peek')) : null;
   };
   assert.deepEqual([await peek(100), await peek(300), await peek(436 + 100)], [null, null, 600]);
   assert.equal(await peek(436 + 140, 1), null, 'nor under one that drags something of the part');

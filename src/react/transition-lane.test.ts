@@ -946,6 +946,17 @@ test('where the scenes overlap, a long transition is as wide as it lasts, from w
   assert.ok(Math.abs(width / (x - 12) - 43 / 91) < 1e-3);
 });
 
+test('where the scenes overlap, a transition longer than half its shorter neighbour is as long on the strip as on its chip', () => {
+  for (const lengths of [[49, 96, 40], [96, 49, 40]]) {
+    const app = openLane({ scenes: filmOf(...lengths), joins: [joinOf('a', 60)], view: { overlap: true } });
+    const start = parseFloat(app.m.find('[data-pu-scene="b"]')!.style.left) - 1;
+    // Half of 49 frames is 24 in whole ones; the film is that much shorter than its 185, and as wide as the view.
+    const px = 736 / 161;
+    for (const [is, asked] of [[app.at('a').width, 24 * px], [nearEdge(app, 'a'), start]] as const) assert.ok(Math.abs(is - asked) < 1e-3, `${is} for ${asked}`);
+    app.m.unmount();
+  }
+});
+
 test('where the scenes overlap, the edge of a transition stays under the hand and its far end where it is, whatever the application takes', async () => {
   for (const takes of ['all', 'commits', 'nothing'] as const) {
     const app = openLane({ ...RUN_IN, takes });

@@ -6,9 +6,9 @@
  * it. Time runs left to right in every direction of the page.
  *
  * Every key and bar is placed by a calc of its moment and --pu-timeline-pps (pixels a second, written on the sheet),
- * so a pinch zooms the lanes without React. The moment, the peek and the snap guide are lengths along the lanes,
- * written on the root as --pu-timeline-at, --pu-timeline-peek and --pu-timeline-guide (--pu-timeline-guide-on shows
- * the guide).
+ * so a pinch zooms the lanes without React. The moment, the peek and the snap guide are lengths along the lanes:
+ * --pu-timeline-at, --pu-timeline-peek and --pu-timeline-guide (--pu-timeline-guide-on shows the guide), each written
+ * on what stands there and not on the root, where every row would be styled anew at each step.
  *
  * Colour says kind: each bar in its kind's hue, each track's lane tinted faintly in the hue of the bar it belongs to,
  * the line of a track's value in that hue; keys in the key colour, their shape saying how the value arrives (a

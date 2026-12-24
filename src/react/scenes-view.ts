@@ -34,7 +34,7 @@ import type { FilmAnchor } from './scene-camera.ts';
 import { FindField, SceneSheets } from './scene-find.ts';
 import { lengthOnFrame, sceneHands, type HandsNow, type SceneSnap } from './scene-hands.ts';
 import { inPlaceOf, stepBlock } from './scene-order.ts';
-import { actRuns, filmAxis, lasting as holding, overlapped, placeScenes, SCENE_LEAST, sceneHits, type Act, type ActRun, type FilmMoment, type Scene, type SceneLength, type ScenePlaces } from './scene-places.ts';
+import { actRuns, filmAxis, lasting as holding, overlapped, placeScenes, SCENE_LEAST, sceneHits, type Act, type ActRun, type FilmMoment, type Lasting, type Scene, type SceneLength, type ScenePlaces } from './scene-places.ts';
 import { readyRuns, SceneRuler } from './scene-ruler.ts';
 import { filmStage, type FilmStage } from './scene-stage.ts';
 import { readinessOf, readySaid, SceneTile, type SceneReady, type ScenePictureState } from './scene-tile.ts';
@@ -63,8 +63,9 @@ export type ScenesViewProps = {
   /**
    * The scenes run into one another: each `join` is a stretch where the next scene is already there, so the film is shorter
    * than its scenes together by every one of them, and the strip, its ruler, the map and every moment told are that film's.
-   * A scene then holds the strip up to where the next comes in; its own length is still all of it. Default: they stand one
-   * after the other, and a `join` only keeps a scene from being made too short.
+   * A scene then holds the strip up to where the next comes in; its own length is still all of it. A `join` counts for at
+   * most half the shorter of its two scenes, as a transition's chip does (`joinMost`), and a scene is made no shorter than
+   * twice its transitions. Default: they stand one after the other, and a `join` only keeps a scene from being made too short.
    */
   overlap?: boolean;
   /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */
@@ -205,7 +206,9 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const runs = useMemo(() => actRuns(props.acts, scenes), [props.acts, scenes]);
   const openAt = indexOf.get(props.open) ?? -1;
   /** The scenes as the axis reads them, and the film as it is drawn now, for what React writes: the strip's own axis has other scenes only once they are drawn. */
-  const timed = useMemo(() => (props.overlap ? overlapped(scenes) : scenes), [scenes, props.overlap]);
+  const timed = useMemo<readonly Lasting[]>(() => (props.overlap ? overlapped(scenes, fps) : scenes), [scenes, props.overlap, fps]);
+  /** The fewest frames a scene keeps: what a lane over the strip asks and, where the scenes overlap, twice its transitions. */
+  const fewest = (i: number): number => Math.max(rule.current?.least(i) ?? 0, 2 * Math.ceil(Math.max(timed[i]?.under ?? 0, timed[i - 1]?.under ?? 0) * fps - 1e-6));
   const film = useMemo(() => filmAxis(timed, placeScenes(timed, 1, 0)), [timed]);
 
   // ----------------------------------------------------------------------------------------------- the strip
@@ -440,6 +443,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     second,
     language,
     taken,
+    fewest,
     get rule() {
       return rule.current;
     },
@@ -1143,12 +1147,12 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
           touch,
           anchor: { get current() { return stage.tiles.get(indexOf.get(ask.id) ?? -1) ?? strip.current; } },
           fps,
-          least: lengthOnFrame(scenes, askAt, 0, fps, rule.current?.least(askAt)),
+          least: lengthOnFrame(scenes, askAt, 0, fps, fewest(askAt)),
           second,
           language,
           words,
           onLength: (seconds, from, how, gesture) => {
-            const to = lengthOnFrame(scenes, askAt, seconds, fps);
+            const to = lengthOnFrame(scenes, askAt, seconds, fps, fewest(askAt));
             preview(askAt, how === 'input' ? to : null);
             tellLength({ scene: ask.id, seconds: how === 'cancel' ? seconds : to }, from, how, gesture);
           },

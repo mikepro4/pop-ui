@@ -2,7 +2,7 @@
 // it, when each cut falls as the film plays, and what a cut lands on. Pure functions, safe on a server.
 import { beatsIn, offBeat, type Tempo } from '../time/beats.ts';
 import type { Ease } from '../time/types.ts';
-import { lasting, type Lasting, type Scene, type ScenePlaces } from './scene-places.ts';
+import { joinMost, lasting, type Lasting, type Scene, type ScenePlaces } from './scene-places.ts';
 import { snap, SNAP_PX } from './snap.ts';
 import { INSET } from './timeline-math.ts';
 
@@ -21,12 +21,6 @@ export type Cut = { i: number; scene: Scene; next: Scene; join: Join | undefined
 
 /** What float arithmetic leaves of a frame. */
 const HAIR = 1e-6;
-
-/** The most frames a transition between two scenes may last: half the shorter, in whole frames. */
-export function joinMost(seconds: number, nextSeconds: number, fps: number): number {
-  const most = Math.floor((Math.min(seconds, nextSeconds) / 2) * fps + HAIR);
-  return most > 0 && most < Infinity ? most : 0;
-}
 
 /**
  * The cuts of a film with what is on each. A length that is no whole number of frames is read as the nearest that is,

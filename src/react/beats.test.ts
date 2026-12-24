@@ -54,7 +54,7 @@ function editor(beats: BeatsProps, extra: Partial<TimelineProps> = {}) {
     });
   };
   const m = mount(h(Editor));
-  const guide = (): string => (m.find('.pu-timeline')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? m.find<HTMLElement>('.pu-timeline__guide')!.dataset.to! : 'none');
+  const guide = (): string => (m.find('.pu-timeline__guide')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? m.find<HTMLElement>('.pu-timeline__guide')!.dataset.to! : 'none');
   const tag = (): string => m.find('[data-held] [data-pu-tag]')!.textContent!;
   return { m, told, guide, tag };
 }

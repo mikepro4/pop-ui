@@ -307,7 +307,7 @@ export type { PlacesMessages } from '../react/places-messages.ts';
 // MessagesProvider's `transitions`.
 export { TransitionLane } from '../react/transition-lane.ts';
 export type { CutMove, Join, JoinKind, TransitionLaneProps } from '../react/transition-lane.ts';
-export { joinMost } from '../react/transition-math.ts';
+export { joinMost } from '../react/scene-places.ts';
 export { TRANSITIONS_MESSAGES } from '../react/transitions-messages.ts';
 export type { TransitionsMessages } from '../react/transitions-messages.ts';
 // A look: how a label is painted, as plain data (stored, pasted, checked for contrast, written out as CSS and as JSX, all
