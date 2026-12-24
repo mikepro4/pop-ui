@@ -950,8 +950,8 @@ test('how things move, from dist: the pads render on a server, what they are wor
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     // Its two ValueRows, the Dial they are under a finger, the buttons and their menus: 43195 by themselves; 55809
-    // measured with the pad, the easings' words and the model.
-    SpringPad: 60900,
+    // measured with the pad, the easings' words and the model. With what main and closing with motion add: 61142.
+    SpringPad: 61800,
     // BezierPad, EaseLibrary, Segmented, ValueRow and the icon button: 63485 by themselves, 73132 measured with the pad.
     StaggerPad: 79900,
     // What a spring of a bounce does, and when each piece starts (with the easings it reads): 671 and 2066 measured.
