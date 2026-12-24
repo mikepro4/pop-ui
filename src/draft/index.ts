@@ -333,6 +333,8 @@ export { iconByName } from '../react/icon-by-name.ts';
 // groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
 export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
 export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, Guide, HowSeen } from '../react/canvas-view.ts';
+export { CanvasRulers } from '../react/canvas-rulers-alone.ts';
+export type { CanvasRulersProps } from '../react/canvas-rulers-alone.ts';
 export { createBoxHitTest, outermost } from '../react/hit-test.ts';
 export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
 export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';

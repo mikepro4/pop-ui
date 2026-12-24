@@ -135,14 +135,18 @@ export const throughLoupe = (taker: Taker, loupe: Loupe, surface: Surface, place
   press(spot) {
     const grab = taker.press?.(spot) ?? null;
     if (!grab?.move || !spot.touch) return grab;
+    // The application may end the gesture while it is told of a move: the glass then stays away.
+    let isDone = false;
     return {
       ...grab,
       move(to, gesture) {
         grab.move!(to, gesture);
+        if (isDone) return;
         const now = surface.drawn();
         if (now) loupe.show(toPage(to.px, now.area), place() ?? to.at, { x: now.look.scale * now.area.scaleX, y: now.look.scale * now.area.scaleY });
       },
       done() {
+        isDone = true;
         loupe.hide();
         grab.done?.();
       },

@@ -126,7 +126,11 @@ export type Presses = {
   attach(area: HTMLElement): () => void;
 };
 
-export function createPresses(surface: Surface): Presses {
+/** What the presses ask of where the picture is drawn. */
+export type PressSurface = Pick<Surface, 'drawn' | 'measured' | 'follow' | 'flush' | 'land' | 'rest' | 'pin' | 'unpin' | 'fit'>;
+
+/** `marks` are what is drawn over the picture whose presses are the picture's own. */
+export function createPresses(surface: PressSurface, marks: string = MARKS): Presses {
   const takers: Taker[] = [];
   let area: HTMLElement | null = null;
   let command: 'metaKey' | 'ctrlKey' = 'metaKey';
@@ -172,7 +176,7 @@ export function createPresses(surface: Surface): Presses {
   /** A press came last, not a key: what has the keyboard on the picture has no ring. */
   let byPress: { stop(): void } | null = null;
 
-  const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.matches?.(MARKS));
+  const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.matches?.(marks));
 
   /** Asked in an event, the area is measured (once a frame); in the frame that draws the picture nothing is. */
   const spotAt = (page: Point, keys: Keys, touch: boolean, now: Drawn | null = surface.measured()): Spot | null => {

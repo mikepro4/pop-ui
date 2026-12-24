@@ -16,7 +16,8 @@ import { announce } from './announce.ts';
 import { BezierPad, paintPad } from './bezier-pad.ts';
 import { onClipboardKey } from './clipboard-keys.ts';
 import { useTouchScope } from './density.ts';
-import { EaseLibrary, openAll, type EaseChoices, type OwnEase } from './ease-library.ts';
+import { choicesOf, namedEases } from './ease-choices.ts';
+import { EaseLibrary, openAll, type EaseChoices, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
 import { copyText, EASE_KEYS, isKeys } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -39,6 +40,9 @@ import { useWhole, type Whole, type WholeValue } from './whole-value.ts';
 
 /** The easings it offers are its paces: `own` and `allows` are of those. */
 export type StaggerPadProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the library of paces, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   value: Stagger;
   onInput?(value: Stagger, gesture: string): void;
   /** One gesture's end, the whole stagger; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
@@ -101,7 +105,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     { name: words.paces.slowing, ease: 'in' },
     { name: words.paces.quickening, ease: 'out' },
   ].filter(({ ease }) => allows(ease));
-  const paceName = (pace: Ease): string => paces.find((p) => p.ease === pace)?.name ?? easeTitle(pace, easeWords, PRESETS, props.own);
+  const paceName = (pace: Ease): string => paces.find((p) => p.ease === pace)?.name ?? easeTitle(pace, easeWords, PRESETS, namedEases(props));
 
   // ------------------------------------------------------------------------------------ one gesture over the whole
   const bars = useRef<(next: Stagger) => void>(() => {});
@@ -292,8 +296,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
         'div',
         { className: 'pu-staggerpad__paces', inert: off },
         h(EaseLibrary, {
-          ...(props.own ? { own: props.own } : {}),
-          ...(props.allows ? { allows: props.allows } : {}),
+          ...choicesOf(props),
           layout: 'strip',
           label: words.pace,
           first: paces,

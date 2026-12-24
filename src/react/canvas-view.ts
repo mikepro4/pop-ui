@@ -23,7 +23,7 @@ import { CanvasContext, createKit, ProvidedContext } from './canvas-context.ts';
 import { LIMITS, percentOf, type Box, type Point, type Size } from './canvas-math.ts';
 import { useCanvasMessages } from './canvas-messages.ts';
 import { ORDER, type Taker } from './canvas-press.ts';
-import { CanvasRulers, GuideSnapping, type Guide } from './canvas-rulers.ts';
+import { GuideSnapping, RulersOver, type Guide } from './canvas-rulers.ts';
 import type { HowSeen } from './canvas-surface.ts';
 import { CanvasViewZoom } from './canvas-zoom.ts';
 import { useCommitHold } from './commit-hold.ts';
@@ -344,7 +344,7 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
         ),
         h('div', { ref: over, className: 'pu-canvas__over' }),
         props.rulers || props.guides
-          ? h(CanvasRulers, { kit, frame, rulers: props.rulers, guides: props.guides, onGuidesInput: props.onGuidesInput, onGuidesCommit: props.onGuidesCommit, onGuidesCancel: props.onGuidesCancel })
+          ? h(RulersOver, { kit, frame, rulers: props.rulers, guides: props.guides, onGuidesInput: props.onGuidesInput, onGuidesCommit: props.onGuidesCommit, onGuidesCancel: props.onGuidesCancel })
           : null,
       ),
     ),

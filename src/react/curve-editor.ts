@@ -59,7 +59,8 @@ import {
 } from './curve-math.ts';
 import { watchBox } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
-import { EaseLibrary, focusFind, type EaseChoices, type OwnEase } from './ease-library.ts';
+import { choicesOf, namedEases } from './ease-choices.ts';
+import { EaseLibrary, focusFind, type EaseChoices, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
 import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, pasteEase } from './ease-menu.ts';
 import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
@@ -100,6 +101,9 @@ export type CurveSnap = { frames?: boolean; keys?: boolean; level?: boolean };
 
 /** The easings it offers are those a key may arrive by: `own` and `allows` are of those. */
 export type CurveEditorProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; what shows and copies in the head works, and what changes an easing waits. */
   loading?: boolean;
   tracks: readonly CurveTrack[];
@@ -428,7 +432,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const keepEase = (e: Ease): unknown => {
     if (loading) return false;
     const r = rest.current;
-    const said = easeTitle(e, words, PRESETS, props.own);
+    const said = easeTitle(e, words, PRESETS, namedEases(props));
     under.current = null;
     if (!r) return setEveryEase(e, said, 'set');
     const base = baseNow();
@@ -773,7 +777,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         latest.current.onCancel?.(commitMoves(l.back?.() ?? l.base, l.moves).from, l.gesture);
         return;
       }
-      const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS, props.own);
+      const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS, namedEases(props));
       sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
       sayMoved(what, c, l.hit.what === 'key' ? l.hit.id : null);
     },
@@ -1526,8 +1530,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           ...(seg ? { value: seg.b.ease } : {}),
           onPreview: wearEase,
           onPick: keepEase as (e: Ease) => void,
-          ...(props.own ? { own: props.own } : {}),
-          ...(props.allows ? { allows: props.allows } : {}),
+          ...choicesOf(props),
           ...(props.onSave ? { onSave: props.onSave } : {}),
         }),
       )
@@ -1543,7 +1546,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           Fragment,
           null,
           h('span', { className: 'pu-curves__segment' }, words.segment(track.name, trim(seg.a.v), trim(seg.b.v), unit, two(seg.a.t), two(seg.b.t))),
-          h('span', { className: 'pu-curves__ease' }, h(EaseGlyph, { ease: segEase }), h('span', { className: 'pu-curves__ease-name' }, easeTitle(segEase, words, PRESETS, props.own))),
+          h('span', { className: 'pu-curves__ease' }, h(EaseGlyph, { ease: segEase }), h('span', { className: 'pu-curves__ease-name' }, easeTitle(segEase, words, PRESETS, namedEases(props)))),
           segHandles
             ? h(
                 'div',
@@ -1684,8 +1687,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           title: words.everyEasing,
           children: h(EaseLibrary, {
             layout: 'sheet',
-            ...(props.own ? { own: props.own } : {}),
-            ...(props.allows ? { allows: props.allows } : {}),
+            ...choicesOf(props),
             ...(seg ? { value: seg.b.ease } : {}),
             onPreview: wearEase,
             onPick: (e: Ease) => {

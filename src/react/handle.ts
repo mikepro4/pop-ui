@@ -194,7 +194,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       g.at = { x: round6(g.from.x + dx), y: round6(g.from.y + dy) };
       p.onInput(g.at, modsOf(at), at.gesture);
       const el = button.current;
-      if (!p.loupe || !el || at.pointerType !== 'touch') return;
+      if (!p.loupe || !el || at.pointerType !== 'touch' || grip.current !== g) return;
       // The page may be drawn at another scale than it is laid out.
       const drawn = zoom * (el.offsetWidth > 0 ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1);
       loupe.show(finger.current, g.at, { x: geo.width * drawn, y: geo.height * drawn });

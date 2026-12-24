@@ -29,7 +29,7 @@ export const SPEC: Spec = {
   api: `import type { JSX, Ref } from 'react';
 // Key, KeyMove, TimeClock, TimeModel: see Time model.
 // Commit: see useValue.
-// EaseChoices, OwnEase: see EaseLibrary.
+// EaseChoices, EaseLibraryProps, OwnEase: see EaseLibrary.
 
 export function CurveEditor(props: CurveEditorProps): JSX.Element;
 
@@ -52,6 +52,9 @@ export type CurveSnap = {
 
 /** The easings it offers are those a key may arrive by: \`own\` and \`allows\` are of those. */
 export type CurveEditorProps = EaseChoices & {
+  /** The easings a team keeps, on a shelf of their own in the library, and what that shelf is called: as EaseLibrary's. */
+  house?: EaseLibraryProps['house'];
+  houseName?: string;
   /** Draws its loading state (the graph's lines and a still curve) until the consumer's tracks are ready; what shows and copies in the head works, and what changes an easing waits. */
   loading?: boolean;
   tracks: readonly CurveTrack[];
@@ -100,7 +103,7 @@ type KindSlot = '1' | '2' | '3' | '4' | '5' | '6' | '7' | 'group';`,
     'An easing rested on in the docked library is drawn on every chosen key’s arriving segment (the curve before it dashed) and told as an input (gesture "rest:n"); leaving it is a cancel; a press keeps it on them all, the one commit of the same gesture.',
     'The four numbers and the influence and speed in the foot are Values: each typed or scrubbed change is one commit. The speeds are off while the segment’s two values are equal.',
     'Easy ease (F9: speed 0 at the key, influence a third), ease in (⇧ F9), ease out (⇧ ⌘ F9), Hold (H), Linear, Flatten (both handles of the chosen keys laid level, so the speed there is 0, each keeping its influence), ] and [ a step stronger and softer within the easing’s own family (`stronger`, of the time model), ⌃ ⌘ V: each on every chosen key, or on the key in hand when none is chosen, one commit.',
-    '`own`, easings of your own with their names, are in its library, and one is called by its name wherever it is in hand. `allows` says of an easing whether a key may arrive by it: one that may not is not in the library and is not pasted, Linear, or Hold, then has no button and no line in the menu, H holds nothing (what H held it gives back, whatever `allows` says of it), and ] and [ leave a key as it is where the next one is not allowed. What shapes a curve (a handle, a number, F9, Flatten) is told as ever, for your onCommit to refuse.',
+    '`own`, easings of your own with their names, are in its library, and one is called by its name wherever it is in hand. `house`, the easings a team keeps, are on a shelf of their own there, called `houseName` (“House”), and by their names too. `allows` says of an easing whether a key may arrive by it: one that may not is not in the library and is not pasted, Linear, or Hold, then has no button and no line in the menu, H holds nothing (what H held it gives back, whatever `allows` says of it), and ] and [ leave a key as it is where the next one is not allowed. What shapes a curve (a handle, a number, F9, Flatten) is told as ever, for your onCommit to refuse.',
     'A spring between keys closer than its duration is said over the segment: “Squeezed to land on the keyframe”.',
     'Zoom from 1 to 12 by a pinch or ⌘ with the wheel about the fingers, ⇧ 1 back to fit; two fingers sideways pan. onZoom tells it; it is no commit.',
     'Right click on a key or a handle: Every easing (E), Easy ease (F9), Ease in (⇧ F9), Ease out (⇧ ⌘ F9), Linear, Hold (H), a separator, Join the keyframe or Break the keyframe (⌥ Click), Copy easing, Paste easing, Copy as CSS, Keep as… (with onSave). On the empty graph: Fit (⇧ 1), Show speed or Show value (⇧ 3), Snapping (a tick), a separator, Select every keyframe (⌘ A), Every value overlaid (a tick).',

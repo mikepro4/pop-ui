@@ -6,6 +6,7 @@ import { cleanup, mount, sizeAll } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { AREA, down, FRAME, layArea, lookFor, move, onPage, up } from './canvas.test-helper.ts';
 import { CanvasView } from './canvas-view.ts';
 import { Frame } from './frame.ts';
@@ -99,6 +100,31 @@ test('SelectionBox: a resize has the pulled corner in the middle, however far of
   assert.equal(painted.length, count, 'a mouse covers nothing');
   p.show({ loupe: undefined } as never);
   await pull(p, [at(1000, 350), at(1040, 350), at(1100, 350)], { ...FINGER, release: false });
+  assert.equal(glass(), null);
+});
+
+test('SelectionBox: an application that ends the gesture while it is told of a move has no loupe left behind', async () => {
+  const { paint } = painter();
+  let ends = false;
+  let ended = false;
+  const p = mountPicture('C', {
+    selected: ['title'],
+    loupe: paint,
+    onInput() {
+      if (!ends || ended) return;
+      ended = true;
+      flushSync(() => p.select([]));
+      assert.equal(glass(), null, 'taken away as the gesture ends');
+    },
+  });
+  await pull(p, [at(400, 250), at(440, 250), at(480, 250)], { ...FINGER, release: false });
+  assert.ok(glass());
+  ends = true;
+  await move(onPage(at(520, 260)), FINGER);
+  await frame();
+  assert.ok(ended);
+  assert.equal(glass(), null);
+  await up(onPage(at(520, 260)), FINGER);
   assert.equal(glass(), null);
 });
 
