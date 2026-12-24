@@ -19,7 +19,7 @@
 //
 // All of it is made to one side and read through (`faults`) before any of it goes into `out`. A page over its budget, one that
 // could be found by a search, one with a word left unfilled, or one that cannot be made at all is left out alone, and named: the
-// others go out with no link to it (`sift`). More than a tenth of them is no longer a page's own fault, and stops the whole.
+// others go out with no link to it (`sift`). One of `NEEDED`, or more than a tenth of them all, stops the whole.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -163,9 +163,12 @@ export function unlinked(text, left) {
   return text;
 }
 
+/** The pages the site cannot go without: /start.md and other texts write their bare addresses, which `unlinked` leaves. */
+export const NEEDED = ['components', 'contracts', 'foundations', 'foundations/tokens', 'changelog'];
+
 /**
  * The pages that are as they should be. Each that is wrong goes into `left` with why, and the rest are made again without a
- * link to it, until nothing is wrong.
+ * link to it, until nothing is wrong. One of `NEEDED` that is wrong stops the whole.
  * @template {{ name: string, faults: string[] }} Checked
  * @param {readonly string[]} names
  * @param {Map<string, string>} left
@@ -174,6 +177,8 @@ export function unlinked(text, left) {
  */
 export function sift(names, left, make, check) {
   for (;;) {
+    const missed = NEEDED.filter((name) => left.has(name));
+    if (missed.length) throw new Error(`the site cannot go without ${missed.map((name) => `/${name}: ${left.get(name)}`).join('\n')}`);
     if (left.size > Math.max(1, names.length / 10)) throw new Error(`${left.size} of ${names.length} pages are wrong, which is no page’s own fault:\n${[...left].slice(0, 20).map(([name, why]) => `/${name}: ${why}`).join('\n')}`);
     const kept = names.filter((name) => !left.has(name));
     const before = left.size;

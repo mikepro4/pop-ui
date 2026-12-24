@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endOf } from '../ending.mjs';
-import { faults, sift, unlinked } from '../pages.mjs';
+import { faults, NEEDED, sift, unlinked } from '../pages.mjs';
 import { readStages } from '../stages.mjs';
 import { findParts } from './specs.ts';
 
@@ -37,6 +37,17 @@ test('one page that is wrong is left out alone, by its name, and the others go o
 
 test('a page wrong in more than a tenth of them is a fault they share: none is made', () => {
   assert.throws(() => sifted(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`part-${i}`, i < 4 ? 'undefined' : 'Words']))), /^Error: 4 of 30 pages are wrong, which is no page’s own fault:\n\/part-0: it says “undefined”/);
+});
+
+test('a page that other texts name by its bare address is one the site cannot go without: none is made', () => {
+  assert.deepEqual(NEEDED, ['components', 'contracts', 'foundations', 'foundations/tokens', 'changelog']);
+  const others = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`components/part-${i}`, 'Words']));
+  for (const name of NEEDED) {
+    const none = { message: `the site cannot go without /${name}: it says “undefined”` };
+    assert.throws(() => sifted({ ...others, [name]: 'undefined' }), none);
+    assert.throws(() => sifted(others, new Map([[name, 'it says “undefined”']])), none);
+  }
+  assert.equal(sifted({ ...others, 'changelog/0.1.0': 'undefined' }).kept.length, 20);
 });
 
 test('a link to what is left out is taken from the page, from what a stage’s script holds of it, and from its Markdown', () => {
