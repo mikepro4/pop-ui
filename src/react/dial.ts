@@ -65,8 +65,6 @@ export type NumberPadProps = {
   min?: number;
   max?: number;
   unit?: string;
-  /** As useValue takes them. The pad has no key for a unit, so none is typed on it. */
-  units?: Readonly<Record<string, number>>;
   resetValue?: number;
   /** The figure kept; note says it was out of range and set to the end. */
   onDone: (value: number, note?: string) => void;
@@ -772,7 +770,6 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     ...(min !== undefined ? { min } : {}),
     ...(max !== undefined ? { max } : {}),
     ...(unit !== undefined ? { unit } : {}),
-    ...(units !== undefined ? { units } : {}),
     ...(resets ? { resetValue } : {}),
     ...(bring ? { bring } : {}),
     onDone: (at: number) => {
@@ -839,7 +836,7 @@ export function typedOn(figure: Figure, key: PadKey, resetValue?: number): Figur
 
 /** POP UI's own number pad (a phone's decimal pad has no minus): a modal sheet fitted to its keys. */
 function NumberPad(props: NumberPadProps & Pick<DialInside, 'bring'>): JSX.Element {
-  const { bring, open, label, value, step, min, max, unit, units, resetValue, onDone, onClose } = props;
+  const { bring, open, label, value, step, min, max, unit, resetValue, onDone, onClose } = props;
   const messages = useMessages();
   const [figure, setFigure] = useState<Figure>(BLANK);
   const home = useRef<HTMLDivElement | null>(null);
@@ -851,7 +848,7 @@ function NumberPad(props: NumberPadProps & Pick<DialInside, 'bring'>): JSX.Eleme
   const locale = (): string => home.current?.ownerDocument.documentElement.lang || 'en';
   const write = (at: number): string => writeValue(at, { locale: locale(), decimals: decimalsOf(step), precision });
   const typed = figure.digits === '' ? null : `${figure.negative ? '-' : ''}${figure.digits}`;
-  const read = typed === null ? null : readTyped(typed, { current: value, unit, units, min, max });
+  const read = typed === null ? null : readTyped(typed, { current: value, unit, min, max });
   const kept = read === null ? null : settleValue(bring?.(read) ?? read, { min, max, precision });
   const outside = !bring && read !== null && kept !== null && kept !== read && min !== undefined && max !== undefined;
   const note = outside && kept !== null ? messages.outOfRange(min as number, max as number, kept) : undefined;

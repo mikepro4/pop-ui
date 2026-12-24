@@ -108,6 +108,8 @@ type Shell = {
   tap?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
   /** The row in its one-line touch form, whose tap opens the Dial. */
   dial?: boolean;
+  /** In that form, which draws the value and not its control: what is wrong, or why it is off, written under the name. */
+  why?: string | undefined;
   /** K with the keyboard on the control is the row's key (a number's track calls it itself). */
   keysControl?: boolean;
   /** Drawn after the row: the sheet with its Dial. */
@@ -269,6 +271,7 @@ function drawRow(shell: Shell): JSX.Element {
             ? h(Tooltip, { label: messages.linkedTo(parts.linked), kind: 'label', children: h('span', { className: 'pu-value-row__link', 'aria-hidden': true }, chain()) })
             : null,
           parts.about ? h('span', { className: 'pu-value-row__about', 'aria-hidden': true }, parts.about) : null,
+          shell.why ? h('span', { className: 'pu-value-row__why', 'aria-hidden': true }, shell.why) : null,
         ),
         h('span', { className: 'pu-value-row__control' }, control),
         h('span', { className: 'pu-value-row__key' }, slot),
@@ -434,6 +437,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     own,
     field,
     dial: dialForm,
+    why: dialForm ? (props.error ?? (typeof props.disabled === 'string' ? props.disabled : undefined)) : undefined,
     // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
     tap:
       dialForm && !off

@@ -47,8 +47,6 @@ export type LookingMessages = {
   /** How many there are of something, as a person reads it: "2,839", and short from a hundred thousand, "133k". Every
    *  count of the browser is written by it, the same on a server and in any browser: it asks nothing of the machine. */
   count: (count: number) => string;
-  /** That a picture could not be drawn. No part shows it by itself: a card's `failed` brings its own words. */
-  notDrawn: string;
   /** RestOptions' foot while nothing is kept: what a mouse does, and what a finger does. */
   restHint: string;
   tapHint: string;
@@ -67,8 +65,6 @@ export type LookingMessages = {
   isNew: string;
   /** RestOptions under a finger, once one option is shown. */
   tapAgainToKeep: string;
-  /** Not read by any part: words for sort orders, by ids of your own. */
-  sorts: Readonly<Record<string, string>>;
   /** ⌘ ↵: more like it. */
   moreLikeIt: string;
   /** Added with the parts: a card's and a tile's lines. */
@@ -113,7 +109,6 @@ export const LOOKING_MESSAGES: LookingMessages = {
   allGroups: 'All groups',
   // Cut, never rounded up: it does not say there are more than there are.
   count: (count) => (count < 1e5 ? `${Math.trunc(count)}`.replace(/\B(?=(\d{3})+$)/g, ',') : count < 1e6 ? `${Math.floor(count / 1e3)}k` : `${Math.floor(count / 1e5) / 10}M`),
-  notDrawn: 'Not drawn on this device',
   restHint: 'Rest on one to see it. Press to keep it.',
   tapHint: 'Tap one to see it. Tap it again to keep it.',
   kept: (name) => `Kept ${name}`,
@@ -126,7 +121,6 @@ export const LOOKING_MESSAGES: LookingMessages = {
   shareBefore: (percent) => `${percent}% before`,
   isNew: 'New',
   tapAgainToKeep: 'Tap again to keep',
-  sorts: {},
   moreLikeIt: 'More like it',
   open: 'Open',
   rename: 'Rename',

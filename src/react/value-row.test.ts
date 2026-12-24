@@ -509,3 +509,21 @@ test('Custom: K in a row that is off makes no key, nor where the control answere
   assert.equal((await pressK(h('button', null, 'Own'), { disabled: 'Locked' })).keys, 0);
   assert.equal((await pressK(h('button', { onKeyDown: (event: { preventDefault(): void }) => event.preventDefault() }, 'Own'))).keys, 0);
 });
+
+test('under a finger, where a tap opens the Dial, an error or the reason it is off is written on the row', () => {
+  const at = (more: Partial<ValueRowProps>) => {
+    const t = mountTree(h('div', { 'data-density': 'touch' }, h(ValueRow, base(more))));
+    const row = t.q('.pu-value-row');
+    assert.ok(row.hasAttribute('data-dial'), 'the one-line form');
+    return { why: row.querySelector('.pu-value-row__head > .pu-value-row__why'), state: row.getAttribute('data-state'), row };
+  };
+  const wrong = at({ error: 'Longer than the scene' });
+  assert.deepEqual([wrong.why?.textContent, wrong.state], ['Longer than the scene', 'error']);
+  assert.equal(wrong.why?.getAttribute('aria-hidden'), 'true', 'a reader has it from the value’s description, once');
+  const described = wrong.row.querySelector('.pu-value-row__readout')!.getAttribute('aria-describedby')!;
+  assert.match(dom.document.getElementById(described)!.textContent!, /Longer than the scene\./);
+  const off = at({ disabled: 'Choose a light first' });
+  assert.deepEqual([off.why?.textContent, off.state], ['Choose a light first', 'disabled']);
+  assert.equal(at({ disabled: true }).why, null, 'nothing is said of a row that is off without a reason');
+  assert.equal(at({}).why, null);
+});
