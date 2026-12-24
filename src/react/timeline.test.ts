@@ -1722,3 +1722,27 @@ test('the sign that opens a row is a fingerâ€™s target of its own, from the rowâ
   assert.deepEqual(['display', 'width', 'height'].map((side) => value('.pu-timeline__twist::before', side)), ['var(--pu-touch-only)', 'var(--pu-target)', 'var(--pu-target)']);
   assert.deepEqual(['width', 'height'].map((side) => value('.pu-timeline__twist', side)), ['20px', '20px']);
 });
+
+test('a folded row draws one mark for a moment, however many of its keys stand there; every one of them still goes with its bar and is there when it is unfolded', async () => {
+  const track = (i: number, times: readonly number[]): TrackRow => ({ kind: 'track', id: `t${i}`, name: `Track ${i}`, depth: 1, keys: times.map((t, n) => ({ id: `t${i}k${n}`, t, v: n, ease: 'out' })) });
+  const many: TimelineRow[] = [{ kind: 'bar', id: 'one', name: 'One', from: 0.5, to: 2.5, open: false }, ...Array.from({ length: 20 }, (_, i) => track(i, i === 7 ? [2, 0.5, 1] : [0.5, 2])), { kind: 'group', id: 'all', name: 'All', open: false }, track(20, [1, 3]), track(21, [3, 1])];
+  function App() {
+    const [rows, setRows] = useState<readonly TimelineRow[]>(many);
+    // An application whose keys go with their bar.
+    const put = ({ row, from, to }: BarSpan): void => {
+      const by = from - 0.5;
+      setRows(many.map((r) => (r.id === row && r.kind === 'bar' ? { ...r, from, to } : r.kind === 'track' && r.keys.length && Number(r.id.slice(1)) < 20 ? { ...r, keys: r.keys.map((k) => ({ ...k, t: k.t + by })) } : r)));
+    };
+    const twist = (id: string, open: boolean): void => setRows((now) => now.map((r) => (r.id === id && r.kind !== 'track' ? { ...r, open } : r)));
+    return h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime: () => undefined, rows, snapping: false, onOpen: twist, onBarInput: put, onBarCommit: (c) => put(c.value) });
+  }
+  const m = mount(h(App));
+  const marks = (row: string): number[] => [...m.find(`[data-pu-lane="${row}"]`)!.querySelectorAll<HTMLElement>('.pu-timeline__dot')].map((el) => Number(/\* ([\d.]+)\)/.exec(el.style.left)![1])).sort((a, b) => a - b);
+  assert.deepEqual([marks('one'), marks('all')], [[0.5, 1, 2], [1, 3]]);
+  await drag(m.find('[data-pu-bar="one"]')!, xAt(1), xAt(1.5));
+  assert.deepEqual(marks('one'), [1, 1.5, 2.5]);
+  await act(async () => m.find<HTMLElement>('[data-pu-twist="one"]')!.click());
+  assert.equal(marks('one').length, 0);
+  assert.equal(new Set(m.all('[data-pu-key]').map((el) => el.getAttribute('data-pu-key'))).size, 41, 'each key a key again');
+  assert.equal(keyEl(m, 't13k0').getAttribute('data-t'), '1');
+});

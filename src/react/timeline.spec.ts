@@ -29,6 +29,7 @@ export const SPEC: Spec = {
     { part: 'Rows', measure: 'look bars: a bar’s row 24 px, a track’s 20; blocks 32 and 24; dope 20 and 16. Straight (radius 0), a hairline over each: the ink at 4% inside one bar’s rows, the line colour where a new bar begins', note: 'Touch: 44 px every row' },
     { part: 'Name cell', measure: 'Indent 14 px a level; the twist a 20 × 20 target (a 12 px chevron turning 90° in 200 ms); the row’s icon in an 18 × 18 well tinted 16% with its hue; the name 12 px (a bar’s weight 500 in ink 1, a group’s 600, a track’s 11 px in ink 2); a track shows its value at the playhead (11 px tabular, ink 3) and its diamond (Keyframe, 20 × 20)', note: 'Touch: neither the value nor the diamond stands in the column' },
     { part: 'Lane', measure: 'As wide as the room times the zoom, with 12 px kept at each end before 0 and after the length' },
+    { part: 'Folded row', measure: 'At its foot a 4 px diamond at 80% for each moment that has a key beneath it, one however many keys stand there; not pressable' },
     { part: 'Marquee', measure: 'The accent at 10% with an even 1 px ring of the accent line, radius 3' },
     { part: 'Snap guide', measure: 'A 1 px line in the accent through the lanes while a drag holds to something' },
     { part: 'Folded', measure: 'The head alone (40 px); `strip` (a FoldStrip of the whole length by default) takes the end column where snapping and zoom were; Fold stays at the far right', note: 'Touch: no strip here, since the transport has its own' },
