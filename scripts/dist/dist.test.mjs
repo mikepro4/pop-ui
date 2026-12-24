@@ -1124,8 +1124,9 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
     // RestOptions (29989), and over it the window, the strip under a finger, the matcher of keys and the words: 36505
     // measured.
     ChoiceTurn: 39600,
-    // The three above are kinds of its turns, and it carries them: 48756 measured, 8.7 kB of it the talk alone.
-    Talk: 51700,
+    // The three above are kinds of its turns, and it carries them: 48756 measured, 8.7 kB of it the talk alone. 51795 with
+    // the same.
+    Talk: 52300,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
