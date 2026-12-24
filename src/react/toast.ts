@@ -52,7 +52,7 @@ import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { guardHeldKey, guardPlace, guardSecondPress, IN_FLIGHT_MS, LIFTED_MS, pressOnce } from './second-press.ts';
 import { lessMotion, scopeAt } from './sheet.ts';
 import { Spinner } from './spinner.ts';
-import { layersSeen, standClear } from './toast-place.ts';
+import { layersSeen, stackUp, standClear } from './toast-place.ts';
 import { toastStack, type ToastLine, type Toasts, type ToastStack, type ToastTone } from './toast-stack.ts';
 import { TIP_CLEARS, Tooltip } from './tooltip.ts';
 import { keepTyped } from './typing.ts';
@@ -67,6 +67,12 @@ export type ToasterProps = {
   children?: ReactNode;
   /** Pixels above the window's foot to keep clear (a dock, a tab bar). */
   bottom?: number;
+  /** Draft, and may still change. Pixels at the window's end side to keep clear (the right; the left in a right-to-left page):
+   *  a panel that is open there. The toasts stand in the middle of what is left. */
+  end?: number;
+  /** Draft, and may still change. 2: where the toasts have little room (a phone), a title, and the text under it, may each take
+   *  a second line before it is cut. Default 1. */
+  lines?: 1 | 2;
   /** Names the region. Default messages.overlays.notifications. */
   label?: string;
 };
@@ -105,7 +111,7 @@ export function useToast(): Toasts {
  * draw yourself does not: under a modal surface the rest of the page is inert, so a press on it lands on the scrim.
  */
 export function Toaster(props: ToasterProps): JSX.Element {
-  const { children, bottom = 0, label } = props;
+  const { children, bottom = 0, end = 0, lines = 1, label } = props;
   const home = useRef<HTMLSpanElement | null>(null);
   const [{ stack, toasts }] = useState(() => {
     const doc = (): Document => home.current?.ownerDocument ?? document;
@@ -121,15 +127,15 @@ export function Toaster(props: ToasterProps): JSX.Element {
     { value: toasts },
     children,
     createElement('span', { ref: home, hidden: true, 'data-pu-toaster-home': '' }),
-    createElement(ToastRegion, { stack, home, bottom, label }),
+    createElement(ToastRegion, { stack, home, bottom, end, most: lines, label }),
   );
 }
 
 const modalsIn = (doc: Document): HTMLElement[] => layersIn(doc).flatMap(({ surface, modal }) => (modal ? [surface] : []));
 
-type RegionProps = { stack: ToastStack; home: RefObject<HTMLSpanElement | null>; bottom: number; label: string | undefined };
+type RegionProps = { stack: ToastStack; home: RefObject<HTMLSpanElement | null>; bottom: number; end: number; most: 1 | 2; label: string | undefined };
 
-function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element | null {
+function ToastRegion({ stack, home, bottom, end, most, label }: RegionProps): JSX.Element | null {
   const version = useSyncExternalStore(stack.subscribe, stack.version, stack.version);
   const lines = stack.lines();
   const words = useOverlaysMessages();
@@ -229,9 +235,20 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
 
   // ----------------------------------------------------------------------------------------------- where they stand
   const place = (): void => {
-    if (region.current && list.current && !stack.held() && standClear(region.current, list.current)) stack.moved();
+    if (!region.current || !list.current || stack.held()) return;
+    stackUp(region.current, list.current, (el) => {
+      const line = lineAt(el);
+      if (line) line.moved = Date.now();
+    });
+    if (standClear(region.current, list.current)) stack.moved();
   };
-  useBrowserLayoutEffect(place, [version, bottom]);
+  // A panel that opens or closes beside them moves them all.
+  const stood = useRef(end);
+  useBrowserLayoutEffect(() => {
+    if (stood.current !== end) stack.moved();
+    stood.current = end;
+  }, [end, stack]);
+  useBrowserLayoutEffect(place, [version, bottom, end, most]);
   useBrowserLayoutEffect(() => {
     const el = region.current;
     const view = el?.ownerDocument.defaultView;
@@ -367,7 +384,8 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
         'aria-keyshortcuts': 'F6',
         [OVER_LAYERS]: '',
         tabIndex: -1,
-        style: { '--pu-toast-foot': `${bottom}px` },
+        'data-lines': most === 2 ? 2 : undefined,
+        style: { '--pu-toast-foot': `${bottom}px`, ...(end ? { '--pu-toast-end': `${end}px` } : {}) },
         ...scopeAt(home.current),
         ...pointers,
         ...keyboard,
@@ -406,6 +424,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
   // Its undo undid nothing: why, in its place.
   const why = answer === 'later' ? words.undoLater : answer === 'never' ? words.notUndone : undefined;
   const { title, tone = 'neutral', loading = false } = why === undefined ? options : { title: why, tone: 'warning' as const };
+  const more = (why === undefined && options.text) || undefined;
   const id = `${useId()}-line`;
   const platform = useKeyPlatform();
   const item = useRef<HTMLLIElement | null>(null);
@@ -414,7 +433,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
 
   // Said once it has stood for a moment, so that a reader has met the line before its words come into it, and a rush of
   // lines is heard as the few that stay.
-  const now = `${said} ${title}`;
+  const now = `${said} ${title}${more ?? ''}`;
   const [heard, setHeard] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setHeard(now), said > 1 ? AGAIN_MS : HEARD_MS);
@@ -425,7 +444,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
   const [cut, setCut] = useState(false);
   const [whole, setWhole] = useState(false);
   const look = (): boolean => {
-    const short = Boolean(text.current && text.current.scrollWidth > text.current.clientWidth);
+    const short = [text.current, ...(text.current?.children ?? [])].some((el) => el && (el.scrollWidth > el.clientWidth || (el !== text.current && el.scrollHeight > el.clientHeight + 1)));
     setCut(short);
     return short;
   };
@@ -500,6 +519,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
       'data-tone': tone,
       'data-state': closed ? 'closed' : 'open',
       'data-loading': loading || undefined,
+      'data-text': more === undefined ? undefined : '',
       [TIP_CLEARS]: '',
       'data-late': late || undefined,
       inert: (closed && !late) || undefined,
@@ -514,6 +534,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
       Tooltip,
       {
         label: title,
+        ...(more === undefined ? {} : { more }),
         kind: 'label',
         ...(cut ? (whole ? { open: true } : {}) : { open: false }),
         children: createElement(
@@ -532,6 +553,7 @@ function ToastItem({ line, said, place, closed, late, keyed, words, stack, undo,
             onContextMenu: undefined,
           },
           createElement('span', { 'aria-hidden': heard === now ? undefined : true }, title),
+          more === undefined ? null : createElement('span', { className: 'pu-toast__text', dir: 'auto', 'aria-hidden': heard === now ? undefined : true }, more),
         ),
       },
     ),

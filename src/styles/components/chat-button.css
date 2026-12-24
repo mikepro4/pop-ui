@@ -1,7 +1,8 @@
 /*
  * ChatButton: a true circle that opens a chat, in the page's corner. Where it stands is for whoever draws it.
  *
- *   rest       the panel's ground, the icon in the first ink; it is lifted by its shadow alone, with no line of light
+ *   rest       a ground of its own, a step over what floats, so that it is seen on a panel of either theme; the icon in the
+ *              first ink; lifted by its shadow alone, with no line of light
  *   hover      the ground one step up
  *   pressed    gives twice as far as a square button does, since on a circle less is seen of it
  *   focus      the accent's ring inside the circle
@@ -13,7 +14,7 @@
 
 @layer pop-ui.components {
   .pu-chatbutton {
-    --pu-chatbutton-ground: var(--pu-ground-panel);
+    --pu-chatbutton-ground: color-mix(in srgb, var(--pu-ink-1) 12%, var(--pu-ground-raised));
     --pu-press-scale: calc(1 - 2 * var(--pu-scope-press-give) * var(--pu-motion));
     position: relative;
     display: grid;
@@ -41,7 +42,7 @@
   }
 
   .pu-chatbutton:hover {
-    --pu-chatbutton-ground: color-mix(in srgb, var(--pu-ink-1) 8%, var(--pu-ground-panel));
+    --pu-chatbutton-ground: color-mix(in srgb, var(--pu-ink-1) 18%, var(--pu-ground-raised));
   }
 
   .pu-chatbutton:active {

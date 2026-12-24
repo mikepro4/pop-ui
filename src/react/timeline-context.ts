@@ -165,8 +165,8 @@ export type TimelineLanes = {
   listen(heard: () => void): () => void;
   /**
    * The width a part in the rows' place keeps for itself at the start of the lanes (a list docked there). They keep
-   * their scale and show that much less, and what is in view stays where it was on the screen: only the playhead, when
-   * the part would cover it, comes out beside it.
+   * their scale and show that much less, and what is in view stays where it was on the screen. Two things come out
+   * beside the part, which would cover them: the beginning, where the lanes stood at it, and the playhead.
    */
   dock(width: number): void;
 };
