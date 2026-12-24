@@ -468,6 +468,7 @@ From 0.1.0, what asks something of your code:
 - `units` of `NumberPadProps` (`Dial.Pad`, React entry) is gone: leave it out. It did nothing, since the pad has no key for a unit. `units` of `Dial` and `ValueRow` are as they were.
 - `EaseMessages` has two new words, `foldedCurves` and `houseShelf`: a whole set typed as `EaseMessages` must add them (`MessagesProvider` takes a partial one).
 - A `Player` of your own (`./time`) needs `setRange`; `push` and `record` of a `History` of your own give back the step's undo; and a `switch` over every `TimelineTarget` needs `marker`.
+- After `v0.2.0-rc.9`: if POP UI's styles load before yours and a layer of yours called `reset`, `theme` or `base` restyles POP UI, move those rules to a layer named after `pop-ui`, or outside any. Those three are then also ordered among themselves, as `reset`, `theme`, `base`: a page that writes `base` and then `theme` had `theme` win before, and now has `base`. Declare your own order in a stylesheet that loads first.
 
 What a part does otherwise than in 0.1.0 with nothing asked is under Changed.
 
