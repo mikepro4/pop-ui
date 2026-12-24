@@ -208,6 +208,14 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineSha
     },
     h('span', { className: 'pu-timeline__label' }, group.name),
     h('span', { id: about, hidden: true }, `${tl.words.layersIn(count)}, ${tl.words.span(seconds(from), seconds(to))}`),
+    // Folded, a tick where each of its layers comes, at its head; its keys at its foot.
+    open || !bars.length
+      ? null
+      : h(
+          'span',
+          { className: 'pu-timeline__members', 'aria-hidden': true },
+          [...new Set(bars.map((bar) => bar.from))].map((t) => h('span', { key: t, className: 'pu-timeline__member', style: { left: `calc(var(--pu-timeline-pps) * ${t - from})` } as CSSProperties })),
+        ),
     open || !times.length
       ? null
       : h(

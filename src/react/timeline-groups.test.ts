@@ -112,7 +112,11 @@ test('130 layers stand in five rows, each saying how many it holds; one unfolds 
   const { m, log } = scene();
   assert.deepEqual(names(m), ['g0, 26 layers', 'g1, 26 layers', 'g2, 26 layers', 'g3, 26 layers', 'g4, 26 layers']);
   assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-rowcount'), '5');
+  // A tick for every moment that one of its layers comes at, while it is folded.
+  const ticks = (id: string): number => groupEl(m, id).querySelectorAll('.pu-timeline__member').length;
+  assert.equal(ticks('g1'), 1);
   await act(async () => twist(m, 'g1').click());
+  assert.equal(ticks('g1'), 0);
   assert.deepEqual(names(m).slice(0, 4), ['g0, 26 layers', 'g1, 26 layers', 'l26', 'l27']);
   assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-rowcount'), '31');
   assert.deepEqual(log.open, [['g1', true]]);
