@@ -43,6 +43,7 @@ import { useTimelineWords } from './timeline-messages.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { peekTeller } from './peek.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
   arriveSlowly,
@@ -1123,33 +1124,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     liftOff.current = guardLift(view, { inside: () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null });
   };
   /** Tells onPeek where the peek line stands: a moment with the next frame (the last of those between), its going at once. */
-  const peekTold = useRef<{ told: number | null; next: number; stop: (() => void) | null }>({ told: null, next: 0, stop: null });
-  const tellPeek = (t: number | null): void => {
-    const p = peekTold.current;
-    const tell = (to: number | null): void => {
-      if (to === p.told) return;
-      p.told = to;
-      latest.current.onPeek?.(to);
-    };
-    if (t === null) {
-      p.stop?.();
-      p.stop = null;
-      tell(null);
-      return;
-    }
-    p.next = t;
-    const view = root.current?.ownerDocument.defaultView;
-    if (p.stop || !view || !latest.current.onPeek) return;
-    const id = view.requestAnimationFrame(() => {
-      p.stop = null;
-      tell(p.next);
-    });
-    p.stop = () => view.cancelAnimationFrame(id);
-  };
+  const [tellPeek] = useState(() => peekTeller(() => latest.current.onPeek));
   /** The peek line and its time at a moment, or hidden (null): data-peek on the root, their place on each of them. */
   const showPeek = (t: number | null): void => {
-    tellPeek(t);
     const r = root.current;
+    tellPeek(r?.ownerDocument.defaultView, t);
     if (!r) return;
     r.toggleAttribute('data-peek', t !== null);
     if (t === null) return;

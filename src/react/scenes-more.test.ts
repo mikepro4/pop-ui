@@ -1,7 +1,7 @@
 // What a reviewer's own breakages of the film's strip found that no other test noticed: near a side of the view, what a
 // step, a carry and Find leave behind, what is chosen and where the keys then are, a store that says no, a scene brought
 // back by undo, and a map while a hand has it.
-import { dom, key, pointer } from './dom.test-helper.ts';
+import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { openFilm, type FilmApp } from './scenes.test-helper.ts';
@@ -152,4 +152,32 @@ test('another scene opened, the keys are on it and no longer where ⇧ and the a
   app.change({ open: 'scene-20', time: 0 });
   await app.key('ArrowRight');
   assert.equal(app.told.at(-1), 'open scene-21');
+});
+
+test('onPeek tells the moment of the film under a resting mouse, in a Timeline and alone: once a frame, null as a press begins, as it leaves and as it is folded; no finger has one', async () => {
+  for (const alone of [false, true]) {
+    const told: (number | null)[] = [];
+    const rows: (number | null)[] = [];
+    const app = openFilm({ open: 'scene-3', alone, view: { onPeek: (t) => void told.push(t === null ? t : Math.round(t * 1000) / 1000) }, timeline: { onPeek: (t) => void rows.push(t) } });
+    const rest = (on: Element, x: number, pointerType = 'mouse'): void => void on.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, buttons: 0, clientX: x, clientY: 4 }));
+    const startOf = (n: number): number => FILM.slice(0, n - 1).reduce((sum, scene) => sum + scene.seconds, 0);
+    const middleOf = (n: number): number => Math.round((startOf(n) + FILM[n - 1]!.seconds / 2) * 1000) / 1000;
+    rest(ruler(app), app.at(2).middle);
+    rest(app.tile(5), app.at(5).middle);
+    assert.deepEqual(told, [], 'with the frame');
+    await frame();
+    assert.deepEqual(told, [middleOf(5)], 'the last of them, in seconds of the film');
+    await act(async () => pointer(app.tile(5), 'pointerdown', app.at(5).middle));
+    assert.deepEqual(told.splice(0), [middleOf(5), null]);
+    await act(async () => pointer(app.tile(5), 'pointerup', app.at(5).middle));
+    rest(app.tile(5), app.at(5).middle, 'touch');
+    await frame();
+    assert.deepEqual(told, []);
+    rest(ruler(app), app.at(2).middle);
+    await frame();
+    if (alone) cleanup();
+    else await press(app, 'Fold the timeline');
+    assert.deepEqual([told, rows], [[middleOf(2), null], []]);
+    cleanup();
+  }
 });

@@ -155,6 +155,12 @@ export type ScenesViewProps = {
   menu?(scene: Scene, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
   /** The live moment of a scrub, in seconds of the film: in a Timeline too, whose own is the open scene's. */
   onTimeInput?(seconds: number): void;
+  /**
+   * The moment under a mouse that rests on the ruler or the strip, in seconds of the film: at most once a frame, and only as
+   * it changes; null at once as it leaves or a press begins, and as the timeline is folded. It draws nothing by itself. In a
+   * Timeline too: its own \`onPeek\` is of the rows, which this stands in place of.
+   */
+  onPeek?(seconds: number | null): void;
   /** Outside a Timeline: the moment, in seconds of the film; what moves it; its frames a second (30); a player's clock. */
   time?: number;
   onTime?(seconds: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
@@ -320,6 +326,7 @@ type Lasting = {
   contract: [
     'Every scene is as wide as it lasts and never narrower than `least` (24 px; 44 under the touch scope): placeScenes finds the pixels a second at which the widened scenes and the rest together fill the room, and where even the least of each is too wide the strip scrolls. When nothing is widened a moment’s place is exactly its time times the pixels a second.',
     'The film’s ruler and the playhead are read through each scene’s own scale (filmX, filmT), so a widened scene keeps its true time where time is read; the Timeline’s length and time stay the open scene’s, and the flag says the film’s moment.',
+    'onPeek tells the moment under a mouse that rests on the ruler or the strip, in seconds of the film: at most once a frame and only as it changes; null at once as it leaves, a press begins or the timeline is folded. It draws nothing by itself, and a finger has none.',
     'A press on a tile opens its scene (onOpen) and leaves the strip where it is; ⇧ Click chooses every scene up to it and ⌘ Click adds or takes one (onSelect), and the side says how many and how long. A scrub on the film’s ruler crosses scenes, told by onTimeInput in seconds of the film; on release the scene it stops in is opened first, then the Timeline’s onTime gives the moment in that scene, on a frame.',
     'An act pressed fits it to the view: the zoom that makes its scenes fill the lanes, its first scene at the start; a zoom is never history. Acts change nothing that plays: they are how a long film is held.',
     'With overlap, each `join` is a stretch where the next scene is already there: the strip, its ruler, the map and every moment told are those of the film as it plays, shorter by every one of them. A `join` counts for at most half the shorter of its two scenes, as on a TransitionLane’s chip, and a scene’s end stops at twice its transition. Without it the scenes stand one after the other, and a `join` only keeps a scene from being made too short.',
