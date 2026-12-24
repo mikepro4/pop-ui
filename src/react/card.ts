@@ -74,6 +74,13 @@ export function Card(props: CardProps): JSX.Element {
   const id = useId();
   const article = useRef<HTMLElement | null>(null);
   const nameEl = useRef<HTMLSpanElement | null>(null);
+  const factsEl = useRef<HTMLSpanElement | null>(null);
+  /** Which of its lines had no room as the card was last come to: the tooltip says that one whole. */
+  const [cut, setCut] = useState({ name: false, facts: false });
+  const look = (): void => {
+    const short = ({ current: el }: { current: HTMLElement | null }): boolean => Boolean(el && el.scrollWidth > el.clientWidth);
+    setCut({ name: short(nameEl), facts: short(factsEl) });
+  };
   const touch = useTouchScope(() => article.current);
   const [on, setOn] = useState({ hover: false, focus: false, tapped: false });
   const off = disabled !== false;
@@ -133,7 +140,11 @@ export function Card(props: CardProps): JSX.Element {
       },
       onKeyDown,
       onKeyUp: keepPressKeys,
-      onFocus: () => setOn((now) => ({ ...now, focus: true })),
+      onPointerEnter: look,
+      onFocus: () => {
+        look();
+        setOn((now) => ({ ...now, focus: true }));
+      },
       onBlur: () => setOn((now) => ({ ...now, focus: false })),
     },
     { selected, live },
@@ -175,12 +186,14 @@ export function Card(props: CardProps): JSX.Element {
       loading ? createElement('span', { className: 'pu-card__line pu-skeleton', 'aria-hidden': true }) : null,
       loading ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
       createElement('span', { ref: nameEl, id: nameId, className: 'pu-card__name', hidden: loading || undefined }, name),
-      facts ? createElement('span', { id: factsId, className: 'pu-card__facts', hidden: loading || undefined }, facts) : null,
+      facts ? createElement('span', { ref: factsEl, id: factsId, className: 'pu-card__facts', hidden: loading || undefined }, facts) : null,
     ),
     createElement('div', { className: 'pu-card__actions' }, more),
   );
 
-  const tip = off && reason ? createElement(Tooltip, { label: reason, kind: 'label', children: press }) : createElement(Tooltip, { label: name, ...(facts ? { more: facts } : {}), kind: 'label', children: press });
+  // The name, where it is cut, with the facts; the facts alone where only they are.
+  const whole = cut.name || !facts ? { label: name, ...(facts ? { more: facts } : {}) } : { label: facts };
+  const tip = off && reason ? createElement(Tooltip, { label: reason, kind: 'label', children: press }) : createElement(Tooltip, { ...whole, kind: 'label', ...(cut.name || cut.facts ? {} : { open: false }), children: press });
 
   return createElement(
     'article',

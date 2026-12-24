@@ -924,10 +924,11 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it. Confirm is
   // 32581 and useConfirm, which holds it, 33008: what a key pressed in what they hold may do, a change of its own, takes
   // nearly all the room they had, so both have 3 per cent more.
-  // The Toaster is 36929 with a press caught as a toast's time runs out, and stopped to its end just after.
+  // The Toaster is 36929 with a press caught as a toast's time runs out, and stopped to its end just after; 37349
+  // with a text under the title and toasts of more than one height.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 37300, Badge: 1450, EmptyState: 820 };
+  const ceilings = { Dialog: 33300, Confirm: 35300, useConfirm: 35750, Toaster: 37700, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1127,8 +1128,9 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
     // on its way to Stop followed to its end: 11871.
     Steps: 12100,
     // Its button; the tooltip of a title that is cut, and its menu: 30807 measured, 2.7 kB of it JobRows alone.
-    // With one answer to a finger held still, and keys that end at a button: 32003.
-    JobRows: 33700,
+    // With one answer to a finger held still, and keys that end at a button: 32003. With a press followed to
+    // its end wherever it is let go: 33643.
+    JobRows: 33800,
     // RestOptions (29989), and over it the window, the strip under a finger, the matcher of keys and the words: 36505
     // measured.
     ChoiceTurn: 39600,

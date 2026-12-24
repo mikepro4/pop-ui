@@ -10,7 +10,8 @@
  *   loading    a whole ring in place of the icon
  *   touch      48 px tall, its buttons 44 and 8 px apart, 8 px over what stands at the foot
  *
- * Every one has the same height, so its place is a count of lines, and a move never lays the page out again.
+ * Every one has the same height, so its place is a count of lines, and a move never lays the page out again. Where one has a
+ * text under its title, or may take two lines, each is as tall as it is, and the Toaster writes how far it stands.
  */
 
 @layer pop-ui.components {
@@ -18,13 +19,14 @@
     /* Written by the Toaster: what the application keeps at the foot, how far the stack is raised over what is being
        worked on, how many there are. */
     --pu-toast-foot: 0px;
+    --pu-toast-end: 0px;
     --pu-toast-lift: 0px;
     --pu-toasts: 1;
 
     position: fixed;
-    right: 0;
     bottom: calc(var(--pu-toast-foot) + var(--pu-safe-bottom) + var(--pu-toast-above));
-    left: 0;
+    /* What is open at the end side; some room is left them, whatever it takes. */
+    inset-inline: 0 max(0px, min(var(--pu-toast-end), 100% - 240px));
     z-index: var(--pu-z-toast);
     height: 0;
     /* Read as the highest it may be raised. */
@@ -37,7 +39,8 @@
     right: 0;
     bottom: 0;
     left: 0;
-    height: calc(var(--pu-toasts) * (var(--pu-toast-h) + var(--pu-toast-gap)) - var(--pu-toast-gap));
+    --pu-toasts-tall: calc(var(--pu-toasts) * (var(--pu-toast-h) + var(--pu-toast-gap)) - var(--pu-toast-gap));
+    height: var(--pu-toasts-tall);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -49,7 +52,8 @@
     /* Written on it: how many stand under it, and how far a finger has pulled it. Where it stands is worked out of both. */
     --pu-toast-place: 0;
     --pu-toast-pull: 0px;
-    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)));
+    --pu-toast-under: calc(var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)));
+    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-under));
     --pu-button-h: var(--pu-toast-act);
     --pu-iconbutton: var(--pu-toast-act);
 
@@ -147,6 +151,53 @@
     text-align: match-parent;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* A text under it: two lines, each cut at its own end. */
+  .pu-toast[data-text] {
+    height: auto;
+    min-height: var(--pu-toast-h);
+  }
+
+  .pu-toast[data-text] > .pu-toast__line {
+    display: grid;
+    gap: 1px;
+    padding-block: 7px;
+  }
+
+  .pu-toast[data-text] > .pu-toast__line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-toast__text {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  /* With little room, two lines of each. */
+  .pu-toasts[data-lines] {
+    container: pu-toasts / inline-size;
+  }
+
+  @container pu-toasts (max-width: 512px) {
+    .pu-toasts[data-lines] .pu-toast {
+      height: auto;
+      min-height: var(--pu-toast-h);
+    }
+
+    .pu-toasts[data-lines] .pu-toast__line {
+      padding-block: 7px;
+      white-space: normal;
+    }
+
+    .pu-toasts[data-lines] .pu-toast__line > span {
+      display: -webkit-box;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
   }
 
   .pu-toast__line + * {

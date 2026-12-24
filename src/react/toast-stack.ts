@@ -17,6 +17,8 @@ export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 export type ToastOptions = {
   /** What happened, in a few words: "Layer deleted". One line. */
   title: string;
+  /** Draft, and may still change. A second, quieter line under it: what follows from it, or where to find it. Said with it. */
+  text?: string;
   tone?: ToastTone;
   /** ms. Default 5000, or 8000 with an action or undo, and for a failure. 0 stays until closed. */
   duration?: number;
@@ -112,7 +114,7 @@ const isPromise = (answer: unknown): answer is PromiseLike<unknown> => typeof (a
 
 /** Whether `b` says again what `a` says: the same act, or the same words with nothing to press. */
 const again = (a: ToastOptions, b: ToastOptions): boolean =>
-  b.undo ? a.undo === b.undo : !a.undo && !a.action && !b.action && a.id === undefined && a.title === b.title && a.tone === b.tone && !a.loading === !b.loading;
+  b.undo ? a.undo === b.undo : !a.undo && !a.action && !b.action && a.id === undefined && a.title === b.title && a.text === b.text && a.tone === b.tone && !a.loading === !b.loading;
 
 /** Whether a press meant for `a` would do something else on `b`, or put away what nobody has read yet: how its work ended. */
 const another = (a: ToastOptions, b: ToastOptions): boolean => a.undo !== b.undo || a.action?.label !== b.action?.label || a.tone !== b.tone || !a.loading !== !b.loading;

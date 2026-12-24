@@ -11,6 +11,9 @@ export type LiveBlock = { kind: 'live'; id: 'steps' | 'typing' | 'keys'; text: s
 export type ContractSection = { id: string; title: string; says: string; more?: readonly { slug: string; name: string }[]; blocks: readonly (Block | LiveBlock)[] };
 export type Contracts = { address: string; name: string; lead: string; sections: readonly ContractSection[] };
 
+/** The rule its example follows. */
+export const ONE_HISTORY = 'Make one history, above everything that changes a value, and hand it down. With one in each row every one of them answers ⌘ Z, and changes are taken back out of order.';
+
 /** The example of a value and its undo. It is run as it stands, with two rows (books.test.ts). */
 export const STEP = `import { ValueRow } from '${PACKAGE}/draft';
 import { useHistory, type History } from '${PACKAGE}/react';
@@ -76,7 +79,7 @@ export function contractsOf(setup: Setup): Contracts {
           {
             kind: 'list',
             items: [
-              'Make one history, above everything that changes a value, and hand it down. With one in each row every one of them answers ⌘ Z, and changes are taken back out of order.',
+              ONE_HISTORY,
               'Give a part a `key` that names the thing it edits. Two layers may have the same size: without a key, one field would go on from the other.',
               `A part draws the value you give it. If your store takes a commit later than the next frame, put \`HoldCommits\` round the parts: until your answer comes, and for ${HOLD_MOST} ms at most, they go on from what they committed.`,
               'Return `false` from `onCommit` when you do not take the commit. The part goes back at once.',

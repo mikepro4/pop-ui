@@ -582,6 +582,116 @@
     --pu-key-tile-type: 13px;
   }
 
+  /*
+   * What gives POP UI to an agent. The prompt stands in words with its press beside it: one ink, the largest thing to press
+   * on the page. "Copied" comes in the place of its own words, and the press keeps its size.
+   */
+  .doc-prompt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 20px 32px;
+    padding: 20px 20px 20px 24px;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .doc-prompt p {
+    max-width: 44em;
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  .doc-prompt .doc-prompt__copy {
+    min-height: 48px;
+    padding: 0 24px;
+    border-radius: 14px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ink-1);
+    color: var(--pu-ground);
+    font-size: 16px;
+    font-weight: 500;
+    text-align: center;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .doc-prompt .doc-prompt__copy:hover {
+    background: color-mix(in oklab, var(--pu-ink-1) 86%, var(--pu-ground));
+    text-decoration: none;
+  }
+
+  .doc-prompt .doc-prompt__copy:focus-visible {
+    border-radius: 14px;
+  }
+
+  .doc-prompt .doc-prompt__copy[data-said]::after {
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .doc-with__keep {
+    display: grid;
+    gap: 8px;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+  }
+
+  .doc-agents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    font-size: 15px;
+  }
+
+  .doc-agents .doc-copy {
+    color: var(--pu-ink-1);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .doc-agents__was {
+    margin-left: 6px;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+  }
+
+  /* The press stands in the code's own corner; the code goes under it sideways, never beneath its words. */
+  .doc-copied {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .doc-copied .doc-code {
+    background: none;
+    box-shadow: none;
+  }
+
+  .doc-copied > .doc-copy {
+    min-width: 52px;
+    margin: 0 18px 0 8px;
+    font-size: 14px;
+    font-weight: 500;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* With no script nothing is copied by a press: the words are there to be chosen by hand. */
+  @media (scripting: none) {
+    .doc-prompt__copy,
+    .doc-copied > .doc-copy {
+      display: none;
+    }
+  }
+
   .doc-names {
     display: flex;
     flex-wrap: wrap;
@@ -766,11 +876,33 @@
       padding-top: 6px;
     }
 
+    .doc-prompt {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 16px;
+    }
+
+    .doc-agents {
+      gap: 0 24px;
+    }
+
+    .doc-agents .doc-copy,
+    .doc-copied > .doc-copy {
+      padding-block: 12px;
+    }
+
+    .doc-agents .doc-copy[data-said]::after,
+    .doc-copied > .doc-copy[data-said]::after {
+      top: 12px;
+    }
+
     .doc-head nav {
       grid-row: 2;
       grid-column: 1 / -1;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
+      /* All five stand in 358 px, a phone's width less its edges. */
+      font-size: 13px;
+      letter-spacing: -0.01em;
       margin-inline: calc(-1 * var(--doc-edge));
       padding-inline: var(--doc-edge);
       overflow-x: auto;

@@ -421,6 +421,17 @@ test('a playhead the docked part would cover comes out beside it; one that was o
   assert.equal(body().scrollLeft, 500);
 });
 
+test('lanes that stood at their beginning stand there still beside what is docked, wherever the playhead is', async () => {
+  open(h(InRows), { time: 2 });
+  await act(async () => log.tl!.lanes.dock(236));
+  assert.equal(body().scrollLeft, 0);
+  assert.equal(screenX(0), 200 + 236 + 12);
+  await act(async () => log.tl!.lanes.dock(300));
+  assert.equal(body().scrollLeft, 0, 'the part grown wider');
+  await act(async () => log.tl!.lanes.dock(0));
+  assert.equal(body().scrollLeft, 0);
+});
+
 test('lanes left with something docked stand at the same moment when another view has stood in their place', async () => {
   const View = Object.assign(() => h('div', { className: 'view' }), { timelinePlace: 'view' as const });
   const Docked = Object.assign(

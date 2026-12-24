@@ -158,6 +158,11 @@
     height: var(--pu-button-h);
   }
 
+  /* No Keep beside it (one press keeps). */
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__find:last-child {
+    grid-column: 1 / -1;
+  }
+
   .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__chips {
     grid-area: chips;
   }

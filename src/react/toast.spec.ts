@@ -17,10 +17,11 @@ export const SPEC: Spec = {
   ],
   purpose: 'One line that says what just happened and goes by itself, with Undo when it can be taken back. Done first, undone if wanted, in place of asking “are you sure?”.',
   anatomy: [
-    { part: 'Region', measure: 'The bottom centre of the window, 24 px above its foot (touch 8), over the `bottom` you give (a dock, a tab bar) and the safe strip; raised clear of a sheet, a menu, a dialog’s buttons and the field being typed in' },
-    { part: 'Toast', measure: 'As wide as its line, at most 480 px and the window less 32; 36 px tall (touch 48); radius 12 (touch 16); the raised ground; the floating shadow; 12 px in at its start, 6 px at its end' },
+    { part: 'Region', measure: 'The bottom centre of the window, 24 px above its foot (touch 8), over the `bottom` you give (a dock, a tab bar) and the safe strip, beside the `end` you give (a panel); raised clear of a sheet, a menu, a dialog’s buttons and the field being typed in' },
+    { part: 'Toast', measure: 'As wide as its line, at most 480 px and the window less 32; 36 px tall (touch 48), with a text as tall as its two lines; radius 12 (touch 16); the raised ground; the floating shadow; 12 px in at its start, 6 px at its end' },
     { part: 'Icon', measure: 'For a tone other than neutral: 14 px in its status colour (the only colour in a toast), 8 px before the words' },
     { part: 'Line', measure: '12 px in ink 1 (touch 15), one line, cut with an ellipsis; a cut one is shown whole in a tooltip while the pointer rests on it, or for 2.4 s on a finger’s hold' },
+    { part: 'Text', measure: 'Where one is given: the small size in ink 3, 1 px under the title, cut likewise' },
     { part: 'Undo', measure: 'A quiet Button with the word Undo (messages.overlays.undo), 8 px after the line; its tooltip shows ⌘ Z while the key is its own. An `action` stands in the same place' },
     { part: 'Close', measure: 'An IconButton of 24 px (touch 44) at the end with its tooltip (Dismiss, Esc)' },
     { part: 'Stack', measure: 'At most three, 8 px apart, the newest nearest the edge; the oldest leaves when a fourth arrives, one that stays until closed last' },
@@ -40,6 +41,8 @@ export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 export type ToastOptions = {
   /** What happened, in a few words: "Layer deleted". One line. */
   title: string;
+  /** Draft, and may still change. A second, quieter line under it: what follows from it, or where to find it. Said with it. */
+  text?: string;
   tone?: ToastTone;
   /** ms. Default 5000, or 8000 with an action or undo, and for a failure. 0 stays until closed. */
   duration?: number;
@@ -76,6 +79,12 @@ export type ToasterProps = {
   children?: ReactNode;
   /** Pixels above the window's foot to keep clear (a dock, a tab bar). */
   bottom?: number;
+  /** Draft, and may still change. Pixels at the window's end side to keep clear (the right; the left in a right-to-left page):
+   *  a panel that is open there. The toasts stand in the middle of what is left. */
+  end?: number;
+  /** Draft, and may still change. 2: where the toasts have little room (a phone), a title, and the text under it, may each take
+   *  a second line before it is cut. Default 1. */
+  lines?: 1 | 2;
   /** Names the region. Default messages.overlays.notifications. */
   label?: string;
 };
@@ -104,12 +113,13 @@ export type OverlaysMessages = {
     'With useHistory give as undo what `push` or `record` gave back, which takes back that very step; history.undo would undo whatever came last.',
     'While its toast shows, ⌘ Z runs the last act’s undo and no step of a history too: the Toaster hears the key first, in the capture phase, and stops it. It leaves the key alone in a field with something of its own to undo, in a dialog opened since, and when later steps stand over that act.',
     'At most three show; a fourth makes the oldest leave. A toast with a shown id replaces it, and the same words said again with nothing to press are one toast.',
-    'One line: the title never wraps; what does not fit is cut with an ellipsis, and still read whole.',
+    'A title is one line and never wraps; what does not fit is cut with an ellipsis, and still read whole. `text` (a draft) is a second, quieter line under it, said with it. With `lines` 2 on the Toaster (a draft) each may take two lines where the toasts have 512 px or less.',
+    '`end` (a draft) keeps the window’s end side clear for a panel that is open there: the toasts stand in the middle of what is left, and are never left less than 240 px.',
     'Status toasts are role status (said politely, after what is being said); a danger toast is role alert. The region is a landmark that F6 reaches, so a keyboard can reach Undo.',
     'The store is the Toaster’s own state, reached through context by useToast: no module-level singleton; two Toasters on one page are two stores. Without a Toaster over it useToast throws in development and shows nothing in production.',
     'A press on a toast is outside no open Dialog, Sheet or popover, and its button works over them. One that comes down on a toast as its time runs out still counts: the toast stands again for it. For 350 ms after it has gone, a press where it stood does nothing.',
     'A notice that you draw yourself is inert under a modal surface as the rest of the page is, and a press on it lands on the scrim: show it with useToast.',
-    'Never: a second line; focus taken as it appears; a menu or a sheet closed by a press on it.',
+    'Never: a third thing to say; focus taken as it appears; a menu or a sheet closed by a press on it.',
   ],
   states: [
     { state: 'rest', shows: 'The toast at its place with its line, Undo and close.' },

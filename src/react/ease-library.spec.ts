@@ -50,6 +50,12 @@ export type EaseLibraryProps = EaseChoices & {
   house?: readonly OwnEase[];
   /** What that shelf is called: the team's name, a short one. Default "House". */
   houseName?: string;
+  /** Draft, and may still change. All holds the \`house\` shelf and the person's \`own\` easings too, before the groups, and so
+   *  what is typed in the find field finds them there. Left out, All is the standard ones alone. */
+  ownInAll?: boolean;
+  /** Draft, and may still change. In the sheet of tiles one press takes an easing, with no first press that shows it and no
+   *  Keep button. (A row takes it at one press anyway.) */
+  tapKeeps?: boolean;
   /** Draws its loading state (skeleton rows) until the consumer's own curves are ready; everything else keeps working. */
   loading?: boolean;
   /** The easing in hand: its row or tile is chosen. */
@@ -193,9 +199,10 @@ export type EaseMessages = {
     'Shelves: All (by group, gentlest first), Starred, Recent (the last 8 picks, newest first), Yours (own, with Keep as… when onSave is given). A shelf with nothing on it says what puts things there. Starred and recent are the library’s own until you pass them.',
     'The easings a team keeps are given as `house`: a shelf of their own before Yours (a chip in the sheet of tiles), called `houseName` (“House”), and there only while it has one. They are used, found and named as your own are, and nothing here renames or deletes them.',
     'Easings of your own are given as `own`, each with its name: they are on the shelf Yours, and wherever one is in hand it is called by that name. In the sheet of tiles they are one more chip, Yours, after the groups.',
+    'With `ownInAll` (a draft) All holds the house shelf and Yours before the groups, so find looks in them too, by their names and by the shelf’s.',
     '`allows` says of an easing whether it may be chosen here. One that may not is on no shelf and among no quick picks, also where it was picked or starred before. One being tried on as it stops being allowed is put back by one onPreview(null), and the keyboard, where a quick pick had it, goes to the pick beside it.',
     'A row’s right-click menu: Use, Star or Unstar, Copy as CSS (toCSS’s text on the clipboard), and for one of your own, after a separator, Rename… (with onRename) and Delete (with onDelete).',
-    'layout="sheet" is the tiles, for a Sheet: a first tap shows (onPreview), and a second on the same tile, or Keep in its head, keeps (onPick). A dock under a finger stays rows.',
+    'layout="sheet" is the tiles, for a Sheet: a first tap shows (onPreview), and a second on the same tile, or Keep in its head, keeps (onPick). With `tapKeeps` (a draft) the first keeps, and there is no Keep. A dock under a finger stays rows.',
     'Return false from onPick and the easing is neither put in Recent nor said.',
     'Never: ships anybody’s saved set (the shelf Yours is your data); calls onPick on a rest; a row drawn with a rounded corner and a one-edge line.',
   ],

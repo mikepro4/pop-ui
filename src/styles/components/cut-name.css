@@ -1,23 +1,29 @@
 /*
  * A name cut in the middle (cut-name.ts), inside a part's own flex line: the start gives way with an ellipsis, the end
- * stays whole. Both keep their spaces: the space between the two halves is the start's last letter.
+ * stays whole. Where there is no room for both, the start keeps a letter and its ellipsis, and the end gives way at its own
+ * end: what is cut always says so. Both keep their spaces: the space between the two halves is the start's last letter.
  */
 
 @layer pop-ui.components {
   .pu-cut__head,
   .pu-cut__tail {
     overflow: hidden;
+    text-overflow: ellipsis;
     white-space: pre;
   }
 
   .pu-cut__head {
     flex: 0 1 auto;
     min-inline-size: 0;
-    text-overflow: ellipsis;
+  }
+
+  .pu-cut__head:has(+ .pu-cut__tail) {
+    flex-shrink: 10000;
+    min-inline-size: 1.8em;
   }
 
   .pu-cut__tail {
-    flex: none;
-    max-inline-size: 100%;
+    flex: 0 1 auto;
+    min-inline-size: 0;
   }
 }

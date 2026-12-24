@@ -184,6 +184,9 @@
     min-inline-size: 0;
     overflow: hidden;
     font-weight: var(--pu-weight-name);
+    /* Taller than the row's own: what hangs under the line (g, y, ç) is inside the box that cuts it. */
+    line-height: 1.4;
+    container: pu-name / inline-size;
     text-overflow: ellipsis;
     white-space: nowrap;
 
@@ -221,9 +224,18 @@
     font-style: italic;
   }
 
-  /* A long name cut in the middle: the start gives way with an ellipsis, the end stays whole. */
+  /* A long name cut in the middle: the start gives way with an ellipsis, the end stays whole; with no room for both the
+     start keeps a letter and its ellipsis, and the end gives way at its own end. */
   /* Both keep their spaces (pre): the space between the two halves is the start's last letter. */
   .pu-layerrow__head {
+    flex: 0 10000 auto;
+    min-inline-size: 1.8em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+
+  .pu-layerrow__tail {
     flex: 0 1 auto;
     min-inline-size: 0;
     overflow: hidden;
@@ -231,11 +243,16 @@
     white-space: pre;
   }
 
-  .pu-layerrow__tail {
-    flex: none;
-    max-inline-size: 100%;
-    overflow: hidden;
-    white-space: pre;
+  /* No room for two halves of it: its start alone, which says that it is cut also where the start itself is whole. */
+  @container pu-name (max-width: 8em) {
+    .pu-layerrow__tail {
+      display: none;
+    }
+
+    .pu-layerrow__head::after {
+      content: "…";
+      content: "…" / "";
+    }
   }
 
   .pu-layerrow__found {
@@ -338,7 +355,8 @@
   }
 
   /* The lock and the eye: their room kept at every state (so the name never moves), shown on hover and focus, at
-     rest when on, and always under a finger. */
+     rest when on. Under a finger the eye is always there; of the lock only one that is closed, and the name has the
+     room of one that is open (the row's menu closes it). */
   .pu-layerrow__acts {
     display: flex;
     flex: none;
@@ -353,6 +371,17 @@
     border-radius: var(--pu-radius-sm);
     color: var(--pu-ink-3);
     visibility: var(--pu-layerrow-acts);
+
+    &[data-act="lock"]:not([data-on]) {
+      display: var(--pu-desk-only);
+      /* A block is not a grid: its icon is in the middle by the room round it. */
+      box-sizing: border-box;
+      padding: calc((var(--pu-layerrow-act) - var(--pu-icon-sm)) / 2);
+
+      & > svg {
+        display: block;
+      }
+    }
 
     &:hover {
       background: var(--pu-well-hover);
