@@ -49,7 +49,7 @@ import { layersIn, OVER_LAYERS, watchLayers } from './layers.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useOverlaysMessages, type OverlaysMessages } from './overlays-messages.ts';
 import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { guardHeldKey, guardPlace, guardSecondPress, IN_FLIGHT_MS, pressOnce } from './second-press.ts';
+import { guardHeldKey, guardPlace, guardSecondPress, IN_FLIGHT_MS, LIFTED_MS, pressOnce } from './second-press.ts';
 import { lessMotion, scopeAt } from './sheet.ts';
 import { Spinner } from './spinner.ts';
 import { layersSeen, standClear } from './toast-place.ts';
@@ -76,8 +76,6 @@ const CLOSE_MS = 100;
 /** The rest after which a line is read out: a first one, and one that was written over or said again (ms). */
 const HEARD_MS = 100;
 const AGAIN_MS = 500;
-/** How long after a finger's lift the stack is still held: its click has come by then (ms). */
-const LIFTED_MS = 300;
 /** A line pulled down this far goes (px). */
 const GONE_PX = 20;
 /** How long a hold shows a cut line whole (ms). */

@@ -1594,6 +1594,68 @@ test('a press on its action over an open dialog or sheet runs it and closes neit
   undoBoxes();
 });
 
+test('a press that begins just after one has gone is stopped to its end, however long it is held, and nothing listens once it is over', async () => {
+  const undoBoxes = placed({ '.pu-toast': [100, 788, 200, 48] });
+  const heardOn: string[] = [];
+  const t = stage({ page: h('button', { id: 'under' }) });
+  const under = q('#under');
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) under.addEventListener(type, () => void heardOn.push(type));
+  const watch = attachedListeners();
+  const goes = async () => {
+    t.show({ title: 'A' });
+    await pass(5100);
+    assert.equal(q('.pu-toast'), null);
+  };
+  for (const pointerType of ['mouse', 'touch']) {
+    const by = { ...finger, pointerType };
+    const send = (type: string, more: object = {}) => fire(under, new dom.PointerEvent(type, { ...by, detail: 1, ...more }));
+
+    // Down before the end of the 350 ms, up after it.
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    for (const type of ['pointerup', 'mouseup', 'click', 'dblclick']) send(type);
+    assert.deepEqual(heardOn, [], `${pointerType}: nothing of it`);
+    await pass(1);
+    assert.deepEqual(watch.byType(), {});
+    for (const type of ['pointerdown', 'pointerup', 'click']) send(type);
+    assert.deepEqual(heardOn.splice(0), ['pointerdown', 'pointerup', 'click'], 'the next is a press as any other');
+
+    // Up before the end, its click after it.
+    await goes();
+    await pass(200);
+    send('pointerdown', { buttons: 1 });
+    await pass(40);
+    send('pointerup');
+    await pass(120);
+    send('click');
+    assert.deepEqual(heardOn, []);
+    await pass(1);
+    assert.deepEqual(watch.byType(), {});
+
+    // One that lifts and makes no click is waited for a moment; one the system takes away, not at all.
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    send('pointerup');
+    await pass(290);
+    assert.notDeepEqual(watch.byType(), {});
+    await pass(20);
+    assert.deepEqual(watch.byType(), {});
+    await goes();
+    await pass(240);
+    send('pointerdown', { buttons: 1 });
+    await pass(150);
+    assert.notDeepEqual(watch.byType(), {});
+    send('pointercancel');
+    assert.deepEqual([watch.byType(), heardOn], [{}, []]);
+  }
+  watch.stop();
+  undoBoxes();
+});
+
 test('one that was put away, not one whose time ran out, is not caught again; nor is one whose act was undone meanwhile', async () => {
   const t = stage({ keys: true });
   const id = t.show({ title: 'A', undo: () => {} });
