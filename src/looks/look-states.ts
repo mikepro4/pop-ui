@@ -27,15 +27,15 @@ export const FIELDS = ['fills', 'border', 'corners', 'ink', 'shadows'] as const;
 
 /** A look with something of it otherwise. */
 export function withChange(look: Look, change: LookChange): Look {
-  const { fills = look.fills, border = look.border, shadows = look.shadows, corners, ink } = change;
+  const { fills = look.fills, border = look.border, shadows = look.shadows, corners, ink: colour } = change;
   return {
     ...look,
     fills,
     border,
     shadows,
     shape: corners === undefined || look.shape.corners === 'circle' ? look.shape : { ...look.shape, corners },
-    words: ink === undefined ? look.words : { ...look.words, colour: ink },
-    icon: look.icon && ink !== undefined && look.icon.colour === look.words.colour ? { ...look.icon, colour: ink } : look.icon,
+    words: colour === undefined ? look.words : { ...look.words, colour },
+    icon: look.icon && colour !== undefined && look.icon.colour === look.words.colour ? { ...look.icon, colour } : look.icon,
   };
 }
 
@@ -87,13 +87,17 @@ const placed = (state: string, { field, why, words }: LookFault): LookFault => {
   return { field: at, why, words: field ? words.replace(field, at) : `${state}: ${words}` };
 };
 
+/** Where a state keeps what a look keeps elsewhere. */
+const PLACES = { ink: 'words.colour' } as const;
+const asGiven = (text: string): string => text.replace('shape.', '').replace(PLACES.ink, 'ink');
+
 /** What a state has of its own, read as the fields of a whole look are: laid over one that is sound. */
 function readChange(rest: Look, given: Record<string, unknown>): { change: LookChange; fault?: undefined } | { change?: undefined; fault: LookFault } {
   const own = FIELDS.filter((name) => Object.hasOwn(given, name) && given[name] !== undefined);
   if (own.includes('corners') && given.corners === 'circle') return { fault: { field: 'corners', why: 'kind', words: 'corners is not a number or pill: a state does not become a circle.' } };
-  const { corners = rest.shape.corners, ink = rest.words.colour, ...layers } = Object.fromEntries(own.map((name) => [name, given[name]]));
-  const { look, fault } = readLook({ ...rest, ...layers, shape: { ...rest.shape, corners }, words: { ...rest.words, colour: ink } });
-  if (fault) return { fault: { ...fault, field: fault.field.replace('shape.', '').replace('words.colour', 'ink'), words: fault.words.replace('shape.', '').replace('words.colour', 'ink') } };
+  const { corners = rest.shape.corners, ink: colour = rest.words.colour, ...layers } = Object.fromEntries(own.map((name) => [name, given[name]]));
+  const { look, fault } = readLook({ ...rest, ...layers, shape: { ...rest.shape, corners }, words: { ...rest.words, colour } });
+  if (fault) return { fault: { ...fault, field: asGiven(fault.field), words: asGiven(fault.words) } };
   const whole = { fills: look.fills, border: look.border, corners: look.shape.corners, ink: look.words.colour, shadows: look.shadows };
   return { change: Object.fromEntries(own.map((name) => [name, whole[name]])) as LookChange };
 }

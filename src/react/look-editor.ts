@@ -76,7 +76,7 @@ function follow(from: LookStates, state: Exclude<LookState, 'rest'>, field: keyo
   return Object.keys(left).length ? { ...others, [state]: left } : others;
 }
 
-const inkOf = (paint: LookPaint | undefined): LookColour => (paint?.kind === 'solid' ? paint.colour : (paint?.stops[0]?.[1] ?? PLAIN));
+const firstColour = (paint: LookPaint | undefined): LookColour => (paint?.kind === 'solid' ? paint.colour : (paint?.stops[0]?.[1] ?? PLAIN));
 /** A colour's own shade, for the far end of a gradient. */
 function shade(colour: LookColour): LookColour {
   const read = parseColour(colour);
@@ -85,9 +85,9 @@ function shade(colour: LookColour): LookColour {
 /** The same paint as one colour, or as a gradient that begins with it. */
 function painted(paint: LookPaint | undefined, kind: LookPaint['kind']): LookPaint {
   if (paint?.kind === kind) return paint;
-  if (kind === 'solid') return { kind, colour: inkOf(paint) };
-  const ink = inkOf(paint);
-  const stops: readonly ColourStop[] = paint && paint.kind !== 'solid' ? paint.stops : [[0, ink], [1, shade(ink)]];
+  if (kind === 'solid') return { kind, colour: firstColour(paint) };
+  const from = firstColour(paint);
+  const stops: readonly ColourStop[] = paint && paint.kind !== 'solid' ? paint.stops : [[0, from], [1, shade(from)]];
   const angle = paint && 'angle' in paint ? paint.angle : 180;
   const [x, y] = paint && 'x' in paint ? [paint.x, paint.y] : [0.5, 0.5];
   return kind === 'linear' ? { kind, angle, stops } : kind === 'radial' ? { kind, x, y, stops } : { kind, angle: 'angle' in (paint ?? {}) ? angle : 0, x, y, stops };
