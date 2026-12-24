@@ -140,6 +140,7 @@ const LINES: readonly Line[] = [
   { of: 'select', at: '.pu-select__field', part: h(Select, { ...sizes, disabled: 'Not here yet' }) },
   { of: 'font-picker', at: '.pu-select__field, .pu-fontpicker__upload', part: h(FontPicker, { label: 'Font', families: [{ family: 'Inter' }], defaultValue: 'Inter', onCommit: tell, onUpload: tell }), before: () => press(one('.pu-select__field')) },
   { of: 'value-row', at: '.pu-value-row__readout', part: h(ValueRow, number), touch: true },
+  { of: 'held-values', at: '.pu-held__value', part: h(ValueRow, { ...number, held: [1, 2, 3, 4, 5].map((value) => ({ value, count: value })), onKeep: tell }) },
   { of: 'angle', at: '.pu-value-row__readout', part: inRow(h(Angle, number)), touch: true },
   { of: 'value-range', at: '.pu-value-row__readout', part: inRow(h(ValueRange, { ...number, min: 0, max: 9, defaultValue: [2, 4], resetValue: [0, 9] })), touch: true },
   { of: 'pair', at: '.pu-pair__row, .pu-pair__link', part: h(Pair, { label: 'Size', defaultValue: [1, 2], sides, linked: true, onLink: tell, onCommit: tell }), touch: true },

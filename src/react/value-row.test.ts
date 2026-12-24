@@ -527,3 +527,69 @@ test('under a finger, where a tap opens the Dial, an error or the reason it is o
   assert.equal(at({ disabled: true }).why, null, 'nothing is said of a row that is off without a reason');
   assert.equal(at({}).why, null);
 });
+
+const HELD = [
+  { value: 24, count: 3 },
+  { value: 32, count: 12 },
+  { value: 40, count: 1 },
+  { value: 48, count: 3 },
+  { value: 0, count: 0 },
+  { value: 56, count: 1 },
+];
+const heldIn = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.pu-held__value')];
+
+test('a value held by many: the most first, the rest in a menu, a press tells which to keep and changes nothing itself', async () => {
+  const kept: number[] = [];
+  const t = row(24, { unit: 'px', max: 100, step: 1, held: HELD, onKeep: (v) => void kept.push(v) });
+  assert.equal(t.q('[role="slider"]').getAttribute('aria-valuetext'), 'Mixed', 'mixed by itself');
+  // Those held by as many keep their order; one that nothing holds is not there.
+  assert.deepEqual(heldIn(t.root).map((el) => el.getAttribute('aria-label') ?? el.textContent), ['32 px, 12 of 20', '24 px, 3 of 20', '48 px, 3 of 20', '2 more']);
+  await act(async () => heldIn(t.root)[0]!.click());
+  await act(async () => heldIn(t.root)[3]!.click());
+  assert.deepEqual(lines(), ['40 px', '56 px']);
+  await act(async () => (menu()!.querySelectorAll('[role="menuitem"]')[1] as HTMLElement).click());
+  assert.deepEqual(kept, [32, 56]);
+  assert.equal(t.log.commits.length, 0);
+});
+
+test('one value, or none, and the row is as ever; four are all drawn, since “1 more” would take the place of the fourth', () => {
+  const one = row(24, { held: [{ value: 24, count: 9 }], onKeep() {} });
+  assert.equal(heldIn(one.root).length, 0);
+  assert.equal(one.q('[role="slider"]').getAttribute('aria-valuetext'), '24.00 seconds');
+  const four = row(24, { held: HELD.slice(0, 4), onKeep() {} });
+  assert.equal(heldIn(four.root).length, 4);
+});
+
+test('the held values are one stop of ⇥, walked by the arrows; kept by the keyboard, the focus goes on to the control', async () => {
+  function Probe() {
+    const [held, setHeld] = useState([{ value: 'left', count: 2 }, { value: 'right', count: 5, label: 'Right' }]);
+    return h(ValueRow.Custom<string>, { label: 'Side', held, onKeep: (value) => setHeld([{ value, count: 7 }]), children: h('button', { type: 'button', id: 'control' }, 'Mixed') });
+  }
+  const t = mountTree(h(Probe));
+  const [right, left] = heldIn(t.q('.pu-value-row'));
+  assert.deepEqual([right!.tabIndex, left!.tabIndex], [0, -1]);
+  await act(async () => right!.focus());
+  await act(async () => key(right!, 'keydown', 'ArrowRight'));
+  same(dom.document.activeElement, left);
+  assert.deepEqual([right!.tabIndex, left!.tabIndex], [-1, 0]);
+  await act(async () => left!.click());
+  assert.equal(heldIn(t.q('.pu-value-row')).length, 0);
+  assert.equal(dom.document.activeElement?.id, 'control');
+});
+
+test('a drag that sets one value for all keeps the room of the held values until the hand lets go, and none is kept by it', async () => {
+  const kept: number[] = [];
+  function Probe() {
+    const [value, setValue] = useState<number | null>(null);
+    const held = value === null ? [{ value: 1, count: 2 }, { value: 2, count: 1 }] : [{ value, count: 3 }];
+    return h(ValueRow, { ...base({ step: 1, max: 100 }), value: value ?? 1, held, onKeep: (v: number) => void kept.push(v), onInput: setValue, onCommit: (c: Commit<number>) => setValue(c.value), onCancel: () => setValue(null) } as ValueRowProps);
+  }
+  const t = mountTree(h(Probe));
+  await drag(t.q('.pu-value-row__name'), 0, [10, 20], false);
+  assert.equal(heldIn(t.q('.pu-value-row')).length, 2);
+  assert.ok(t.q('.pu-held').hasAttribute('data-busy'));
+  heldIn(t.q('.pu-value-row'))[0]!.click();
+  assert.equal(kept.length, 0);
+  await act(async () => pointer(t.q('.pu-value-row__name'), 'pointerup', 20));
+  assert.equal(heldIn(t.q('.pu-value-row')).length, 0);
+});

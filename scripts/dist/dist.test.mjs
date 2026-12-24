@@ -319,7 +319,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // commit or one cancel a gesture, a cancel's value decided as its gesture begins, and the ends of a run of keys: 66331 measured.
     // What its numbers hold is kept by a press elsewhere (typing.ts, 1.0 kB for a part with a typed field, 0.2 for one with
     // none) and a refusal carries nothing on: 71393 measured, 70154 before.
-    Lights: 78500,
+    // With the values that several things hold (`held`) in a ValueRow: 78989.
+    Lights: 80000,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
     // matcher's own names: 7044 measured. A ref let go of as it asks to be: 7573.
@@ -814,8 +815,9 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     // What they carry has grown since, to 61895
     // and 66538; a press that keeps what a Dial goes on with, and presses nothing else, makes them 62576 and 67151.
     // Each stands on half the package, so every mend of a part they carry is weighed here too: hence their room.
-    ColourPicker: 65000,
-    ColourValue: 70250,
+    // With the values that several things hold (`held`) in a ValueRow: 65044 and 70776.
+    ColourPicker: 66300,
+    ColourValue: 71800,
     // The arithmetic and the reading of a text: 2106 measured.
     parseColour: 2320,
   };
@@ -877,7 +879,8 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
   const ceilings = {
     // With the ColourValue, its picker and the Value it stands on (63700), and CSS's colour names, for a gradient
     // pasted: 77250 measured. The ceiling was set a tenth over 75450, before a press kept what is typed (typing.ts).
-    Stops: 84050,
+    // With the values that several things hold (`held`) in a ValueRow: 84867.
+    Stops: 85900,
     // The sums that read, order and mix: 3180 measured; the CSS with them, and the fewest stops that tell a renderer's
     // own reading: 3940.
     sampleStops: 3490,
@@ -952,9 +955,11 @@ test('how things move, from dist: the pads render on a server, what they are wor
   const ceilings = {
     // Its two ValueRows, the Dial they are under a finger, the buttons and their menus: 43195 by themselves; 55809
     // measured with the pad, the easings' words and the model. With what main and closing with motion add: 61142.
-    SpringPad: 61800,
+    // With the values that several things hold (`held`) in a ValueRow: 62342.
+    SpringPad: 63300,
     // BezierPad, EaseLibrary, Segmented, ValueRow and the icon button: 63485 by themselves, 73132 measured with the pad.
-    StaggerPad: 79900,
+    // With the values that several things hold (`held`) in a ValueRow: 80409.
+    StaggerPad: 81700,
     // What a spring of a bounce does, and when each piece starts (with the easings it reads): 671 and 2066 measured.
     springFacts: 740,
     staggerStarts: 2270,
@@ -1296,7 +1301,9 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
   // carries parts the Timeline has too: beside a Timeline (88945) Beats add 1.6 kB and Markers 21.7, of which the fields
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
-  const ceilings = { Markers: 78350, Beats: 35700, 'Timeline, Markers, Beats': 117900, 'beatsIn, nearestBeat, offBeat': 500 };
+  // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
+  // three.
+  const ceilings = { Markers: 80000, Beats: 35700, 'Timeline, Markers, Beats': 120000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

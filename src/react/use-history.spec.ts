@@ -104,5 +104,5 @@ export type UndoStep = () => boolean;`,
     { do: 'Record commits, never inputs.', dont: 'Push a step from onInput: a drag would fill the stack.' },
     { do: 'Use the consumer’s own history where it has one (commands, collaboration).', dont: 'Keep two histories that both answer ⌘ Z.' },
   ],
-  size: 4438,
+  size: 4588,
 };
