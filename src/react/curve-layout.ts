@@ -57,13 +57,16 @@ function speedIn(read: (e: Ease, p: number, s?: number) => number, seg: Segment,
   return Number.isFinite(speed) ? speed : 0;
 }
 
-/** The value or the speed of a track read along the graph: values at keys' easings, with a preview worn by one key. */
-function swapped(keys: readonly Key[], wear?: { key: string; ease: Ease } | null): Key[] {
-  return wear ? keys.map((k) => (k.id === wear.key ? { ...k, ease: wear.ease } : k)) : [...keys];
+/** An easing tried on, and the keys that wear it. */
+export type Wear = { keys: ReadonlySet<string>; ease: Ease };
+
+/** The value or the speed of a track read along the graph: values at keys' easings, with a preview worn by some of them. */
+function swapped(keys: readonly Key[], wear?: Wear | null): Key[] {
+  return wear ? keys.map((k) => (wear.keys.has(k.id) ? { ...k, ease: wear.ease } : k)) : [...keys];
 }
 
 /** The least and the most a track reaches over the graph's time, in value or in speed; never a room of 0. */
-export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: TimeModel, wear?: { key: string; ease: Ease } | null): Range {
+export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: TimeModel, wear?: Wear | null): Range {
   const read = readerOf(model);
   const ks = swapped(keys, wear);
   let low = Infinity;
@@ -94,7 +97,7 @@ export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: T
  * The path of a whole track: flat before its first key and after its last, each segment read every 1.5 px. In a lane
  * far wider than its view a segment is read only where it is in view (`seen`).
  */
-export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value' | 'speed', model?: TimeModel, wear?: { key: string; ease: Ease } | null, only?: number, seen?: Seen): string {
+export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value' | 'speed', model?: TimeModel, wear?: Wear | null, only?: number, seen?: Seen): string {
   const read = readerOf(model);
   const ks = swapped(keys, wear);
   if (ks.length === 0) return '';

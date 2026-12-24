@@ -1396,11 +1396,11 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
-    // CurveEditor, which it is in a Timeline's lanes: 78538 by itself, 83622 measured with what joins the two; beside a
-    // Timeline and a CurveEditor 768.
+    // CurveEditor, which it is in a Timeline's lanes: 78821 by itself, 83884 measured with what joins the two; beside a
+    // Timeline and a CurveEditor 773.
     CurvesView: 86800,
-    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 87081
-    // measured; beside a ScenesView and those 12131.
+    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 87074
+    // measured; beside a ScenesView and those 12129.
     TransitionLane: 90600,
     // How long a transition may last: 126 measured.
     joinMost: 145,

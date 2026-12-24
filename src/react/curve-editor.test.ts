@@ -667,3 +667,94 @@ test('an easing rested on in the library is told: an input for each, a cancel as
     assert.deepEqual(news(), [`back b ${SNAP}, c ${SNAP} [rest]`]);
   }
 });
+
+test('another key chosen or in hand, or another value, while the pointer rests on an easing: it is put back on those it was tried on, and tried on, told and kept on these', async () => {
+  const [B, C, S2] = ['cubic-bezier(0.25, 0.1, 0.25, 1)', 'cubic-bezier(0.4, 0, 0.6, 1)', 'spring(0.6, 0.3)'];
+  type Way = { goes: string; from: string[]; to: string[]; go(t: { root: HTMLElement; set(more: Partial<CurveEditorProps>): void }): void };
+  const pressed = (name: string, more: KeyboardEventInit = {}) => (t: { root: HTMLElement }): void => void key(t.root, 'keydown', name, more);
+  const ways: Way[] = [
+    { goes: 'the key after it by .', from: ['b'], to: ['c'], go: pressed('.') },
+    { goes: 'the key before it by ,', from: ['c'], to: ['b'], go: pressed(',') },
+    { goes: 'every key by ⌘ A', from: ['b'], to: ['b', 'c'], go: pressed('a', { ctrlKey: true }) },
+    { goes: 'chosen from outside', from: ['b'], to: ['c'], go: (t) => t.set({ selected: ['c'] }) },
+    { goes: 'one more from outside', from: ['b'], to: ['b', 'c'], go: (t) => t.set({ selected: ['b', 'c'] }) },
+    { goes: 'none, with one in hand', from: ['b', 'c'], to: ['b'], go: (t) => t.set({ selected: [] }) },
+    { goes: 'another value from outside', from: ['b'], to: ['s2'], go: (t) => t.set({ active: 'scale' }) },
+    { goes: 'another value in the list', from: ['b'], to: ['s2'], go: (t) => (t.root.querySelectorAll('[role="option"].pu-curves__value')[1] as HTMLElement).click() },
+  ];
+  const was: Record<string, string> = { b: B, c: C, s2: S2 };
+  for (const follow of [true, false])
+    for (const { goes, from, to, go } of ways) {
+      const why = `${goes}, ${follow ? 'inputs applied' : 'commits alone'}`;
+      const told: string[] = [];
+      const say = (what: string, moves: readonly KeyMove[], gesture: string): void => void told.push(`${what} ${moves.map((m) => `${m.key} ${m.ease}`).join(', ')} [${gesture}]`);
+      let set: (more: Partial<CurveEditorProps>) => void = () => {};
+      let tracksNow: readonly CurveTrack[] = START;
+      function App() {
+        const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
+        const [selected, onSelect] = useState<string[]>(from);
+        const [more, setMore] = useState<Partial<CurveEditorProps>>({});
+        set = (next) => setMore((had) => ({ ...had, ...next }));
+        tracksNow = tracks;
+        const apply = (moves: readonly KeyMove[]) => setTracks((now) => applyMoves(now, moves));
+        return h(CurveEditor, {
+          tracks,
+          length: 2.4,
+          fps: 24,
+          selected,
+          onSelect,
+          onInput: (moves: readonly KeyMove[], gesture: string) => (say('input', moves, gesture), follow && apply(moves)),
+          onCommit: (c: Commit<readonly KeyMove[]>) => (say('commit', c.value, c.gesture), say('from', c.from, c.gesture), apply(c.value)),
+          onCancel: (moves: readonly KeyMove[], gesture: string) => (say('back', moves, gesture), follow && apply(moves)),
+          ...more,
+        } as CurveEditorProps);
+      }
+      const t = mountTree(h(App));
+      const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-hold"]')!;
+      moveOver(option);
+      hover(option);
+      const list = (ids: string[], ease?: string): string => ids.map((id) => `${id} ${ease ?? was[id]}`).join(', ');
+      const news = (): string[] => told.splice(0);
+      const [first] = news();
+      const gesture = /\[(.*)\]/.exec(first!)![1];
+      assert.equal(first, `input ${list(from, 'hold')} [${gesture}]`, why);
+      await act(async () => go({ root: t.q<HTMLElement>('.pu-curves'), set }));
+      const [back, input, ...rest] = news();
+      const next = /\[(.*)\]/.exec(input!)![1];
+      assert.deepEqual([back, input, rest], [`back ${list(from)} [${gesture}]`, `input ${list(to, 'hold')} [${next}]`, []], why);
+      assert.notEqual(next, gesture, why);
+      // Drawn on the same ones: a dashed stretch for each.
+      assert.equal(t.q('.pu-curves__before').getAttribute('d')!.split('M').length - 1, to.length, why);
+      await act(async () => void (option as HTMLElement).click());
+      assert.deepEqual(news(), [`commit ${list(to, 'hold')} [${next}]`, `from ${list(to)} [${next}]`], why);
+      leave(option);
+      assert.deepEqual(news(), [], why);
+      for (const track of START)
+        for (const k of track.keys) assert.equal(tracksNow.find(({ id }) => id === track.id)!.keys.find(({ id }) => id === k.id)!.ease, to.includes(k.id) ? 'hold' : k.ease, `${why}: ${k.id}`);
+      t.unmount();
+    }
+});
+
+test('a key moved from outside while an easing is tried on it stays where it was put: left, and kept', async () => {
+  for (const kept of [false, true]) {
+    let move: () => void = () => {};
+    let tracksNow: readonly CurveTrack[] = START;
+    function App() {
+      const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
+      tracksNow = tracks;
+      const apply = (moves: readonly KeyMove[]) => setTracks((now) => applyMoves(now, moves));
+      move = () => apply([{ row: 'opacity', key: 'b', t: 1, v: 80 }]);
+      return h(CurveEditor, { tracks, length: 2.4, fps: 24, defaultSelected: ['b'], onInput: apply, onCommit: (c: Commit<readonly KeyMove[]>) => apply(c.value), onCancel: apply } as CurveEditorProps);
+    }
+    const t = mountTree(h(App));
+    const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-hold"]')!;
+    moveOver(option);
+    hover(option);
+    act(() => move());
+    if (kept) await act(async () => void (option as HTMLElement).click());
+    else leave(option);
+    const b = tracksNow[0]!.keys.find((k) => k.id === 'b')!;
+    assert.deepEqual([b.t, b.v, b.ease], [1, 80, kept ? 'hold' : 'cubic-bezier(0.25, 0.1, 0.25, 1)']);
+    t.unmount();
+  }
+});

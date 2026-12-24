@@ -33,7 +33,7 @@ import { pressKeys } from './button.ts';
 import { sameData, useCommitHold } from './commit-hold.ts';
 import { ICONS } from './curve-icons.ts';
 import { CurveStageContext, LIBRARY_WIDE } from './curve-lanes.ts';
-import { placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range, type Seen } from './curve-layout.ts';
+import { placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range, type Seen, type Wear } from './curve-layout.ts';
 import {
   easeEvery,
   easeKeys,
@@ -292,7 +292,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const inHandIndex = keys.findIndex((k) => k.id === inHand);
   const segIndex = inHandIndex > 0 ? inHandIndex : keys.length > 1 ? 1 : -1;
   const seg = segIndex > 0 ? segmentInto(keys, segIndex) : null;
-  const segEase = seg ? (worn ?? seg.b.ease) : 'linear';
+  const chosenOrHand = (): Set<string> => (chosen.size > 0 ? chosen : new Set(inHand ? [inHand] : []));
+  /** What is tried on, by the keys it would be kept on: those drawn with it, told of and committed. */
+  const wear: Wear | null = worn === null ? null : { keys: new Set(easeKeys(keys, chosenOrHand()).map((k) => k.id)), ease: worn };
+  const wornBy = wear ? [...wear.keys].join(' ') : '';
+  const segWorn = wear && seg && wear.keys.has(seg.b.id) ? wear.ease : null;
+  const segEase = seg ? (segWorn ?? seg.b.ease) : 'linear';
   const segHandles = seg ? bezierOf(segEase) : null;
 
   // ------------------------------------------------------------------------------------------- geometry
@@ -306,8 +311,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const [from, room] = [tl.lanes.start(), tl.lanes.room()];
     return [from - room / 2, from + room * 1.5];
   };
-  const wear = worn && seg ? { key: seg.b.id, ease: worn } : null;
-  const rangeNow = useMemo(() => rangeOf(keys, mode, props.model, wear), [keys, mode, props.model, worn, seg?.b.id]);
+  const rangeNow = useMemo(() => rangeOf(keys, mode, props.model, wear), [keys, mode, props.model, worn, wornBy]);
   /** While a key or a handle moves, the range stands still. */
   const frozen = useRef<Range | null>(null);
   const range = frozen.current ?? rangeNow;
@@ -377,15 +381,23 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     say(what);
   };
   const row = track?.id ?? '';
-  const chosenOrHand = (): Set<string> => (chosen.size > 0 ? chosen : new Set(inHand ? [inHand] : []));
 
   // ------------------------------------------------------------------------------------------- tried on
-  /** What was rested on is put back, and told once. */
+  const keysOf = (all: readonly CurveTrack[], id: string): readonly Key[] => all.find((t) => t.id === id)?.keys ?? [];
+  /** What was rested on is put back, and told once: the easings, on the keys as they stand by now. */
   const endRest = (): void => {
     const r = rest.current;
+    const now = new Map(r ? keysOf(baseNow(), r.row).map((k) => [k.id, k]) : []);
     rest.current = null;
     setWorn(null);
-    if (r) latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
+    if (!r) return;
+    const from = commitMoves(r.back(), r.moves).from.flatMap((move) => (now.has(move.key) ? { ...move, t: now.get(move.key)!.t, v: now.get(move.key)!.v } : []));
+    latest.current.onCancel?.(from, r.gesture);
+  };
+  /** The rest is of these keys and no others. */
+  const restsOn = (ids: Iterable<string>): boolean => {
+    const [r, all] = [rest.current, [...ids]];
+    return r ? r.row === row && r.was.size === all.length && all.every((id) => r.was.has(id)) : all.length === 0;
   };
   /** An easing of the library rested on: an input for every key it would be kept on, one gesture until it is left or kept. */
   const wearEase = (e: Ease | null): void => {
@@ -395,16 +407,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       escaped.escaped();
       settleKeys();
     }
-    if (!rest.current) {
-      const base = baseNow();
-      const t = base.find((one) => one.id === row);
-      const was = new Map(easeKeys(t ? ordered(t) : [], chosenOrHand()).map((k) => [k.id, k]));
-      if (was.size) rest.current = { row, was, back: kept.start(base), gesture: nextGesture('rest'), moves: [] };
-    }
+    const base = baseNow();
+    const on = easeKeys(ordered({ id: row, keys: keysOf(base, row) }), chosenOrHand());
+    if (rest.current && !restsOn(on.map((k) => k.id))) endRest();
+    if (!rest.current && on.length) rest.current = { row, was: new Map(on.map((k) => [k.id, k])), back: kept.start(base), gesture: nextGesture('rest'), moves: [] };
     setWorn(e);
     const r = rest.current;
     if (!r) return;
-    r.moves = [...r.was.values()].map((k) => easeMove(r.row, k, e));
+    r.moves = on.map((k) => easeMove(row, k, e));
     latest.current.onInput?.(r.moves, r.gesture);
   };
   /** One of the library pressed: the commit of the gesture it was rested on in, or one of its own. */
@@ -414,7 +424,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const said = easeTitle(e, words, PRESETS);
     if (!r) return setEveryEase(e, said, 'set');
     const base = baseNow();
-    r.moves = [...r.was.values()].map((k) => easeMove(r.row, k, e));
+    r.moves = keysOf(base, r.row).filter((k) => r.was.has(k.id)).map((k) => easeMove(r.row, k, e));
     const c = commitMoves(base, r.moves);
     // The one it had: nothing comes of it.
     if (sameData(c.value, c.from)) return endRest();
@@ -434,7 +444,6 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!latest.current.active) setActiveOwn(next);
     latest.current.onActive?.(next);
     setInHand(null);
-    endRest();
   };
   const setMode = (next: Mode): void => {
     if (!latest.current.mode) setModeOwn(next);
@@ -463,6 +472,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------------- painting a drag
+  /** Each stretch that wears what is tried on, as it was. */
+  const beforePath = (f: Frame): string => keys.flatMap((k, i) => (wear?.keys.has(k.id) ? trackPath(keys, f, range, mode, props.model, null, i, seenNow()) : [])).join(' ');
   /** Nothing in hand: the tracks as they are drawn, or as `more` has them (the arrows' run). */
   const atRest = (more: Partial<Live> = {}): Live => ({ hit: { what: 'graph' }, gesture: '', base: tracks, moves: [], frame: frameNow(), range, start: { t: 0, v: 0 }, alt: false, scroll: 0, moving: NONE, pull: null, ...more });
   const paint = (live: Live, numbers = true): void => {
@@ -473,7 +484,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     activePath.current?.setAttribute('d', trackPath(ks, live.frame, live.range, mode, latest.current.model, wear, undefined, seenNow()));
     for (const p of placeKeys(ks, live.frame, live.range, mode, latest.current.model)) keyMarks.current.get(p.id)?.setAttribute('transform', `translate(${p.x} ${p.y})`);
     const index = ks.findIndex((k) => k.id === seg?.b.id);
-    const hs = index > 0 ? placeHandles(ks, index, live.frame, live.range, mode, worn) : null;
+    const hs = index > 0 ? placeHandles(ks, index, live.frame, live.range, mode, segWorn) : null;
     hs?.forEach((p, i) => {
       handleMarks.current[i]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
       const arm = armLines.current[i];
@@ -509,7 +520,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     for (const o of others) write(otherPaths.current.get(o.id), { d: trackPath(o.keys, f, o.range, mode, props.model, null, undefined, seen) });
     write(byRef.current.zero, { y1: yOf(f, range, 0), y2: yOf(f, range, 0) });
     write(byRef.current.waiting, { d: waitingPath(f) });
-    if (worn) write(byRef.current.before, { d: trackPath(keys, f, range, mode, props.model, null, segIndex, seen) });
+    if (wear?.keys.size) write(byRef.current.before, { d: beforePath(f) });
     if (track?.clip) clipBoxes(f, range, track.clip).forEach((box, i) => write(clipRects.current[i], box));
     const l = live.current;
     if (l) l.frame = f;
@@ -545,7 +556,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const hitAt = (x: number, y: number): Hit => {
     const reach = hitRadius();
     const f = frameNow();
-    const hs = seg && segHandles && !worn ? placeHandles(keys, segIndex, f, range, mode) : null;
+    const hs = seg && segHandles && segWorn === null ? placeHandles(keys, segIndex, f, range, mode) : null;
     let best = { what: 'graph' } as Hit;
     let bestD = reach;
     hs?.forEach((p, i) => {
@@ -975,10 +986,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   // one before is given up, and an arrow held over it has come as far as it goes.
   useBrowserLayoutEffect(() => {
     drag.cancel();
-    if (rest.current) endRest();
     if (keyRun.current) escaped.escaped();
     settleKeys();
   }, [row]);
+  // Other keys are chosen now, or another is in hand, under a pointer that still rests on an easing: what they were given
+  // is put back, and it is tried on by these.
+  useBrowserLayoutEffect(() => {
+    if (wear && !loading && !restsOn(wear.keys)) wearEase(wear.ease);
+  });
   // Its tracks are waited for: what was going on in those there were is put back.
   useBrowserLayoutEffect(() => {
     if (!loading) return;
@@ -1242,10 +1257,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   // ------------------------------------------------------------------------------------------- drawing
   const seen = seenNow();
   const placed: Placed[] = useMemo(() => placeKeys(keys, frame, range, mode, props.model), [props.model, keys, frame.width, frame.height, frame.length, range, mode]);
-  const handles: HandleAt[] | null = seg && segHandles ? placeHandles(keys, segIndex, frame, range, mode, worn) : null;
+  const handles: HandleAt[] | null = seg && segHandles ? placeHandles(keys, segIndex, frame, range, mode, segWorn) : null;
   const lines = useMemo(() => (tl ? [] : timeLines(frame, fps)), [Boolean(tl), frame.width, frame.length, fps]);
-  const activeD = useMemo(() => trackPath(keys, frame, range, mode, props.model, wear, undefined, seen), [keys, frame.width, frame.height, frame.length, range, mode, props.model, worn]);
-  const beforeD = worn && seg ? trackPath(keys, frame, range, mode, props.model, null, segIndex, seen) : null;
+  const activeD = useMemo(() => trackPath(keys, frame, range, mode, props.model, wear, undefined, seen), [keys, frame.width, frame.height, frame.length, range, mode, props.model, worn, wornBy]);
+  const beforeD = wear?.keys.size ? beforePath(frame) : null;
   const activeIndex = tracks.findIndex((t) => t.id === active);
   const tint = track ? tintOf(track, activeIndex) : 'ink';
   const spring = seg ? springOf(segEase) : null;
