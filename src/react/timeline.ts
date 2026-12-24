@@ -302,20 +302,21 @@ function showRows(rows: readonly TimelineRow[]): Shown[] {
     const open = row.kind === 'track' ? true : row.kind === 'group' ? row.open : row.open ?? true;
     let below: Below | null = null;
     if (row.kind !== 'track') {
-      const times: number[] = [];
+      // One mark for a moment, however many of its keys stand there: every mark is placed anew at each step of a zoom.
+      const times = new Set<number>();
       let from = Infinity;
       let to = -Infinity;
       let any = false;
       for (let j = i + 1; j < rows.length && (rows[j]!.depth ?? 0) > depth; j += 1) {
         any = true;
         const r = rows[j]!;
-        if (r.kind === 'track') for (const k of r.keys) times.push(k.t);
+        if (r.kind === 'track') for (const k of r.keys) times.add(k.t);
         if (r.kind === 'bar') {
           from = Math.min(from, r.from);
           to = Math.max(to, r.to);
         }
       }
-      if (any) below = { times, from: Number.isFinite(from) ? from : 0, to: Number.isFinite(to) ? to : 0 };
+      if (any) below = { times: [...times], from: Number.isFinite(from) ? from : 0, to: Number.isFinite(to) ? to : 0 };
     }
     if (!open) hideBelow = depth;
     out.push({ row, open, below, begins: row.kind !== 'track', depth, hue: hues[depth] });
