@@ -241,6 +241,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.7`: `Popover` takes `width`: `'content'`, as wide as its content asks and not held to 320 px, or a number of pixels for content that asks for no width of its own (a `StaggerPad` has its two columns from 540). It is never wider than the window less 16, and the sheet it is under a finger is as it was.
 - After `v0.2.0-rc.7`: `pullOf` (draft, with its type `StaggerPull`), the sum behind a pulled bar of `StaggerPad`, for an application that draws the starts itself: the pace that starts a piece where the hand has it.
 - After `v0.2.0-rc.7`: `CurveEditor`, and `CurvesView` with it, takes `allows`, as the other parts that set an easing do, and calls an easing of its `own` by its name. One that is not allowed is not in its library and is not pasted; Linear, or Hold, has no button and no line there; H does not hold; and ] and [ leave a key as it is where the next one is not allowed. A curve made by hand is told as before, and H gives back the one it held, also where it is not allowed. `own` is on the library's sheet under a finger too, where it was missing.
+- After `v0.2.0-rc.8`: `TopBar`’s `place` can take a press of its own, `onPlace(button)`: it is then a real button named by its words, to open a list of projects at it. Once it has left the bar, and on a phone, where the place was not to be found, it is the first line of the main menu. Without it the place is plain words, as before.
 
 ### Changed
 

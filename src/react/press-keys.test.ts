@@ -173,7 +173,7 @@ const LINES: readonly Line[] = [
   { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
   { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
   { of: 'readiness-badge', at: '.pu-readybadge__button', part: h(ReadinessBadge, { store: waits, onOpen: tell }) },
-  { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [{ id: 'a', label: 'All projects', onSelect: tell }], title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
+  { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__place, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [{ id: 'a', label: 'All projects', onSelect: tell }], place: 'Northwind', onPlace: tell, title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, form: 'phone' }) },
   { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: tell }, groups: [{ id: 'g', items: places }] }) },
   { of: 'tab-bar', at: 'button.pu-tabbar__item', part: h(TabBar, { items: places, value: 'a', onSelect: tell }) },

@@ -15,7 +15,7 @@ export const SPEC: Spec = {
   purpose: 'The editor’s one bar, 40 px (56 under touch): at its start your mark in the main menu’s button, where the piece lives and its title with its state; in its middle the adding (one filled Add… and the kinds added all day beside it); at its end the zoom, your mode switch and your actions. As the bar narrows its parts leave in a fixed order into the main menu, and what stays keeps its place.',
   anatomy: [
     { part: 'Bar', measure: '40 px tall compact, 48 comfortable, 56 touch; radius --pu-radius-asset; the panel ground with the floating shadow (in an EditorShell the shell draws both); 6 px in at each end; three clusters 12 px apart' },
-    { part: 'Start', measure: 'The main menu’s button (28 px: your mark and a 12 px chevron in ink 3), then the place in ink 3 and a slash in the disabled ink, then the title 12 px weight 550 in ink 1, cut first when room runs out, then the status (the saved dot, a readiness badge) or Not saved', note: 'Not saved: an 18 px pill of --pu-key-soft (the key colour at 16%) with its words in the key colour, 11 px' },
+    { part: 'Start', measure: 'The main menu’s button (28 px: your mark and a 12 px chevron in ink 3), then the place in ink 3 (with onPlace a button 28 px tall, 6 px round its words) and a slash in the disabled ink, then the title 12 px weight 550 in ink 1, cut first when room runs out, then the status (the saved dot, a readiness badge) or Not saved', note: 'Not saved: an 18 px pill of --pu-key-soft (the key colour at 16%) with its words in the key colour, 11 px' },
     { part: 'Middle', measure: 'Add…: 28 px, 9 px in before its 12 px plus and 12 px after its word, radius --pu-radius-control, --pu-accent-fill under a word of 12 px weight 600 in --pu-on-accent; the kinds beside it as 28 px IconButtons 4 px apart', note: 'Add… stands in the middle of the bar and the kinds hang off its end, so it does not move when they leave' },
     { part: 'End', measure: 'The parts that can leave (the zoom, the actions that are not kept) stand furthest from the bar’s end; the mode and the kept actions stand at the end, 6 px apart, so they never move' },
     { part: 'Shedding', measure: 'By the bar’s own width: the place under 1100 px, the kinds under 980, the zoom under 880, the actions not kept under 800, Add…’s word under 700 (Add… becomes a 28 px square with its plus). `shed` sets other widths; where parts would still run into one another, more leave, in the same order' },
@@ -58,6 +58,10 @@ export type TopBarProps = {
   menu: readonly MenuEntry[];
   /** Where the piece lives, before the title: a project's name. */
   place?: string;
+  /** A press on the place (its projects, its folder): the place is then a real button, named by its own words. It is
+   *  given the button, to open a menu or a list at it. Once the place has left the bar, and in the phone's form, it is
+   *  the first line of the main menu, and what is given is that menu's button. */
+  onPlace?(button: HTMLElement): void;
   title: string;
   /** Renamed in place (a press on the title): one commit. */
   onRename?(commit: Commit<string>): void;
@@ -105,11 +109,12 @@ export type TopBarProps = {
 export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 'addWord', number>>;`,
   contract: [
     'Its middle only adds: Add… calls add.onAdd with its button, to open a library or a menu at it; each kind beside it calls its onAdd at one press. Nothing in it is armed or chooses a tool.',
-    'Shedding is measured on the bar’s own width in a fixed order: the place, then the kinds, then the zoom, then the actions not kept, then Add…’s word. A part that leaves becomes a line at the top of the main menu: the place its name, a kind its label, icon and key, the zoom its zoomLine, an action its menuLine. Without that line the zoom or the action cannot be reached (an action’s is warned of in development).',
+    'Shedding is measured on the bar’s own width in a fixed order: the place, then the kinds, then the zoom, then the actions not kept, then Add…’s word. A part that leaves becomes a line at the top of the main menu: the place its name (a line to press with onPlace), a kind its label, icon and key, the zoom its zoomLine, an action its menuLine. Without that line the zoom or the action cannot be reached (an action’s is warned of in development).',
     'The keys of add, of each kind and ⌘ S are shown and not bound: hear them yourself.',
     'What stays keeps its place as the bar sheds: the start is anchored at the start, Add… stands in the middle of the bar, and at the end the parts that can leave stand furthest from the end while the mode and the kept actions stand at it.',
     'Visiting a piece opened from somebody’s link: Not saved stands where the status stands and Save to my project (the chosen tone) takes the place of the kept actions; a press calls visiting.onSave.',
-    'With onRename, a press on the title renames it in place: ↵ or leaving the field sends one commit, trimmed, unless it is empty or the same; Esc puts it back. The place is plain words.',
+    'With onRename, a press on the title renames it in place: ↵ or leaving the field sends one commit, trimmed, unless it is empty or the same; Esc puts it back.',
+    'The place is plain words; with onPlace it is a button, and a press calls onPlace with it, to open a menu or a list at it. Shed, or in the phone’s form, it is a line of the main menu that calls onPlace with that menu’s button.',
     'Its form comes of the room, never the pointer: an EditorShell’s form, or alone its own box, the phone’s bar under 640 px or where even the shed bar has no room; `form` settles it. In the phone’s bar More holds the kinds and the other actions; `mode`, `zoom` and `add` are not drawn there.',
   ],
   states: [
@@ -128,20 +133,21 @@ export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 
   pointer: [
     'Press the main menu’s button: the main menu, the shed parts at its top.',
     'Press the title: rename it in place (with onRename).',
+    'Press the place (with onPlace): onPlace, with its button.',
     'Press Add…: add.onAdd; press a kind: its onAdd.',
     'Rest 350 ms on a kind or Add…: its name and key; on the title, the whole of it; on the main menu, which shed parts it now holds.',
     'Right click on the desk’s bar, but not on a button of it: the main menu’s lines at the pointer; inside a context-menu provider, the registry’s menu for a bar.',
   ],
   touch: [
     'At a desk’s width under a finger it is the desk’s bar, 56 px with 44 px targets.',
-    'The phone’s bar: 44 px with back, the title and its state, More and the first kept action, each a 44 px target, 8 px apart. The kinds are the first lines of More’s sheet.',
+    'The phone’s bar: 44 px with back, the title and its state, More and the first kept action, each a 44 px target, 8 px apart. The kinds are the first lines of More’s sheet, after the place when it takes a press.',
   ],
   a11y: {
     role: 'A region named by `label` (an application may have its own banner), in the desk’s form holding three toolbars: the start and the end, named as the bar is, and the adding, named “Add”.',
     name: '`label`, default messages.frame.bar; the main menu’s button by messages.frame.mainMenu.',
     says: 'The title is named “Spring launch, in Northwind”, visiting “Spring launch, in Northwind, Not saved”; a status is your own node and names itself. Nothing is announced as a part leaves the bar.',
     notes: [
-      'The title is a button with onRename, else a heading of level 1. Add… says aria-expanded by add.open.',
+      'The title is a button with onRename, else a heading of level 1. The place is a button with onPlace, named by its own words, else plain text. Add… says aria-expanded by add.open.',
       'Reduced motion: nothing animates as parts leave.',
     ],
   },

@@ -78,6 +78,10 @@ export type TopBarProps = {
   menu: readonly MenuEntry[];
   /** Where the piece lives, before the title: a project's name. */
   place?: string;
+  /** A press on the place (its projects, its folder): the place is then a real button, named by its own words. It is
+   *  given the button, to open a menu or a list at it. Once the place has left the bar, and in the phone's form, it is
+   *  the first line of the main menu, and what is given is that menu's button. */
+  onPlace?(button: HTMLElement): void;
   title: string;
   /** Renamed in place (a press on the title): one commit. */
   onRename?(commit: Commit<string>): void;
@@ -187,7 +191,7 @@ function MainMenuButton(props: { logo: ReactNode; label: string; more: string | 
 }
 
 export function TopBar(props: TopBarProps): JSX.Element {
-  const { logo, menu, place, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className, form } = props;
+  const { logo, menu, place, onPlace, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className, form } = props;
   const words = useFrameMessages();
   const messages = useMessages();
   const provider = useMenuProvider();
@@ -221,6 +225,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const drawnFrom = [
     title,
     place ?? '',
+    Boolean(onPlace),
     renaming,
     Boolean(visiting),
     status !== undefined,
@@ -355,9 +360,22 @@ export function TopBar(props: TopBarProps): JSX.Element {
   // What has left the bar, at the main menu's top; then the consumer's lines.
   const shedLines: MenuEntry[] = [];
   const shedNames: string[] = [];
-  if (place && left('place')) {
-    shedLines.push({ type: 'label', label: place });
-    shedNames.push(place);
+  if (place && (left('place') || (touch && onPlace))) {
+    // The menu's own button is found at the press: the menu that held the line is gone by then.
+    const button = (): HTMLElement | null | undefined => root.current?.querySelector<HTMLElement>('.pu-topbar__menu, :scope[data-phone] > [aria-haspopup]');
+    shedLines.push(
+      onPlace
+        ? {
+            id: 'pu-place',
+            label: place,
+            onSelect: () => {
+              const at = button();
+              if (at) onPlace(at);
+            },
+          }
+        : { type: 'label', label: place },
+    );
+    if (!touch) shedNames.push(place);
   }
   if (left('adds') || touch) {
     for (const a of adds) {
@@ -604,7 +622,16 @@ export function TopBar(props: TopBarProps): JSX.Element {
         'div',
         { className: 'pu-topbar__start', role: 'toolbar', 'aria-label': barLabel, onKeyDown: onClusterKeys },
         mainMenu,
-        place && !left('place') ? h(Fragment, null, h('span', { className: 'pu-topbar__place' }, place), h('span', { className: 'pu-topbar__slash', 'aria-hidden': true }, '/')) : null,
+        place && !left('place')
+          ? h(
+              Fragment,
+              null,
+              onPlace
+                ? h('button', { type: 'button', className: 'pu-topbar__place', ...pressKeys, onClick: (event: ReactMouseEvent<HTMLButtonElement>) => onPlace(event.currentTarget) }, place)
+                : h('span', { className: 'pu-topbar__place' }, place),
+              h('span', { className: 'pu-topbar__slash', 'aria-hidden': true }, '/'),
+            )
+          : null,
         titleNode,
         statusNode,
       ),
