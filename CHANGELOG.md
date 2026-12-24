@@ -397,6 +397,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.6`: `LibraryBrowser` says a name once: one kind alone is no longer drawn as a row of kinds under a finger and in a popover, and one head over everything that is called as the open kind, or as the chosen chip, is not written. While its things come, the places drawn for them fill the window; there were two rows.
 - After `v0.2.0-rc.6`: a long name in the inspector’s head and in the names of `Timeline` is cut in its middle, as in `Layers`, so that two that begin alike are told apart; and what the thing is stands whole beside it in the inspector ("Group", and not "Gro…").
 - After `v0.2.0-rc.6`: what is chosen is called so by every part: `messages.canvas.selected`, `messages.layers.nothingSelected` and `messages.layers.selectedCount` say "chosen", as the inspector and the timeline do. (Their names are the same.)
+- After `v0.2.0-rc.6`: in the touch scope what is typed is 16 px only where some pointer is a finger’s, for the phone that zooms to smaller letters. Where `data-density="touch"` is set on a narrow window at a desk, the text fields and the box of `Composer` are written in 15 px, as the text round them is.
 
 ### Known issues
 
