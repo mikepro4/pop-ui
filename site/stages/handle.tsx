@@ -33,6 +33,6 @@ export const stage: StageOf = {
   first: ['kind', 'label', 'x', 'y', 'colour', 'tag', 'tagAt', 'axis', 'selected', 'disabled'],
   defaults: { tagAt: 'top-right' },
   knobs: { x: { min: 0, max: 1, step: 0.01 }, y: { min: 0, max: 1, step: 0.01 }, step: { min: 0.001, max: 0.1, step: 0.001 } },
-  inCode: { stalk: 'Where a knob’s stalk starts.', range: 'The number its value says first, and the range it moves in.' },
+  inCode: { loupe: 'Paints what a finger covers: see useLoupe.', stalk: 'Where a knob’s stalk starts.', range: 'The number its value says first, and the range it moves in.' },
   width: 360,
 };

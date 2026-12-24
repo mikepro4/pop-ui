@@ -8,12 +8,13 @@
 //
 // The drag is measured through the scale the frame is drawn at (a zoomed page, a scaled panel, a transformed figure),
 // not through a rotation: a handle inside a turned ancestor is not supported, and drifts by the turn.
-import { createElement as h, Fragment, useContext, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { createElement as h, Fragment, useContext, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { useCommitHold } from './commit-hold.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { FrameContext, geometryOf, FIT, type FrameGeometry, type Mods } from './frame-view.ts';
 import { nextGesture } from './gesture.ts';
 import { escapedKey } from './key-steps.ts';
+import { useLoupe, type LoupePaint } from './loupe.ts';
 import type { MenuEntry } from './menu.ts';
 import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -69,6 +70,9 @@ export type HandleProps = {
   onRemove?(): void;
   /** Its menu: lines, or a function that builds them as the menu opens (so they read what is true then). */
   menu?: readonly MenuEntry[] | false | (() => readonly MenuEntry[]);
+  /** Draft, and may still change. While a finger drags it, a small loupe over the finger shows the place it has reached:
+   *  paint the picture into it, in shares of the picture (`LoupePaint`). Left out, there is none. */
+  loupe?: LoupePaint;
   disabled?: boolean | string;
   ref?: Ref<HTMLButtonElement>;
 };
@@ -149,6 +153,11 @@ export function Handle(props: HandleProps): JSX.Element | null {
   // Arrows still down when Esc took their move back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
 
+  const loupe = useLoupe(button, props.loupe);
+  /** Where the finger is on the page. */
+  const finger = useRef<Place>({ x: 0, y: 0 });
+  const heed = (event: ReactPointerEvent<HTMLElement>): void => void (finger.current = { x: event.clientX, y: event.clientY });
+
   const axis = props.axis ?? (kind === 'bar' ? 'x' : 'both');
 
   const drag = usePointerDrag<HTMLButtonElement>({
@@ -184,8 +193,14 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const dy = ax === 'x' || geo.height <= 0 ? 0 : at.dy / (geo.height * zoom);
       g.at = { x: round6(g.from.x + dx), y: round6(g.from.y + dy) };
       p.onInput(g.at, modsOf(at), at.gesture);
+      const el = button.current;
+      if (!p.loupe || !el || at.pointerType !== 'touch' || grip.current !== g) return;
+      // The page may be drawn at another scale than it is laid out.
+      const drawn = zoom * (el.offsetWidth > 0 ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1);
+      loupe.show(finger.current, g.at, { x: geo.width * drawn, y: geo.height * drawn });
     },
     onEnd: (at, moved) => {
+      loupe.hide();
       const g = grip.current;
       grip.current = null;
       if (!moved || !g) return;
@@ -200,6 +215,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       kept.answer(p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label }));
     },
     onCancel: (gesture) => {
+      loupe.hide();
       const g = grip.current;
       grip.current = null;
       setBusy(false);
@@ -315,8 +331,14 @@ export function Handle(props: HandleProps): JSX.Element | null {
         if (ARROWS[event.key]) endKeys();
       },
       onBlur: endKeys,
-      onPointerDown: hold.handlers.onPointerDown,
-      onPointerMove: hold.handlers.onPointerMove,
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+        heed(event);
+        hold.handlers.onPointerDown(event);
+      },
+      onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+        heed(event);
+        hold.handlers.onPointerMove(event);
+      },
       onPointerUp: hold.handlers.onPointerUp,
       onPointerCancel: hold.handlers.onPointerCancel,
       onPointerLeave: hold.handlers.onPointerLeave,

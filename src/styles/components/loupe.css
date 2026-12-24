@@ -1,0 +1,61 @@
+/*
+ * The loupe over a finger that moves something on a picture (loupe.ts): a true circle over everything, with a light and a dark
+ * ring so that its edge is seen on any picture, and a small ring in its middle, on the place itself. It takes no press. It
+ * comes in a little smaller, in place under less motion, and goes at once.
+ */
+
+@layer pop-ui.components {
+  .pu-loupe {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--pu-z-tooltip);
+    width: var(--pu-loupe-size);
+    height: var(--pu-loupe-size);
+    /* Read as the highest it may stand. */
+    scroll-margin-top: var(--pu-safe-top);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-ground-sunken);
+    box-shadow: var(--pu-shadow-float);
+    pointer-events: none;
+    animation: pu-loupe-in var(--pu-duration-fast) var(--pu-ease-out);
+
+    & > canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      corner-shape: inherit;
+    }
+
+    &::before,
+    &::after {
+      position: absolute;
+      border-radius: 50%;
+      corner-shape: round;
+      content: "";
+    }
+
+    &::before {
+      inset: 0;
+      box-shadow:
+        inset 0 0 0 2px var(--pu-loupe-light),
+        inset 0 0 0 3px var(--pu-loupe-dark);
+    }
+
+    &::after {
+      inset: calc(50% - 4px);
+      box-shadow:
+        0 0 0 1.5px var(--pu-loupe-light),
+        0 0 0 2.5px var(--pu-loupe-dark);
+    }
+  }
+
+  @keyframes pu-loupe-in {
+    from {
+      opacity: 0;
+      scale: var(--pu-open-scale);
+    }
+  }
+}

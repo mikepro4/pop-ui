@@ -31,6 +31,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX, ReactNode } from 'react';
 // Box, HitTest, Point: see Hit-test interface.
+// LoupePaint: see useLoupe.
 // Commit: see useValue.
 // MenuPlace: see ContextMenu and registry.
 
@@ -104,6 +105,10 @@ export type SelectionBoxProps = {
   };
   marquee?: boolean;
   hover?: boolean;
+  /** Draft, and may still change. While a finger moves, resizes or turns, a small loupe over it shows what it covers: paint
+   *  the picture into it, in the frame's units (\`LoupePaint\`). In its middle is the place under the finger; of a resize, the
+   *  handle that is pulled. Left out, there is none. */
+  loupe?: LoupePaint;
   /** What the selection is called, where the things have no names of their own (\`HitTest.nameOf\`). */
   label?: string;
   /** Drawn on the box, in its own pixels and turned with it. A control among them is given \`pointer-events: auto\`: its
@@ -218,6 +223,7 @@ const HANDLES: readonly ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];`,
     'A press takes a locked thing (hit.locked) for the ground. Chosen by `selected` (from a list) it is outlined and shows no handles.',
     'The box is drawn from hit.boxOf for each chosen id through the view; when the view or the things change, it is placed again in the same frame. `children` are drawn on the box.',
     '`snap`, `marquee` and `hover` are not read: it does not snap, draw an area or outline what the pointer is over.',
+    'With `loupe` (draft), a move, a resize or a turn by a finger shows a round glass over it with what the finger covers, twice as large, painted by your function: the box knows nothing of the picture. A mouse and a pen have none.',
     'Never: a hand cursor; a pen or a hand tool (the picture is always a selection, adding is separate); a handle whose target covers the box’s middle; a rounded selection outline; a commit per move.',
   ],
   states: [
@@ -253,6 +259,7 @@ const HANDLES: readonly ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];`,
     'A tap chooses; a drag from anywhere inside the box moves what is chosen. Corners only, 13 px squares with 44 px targets, the same size at any zoom; with `turn`, the knob over the box turns it.',
     'A second finger landing during a move cancels it and becomes the view’s pinch; the thing goes back.',
     'A long press on a thing: its menu as a sheet of lines, where it has one; a double tap: onOpen.',
+    'With `loupe` (draft): the place under the finger is in the middle of the glass, or, of a resize, the handle that is pulled. It stands over the finger, beside it at the window’s top, and is gone as the finger lifts.',
   ],
   a11y: {
     role: 'A group (role group) that takes focus, standing for the chosen things; its handles are aria-hidden and not focusable (the arrows move what they move). The knob under touch is a slider, “Turn”.',

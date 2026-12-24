@@ -18,6 +18,7 @@ export const SPEC: Spec = {
     { part: 'Name', measure: '6 px after the kind, 12 px weight 450 in ink 2 (ink 1 on hover and chosen; touch 15); cut in the middle: a name over 16 letters keeps its last 11 letters (or from a space near there), the start ends in an ellipsis' },
     { part: 'Marks', measure: '6 px apart before the actions, in this order: “#1”, “#2” in ink 3 where a name repeats among its neighbours (ordinal); each tag its 12 px icon and count at 10 px weight 600 in its hue; the key diamond 12 px in the key colour, or without keys a 6 px ring in ink 3 for moves; a 12 px ring filling by its share for loading; a 6 px danger dot for failed' },
     { part: 'Actions', measure: 'The lock and the eye, 20 × 20 px, 2 px apart, 4 px from the end (touch 44 × 44, 8 px apart, the eye always shown, the lock only when closed); at a desk hidden until the row is hovered or has the keyboard’s focus, their space always kept; shown at rest when on (locked, hidden, solo), and at 40% when a group round it is hidden or locked' },
+    { part: 'Mark', measure: 'While several are being chosen (`choosing`, draft): a round 18 px mark in the eye’s place; the lock shows only on a locked row and takes no press' },
   ],
   api: `import type { HTMLAttributes, JSX, Ref } from 'react';
 // LayerKind, LayerNode: see Layers.
@@ -74,6 +75,12 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   /** Under a finger, a hold lifts the row (a carry may follow; a still release opens the menu). Left out, a hold opens
    *  the menu at once. */
   onLift?(): void;
+  /** Draft, and may still change. Several rows are being chosen by a finger: this one shows whether it is, in the place of
+   *  its eye, and its lock only says that it is locked. */
+  choosing?: boolean;
+  /** Draft, and may still change. A finger or a pen held still on the row (and let go, where a hold lifts it), in place of
+   *  its menu. */
+  onHold?(): void;
   ref?: Ref<HTMLDivElement>;
 };`,
   contract: [
@@ -83,6 +90,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
     'A line along the top of every row but the first, straight and the same at every state; the fill of hover, chosen and “into” lies under it as a plain rectangle.',
     'Hidden: the name in the disabled ink and the kind tile at 40%, the eye shown crossed; hidden by a group round it, the same with the eye faint and not crossed. Away (not seen at the playhead): the name in italics and ink 3. Solo: the eye shows its solo mark in the accent and Layers dims every other row (dimmed) to 38%.',
     'Marks are signs, never targets: a failed layer’s reason is in the row’s description and in a tooltip on its dot, which takes no focus.',
+    'While several are being chosen (`choosing`, draft) it shows whether it is one of them; what a press then does is the tree’s.',
     'Never: a radius on the row; a coloured stripe along its start for its kind or its state; a name that wraps; a mark that moves the name.',
   ],
   states: [
@@ -111,6 +119,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   touch: [
     'A 52 px row: the twist a 44 px target, the kind 28, the name 15 px, the eye always shown at 44 px and the lock only when closed, 8 px apart: an open lock would take the name’s room, and is in the row’s menu.',
     'A long press (450 ms) lifts the row where onLift is given, and a release without moving then opens its menu; without onLift the menu opens at once.',
+    'With `onHold` (draft), a finger or a pen held on the row calls it in place of its menu: at the hold itself, or where onLift is given, as it is let go without moving.',
   ],
   a11y: {
     role: 'treeitem with aria-level, aria-setsize, aria-posinset, aria-selected and, for a group, aria-expanded.',

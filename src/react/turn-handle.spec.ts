@@ -19,6 +19,7 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX } from 'react';
 // Box, Point: see Hit-test interface.
+// LoupePaint: see useLoupe.
 // Commit: see useValue.
 
 /** Turns a box of your own, inside its \`CanvasView\`. */
@@ -37,6 +38,9 @@ export type TurnHandleProps = {
   onCommit(commit: Commit<number>): void;
   /** The gesture is taken back; \`back\` is the turn it began from, or the one somebody else has given it meanwhile. */
   onCancel?(gesture: string, back: number): void;
+  /** Draft, and may still change. While a finger turns it, a small loupe over the finger shows what it covers: paint the
+   *  picture into it, in the frame's units (\`LoupePaint\`). Left out, there is none. */
+  loupe?: LoupePaint;
   /** Nothing turns it, and nothing is drawn. */
   disabled?: boolean;
   /** Its name, and what a commit is called. Default "Turn". */
@@ -71,6 +75,7 @@ export type TurnHandleProps = {
   touch: [
     'The same, as a knob: a finger cannot find an invisible zone, so under the touch scope a round knob stands above the box’s top middle on a stalk; dragged round, it turns; a 44 px target the same size at any zoom.',
     'A two-finger twist turns nothing: two fingers are always the view.',
+    'With `loupe` (draft), a round glass over the finger shows what it covers while it turns, painted by your function; it is gone as the finger lifts.',
   ],
   a11y: {
     role: 'None of its own at a desk (the zones are pointer shortcuts for keys that exist); the touch knob is a slider (role slider, aria-valuenow the turn in degrees, “30°” as its text).',
@@ -95,5 +100,5 @@ export type TurnHandleProps = {
     { do: 'Let the cursor say where turning starts.', dont: 'Draw a ring of turn handles over the picture at a desk.' },
     { do: 'Keep the angle unbounded while dragging.', dont: 'Snap 359° to 0 under the hand.' },
   ],
-  size: 12938,
+  size: 14031,
 };

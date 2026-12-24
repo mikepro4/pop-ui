@@ -46,6 +46,6 @@ export const stage: StageOf = {
   start: { label: 'Turn' },
   first: ['step', 'disabled', 'label'],
   knobs: { step: { min: 1, max: 90, step: 1, unit: '°' } },
-  inCode: { box: 'What it turns.', pivot: 'What that turns about. Left out, its middle.' },
+  inCode: { loupe: 'Paints what a finger covers: see useLoupe.', box: 'What it turns.', pivot: 'What that turns about. Left out, its middle.' },
   wide: true,
 };

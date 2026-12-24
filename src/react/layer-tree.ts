@@ -17,7 +17,7 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
-import { pressKeys } from './button.ts';
+import { Button, pressKeys } from './button.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
@@ -62,6 +62,23 @@ export type LayersProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
+  /**
+   * Draft, and may still change. Whether several rows are being chosen, each by a press of its own: every row then shows
+   * whether it is chosen, a press adds it or takes it away (onSelect with 'toggle'), and a bar at the foot says how many and
+   * has Done. Left out, the tree keeps it (see `holdChooses`). Given, it is yours, so a button of your own begins it by
+   * setting true. Done and Esc end it and leave what is chosen; so does taking the last one away.
+   */
+  choosing?: boolean;
+  /** Draft, and may still change. Choosing began or ended, or asked to when `choosing` is given. */
+  onChoosingChange?(choosing: boolean): void;
+  /**
+   * Draft, and may still change. A finger or a pen held still on a row begins choosing with that row, where it would have
+   * opened the row's menu; while choosing goes on, a hold opens the menu, for all that are chosen. A hold that goes on to a
+   * carry moves the row as before; one of several chosen carries them all. Default false.
+   */
+  holdChooses?: boolean;
+  /** Draft, and may still change. What to do with the chosen rows, in the bar while choosing: icon buttons, one to three. */
+  renderChoosing?(ids: readonly string[]): ReactNode;
   /** Open groups, by id. Past foldPast rows, the default is the way to the selection only. */
   open?: readonly string[];
   defaultOpen?: readonly string[];
@@ -215,6 +232,12 @@ export function Layers(props: LayersProps): JSX.Element {
     if (latest.current.renaming === undefined) setRenamingOwn(next);
     if (next !== askedNow.current) latest.current.onRenamingChange?.(next);
   };
+  const [choosingOwn, setChoosingOwn] = useState(false);
+  const choosing = props.choosing ?? choosingOwn;
+  const setChoosing = (next: boolean): void => {
+    if (props.choosing === undefined) setChoosingOwn(next);
+    if (next !== choosing) latest.current.onChoosingChange?.(next);
+  };
   const [drag, setDrag] = useState<Drag | null>(null);
   const [lifting, setLifting] = useState<string | null>(null);
 
@@ -290,6 +313,23 @@ export function Layers(props: LayersProps): JSX.Element {
     return () => cancelAnimationFrame(again);
   }, [finding]);
 
+  // Choosing, by whatever began or ended it: said to a reader, for whom the marks are the rows' own being selected. Its end
+  // gives the keyboard back to the row if it was in the bar, and the last row taken away is an end.
+  const inBar = useRef(false);
+  const wasChoosing = useRef(choosing);
+  const hadChosen = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (wasChoosing.current !== choosing) {
+      wasChoosing.current = choosing;
+      announce(choosing ? `${words.choosing}, ${chosenSaid(words, ordered, index, kinds)}` : words.choosingOver, root.current?.ownerDocument);
+      if (!choosing && inBar.current) wantFocus.current = true;
+      inBar.current = false;
+    }
+    const had = hadChosen.current;
+    hadChosen.current = choosing && ordered.length > 0;
+    if (choosing && had && !ordered.length) setChoosing(false);
+  });
+
   const closeFind = (): void => {
     setQuery('');
     setKindsOn(new Set());
@@ -355,12 +395,24 @@ export function Layers(props: LayersProps): JSX.Element {
   };
   /** Every row; while something is looked for, what was found, and not the groups that are only on the way to it. */
   const chooseAll = (): void => select(found ? [...found.hits] : rows.map((r) => r.node.id), 'replace');
+  /** One more, or one less. */
+  const flip = (id: string): void => {
+    anchor.current = id;
+    select(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id], 'toggle');
+  };
+  const beginChoosing = (id: string): void => {
+    setLifting(null);
+    setFocused(id);
+    if (!chosen.has(id)) {
+      anchor.current = id;
+      select([id], 'replace');
+    }
+    setChoosing(true);
+  };
   const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): void => {
     if (event.shiftKey && anchor.current !== null && rowAt.has(anchor.current)) select(rangeTo(id), 'range');
-    else if (event.metaKey || event.ctrlKey) {
-      anchor.current = id;
-      select(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id], 'toggle');
-    } else {
+    else if (choosing || event.metaKey || event.ctrlKey) flip(id);
+    else {
       anchor.current = id;
       select([id], 'replace');
     }
@@ -375,7 +427,7 @@ export function Layers(props: LayersProps): JSX.Element {
     if (range) {
       if (anchor.current === null || !rowAt.has(anchor.current)) anchor.current = focusedId ?? id;
       select(rangeTo(id), 'range');
-    } else {
+    } else if (!choosing) {
       anchor.current = id;
       select([id], 'replace');
     }
@@ -492,7 +544,7 @@ export function Layers(props: LayersProps): JSX.Element {
   /** The tree's own lines for a row's menu: for the chosen rows when the row is one of them, else for it alone. */
   const linesFor = (id: string): readonly MenuEntry[] | false => {
     if (props.menu === false) return false;
-    const ids = chosen.has(id) ? ordered : [id];
+    const ids = chosen.has(id) ? ordered : choosing ? inTreeOrder(nodes, [...selected, id]) : [id];
     const one = ids.length === 1;
     const first = index.get(ids[0] ?? id)?.node;
     const out: MenuEntry[] = [];
@@ -798,7 +850,18 @@ export function Layers(props: LayersProps): JSX.Element {
         latest.current.onDelete(seen.length ? seen : [id]);
         return;
       }
+      case ' ': {
+        if (!choosing || meta || event.altKey || event.shiftKey) return;
+        stop();
+        if (!event.repeat) flip(id);
+        return;
+      }
       case 'Escape': {
+        if (choosing) {
+          stop();
+          setChoosing(false);
+          return;
+        }
         if (!selected.length) return;
         stop();
         const up = index.get(ordered[0] ?? '')?.parent ?? null;
@@ -836,7 +899,7 @@ export function Layers(props: LayersProps): JSX.Element {
     const id = rowOf(event.target);
     if (id === null || renaming === id) return;
     const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey;
-    if (lastPointer.current === 'touch') {
+    if (lastPointer.current === 'touch' && !choosing) {
       const onName = Boolean((event.target as Element).closest('.pu-layerrow__name'));
       const was = lastTap.current;
       const now = performance.now();
@@ -849,7 +912,7 @@ export function Layers(props: LayersProps): JSX.Element {
     }
     setFocused(id);
     // A press on the one chosen row changes nothing: no choice is sent again.
-    if (plain && selected.length === 1 && selected[0] === id) {
+    if (plain && !choosing && selected.length === 1 && selected[0] === id) {
       anchor.current = id;
       return;
     }
@@ -857,7 +920,7 @@ export function Layers(props: LayersProps): JSX.Element {
   };
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     // A finger's double tap is heard by its taps, on the name only (above).
-    if (lastPointer.current === 'touch') return;
+    if (lastPointer.current === 'touch' || choosing) return;
     const id = rowOf(event.target);
     if (id !== null && !(event.target as Element).closest('.pu-layerrow__twist, .pu-layerrow__act')) startRename(id);
   };
@@ -876,8 +939,11 @@ export function Layers(props: LayersProps): JSX.Element {
   const rowMenuOpens = (id: string): void => {
     setLifting(null);
     if (!chosen.has(id)) {
-      anchor.current = id;
-      select([id], 'replace');
+      if (choosing) flip(id);
+      else {
+        anchor.current = id;
+        select([id], 'replace');
+      }
     }
     setFocused(id);
   };
@@ -925,6 +991,8 @@ export function Layers(props: LayersProps): JSX.Element {
           if (!dragNow.current) setLifting(null);
         });
       };
+    if (choosing) rowProps.choosing = true;
+    else if (props.holdChooses) rowProps.onHold = () => beginChoosing(id);
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
     if (r.hiddenAbove) rowProps.hiddenByGroup = true;
@@ -981,7 +1049,29 @@ export function Layers(props: LayersProps): JSX.Element {
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),
           ),
     ),
-    showPath ? h(PathFoot, { key: 'path', words, ordered, index, kinds, anyOpen, onCrumb: (id: string) => {
+    choosing
+      ? h(
+          'div',
+          {
+            key: 'choosing',
+            className: 'pu-layers__bar',
+            role: 'group',
+            'aria-label': words.choosing,
+            onFocus: () => void (inBar.current = true),
+            onBlur: (event: ReactFocusEvent<HTMLElement>) => void (inBar.current = event.currentTarget.contains(event.relatedTarget as Node | null)),
+            onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+              // Not that of a menu opened from it, which is drawn elsewhere.
+              if (event.key !== 'Escape' || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setChoosing(false);
+            },
+          },
+          h('span', { className: 'pu-layers__many', 'aria-live': 'polite' }, chosenSaid(words, ordered, index, kinds)),
+          h('div', { className: 'pu-layers__do' }, props.renderChoosing?.(ordered)),
+          h(Button, { tone: 'quiet', onClick: () => setChoosing(false), children: words.done }),
+        )
+      : showPath ? h(PathFoot, { key: 'path', words, ordered, index, kinds, anyOpen, onCrumb: (id: string) => {
       anchor.current = id;
       select([id], 'replace');
       openToSelection([id]);
@@ -1108,6 +1198,13 @@ type PathFootProps = {
   onFoldEvery(): void;
 };
 
+/** How many are chosen, and of what kinds. */
+function chosenSaid(words: LayersMessages, ordered: readonly string[], index: ReturnType<typeof indexTree>, kinds: Readonly<Record<string, LayerKind>>): string {
+  if (!ordered.length) return words.nothingSelected;
+  const keys = [...new Set(ordered.map((id) => index.get(id)?.node.kind ?? ''))];
+  return words.selectedCount(ordered.length, keys.length === 1 ? words.allKind((kinds[keys[0]!] ?? unmapped(keys[0]!)).name) : words.kindsCount(keys.length));
+}
+
 /** The foot: the selection's groups as buttons (past three, "…" and the last two), then two tools. */
 function PathFoot(props: PathFootProps): JSX.Element {
   const { words, ordered, index, kinds } = props;
@@ -1137,11 +1234,7 @@ function PathFoot(props: PathFootProps): JSX.Element {
         ),
       ),
     );
-  } else if (ordered.length > 1) {
-    const kindKeys = [...new Set(ordered.map((id) => index.get(id)?.node.kind ?? ''))];
-    const said = kindKeys.length === 1 ? words.allKind((kinds[kindKeys[0]!] ?? unmapped(kindKeys[0]!)).name) : words.kindsCount(kindKeys.length);
-    body = h('span', { className: 'pu-layers__many' }, words.selectedCount(ordered.length, said));
-  } else body = h('span', { className: 'pu-layers__many' }, words.nothingSelected);
+  } else body = h('span', { className: 'pu-layers__many' }, chosenSaid(words, ordered, index, kinds));
   return h(
     'div',
     { className: 'pu-layers__foot' },

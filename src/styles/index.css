@@ -7,9 +7,9 @@
  * the padding off its buttons.
  *
  * A layer of another name that resets bare elements is named by the page, in a stylesheet of its own that is loaded before
- * this one. So is what has to win over pop-ui, where it is not last anyway:
+ * this one, with every other layer of the page's, since those it leaves out come last. Beside Tailwind 4:
  *
- *   @layer my-reset, pop-ui, components, utilities;
+ *   @layer my-reset, theme, base, pop-ui, components, utilities;
  */
 @layer reset, theme, base, pop-ui;
 
@@ -103,3 +103,4 @@
 @import "./components/canvas.css";
 @import "./components/canvas-rulers.css";
 @import "./components/selection.css";
+@import "./components/loupe.css";

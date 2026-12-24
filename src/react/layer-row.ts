@@ -9,7 +9,7 @@
 // "locked". Its menu joins a context-menu provider as a "layer": its own lines (the tree's), then the registry's
 // `extend` lines; with none, the registry's menu answers (data-menu="layer", its name as data-menu-name).
 import { createElement as h, Fragment, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
-import { ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
+import { CheckIcon, ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
 import { findWords, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
@@ -71,6 +71,12 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   /** Under a finger, a hold lifts the row (a carry may follow; a still release opens the menu). Left out, a hold opens
    *  the menu at once. */
   onLift?(): void;
+  /** Draft, and may still change. Several rows are being chosen by a finger: this one shows whether it is, in the place of
+   *  its eye, and its lock only says that it is locked. */
+  choosing?: boolean;
+  /** Draft, and may still change. A finger or a pen held still on the row (and let go, where a hold lifts it), in place of
+   *  its menu. */
+  onHold?(): void;
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -146,6 +152,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     menu,
     onMenu,
     onLift,
+    choosing = false,
+    onHold,
     ref,
     className,
     style,
@@ -159,10 +167,10 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   latest.current = props;
   const lines = menu === undefined ? false : menu;
   const owned = useOwnMenu(self, lines, 'layer', { name: node.name, before: () => latest.current.onMenu?.() });
-  const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
+  const hold = useLongPress((at) => (at.pointerType !== 'mouse' && onHold ? latest.current.onHold?.() : owned.show(placeOf(at), at.target)), {
     ...(onLift ? { onLift: () => latest.current.onLift?.() } : {}),
     // A hold is the row's when it lifts the row for a carry, or a menu opens by it: its own, or a provider's for it.
-    accept: (at) => Boolean(latest.current.onLift) || owned.opens('touch', at.target),
+    accept: (at) => Boolean(latest.current.onLift || latest.current.onHold) || owned.opens('touch', at.target),
   });
 
   const m = node.marks ?? {};
@@ -225,7 +233,9 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     'span',
     { key: 'acts', className: 'pu-layerrow__acts' },
     act('lock', Boolean(node.locked), node.locked ? words.unlockNamed(node.name) : words.lockNamed(node.name), '⇧ ⌘ L', h(node.locked ? LockIcon : UnlockIcon, { size: 'sm' }), () => latest.current.onLock?.()),
-    act('eye', Boolean(node.hidden) || solo, node.hidden ? words.showNamed(node.name) : words.hideNamed(node.name), '⇧ ⌘ H', h(solo ? SoloIcon : node.hidden ? EyeOffIcon : EyeIcon, { size: 'sm' }), (event) =>
+    choosing
+      ? h('span', { key: 'pick', className: 'pu-layerrow__pick', 'data-pu-round': '', 'aria-hidden': true }, selected ? h(CheckIcon, { size: 'sm' }) : null)
+      : act('eye', Boolean(node.hidden) || solo, node.hidden ? words.showNamed(node.name) : words.hideNamed(node.name), '⇧ ⌘ H', h(solo ? SoloIcon : node.hidden ? EyeOffIcon : EyeIcon, { size: 'sm' }), (event) =>
       latest.current.onEye?.(event.altKey),
     ),
   );
@@ -262,6 +272,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       'data-dimmed': dimmed || undefined,
       'data-solo': solo || undefined,
       'data-renaming': renaming || undefined,
+      'data-choosing': choosing || undefined,
       ...owned.attributes,
       onPointerDown: hold.handlers.onPointerDown,
       onPointerMove: hold.handlers.onPointerMove,

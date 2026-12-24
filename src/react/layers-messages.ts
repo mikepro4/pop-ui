@@ -64,6 +64,10 @@ export type LayersMessages = {
   /** A layer still loading, by its share; and one waiting in line. */
   loadingShare: (share: number) => string;
   waiting: string;
+  /** Choosing several by a finger: the bar's name, said as it begins; its button; and what is said once it is over. */
+  choosing: string;
+  done: string;
+  choosingOver: string;
   /** A name repeated among its neighbours: "#2". */
   ordinal: (place: number) => string;
 };
@@ -112,6 +116,9 @@ export const LAYERS_MESSAGES: LayersMessages = {
   delete: 'Delete',
   loadingShare: (share) => `loading, ${Math.round(share * 100)}%`,
   waiting: 'waiting',
+  choosing: 'Choosing layers',
+  done: 'Done',
+  choosingOver: 'Done choosing',
   ordinal: (place) => `#${place}`,
 };
 

@@ -111,6 +111,7 @@ export const SHEETS = [
   'components/canvas.css',
   'components/canvas-rulers.css',
   'components/selection.css',
+  'components/loupe.css',
 ] as const;
 
 export function stripComments(text: string): string {

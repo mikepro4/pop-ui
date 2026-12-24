@@ -12,10 +12,11 @@ import { createHand, type HandGiven } from './canvas-hand.ts';
 import { isSameBox, type Boxes } from './canvas-held.ts';
 import { boxToPixels, clean, middleOf, type Box, type Point } from './canvas-math.ts';
 import { useCanvasMessages } from './canvas-messages.ts';
-import { ORDER, type Spot } from './canvas-press.ts';
+import { ORDER, type Spot, type Taker } from './canvas-press.ts';
 import { transformBox, turnOf } from './canvas-transform.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { densityAt, useTouchScope, type Density } from './density.ts';
+import { createLoupe, throughLoupe, type LoupePaint } from './loupe.ts';
 import { isComposed } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useBrowserLayoutEffect, warnOnce } from './parts.ts';
@@ -37,6 +38,9 @@ export type TurnHandleProps = {
   onCommit(commit: Commit<number>): void;
   /** The gesture is taken back; `back` is the turn it began from, or the one somebody else has given it meanwhile. */
   onCancel?(gesture: string, back: number): void;
+  /** Draft, and may still change. While a finger turns it, a small loupe over the finger shows what it covers: paint the
+   *  picture into it, in the frame's units (`LoupePaint`). Left out, there is none. */
+  loupe?: LoupePaint;
   /** Nothing turns it, and nothing is drawn. */
   disabled?: boolean;
   /** Its name, and what a commit is called. Default "Turn". */
@@ -50,7 +54,7 @@ const turnIn = (boxes: Boxes | undefined): number => boxes?.[IT]?.turn ?? 0;
 const sameTurns = (a: Boxes, b: Boxes): boolean => isSameBox(a[IT]!, b[IT]!) && Math.abs(turnIn(a) - turnIn(b)) < 1;
 const tenth = (n: number): number => Math.round(n * 10) / 10 + 0;
 
-type Now = HandGiven & { box: Box; turn: number; about: Point; step: number; words: (turn: number) => string };
+type Now = HandGiven & { box: Box; turn: number; about: Point; step: number; words: (turn: number) => string; loupe: LoupePaint | undefined };
 type Parts = { root: RefObject<HTMLDivElement | null>; readout: RefObject<HTMLDivElement | null> };
 
 function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
@@ -90,6 +94,7 @@ function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
     step: () => now().step,
   });
 
+  const loupe = createLoupe(() => parts.root.current, () => now().loupe);
   const gripOf = (spot: Spot): Grip | null => {
     const at = surface.drawn();
     return at && gripAt(spot.px, boxToPixels(boxNow(), at.look), { sizes, handles: [], turns: density === 'touch' ? 'knob' : 'zones', finger: spot.touch });
@@ -101,6 +106,25 @@ function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
     if (event.key === 'Escape' ? !turning.cancel() : !turning.key(event)) return;
     event.preventDefault();
     event.stopPropagation();
+  };
+
+  const zones: Taker = {
+    order: ORDER.zones,
+    over(spot) {
+      const grip = spot && gripOf(spot);
+      return grip ? turning.cursor(grip) : undefined;
+    },
+    press(spot) {
+      // Drawn before it is asked where its corners are.
+      flushSync(turning.leave);
+      const grip = gripOf(spot);
+      return grip && turning.grab(grip);
+    },
+    double(spot) {
+      const grip = gripOf(spot);
+      if (grip) turning.reset();
+      return grip !== null;
+    },
   };
 
   return {
@@ -121,24 +145,7 @@ function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
       const area = surface.element;
       const off = [
         surface.follow(paint),
-        presses.take({
-          order: ORDER.zones,
-          over(spot) {
-            const grip = spot && gripOf(spot);
-            return grip ? turning.cursor(grip) : undefined;
-          },
-          press(spot) {
-            // Drawn before it is asked where its corners are.
-            flushSync(turning.leave);
-            const grip = gripOf(spot);
-            return grip && turning.grab(grip);
-          },
-          double(spot) {
-            const grip = gripOf(spot);
-            if (grip) turning.reset();
-            return grip !== null;
-          },
-        }),
+        presses.take(throughLoupe(zones, loupe, surface)),
       ];
       const heard: [string, (event: never) => void][] = [
         ['keydown', key],
@@ -179,6 +186,7 @@ function Turn(props: TurnHandleProps & { kit: CanvasKit }): JSX.Element {
     about: pivot ?? middleOf(box),
     step,
     words: (at) => words.angle(tenth(at)),
+    loupe: props.loupe,
     label: () => name,
     onInput: (transform, gesture) => props.onInput(turnIn(transform.boxes), gesture),
     onCommit: ({ value, from, gesture, label }) => props.onCommit({ value: turnIn(value.boxes), from: turnIn(from.boxes), gesture, label }),

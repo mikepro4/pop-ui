@@ -28,12 +28,13 @@ import { boxRound, isSameBox, type Boxes } from './canvas-held.ts';
 import { clean, middleOf, type Box, type Point } from './canvas-math.ts';
 import { useCanvasMessages, type CanvasMessages } from './canvas-messages.ts';
 import { SnapContext } from './canvas-snap.ts';
-import { HANDLES, isCorner, moveOf, transformBox, turnOf, type HandleAt, type Transform } from './canvas-transform.ts';
+import { HANDLES, isCorner, moveOf, spotOf, transformBox, turnOf, type HandleAt, type Transform } from './canvas-transform.ts';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { densityAt, useTouchScope, type Density } from './density.ts';
 import type { HitTest } from './hit-test.ts';
 import { keySteps } from './key-steps.ts';
 import { isComposed } from './match-keys.ts';
+import { createLoupe, throughLoupe, type LoupePaint } from './loupe.ts';
 import { useOwnMenu } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import type { Choice, HowChosen } from './press-rules.ts';
@@ -73,6 +74,10 @@ export type SelectionBoxProps = {
   snap?: { to: readonly ('edges' | 'middles' | 'frame' | 'things')[]; within: number };
   marquee?: boolean;
   hover?: boolean;
+  /** Draft, and may still change. While a finger moves, resizes or turns, a small loupe over it shows what it covers: paint
+   *  the picture into it, in the frame's units (`LoupePaint`). In its middle is the place under the finger; of a resize, the
+   *  handle that is pulled. Left out, there is none. */
+  loupe?: LoupePaint;
   /** What the selection is called, where the things have no names of their own (`HitTest.nameOf`). */
   label?: string;
   /** Drawn on the box, in its own pixels and turned with it. A control among them is given `pointer-events: auto`: its
@@ -125,6 +130,7 @@ type Now = SelectionGiven & {
   /** The selection in force: as given, or as the hold has it. */
   inForce: readonly string[];
   onSelect(ids: string[], how: HowChosen): unknown;
+  loupe: LoupePaint | undefined;
 };
 type Parts = {
   group: RefObject<HTMLDivElement | null>;
@@ -239,6 +245,14 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
     if (isShown && at === area) group.focus({ preventScroll: true });
   };
 
+  const loupe = createLoupe(() => parts.group.current, () => now().loupe);
+  /** The handle pressed last: a resize pulls it. */
+  let pulled: HandleAt | null = null;
+  /** Where it stands: a finger takes hold of it up to 22 px off. */
+  const pulledTo = (): Point | null => {
+    const box = hand.kind === 'resize' && pulled ? boxNow() : null;
+    return box && spotOf(box, pulled!);
+  };
   const takers = selectionTakers({
     surface,
     presses,
@@ -250,6 +264,7 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
     choose,
     mine,
     mark(what, at) {
+      if (what === 'pressed') pulled = at ?? pulled;
       for (const handle of parts.group.current?.querySelectorAll('[data-handle]') ?? []) handle.toggleAttribute(`data-${what}`, handle.getAttribute('data-handle') === at);
     },
     leaveKeys,
@@ -313,7 +328,7 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
       // reader says the box as the keyboard comes to it, and then what is chosen need not be said as well.
       const come = (): void => queueMicrotask(passKeyboard);
       area?.addEventListener('focus', come);
-      const off = [surface.selection(() => hand.standing()?.box ?? now().rest.box), surface.follow(paint), ...takers.map(presses.take)];
+      const off = [surface.selection(() => hand.standing()?.box ?? now().rest.box), surface.follow(paint), ...takers.map((taker) => presses.take(throughLoupe(taker, loupe, surface, pulledTo)))];
       return () => {
         moves.cancel();
         turning.cancel();
@@ -369,6 +384,7 @@ function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
     choice,
     inForce,
     onSelect: props.onSelect,
+    loupe: props.loupe,
     label: (kind) => words[kind],
     onInput: props.onInput,
     onCommit: props.onCommit,
