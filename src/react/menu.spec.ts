@@ -20,7 +20,7 @@ export const SPEC: Spec = {
     { part: 'Panel', measure: 'At least 212 px (compact); as wide as its longest line with its keys; at most the window less 16 px; 4 px inset; radius 10; the raised ground (#1a1a1d in the dark theme) with the floating shadow (dark: a 1 px ring of the line, and 0 12px 32px of black at 50%)', note: '6 px from its anchor, 2 px from a point; flips to the other side when it does not fit' },
     { part: 'Line', measure: '26 px tall (32 at comfortable), 8 px sides, radius 6 (concentric: 10 less 4), 8 px between its parts', note: 'Its label is never wrapped. With `more` it is 40 px: what it does stands under the label, 11 px in ink 2, and wraps at 20 em' },
     { part: 'Icon', measure: '12 px in ink 2, before the word; a column kept for it when any line has one' },
-    { part: 'Word', measure: '12 px in ink 1; danger lines in the danger colour' },
+    { part: 'Word', measure: '12 px in ink 1; danger lines in the danger colour, off in the disabled ink as every other' },
     { part: 'Keys', measure: '11 px in ink 3 at the line’s end, 24 px or more from the word', note: 'As the platform writes them: ⌘ ⇧ on a Mac, Ctrl Shift elsewhere. A `hint` stands there where there are none' },
     { part: 'Check and submenu', measure: 'A 12 px check at the end for a ticked line; a 12 px chevron for a submenu' },
     { part: 'Separator', measure: '1 px of the line colour, 4 px above and below, 6 px in from the sides' },

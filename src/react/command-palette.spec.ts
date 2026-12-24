@@ -80,8 +80,9 @@ export type CommandPaletteProps = {
   registry?: MenuRegistry | null;
   /** Where each command lives, by id: { duplicate: 'Edit' }. */
   where?: Readonly<Record<string, string>>;
-  /** The commands stand in sections by where each lives, in the order they come in, each with its chip; those that \`where\` does not
-   *  name stand under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
+  /** The commands stand in sections by where each lives, in the order they come in, each with its chip; one whose commands are
+   *  all off as the words are asked stands after the others, and none moves until they change. Those that \`where\` does not name stand
+   *  under "Commands" as before. What was run lately then stands over them, and not in place of them. Default false. */
   sections?: boolean;
   /** What else it finds: layers, pages. */
   sources?: readonly PaletteSource[];
@@ -154,7 +155,7 @@ type Findable = {
     'Ranking: the label’s start (“ali” finds Align left), then a word’s start, then its very key typed out (“ctrl d”), then inside the label, then the initials (“bf” finds Bring forward), then the item’s words and where it lives; within a score, recent first, then the shorter label; the rows that are off last. The section with the best row stands first. Sources that come ranked keep their order.',
     'Before anything is typed: up to six recent rows in place of the commands, or, with none, the first six commands; then each source’s rows for "" (its own choice of what to show), at most `most` each, 4 by default.',
     'Sections: All shows every section at its most; a chip or ⇥ narrows to one section (twelve rows, or its `most` if that is more), its title shown in the field; ⇧ ⇥ walks back, and both go round; ⌘ 1 is All, ⌘ 2 to ⌘ 9 the chips after it.',
-    'With sections, the commands stand under the place each lives in, each with its chip, and what was run lately stands over them; a command that is on carries a tick (checked).',
+    'With sections, the commands stand under the place each lives in, each with its chip, and what was run lately stands over them; a command that is on carries a tick (checked). They stand in the order their commands come in, and a section in which nothing can be done, of the commands or of a source, after those in which something can. That order is settled as it opens and as other words are typed or another section is chosen; until then a section keeps its place, whatever comes on, goes off or comes late, and one that was not there stands under them. The chips keep their places.',
     'Asynchronous sources answer as they come, each under what was there, so that nothing in sight moves: their section keeps the rows that still answer and holds places of 34 px for the rest, drawn as skeletons after 120 ms. The panel never grows narrower while it is open; a stale answer (words typed since) is dropped.',
     'The trailing line is yours and optional: POP UI sends nothing anywhere. With one given, it stands last whenever words are typed; ⌘ ↵ runs it from any row, and ↵ once nothing else answers.',
     'It is a modal layer: everything behind is inert, Esc clears the words and a second Esc closes, the scrim closes, focus is held in the field.',
@@ -233,5 +234,5 @@ type Findable = {
     { do: 'Give a trailing line that keeps what was typed useful (search the docs, ask your own service).', dont: 'Leave a person with “No results” and words that go nowhere.' },
     { do: 'Return focus before running, so a dialog the command opens returns there.', dont: 'Run a command under the open palette.' },
   ],
-  size: 52227,
+  size: 53889,
 };
