@@ -1,7 +1,7 @@
 {
   "name": "@mikepro4/pop-ui",
   "private": true,
-  "version": "0.2.0-rc.10",
+  "version": "0.2.0-rc.11",
   "description": "POP UI: an open design system for building motion and design editors on the web. Not published to a registry yet: each release's package is attached to its GitHub release.",
   "license": "MIT",
   "homepage": "https://ui.poppp.design",
