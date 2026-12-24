@@ -585,12 +585,22 @@ test('looks, from dist: they are read, checked and written with no page and no R
   const html = renderToString(h(draft.Plate, { look, render: h('section') }, h(draft.Label, { look, iconFor: draft.iconByName, href: '/start' }, 'Get started')));
   assert.match(html, /^<section class="pu-plate" style="--pu-plate-fills:linear-gradient\(#17171a 0 0\)/);
   assert.match(html, /<a class="pu-plate pu-label"[^>]* href="\/start"/);
+  const states = { rest: look, hover: { ink: '#ffe9a8' } };
+  assert.deepEqual(draft.readLookStates(JSON.stringify(states)).states, states);
+  assert.match(draft.lookStatesCss(states, '#ffffff', 'buy'), /\.buy:is\(button, a\):hover[^{]*\{\n {2}--pu-plate-ink: #ffe9a8;/);
+  const byHand = renderToString(h('div', null, h(draft.LookTiles, { label: 'Look', items: draft.PLAIN_LOOKS, sample: 'Save', value: 'ink', onCommit() {} }), h(draft.LookEditor, { value: states, onCommit() {} })));
+  assert.match(byHand, /class="pu-looktiles__look"/);
+  assert.match(byHand, /class="pu-lookeditor__picture" role="img" aria-label="Look, at rest"/);
+  assert.match(byHand, /class="pu-shadowlist"/);
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
   // Reading a colour in every spelling and mixing in OKLab are most of the first five; the Tooltip of a reason is most of
   // what a Label has over a Plate. 3985, 3207, 6308, 5921, 12291, 7535 and 1034 measured, in this order.
-  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140 };
+  // Looks made by hand, the last five: 4601, 6493, 54794, 85983 and 107119 measured. LookTiles is StyleTiles and Label;
+  // ShadowList is ListItem's list, the colour's picker, Pair and ValueRow (3.7 kB its own); LookEditor is that, Stops and
+  // Label (3.2 kB its own).
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 89000, LookEditor: 111500 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

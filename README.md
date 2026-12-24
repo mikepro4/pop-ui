@@ -31,7 +31,7 @@ It is not on a registry yet. Each release's package is attached to its [GitHub r
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
-The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, what a large piece still waits for, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
+The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.10/mikepro4-pop-ui-0.2.0-rc.10.tgz
@@ -119,7 +119,7 @@ const remove = (layer: Layer) => {
 - The parts above at their definition of done, their pages of docs opened (what is written of each stands beside its code, `<part>.spec.ts`), and the drafts moved into the React entry as they reach it.
 - Time in full (markers, a loop, a tempo, a film's scenes and their minimap, the transitions between scenes, the curves of a timeline's values, a spring pad and a stagger pad are in the prerelease above, as drafts).
 - The canvas: selection by a marquee, snapping and guides, rulers.
-- Structure: a chat, its window and its list of chats, an application's commands in one palette, the picture worked on, ways of setting words, labels painted by a look, what a large piece still waits for, the layers, an inspector's housing and rows, colour, pictures and type, where one is in an application (a side list, a tab bar), dialogs and toasts are in the prerelease above, as drafts.
+- Structure: a chat, its window and its list of chats, an application's commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, the layers, an inspector's housing and rows, colour, pictures and type, where one is in an application (a side list, a tab bar), dialogs and toasts are in the prerelease above, as drafts.
 - Demos, and materials that make the system easy for coding agents to use.
 
 ## What it is not

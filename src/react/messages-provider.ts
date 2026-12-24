@@ -35,6 +35,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.colour || messages.colour) joined.colour = { ...above.colour, ...messages.colour };
       if (above.feedback || messages.feedback) joined.feedback = { ...above.feedback, ...messages.feedback };
       if (above.pictures || messages.pictures) joined.pictures = { ...above.pictures, ...messages.pictures };
+      if (above.looks || messages.looks) joined.looks = { ...above.looks, ...messages.looks };
       if (above.motion || messages.motion) joined.motion = { ...above.motion, ...messages.motion };
       if (above.overlays || messages.overlays) joined.overlays = { ...above.overlays, ...messages.overlays };
       if (above.chat || messages.chat) joined.chat = { ...above.chat, ...messages.chat };

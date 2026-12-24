@@ -64,7 +64,7 @@ export function lookVars(look: Look, ground?: LookColour): LookVars {
     ...(light.top > 0 ? [`linear-gradient(${hex('#fff', light.top)}, #ffffff00 58%)`] : []),
     ...look.fills.slice(0, LOOK_MOST.fills).map((fill) => image(fill.paint, fill.opacity)),
   ];
-  const shadows = [...(light.edge > 0 ? [`inset 0 0 0 max(var(--pu-plate-hairline), 0.06em) ${hex('#fff', light.edge)}`] : []), ...look.shadows.slice(0, LOOK_MOST.shadows).map(shadow)];
+  const shadows = [...(light.edge > 0 ? [`inset 0 0 0 max(var(--pu-plate-hairline), 0.06em) ${hex('#fff', light.edge)}`] : []), ...look.shadows.slice(0, LOOK_MOST.shadows).filter((one) => !one.off).map(shadow)];
   const dashed = border?.style === 'dashed' ? (border.paint.kind === 'solid' ? border.paint.colour : (border.paint.stops[0]?.[1] ?? '')) : null;
   const reach = ring && ring.width > 0 ? `calc(${num(Math.max(0, ring.gap))}em + ${lineWidth(ring.width)})` : '0px';
   return {
