@@ -251,6 +251,53 @@ test('what comes fills the places held over the row in hand, and no more; a sect
   assert.deepEqual(listed(), ['Pages: Gloss · ·', 'Files: Glory', 'Layers: Gloves']);
 });
 
+test('while a hand is on a row nothing over it changes its height: what comes there waits, what goes leaves its place, and a click runs the row it is on', async () => {
+  const A = ['Ga', 'Gb', 'Gc', 'Gd', 'Ge'];
+  let [had, off]: (readonly string[])[] = [A, []];
+  const page = (): readonly PaletteSource[] => [{ id: 'a', title: 'A', find: () => had!.map((label) => ({ ...row(label), disabled: off!.includes(label) })) }, quick('b', 'B', 'G1', 'G2', 'G3'), quick('c', 'C', 'G4')];
+  const be = (now: readonly string[], are: readonly string[] = []): void => ((had = now), (off = are), draw());
+  const B = ['B: G1 G2 G3', 'C: G4'];
+  const cases: Record<string, { from: readonly string[]; on(): void; then: string; up: string }> = {
+    'one comes into a section that is full': { from: A, on: () => be(['G', ...A]), then: 'A: Ga Gb Gc Gd', up: 'A: Ga Gb Gc Gd G' },
+    'one comes into a section with room': { from: A.slice(0, 3), on: () => be(A.slice(0, 4)), then: 'A: Ga Gb Gc', up: 'A: Ga Gb Gc Gd' },
+    'one goes, and is back': { from: A, on: () => (be(['Ga', 'Gc', 'Gd', 'Ge']), assert.equal(listed()[0], 'A: Ga _ Gc Gd'), be(A)), then: 'A: Ga Gb Gc Gd', up: 'A: Ga Gb Gc Gd' },
+    'all of them go': { from: A, on: () => be([]), then: 'A: _ _ _ _', up: '' },
+    'all that stand there go off': { from: [...A, 'Gf'], on: () => be([...A, 'Gf'], ['Ga', 'Gb', 'Gc', 'Gd', 'Gf']), then: 'A: Ga Gb Gc Gd', up: 'A: Ga Gb Gc Gd Ge' },
+  };
+  for (const by of ['pointer', 'keys'])
+    for (const [what, { from, on, then, up }] of Object.entries(cases))
+      for (const words of ['', 'g']) {
+        const why = `${what}, ${by}, “${words}”`;
+        [had, off] = [from, []];
+        const m = mount(h(Page, { sources: page }));
+        if (words) await typeInto(field(), words);
+        if (by === 'pointer') over('G2');
+        else for (let i = 0; i < Math.min(from.length, 4) + 1; i += 1) type(DOWN);
+        assert.equal(inHand(), 'G2', why);
+        const place = placeOf();
+        on();
+        assert.deepEqual([listed(), inHand(), placeOf()], [[then, ...B], 'G2', place], why);
+        // Drawn once more, and gone on from: it waits still.
+        draw();
+        if (by === 'pointer') over('G3');
+        else type(DOWN);
+        assert.deepEqual([listed(), inHand(), placeOf()], [[then, ...B], 'G3', place + 1], why);
+        // In its own section there is room under the hand.
+        if (up) {
+          if (by === 'pointer') over('Gc');
+          else for (let i = 0; i < (then.match(/G/g)!.length === 4 ? 4 : 3); i += 1) type(UP);
+          assert.deepEqual([listed(), inHand()], [[up, ...B], 'Gc'], why);
+          const at = placeOf();
+          be(['Ga', 'Gc']);
+          assert.deepEqual([listed()[0]!.slice(0, 10), placeOf()], ['A: Ga _ Gc', at], `${why}: one over it in its own section goes`);
+        }
+        press(all('.pu-command__title, .pu-command__row')[placeOf()]!);
+        assert.deepEqual(log.splice(0), [up ? 'Gc' : 'G3'], why);
+        m.unmount();
+        await pass(1000);
+      }
+});
+
 test('a hand that nobody has moved goes by what is best: what comes stands as it comes', async () => {
   const pages = slow('pages', 'Pages');
   const layers = slow('layers', 'Layers');

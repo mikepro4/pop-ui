@@ -235,6 +235,8 @@ export type Standing<T> = {
   over?: boolean;
   /** Every row it had to choose from, shown or not. */
   of?: readonly T[] | undefined;
+  /** Its rows with those that have gone since, where one has: the place of each is left empty. */
+  slots?: readonly T[] | undefined;
 };
 /** A section as it stood for the same words. */
 export type Stood<T> = Pick<Standing<T>, 'id' | 'rows' | 'of'>;
@@ -262,7 +264,7 @@ function stayed<T extends Findable>({ rows: were, of = [] }: Stood<T>, rows: rea
   const stay = were.flatMap((was) => rows.find(({ id }) => id === was.id) ?? []).filter((row) => !said.words || scoreOf(row, said));
   const none = stay.every((row) => row.disabled);
   let room = most - stay.length;
-  return [...stay, ...best.filter((row) => !stay.includes(row) && (room-- > 0 || none || !of.some(({ id }) => id === row.id)))];
+  return [...stay, ...best.filter((row) => !stay.includes(row) && (room-- > 0 || (none && !row.disabled) || !of.some(({ id }) => id === row.id)))];
 }
 
 /**
@@ -323,29 +325,57 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
 export function standTo<T>(sections: readonly Standing<T>[], within: string | undefined, row: T | undefined): readonly Standing<T>[] {
   const at = sections.findIndex(({ id }) => id === within);
   if (at < 0) return sections;
-  const { rows } = sections[at]!;
-  return [...sections.slice(0, at), row === undefined ? sections[at]! : { ...sections[at]!, rows: rows.slice(0, rows.indexOf(row) + 1), coming: 0, open: true }];
+  const own = sections[at]!;
+  if (row === undefined) return [...sections.slice(0, at), own];
+  const slots = placesIn(own).slice(0, placesIn(own).indexOf(row) + 1);
+  return [...sections.slice(0, at), { ...own, rows: slots.filter((one) => own.rows.includes(one)), slots, coming: 0, open: true }];
 }
 
+/** What is kept as the hand goes to another row: the sections as they are drawn, down to the furthest row it has been on. */
+export function standFar<T extends Findable>(kept: readonly Standing<T>[], sections: readonly Standing<T>[], within: string | undefined, row: T | undefined): readonly Standing<T>[] {
+  const far = kept.at(-1);
+  const end = sections.findIndex(({ id }) => id === far?.id);
+  const at = sections.findIndex(({ id }) => id === within);
+  if (!far || at < 0 || at > end) return standTo(sections, within, row);
+  if (!far.open) return sections.slice(0, end + 1);
+  const slots = placesIn(sections[end]!);
+  const last = placesIn(far).at(-1);
+  const reach = slots.findIndex(({ id }) => id === last?.id);
+  return at < end || (row && reach > slots.indexOf(row)) ? standTo(sections, far.id, slots[reach]) : standTo(sections, within, row);
+}
+
+const placesIn = <T>({ rows, slots }: Standing<T>): readonly T[] => slots ?? rows;
+
 /**
- * The sections once a row has been taken by hand: `kept` is what stood down to it then (standTo). Nothing that comes late moves that
- * row, nor what is over it. Of a source that answers later what stood there stays, what it says now goes into the places it held, and
- * all of it stands only under the row in hand; a section that was not there stands under them all.
+ * The sections once a row has been taken by hand, in the section `hand` (none: on the line under them all). `kept` is what stood down
+ * to it then (standTo, standFar). While the hand is there nothing over its row changes its height. Of what stood over it a row that
+ * has gone leaves its place empty, and one that comes waits until the hand is in its section or over it, or other words are asked. Of
+ * a source that answers later what stood there stays, and what it says now goes into the places it held. All else stands under the
+ * row: what comes in its own section, and a section that was not there.
  */
-export function standOn<T extends Findable>(kept: readonly Standing<T>[], now: readonly Standing<T>[], isThere: (id: string) => boolean): readonly Standing<T>[] {
+export function standOn<T extends Findable>(kept: readonly Standing<T>[], now: readonly Standing<T>[], isThere: (id: string) => boolean, hand: string | undefined = kept.at(-1)?.open ? kept.at(-1)!.id : undefined): readonly Standing<T>[] {
   if (!kept.length) return now;
-  const stays = kept.flatMap((was): readonly Standing<T>[] => {
+  const own = kept.findIndex(({ id }) => id === hand);
+  const stays = kept.flatMap((was, at): readonly Standing<T>[] => {
     const is = now.find(({ id }) => id === was.id);
-    if (!was.late) return is ? [is] : [];
-    if (!isThere(was.id)) return [];
-    if (was.failed) return [was];
+    if (!is && !isThere(was.id)) return [];
     const said = is?.rows ?? [];
-    const rows = was.rows.map((row) => said.find(({ id }) => id === row.id) ?? row);
-    const more = said.filter((row) => !was.rows.some(({ id }) => id === row.id));
-    const coming = is?.coming ?? 0;
-    if (was.open) return [{ ...was, rows: [...rows, ...more], coming, open: false }];
-    const came = more.slice(0, was.coming);
-    return [{ ...was, rows: [...rows, ...came], coming: was.coming - came.length, over: !coming }];
+    if (was.late) {
+      if (was.failed) return [was];
+      const rows = was.rows.map((row) => said.find(({ id }) => id === row.id) ?? row);
+      const more = said.filter((row) => !was.rows.some(({ id }) => id === row.id));
+      const coming = is?.coming ?? 0;
+      if (was.open) return [{ ...was, rows: [...rows, ...more], slots: undefined, coming, open: false }];
+      const came = more.slice(0, was.coming);
+      return [{ ...was, rows: [...rows, ...came], coming: was.coming - came.length, over: !coming }];
+    }
+    const over = own < 0 || at < own;
+    if (over ? was.failed : was.failed || is?.failed || at > own) return over ? [was] : is ? [is] : [];
+    const there = is?.of ?? said;
+    const slots = placesIn(was).map((row) => said.find(({ id }) => id === row.id) ?? there.find(({ id }) => id === row.id) ?? row);
+    const rows = slots.filter((row) => said.includes(row) || there.includes(row));
+    const more = over ? [] : said.filter((row) => !slots.includes(row));
+    return [{ ...(is ?? was), rows: [...rows, ...more], slots: rows.length < slots.length ? [...slots, ...more] : undefined, coming: over ? 0 : (is?.coming ?? 0), failed: false, open: false }];
   });
-  return [...stays, ...now.filter(({ id }) => !kept.some((one) => one.id === id))];
+  return own < 0 ? stays : [...stays, ...now.filter(({ id }) => !kept.some((one) => one.id === id))];
 }

@@ -300,7 +300,7 @@ test('what was run lately is held to six, off ones last; and is not moved by a s
 
 test('once a row is taken by hand what stood down to it stays: what a source says later fills the places it held there, and stands whole under that row alone', () => {
   const stand = (id: string, labels: readonly string[], more: Partial<Standing<Findable>> = {}): Standing<Findable> => ({ id, title: id, rows: labels.map((label) => row(label)), coming: 0, failed: false, late: true, ...more });
-  const told = (all: readonly Standing<Findable>[]): string[] => all.map((one) => `${one.id}: ${[...one.rows.map(({ label }) => label), ...Array<string>(one.coming).fill(one.over ? '_' : '·'), ...(one.failed ? ['failed'] : [])].join(' ')}`);
+  const told = (all: readonly Standing<Findable>[]): string[] => all.map((one) => `${one.id}: ${[...(one.slots ?? one.rows).map((each) => (one.rows.includes(each) ? each.label : '_')), ...Array<string>(one.coming).fill(one.over ? '_' : '·'), ...(one.failed ? ['failed'] : [])].join(' ')}`);
   const were = [stand('a', ['One', 'Two'], { late: false }), stand('b', ['Red', 'Green'], { coming: 2 }), stand('c', ['Oak', 'Elm', 'Ash'], { coming: 1 })];
   const kept = standTo(were, 'c', were[2]!.rows[1]);
   assert.deepEqual(told(kept), ['a: One Two', 'b: Red Green · ·', 'c: Oak Elm'], 'of its own section what is over it, and itself');
@@ -310,11 +310,12 @@ test('once a row is taken by hand what stood down to it stays: what a source say
   assert.deepEqual(after(were[0]!, stand('b', ['Blue', 'Green', 'Grey', 'Black']), stand('c', ['Fir', 'Elm'])), ['a: One Two', 'b: Red Green Blue Grey', 'c: Oak Elm Fir']);
   assert.deepEqual(after(were[0]!, stand('b', ['Green', 'Blue'])), ['a: One Two', 'b: Red Green Blue _', 'c: Oak Elm'], 'one that has nothing for these words');
   assert.deepEqual(after(were[0]!, stand('d', ['Tin']), were[1]!, were[2]!), [...told(were), 'd: Tin'], 'one that was not there');
-  assert.deepEqual(after(stand('a', ['Two', 'Three'], { late: false }), were[1]!, were[2]!)[0], 'a: Two Three', 'one that answers at once has what it has now');
+  assert.deepEqual(after(stand('a', ['Two', 'Three'], { late: false }), were[1]!, were[2]!)[0], 'a: _ Two', 'of one that answers at once: what has gone leaves its place, and what comes waits, for the hand is under it');
   assert.deepEqual(after(were[0]!, stand('b', [], { failed: true }), were[2]!)[1], 'b: Red Green _ _', 'one that fails is heard of at the next letter');
   assert.deepEqual(told(standOn([stand('gone', ['Red']), stand('b', [], { failed: true })], [stand('b', ['Blue'])], (id) => id !== 'gone')), ['b: failed'], 'one taken away; and one that had failed, until it is asked again');
   const again = row('Red', { disabled: true });
-  assert.ok(standOn(kept, [stand('b', [], { rows: [again] })], () => true)[0]!.rows[0] === again, 'a row that is there still is as it is now');
+  assert.ok(standOn(kept, [stand('b', [], { rows: [again] })], () => true)[1]!.rows[0] === again, 'a row that is there still is as it is now');
+  assert.deepEqual(told(standOn(were, [...were, stand('d', ['Tin'])], () => true)), told(were), 'over the line that is always last nothing comes that was not there');
   assert.ok(standOn([], were, () => true) === were);
 });
 
