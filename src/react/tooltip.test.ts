@@ -6,6 +6,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
 import { act, createElement as h } from 'react';
+import { Menu } from './menu.ts';
 import { TIP_CLEARS, Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
@@ -319,4 +320,32 @@ test('in a bar that asks for it a tooltip over a control clears the whole bar, a
   assert.deepEqual(at('bottom'), ['480px', '338px'], '8 px under it');
   assert.deepEqual(at('right'), ['548px', '296px'], 'to the side it is the control’s own');
   restore();
+});
+
+test('gone by Esc it does not come back by itself: not as what is under the pointer is drawn anew, nor as the keyboard is given back', async () => {
+  await wait(450);
+  const m = row({ delay: 0 });
+  const one = m.find('#one')!;
+  hover(one);
+  await wait(10);
+  assert.ok(tip());
+  typeKey(one, 'Escape');
+  hover(one);
+  await wait(10);
+  same(tip(), null, 'the pointer is told to come to what it never left');
+  leave(one);
+  hover(one);
+  await wait(10);
+  assert.ok(tip(), 'left and come back to');
+  leave(one);
+  m.unmount();
+  // A menu opened from the keyboard, closed by Esc: its button has the keyboard again, and says nothing.
+  const n = mount(h(Tooltip, { label: 'More', children: h(Menu, { items: [{ id: 'a', label: 'Copy' }], trigger: h('button', { type: 'button', id: 'b' }) }) }));
+  const button = n.find('#b')!;
+  focusByKeys(button);
+  act(() => button.click());
+  typeKey(dom.document.activeElement!, 'Escape');
+  same(dom.document.activeElement, button);
+  same(tip(), null);
+  n.unmount();
 });

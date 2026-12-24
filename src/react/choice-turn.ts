@@ -32,7 +32,7 @@ import { Glyph } from './glyphs.ts';
 import { holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
-import { endKey, ESC_BEFORE_TIPS, pressedAway, useLayer } from './layers.ts';
+import { endKey, ESC_BEFORE_TIPS, ESC_WITH_PREVIEW, pressedAway, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -43,7 +43,6 @@ import { RestOptions, withoutRest, type RestOption } from './rest-options.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext } from './sheet.ts';
 import { showWhole } from './side-scroll.ts';
-import { ESC_WITH_PREVIEW } from './tiles.ts';
 
 export type ChoiceTurnProps = {
   text: string;

@@ -35,6 +35,8 @@ export type SceneTileProps = {
   stage: FilmStage;
   places: ScenePlaces;
   scene: Scene;
+  /** The seconds it holds the strip: all it lasts, or up to where the next comes over it. */
+  holds: number;
   /** Its place in the film, from 0, and how many there are. */
   i: number;
   count: number;
@@ -73,7 +75,7 @@ export const SceneTile = memo(function SceneTile(props: SceneTileProps): JSX.Ele
     },
     [stage, i],
   );
-  const at = tileAt(places, i, scene.seconds, stage.seam);
+  const at = tileAt(places, i, props.holds, stage.seam);
   const { state, share } = readinessOf(ready);
   const drawn = picture && (state === 'ready' || state === 'failed') ? picture(scene, { live, near, width: Math.round(at.width) }) : null;
   const shown = drawn !== null && drawn !== undefined && drawn !== false;

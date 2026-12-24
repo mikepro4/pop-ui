@@ -138,6 +138,8 @@
 
   .pu-dialog__title {
     flex: 1;
+    /* Its surface's own, and not what the page gives its headings. */
+    color: inherit;
     min-width: 0;
     margin: 0;
     font: var(--pu-weight-title) var(--pu-type-title) / 20px var(--pu-font-sans);

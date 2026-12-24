@@ -661,13 +661,17 @@
   }
 
   .pu-timeline__title {
+    display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
     color: var(--pu-ink-2);
     font-size: var(--pu-type);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */
+  .pu-timeline__name:dir(rtl) > .pu-timeline__title:dir(ltr),
+  .pu-timeline__name:dir(ltr) > .pu-timeline__title:dir(rtl) {
+    justify-content: flex-end;
   }
 
   .pu-timeline__title[data-kind="bar"] {

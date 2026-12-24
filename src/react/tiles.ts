@@ -29,7 +29,7 @@ import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
-import { topSurface } from './layers.ts';
+import { ESC_WITH_PREVIEW, PREVIEWS, topSurface } from './layers.ts';
 import { watchNear } from './live-limit.ts';
 import { joinRefs } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
@@ -82,9 +82,6 @@ export type TilesProps = Controlled<string> &
 type Showing = { gesture: string; from: string; back: () => string; shown: string };
 
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-
-/** Written on something inside a layer: one Esc gives the picture back there and closes the layer. */
-export const ESC_WITH_PREVIEW = 'data-pu-esc-with-preview';
 
 /**
  * While `active` (a preview shows), Esc anywhere in the document calls `leave`, heard as it comes in (before any
@@ -471,6 +468,7 @@ export function Tiles(props: TilesProps): JSX.Element {
     {
       ref: joinRefs<HTMLDivElement | null>(root, ref),
       className: 'pu-tiles',
+      [PREVIEWS]: preview ? '' : undefined,
       'data-touch': touch || undefined,
       style: {
         ...(columns ? { '--pu-tiles-cols': String(columns) } : {}),

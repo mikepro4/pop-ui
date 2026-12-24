@@ -772,3 +772,20 @@ test('the names stand under the pictures where they are asked to', () => {
   app.set({ names: 'under' });
   assert.equal(app.root.getAttribute('data-names'), 'under');
 });
+
+test('told that scenes overlap by their transitions, the strip is as long as the film: an end pulled and a moment told are that film’s', async () => {
+  const scenes = [{ id: 'a', name: 'One', seconds: 4, join: 1 }, { id: 'b', name: 'Two', seconds: 4 }];
+  const app = openFilm({ alone: true, scenes, open: 'a', time: 0, view: { overlap: true } });
+  const whole = () => app.m.find('.pu-scenes__whole')!.textContent;
+  assert.equal(whole(), '7 s');
+  near(app.at(1).to - app.at(1).from, 736 * (3 / 7));
+  assert.match(app.tile(1).getAttribute('aria-label')!, /4 s/, 'its own length is all of it');
+  await app.drag(ruler(app), [app.at(1).middle, app.at(2).from + 1]);
+  assert.match(app.told.at(-1)!, /^time 3(\.0\d+)? scrub$/);
+  const { to } = app.at(1);
+  await app.drag(app.grip(1), [to, to + 736 / 7]);
+  assert.equal(app.told.at(-1), 'length a 4 to 5', 'a second of the film for a second of the scene');
+  assert.equal(whole(), '8 s');
+  app.set({ overlap: false });
+  assert.equal(whole(), '9 s');
+});

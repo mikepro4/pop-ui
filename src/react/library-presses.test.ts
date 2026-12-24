@@ -79,6 +79,20 @@ test('renderDetails is told live, as renderPicture is', () => {
   assert.deepEqual(states.at(-1), { live: true, near: true, large: true, playing: false });
 });
 
+test('a finger’s tap opens the details, or adds at once where that is asked for: the details are then under its name', () => {
+  for (const tap of [undefined, 'details', 'add'] as const) {
+    const g = got();
+    mount(h(Page, { got: g, touch: true, more: tap ? { tap } : {} }));
+    press(tile('boxes-2'));
+    assert.deepEqual([g.added, q('.pu-librarybrowser__details') !== null], tap === 'add' ? [[['boxes-2', false]], false] : [[], true], tap);
+    cleanup();
+  }
+  const g = got();
+  mount(h(Page, { got: g, touch: true, more: { tap: 'add' } }));
+  press(tile('boxes-2').querySelector('.pu-librarybrowser__name')!);
+  assert.deepEqual([g.added, q('.pu-librarybrowser__details') !== null], [[], true]);
+});
+
 // ----------------------------------------------------------------------------------------------------------- the keys
 
 test('an input method’s ↓, ↵ and Esc are its own, in the window and in the popover', () => {

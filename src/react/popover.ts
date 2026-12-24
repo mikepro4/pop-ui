@@ -32,7 +32,8 @@ import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Op
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { keepFocusIn } from './keep-focus.ts';
-import { endKey, useLayer } from './layers.ts';
+import { endKey, ESC_WITH_PREVIEW, useLayer } from './layers.ts';
+import { Leaving } from './leaving.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
@@ -287,8 +288,9 @@ export function Popover(props: PopoverProps): JSX.Element {
           },
         },
         head,
-        // A control inside it is not the control of the row it was opened from.
-        createElement('div', { className: 'pu-popover__body' }, createElement(RowContext.Provider, { value: null }, children)),
+        // A control inside it is not the control of the row it was opened from. One Esc gives back a
+        // picture tried in it and closes it.
+        createElement('div', { className: 'pu-popover__body', [ESC_WITH_PREVIEW]: '' }, createElement(RowContext.Provider, { value: null }, children)),
       )
     : null;
   const host = typeof document === 'undefined' ? null : document.body;
@@ -309,7 +311,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         ref: props.ref,
       })
     : surface$ && host
-      ? createPortal(surface$, host)
+      ? createPortal(createElement(Fragment, null, createElement(Leaving, { surface }), surface$), host)
       : null;
 
   if (!trigger) return createElement(Fragment, null, portal);

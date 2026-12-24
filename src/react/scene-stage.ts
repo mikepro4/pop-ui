@@ -5,7 +5,7 @@
 // ruler, what is near enough to be drawn, a map of the whole) listens here.
 import { whenWords } from './film-words.ts';
 import { sceneCamera, scrollToShow, type FilmAnchor, type SceneCamera } from './scene-camera.ts';
-import type { FilmMoment, ScenePlaces } from './scene-places.ts';
+import { lasting, type FilmMoment, type ScenePlaces } from './scene-places.ts';
 import { INSET } from './timeline-math.ts';
 
 /** From this width a tile has its scene's name on it, and from this one its length. */
@@ -173,7 +173,7 @@ export function filmStage(): FilmStage {
       seen = camera.hem(was);
       sheet.style.width = `${camera.width}px`;
       for (const [i, el] of stage.tiles) {
-        const at = tileAt(places, i, drawn[i]?.seconds ?? 0, stage.seam);
+        const at = tileAt(places, i, drawn[i] ? lasting(drawn[i]) : 0, stage.seam);
         el.style.left = `${at.left}px`;
         el.style.width = `${at.width}px`;
         const aside = stage.shifts?.get(i);

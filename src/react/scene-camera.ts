@@ -2,7 +2,7 @@
 // pressed and a length held by its end change it many times a second, and what draws the strip reads it after each.
 // The strip begins and ends INSET px inside its sheet, as the lanes of a timeline do. No element is touched here: a
 // change of zoom answers with where the view should then stand, and the view goes there.
-import { filmAxis, placeAt, placeScenes, scaleToFill, widthAt, type FilmAxis, type FilmMoment, type Scene, type ScenePlaces } from './scene-places.ts';
+import { filmAxis, lasting, placeAt, placeScenes, scaleToFill, widthAt, type FilmAxis, type FilmMoment, type ScenePlaces } from './scene-places.ts';
 import { clamp, INSET, ZOOM_MAX, ZOOM_MIN } from './timeline-math.ts';
 
 /** The widest a strip is drawn, in px: past it a browser no longer places things to a fraction of a pixel. */
@@ -11,7 +11,7 @@ export const STRIP_MOST = 2 ** 20;
 /** What a zoom keeps still: a moment of the film, and the place in the view (px from its start) it stays at. */
 export type FilmAnchor = FilmMoment & { at: number };
 
-type Timed = Pick<Scene, 'seconds'>;
+type Timed = { seconds: number; under?: number };
 
 export type SceneCamera = {
   /**
@@ -72,7 +72,7 @@ export function sceneCamera(): SceneCamera {
   /** The strip's width at a zoom of 1. */
   const base = (): number => Math.max(inner(), scenes.length * least);
   const most = (): number => Math.max(ZOOM_MAX, STRIP_MOST / base());
-  const lengths = (from = 0, to = scenes.length - 1): number[] => scenes.slice(from, to + 1).map((s) => (Number.isFinite(s.seconds) && s.seconds > 0 ? s.seconds : 0));
+  const lengths = (from = 0, to = scenes.length - 1): number[] => scenes.slice(from, to + 1).map(lasting);
   const lay = (at: ScenePlaces, as: readonly Timed[]): void => {
     drawn = as;
     places = at;
@@ -100,7 +100,7 @@ export function sceneCamera(): SceneCamera {
     set(next, floor, width) {
       if (next === scenes && floor === least && width === room) return false;
       const were = places;
-      const others = floor !== least || next.length !== scenes.length || next.some((s, i) => s.seconds !== scenes[i]!.seconds);
+      const others = floor !== least || next.length !== scenes.length || next.some((s, i) => s.seconds !== scenes[i]!.seconds || s.under !== scenes[i]!.under);
       scenes = next;
       least = floor;
       room = width;

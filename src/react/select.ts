@@ -39,6 +39,7 @@ import { foldWords } from './fold-words.ts';
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
+import { useLeaving } from './leaving.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
@@ -286,6 +287,7 @@ function SelectList(props: FormProps): JSX.Element | null {
   const doc = (): Document | undefined => field.current?.ownerDocument;
   const lineAt = (index: number): HTMLElement | null => (index < 0 ? null : (box.current?.querySelector<HTMLElement>(`[data-option="${index}"]`) ?? null));
 
+  useLeaving(panel, field);
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || field.current?.contains(node)),
     surface: () => panel.current,

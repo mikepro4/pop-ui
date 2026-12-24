@@ -27,6 +27,7 @@ import { CloseIcon, MoreIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
+import { cutName } from './cut-name.ts';
 import { PANEL_MENU } from './dock-slot.ts';
 import { IconButton } from './icon-button.ts';
 import { useInspectorMessages, type InspectorMessages } from './inspector-messages.ts';
@@ -308,7 +309,7 @@ function SubjectLine(props: { subject: InspectorSubject; words: InspectorMessage
   const hasMenu = lines.length > 0;
   // Its name is cut: found as the pointer comes to it, and then the whole of it is its tooltip.
   const [cut, setCut] = useState(false);
-  const look = (event: { currentTarget: HTMLElement }): void => setCut(Array.from(event.currentTarget.children).some((el) => el.scrollWidth > el.clientWidth));
+  const look = (event: { currentTarget: HTMLElement }): void => setCut(Array.from(event.currentTarget.querySelectorAll('span')).some((el) => el.scrollWidth > el.clientWidth));
 
   const owned = useOwnMenu(line, lines, 'subject', { name, from: () => more.current, accepts: (target, how) => how !== 'touch' || !controlAt(target) });
   // A right click on the line, or a finger or a pen held still on it (not on its buttons, nor in its field).
@@ -368,7 +369,7 @@ function SubjectLine(props: { subject: InspectorSubject; words: InspectorMessage
               children: h(
                 'h2',
                 { className: 'pu-inspector__name', 'aria-label': said, onPointerEnter: look },
-                h('b', { className: 'pu-inspector__word', dir: 'auto' }, name),
+                h('b', { className: 'pu-inspector__word', dir: 'auto' }, cutName(name)),
                 subject.what ? h('span', { className: 'pu-inspector__what', dir: 'auto' }, subject.what) : null,
               ),
             }),

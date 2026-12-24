@@ -1,0 +1,23 @@
+/*
+ * A name cut in the middle (cut-name.ts), inside a part's own flex line: the start gives way with an ellipsis, the end
+ * stays whole. Both keep their spaces: the space between the two halves is the start's last letter.
+ */
+
+@layer pop-ui.components {
+  .pu-cut__head,
+  .pu-cut__tail {
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .pu-cut__head {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    text-overflow: ellipsis;
+  }
+
+  .pu-cut__tail {
+    flex: none;
+    max-inline-size: 100%;
+  }
+}

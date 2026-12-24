@@ -49,6 +49,7 @@ import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
+import { useLeaving, type Goes } from './leaving.ts';
 import { Details, DetailsActs } from './library-details.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryControls, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Controls, Filters, Groups, ViewSwitch } from './library-strip.ts';
@@ -210,6 +211,9 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    * tile over the picture, in its details beside Add, in its menu, and in the foot where the keys are.
    */
   whyNot?(item: T): string | null | undefined;
+  /** What a finger's tap on a thing's picture does: opens its details, where its Add is (default), or adds it at once, as a press at
+   *  a desk does. Its details are then under a tap on its name, and in the menu that a hold opens. */
+  tap?: 'details' | 'add';
   /** The thing that is heard now, by its id, of a kind whose things are heard (its `plays`); null for none. */
   playing?: string | null;
   /**
@@ -318,6 +322,8 @@ function layoutAt(scroller: HTMLElement): { room: number; rule: GridRule } {
 const PAD = 16;
 /** Rows drawn either side of the view: within this many px of it (where a picture is near). */
 const MARGIN = 240;
+/** How many rows of places stand in the window while its things come. */
+const COMING: Record<Shape, number> = { large: 7, dense: 10, list: 16, compact: 16, small: 8 };
 /** Up to this many rows every row is drawn. */
 const ALL_ROWS = 40;
 /** How long an added tile shows its tick, and one that cannot be added why. */
@@ -466,6 +472,9 @@ type OverProps<T extends LibraryItem> = {
   name: string;
 };
 
+/** As it closes the page comes back out of the dim, and the sheet goes. */
+const OVER_GOES: Goes = [{ at: '.pu-librarybrowser__dim' }, { at: '.pu-librarybrowser__sheet', shrinks: true }];
+
 /** The window form: a dimmed, blurred page, and the sheet 20 px from the top and bottom and 24 from the sides. */
 function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
@@ -476,6 +485,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     return rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
   });
   const escapeRef = useRef<() => boolean>(() => false);
+  useLeaving(layer, o.home, OVER_GOES);
   useLayer(true, {
     modal: true,
     holds: (node) => Boolean(sheet.current?.contains(node)),
@@ -770,7 +780,15 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const place = (k: LibraryKind): number => first.indexOf(k.id) + 1 || first.length + 1;
     return [...kinds].sort((a, c) => place(a) - place(c));
   }, [kinds, searchOrder]);
-  const sections = useMemo(() => sectionsOf(items, query, foundIn, groups, filter, searchIn === 'kind'), [items, query, foundIn, groups, filter, searchIn]);
+  // One head over everything that says again what the kind or the chosen chip is called is not written: "Layouts", then "Layouts".
+  const said = [kindNow?.label, chips?.find((one) => one.id === group)?.label].filter((name) => name !== undefined).join('\n');
+  const sections = useMemo(() => {
+    const all = sectionsOf(items, query, foundIn, groups, filter, searchIn === 'kind');
+    const [first] = all;
+    if (all.length !== 1 || everywhere || !first?.label || first.under || first.about || !said.split('\n').includes(first.label)) return all;
+    const { label: _, ...unnamed } = first;
+    return [unnamed];
+  }, [items, query, foundIn, groups, filter, searchIn, everywhere, said]);
   const { room, rule } = laid;
   const base: Shape = form === 'popover' ? 'small' : view;
   /** The columns of a shape in this room: under a finger two a row, a list one, and the compact as many as fit. */
@@ -1386,10 +1404,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   };
   // The kinds as chips are words with their counts; their icons are the rail's.
   const kindChips = useMemo(() => kinds.map(({ id: k, label, count: n, hue }) => ({ id: k, label, ...(n === undefined ? {} : { count: n }), ...(hue ? { hue } : {}) })), [kinds]);
-  // One kind whose groups are chips needs no row of kinds over them.
+  // One kind is no choice, and its name is said already: by the title, by the search, by its groups.
   const kindsNav =
     touch || form === 'popover'
-      ? kinds.length > 1 || !chips
+      ? kinds.length > 1
         ? createElement(ChipLine, { label: words.kinds, options: kindChips, chosen: kind, words, onChoose: chooseKind })
         : null
       : kinds.length > 1
@@ -1516,7 +1534,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       },
       onPress: (event) => {
         if (plays(item)) heard.press(item);
-        else if (touch && !item.opens) showDetails(item, event);
+        else if (touch && !item.opens && props.tap !== 'add') showDetails(item, event);
         else add(item, false, event);
       },
       onHear: () => heard.press(item),
@@ -1581,11 +1599,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         cutBy.length ? createElement(Button, { onClick: showAll, children: words.showAll }) : null,
       )
     : null;
+  // (A popover is as high as what is in it, and where only the search stays the page scrolls.)
+  const fills = form === 'window' && !low;
   const skeletons = loading
     ? createElement(
         'div',
         { className: 'pu-librarybrowser__row pu-librarybrowser__row--coming', 'aria-hidden': true, 'data-row': 'items', 'data-shape': base, style: { '--pu-librarybrowser-cols': String(cols) } as CSSProperties },
-        Array.from({ length: Math.max(cols, 2) * 2 }, (_, i) =>
+        // As many as fill the window at the least height of each; what is over that is cut (the grid is then as high as its pane).
+        Array.from({ length: Math.max(cols, 2) * (fills ? COMING[base] : 2) }, (_, i) =>
           createElement('div', { key: i, className: 'pu-librarybrowser__tile pu-librarybrowser__tile--coming' },
             createElement('span', { className: 'pu-librarybrowser__well pu-skeleton' }),
             createElement('span', { className: 'pu-librarybrowser__line pu-skeleton' }),
@@ -1608,6 +1629,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       'data-view': view,
       tabIndex: -1,
       hidden: details ? true : undefined,
+      'data-fills': (loading && fills) || undefined,
       style: { height: loading ? undefined : offsets[offsets.length - 1] },
     },
     loading ? skeletons : rowEls,

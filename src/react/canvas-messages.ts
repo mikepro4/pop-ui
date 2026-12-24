@@ -20,7 +20,7 @@ export type CanvasMessages = {
   move: string;
   resize: string;
   turn: string;
-  /** What is chosen, by its name and how many it is: "Title, selected. The arrow keys move it." */
+  /** What is chosen, by its name and how many it is: "Title, chosen. The arrow keys move it." */
   selected: (name: string, count: number) => string;
   /** A thing with no name of its own, and several at once. */
   thing: string;
@@ -52,7 +52,7 @@ export const CANVAS_MESSAGES: CanvasMessages = {
   move: 'Move',
   resize: 'Resize',
   turn: 'Turn',
-  selected: (name, count) => (count > 1 ? `${name}, selected. The arrow keys move them.` : `${name}, selected. The arrow keys move it.`),
+  selected: (name, count) => (count > 1 ? `${name}, chosen. The arrow keys move them.` : `${name}, chosen. The arrow keys move it.`),
   thing: 'One thing',
   things: (count) => `${count} things`,
   locked: 'Locked',

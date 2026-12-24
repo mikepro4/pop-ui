@@ -1,7 +1,8 @@
 import { dom } from './dom.test-helper.ts';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { durationOf, glide, seenIn } from './chat-glide.ts';
+import { glide, seenIn } from './chat-glide.ts';
+import { durationOf } from './leaving.ts';
 import { placeAt } from './render.test-helper.ts';
 
 /** A root at a place in the page, drawn at `scale`, and the frame in it, at rest in it. */

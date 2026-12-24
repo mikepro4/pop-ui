@@ -1,5 +1,5 @@
 // The layers tree as data, with no React: its rows as drawn (open groups, a find's matches), where each layer stands,
-// a move worked out before it is sent, and a long name cut in the middle. Layers and LayersRail draw from these.
+// a move worked out before it is sent. Layers and LayersRail draw from these.
 import type { ReactElement } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import type { KindSlot } from '../styles/kinds.ts';
@@ -304,28 +304,4 @@ export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], 
     now = (drop && moveLayers(now, run, drop)) ?? now;
   }
   return now === nodes ? null : [...now];
-}
-
-/**
- * A long name cut in the middle: past 16 letters the end keeps 11 (or from the start of a word near there, so a
- * number or a year stays whole), and the start gives way. Null when the name is short enough to stand whole.
- */
-export function middleCut(name: string): { head: string; tail: string } | null {
-  const letters = [...name];
-  if (letters.length <= 16) return null;
-  let keep = 11;
-  // A word that starts within three letters of that cut: the tail begins with it.
-  for (let reach = 0; reach <= 3; reach += 1) {
-    const longer = letters.length - keep - reach;
-    const shorter = letters.length - keep + reach;
-    if (letters[longer - 1] === ' ') {
-      keep += reach;
-      break;
-    }
-    if (reach > 0 && letters[shorter - 1] === ' ' && keep - reach >= 6) {
-      keep -= reach;
-      break;
-    }
-  }
-  return { head: letters.slice(0, letters.length - keep).join(''), tail: letters.slice(letters.length - keep).join('') };
 }

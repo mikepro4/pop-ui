@@ -719,6 +719,23 @@ test('before anything is typed: what was run lately, else the first commands', (
   assert.deepEqual(listed(), ['Commands: Duplicate, Bring forward, Align left, Align right, Delete Title, Export…']);
 });
 
+test('the commands stand in sections by where each lives, if that is asked for: under what was run lately, each with its chip, its place not said twice', async () => {
+  opened({ sections: true, recent: ['left'] });
+  await settle();
+  assert.deepEqual(listed(), ['Recent: Align left', 'Edit: Duplicate', 'Commands: Bring forward, Align right, Delete Title, Show the grid', 'File: Export…']);
+  assert.deepEqual(all('.pu-command .pu-chips__word').map((one) => one.textContent), ['All', 'Edit', 'Commands', 'Arrange', 'File']);
+  assert.deepEqual(['Align left', 'Duplicate'].map((name) => rowOf(name).querySelector('.pu-command__where')?.textContent), ['Arrange', undefined]);
+  press(all('.pu-command .pu-chips__chip')[4]!);
+  assert.deepEqual(listed(), ['File: Export…']);
+});
+
+test('a row of the application’s that is on has a tick, and is told as on; one that can be and is not is told so', async () => {
+  const themes = { id: 'themes', title: 'Theme', find: () => [{ id: 'dark', label: 'Dark', checked: true, run() {} }, { id: 'light', label: 'Light', checked: false, run() {} }, { id: 'more', label: 'More', run() {} }] };
+  opened({ sources: [themes] });
+  await settle();
+  assert.deepEqual(['Dark', 'Light', 'More'].map((name) => [rowOf(name).getAttribute('aria-checked'), rowOf(name).querySelector('.pu-command__tick') !== null]), [['true', true], ['false', false], [null, false]]);
+});
+
 test('nothing found is one quiet line, said once typing has rested', async () => {
   opened();
   await pass(1000);

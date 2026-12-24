@@ -100,3 +100,22 @@ test('a rail’s flyout is as wide inside as the panel at rest, and is measured 
   assert.equal(decl('inspector', '.pu-inspectorrail__fly', 'inline-size'), decl('inspector', '.pu-inspector', 'contain-intrinsic-inline-size'));
   assert.equal(decl('inspector', '.pu-inspectorrail__fly', 'container'), 'pu-inspector / inline-size');
 });
+
+test('beside a long name what it is stands whole, and the name gives way in its middle', () => {
+  assert.equal(decl('inspector', '.pu-inspector__what', 'flex'), 'none');
+  assert.equal(decl('inspector', '.pu-inspector__word', 'flex'), '0 1 auto');
+  assert.equal(decl('cut-name', '.pu-cut__tail', 'flex'), 'none');
+  assert.equal(decl('cut-name', '.pu-cut__head', 'text-overflow'), 'ellipsis');
+  // A half with nothing round it to give it a line of its own would stand in no line that gives way.
+  for (const [file, where] of [['inspector', '.pu-inspector__word'], ['timeline', '.pu-timeline__title']] as const) assert.equal(decl(file, where, 'display'), 'flex');
+  // A Hebrew name in the timeline, whose first letter is at its right, stands at the row's start all the same.
+  assert.equal(decl('timeline', '.pu-timeline__name:dir(ltr) > .pu-timeline__title:dir(rtl)', 'justify-content'), 'flex-end');
+});
+
+test('the title of what floats is in its surface’s ink: what the page gives its headings is not its own', () => {
+  for (const [file, title] of [['dialog', 'dialog__title'], ['sheet', 'sheet__title'], ['popover', 'popover__title'], ['keys-sheet', 'keyssheet__title'], ['inspector', 'inspector__name']] as const) assert.equal(decl(file, `.pu-${title}`, 'color'), 'inherit', title);
+});
+
+test('a card’s badge is no smaller than 10.5 px, whatever the scope', () => {
+  assert.match(decl('card', '.pu-card__badge', 'font') ?? '', /^500 10\.5px /);
+});

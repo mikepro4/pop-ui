@@ -25,6 +25,8 @@ export type PaletteItem = {
   hue?: KindHue;
   /** More words it is found by: what it does, its numbers. */
   words?: string;
+  /** It is on (the theme in force, the page shown): a tick after its name. false says that it can be and is not. */
+  checked?: boolean;
   /** true, or the reason: it is listed after the others, off, and says why. */
   disabled?: boolean | string;
   /** Called once the palette has closed, with the keyboard back where it was. */
