@@ -2,7 +2,7 @@
 // pressed and a length held by its end change it many times a second, and what draws the strip reads it after each.
 // The strip begins and ends INSET px inside its sheet, as the lanes of a timeline do. No element is touched here: a
 // change of zoom answers with where the view should then stand, and the view goes there.
-import { filmAxis, lasting, placeAt, placeScenes, scaleToFill, widthAt, type FilmAxis, type FilmMoment, type ScenePlaces } from './scene-places.ts';
+import { filmAxis, lasting, placeAt, placeScenes, scaleToFill, widthAt, type FilmAxis, type FilmMoment, type Lasting as Timed, type ScenePlaces } from './scene-places.ts';
 import { clamp, INSET, ZOOM_MAX, ZOOM_MIN } from './timeline-math.ts';
 
 /** The widest a strip is drawn, in px: past it a browser no longer places things to a fraction of a pixel. */
@@ -10,8 +10,6 @@ export const STRIP_MOST = 2 ** 20;
 
 /** What a zoom keeps still: a moment of the film, and the place in the view (px from its start) it stays at. */
 export type FilmAnchor = FilmMoment & { at: number };
-
-type Timed = { seconds: number; under?: number };
 
 export type SceneCamera = {
   /**
@@ -23,9 +21,10 @@ export type SceneCamera = {
   /**
    * Draws a scene as long as this while its end is held, every other as it was, at the scale of the press; null: over.
    * With `next`, the one after it as long as that: the cut between them is held, not the film's length. While either is
-   * held the sheet gets no narrower: the view would go back with its end, and the scene go from under the hand.
+   * held the sheet gets no narrower: the view would go back with its end, and the scene go from under the hand. With
+   * `under`, the next comes over it for as many seconds as that: the transition between them is held.
    */
-  hold(scene: number, seconds: number | null, next?: number): void;
+  hold(scene: number, seconds: number | null, next?: number, under?: number): void;
   readonly places: ScenePlaces;
   readonly axis: FilmAxis;
   /** The scenes as they were given last; and as they are drawn: as given, but for the one held. */
@@ -63,7 +62,7 @@ export function sceneCamera(): SceneCamera {
   let room = 0;
   let zoom = 1;
   /** The scene held by its end, how long it is drawn (with a cut, the one after it too), and the widest the sheet has been meanwhile. */
-  let held: { scene: number; seconds: number; next: number | undefined; wide: number } | null = null;
+  let held: { scene: number; seconds: number; next: number | undefined; under: number | undefined; wide: number } | null = null;
   let drawn: readonly Timed[] = scenes;
   let places: ScenePlaces = placeScenes([], 0, 0);
   let axis: FilmAxis = filmAxis([], places);
@@ -80,8 +79,8 @@ export function sceneCamera(): SceneCamera {
   };
   const place = (): void => {
     if (!held) return lay(placeScenes(scenes, base() * zoom, least), scenes);
-    const { scene, seconds, next } = held;
-    const as = scenes.map((s, i) => (i === scene ? { ...s, seconds } : i === scene + 1 && next !== undefined ? { ...s, seconds: next } : s));
+    const { scene, seconds, next, under } = held;
+    const as = scenes.map((s, i) => (i === scene ? { ...s, seconds, ...(under === undefined ? {} : { under }) } : i === scene + 1 && next !== undefined ? { ...s, seconds: next } : s));
     lay(placeAt(as, places.pps, least), as);
   };
   const zoomAs = (next: number): void => {
@@ -109,9 +108,9 @@ export function sceneCamera(): SceneCamera {
       zoomAs(zoom);
       return places.total !== were.total || places.x.length !== were.x.length || places.x.some((x, i) => x !== were.x[i] || places.w[i] !== were.w[i]);
     },
-    hold(scene, seconds, next) {
+    hold(scene, seconds, next, under) {
       if (seconds !== null) {
-        held = { scene, seconds, next, wide: sheet() };
+        held = { scene, seconds, next, under, wide: sheet() };
         place();
       } else if (held) {
         held = null;

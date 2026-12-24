@@ -4,7 +4,7 @@
 // a frame is 4 px wide and every place can be worked out in the head.
 import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { mount, type Mounted } from './render.test-helper.ts';
-import { act, createElement as h, useState, type JSX, type ReactNode } from 'react';
+import { act, createElement as h, useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Ease } from '../time/types.ts';
 import type { Scene } from './scene-places.ts';
 import { ScenesView, type ScenesViewProps } from './scenes-view.ts';
@@ -157,9 +157,11 @@ export function openLane(options: LaneOptions = {}): LaneApp {
       },
       ...lane,
     } as TransitionLaneProps);
+    const overlapping = useMemo(() => state.scenes.map((s) => ({ ...s, join: (state.joins.find((join) => join.scene === s.id)?.frames ?? 0) / FPS })), [state.scenes, state.joins]);
     const shown = state.lane ? (options.wrap ? options.wrap(row) : row) : null;
     const strip = h(ScenesView, {
-      scenes: state.scenes,
+      // An application whose scenes overlap gives each the seconds of its transition: the one value it keeps them in.
+      scenes: view.overlap ? overlapping : state.scenes,
       open: state.scenes[0]?.id ?? '',
       onOpen: (id) => void told.push(`open ${id}`),
       onLengthInput: () => {},

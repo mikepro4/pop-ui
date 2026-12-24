@@ -1405,8 +1405,8 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
     // CurveEditor, which it is in a Timeline's lanes: 80799 by itself, 86786 measured with what joins the two; beside a
     // Timeline and a CurveEditor 772. Some 4 per cent of room, as EaseLibrary, which it carries, has.
     CurvesView: 90250,
-    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89244
-    // measured; beside a ScenesView and those 12328.
+    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89347
+    // measured; beside a ScenesView and those 12430.
     TransitionLane: 90600,
     // How long a transition may last: 126 measured.
     joinMost: 145,

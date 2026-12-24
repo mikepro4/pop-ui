@@ -745,7 +745,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     [hands, told],
   );
   const { open, tempo, snap } = props;
-  const lane = useMemo<FilmLane>(() => ({ ...ways, stage, scenes, open, places, fps, tempo, snap, touch, second, language }), [ways, stage, scenes, open, places, fps, tempo, snap, touch, second, language]);
+  const lane = useMemo<FilmLane>(() => ({ ...ways, stage, scenes, overlap: Boolean(props.overlap), timed, open, places, fps, tempo, snap, touch, second, language }), [ways, stage, scenes, props.overlap, timed, open, places, fps, tempo, snap, touch, second, language]);
   const held = Children.toArray(props.children);
   const over = held.filter(isOver);
 

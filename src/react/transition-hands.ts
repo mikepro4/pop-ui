@@ -12,7 +12,7 @@ import type { FilmLane } from './film-lane.ts';
 import { lengthWords } from './film-words.ts';
 import type { SceneSnapAt } from './scene-hands.ts';
 import { clamp } from './timeline-math.ts';
-import { cutAt, cutRoom, cutsOf, movedCut, type Cut, type CutMove } from './transition-math.ts';
+import { cutAt, cutRoom, scaleOf, cutsOf, movedCut, type Cut, type CutMove } from './transition-math.ts';
 import type { TransitionsMessages } from './transitions-messages.ts';
 import { keepTyped } from './typing.ts';
 import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -110,13 +110,18 @@ export function joinHands(read: () => JoinsNow): JoinHands {
   };
   const draw = (g: Held): void => {
     const { lane, words } = read();
-    const { stage, second, language, fps } = lane;
+    const { stage, second, language, fps, overlap } = lane;
     const { camera } = stage;
     const { i } = g.cut;
     if (g.what === 'edge') {
       const { scene } = cutOf(g.cut.scene.id) ?? g.cut;
       const frames = g.cut.frames + g.by;
-      const at = cutAt(camera.places, i, scene.seconds, frames, fps);
+      // Where the scenes overlap the next one comes in with the edge: the strip goes with it, at the scale it was taken at.
+      if (overlap) {
+        camera.hold(i, scene.seconds, undefined, frames / fps);
+        stage.paint();
+      }
+      const at = cutAt(camera.places, i, camera.drawn, frames, fps, overlap);
       return stage.tag(at.x - at.width / 2, g.by === g.on ? words.atMost(frames) : frames ? words.frames(frames) : words.cut);
     }
     const to = movedCut(g.cut, g.by, fps);
@@ -125,7 +130,7 @@ export function joinHands(read: () => JoinsNow): JoinHands {
     writeLengths(g.cut, [to.seconds, to.nextSeconds]);
     // A scene that can give no more says so where its length stands: why the cut goes no farther that way.
     const said = (seconds: number, least: boolean): string => (least ? words.atLeast(lengthWords(seconds, second, language)) : lengthWords(seconds, second, language));
-    stage.tag(cutAt(camera.places, i, to.seconds, 0, fps).x, words.cutBy(g.by, said(to.seconds, g.by === -g.back), said(to.nextSeconds, g.by === g.on)));
+    stage.tag(cutAt(camera.places, i, camera.drawn, g.cut.frames, fps, overlap).x, words.cutBy(g.by, said(to.seconds, g.by === -g.back), said(to.nextSeconds, g.by === g.on)));
   };
 
   // --------------------------------------------------------------------------------------------- as it goes
@@ -154,9 +159,9 @@ export function joinHands(read: () => JoinsNow): JoinHands {
     const { lane } = read();
     const { stage } = lane;
     stage.tag(null);
+    // The strip as it is given, with nothing held; what is told next is drawn over it in the same frame.
+    if (g.what === 'cut' || lane.overlap) stage.camera.hold(g.cut.i, null);
     if (g.what === 'cut') {
-      // The strip as it is given, with nothing held; what is told next is drawn over it in the same frame.
-      stage.camera.hold(g.cut.i, null);
       const { scene, next } = cutOf(g.cut.scene.id) ?? g.cut;
       writeLengths(g.cut, [scene.seconds, next.seconds]);
     }
@@ -223,11 +228,11 @@ export function joinHands(read: () => JoinsNow): JoinHands {
       if (!g) return false;
       const { stage } = now.lane;
       const { camera } = stage;
-      const { i, scene } = g.cut;
+      const { i } = g.cut;
       grab.from = camera.axis.starts[i + 1] ?? 0;
       grab.scroll = stage.scroll();
       // A scene may be drawn wider than it lasts: its own transition is measured at its own scale.
-      grab.pps = grab.edge ? (camera.places.w[i] ?? 0) / scene.seconds : camera.places.pps;
+      grab.pps = grab.edge ? scaleOf(camera.places, camera.drawn, i) : camera.places.pps;
       busy = true;
       draw(g);
       return true;

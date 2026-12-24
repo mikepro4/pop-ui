@@ -2,7 +2,9 @@
 // and what it leaves of its two scenes, how long the film then plays, and the beat a cut lands on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cutRoom, cutsOf, filmLength, joinMost, joinsSince, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
+import { overlapped, placeAt } from './scene-places.ts';
+import { INSET } from './timeline-math.ts';
+import { cutAt, cutRoom, cutsOf, filmLength, joinMost, joinsSince, movedCut, offBeats, onBeat, sceneLeast, soonerBy, withJoin, type Join } from './transition-math.ts';
 import type { Scene } from './scene-places.ts';
 
 const RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120];
@@ -134,4 +136,19 @@ test('a list a hand has made, with what came to be otherwise since it began: eac
   // Begun from a commit the application had not taken yet, which stays until it is.
   assert.deepEqual(since([...was], [join('a', 20), join('b', 30)]), [join('a', 20), join('b', 30)]);
   assert.deepEqual(since([join('a', 12), join('b', 30)], [join('a', 20), join('b', 30)]), [join('a', 20), join('b', 30)]);
+});
+
+test('where a scene ends on the strip, and the frames it is seen with the next: its own last ones, or, where they overlap, the next one’s first', () => {
+  // A scene of 4 s with 2 s of transition, then 4 s and 3 s, at 60 px a second.
+  const scenes = [{ id: 'a', name: '', seconds: 4, join: 2 }, { id: 'b', name: '', seconds: 4 }, { id: 'c', name: '', seconds: 3 }];
+  const whole = placeAt(scenes, 60, 0);
+  assert.deepEqual(cutAt(whole, 0, scenes, 48, 24, false), { x: INSET + 240, width: 120 });
+  const timed = overlapped(scenes);
+  const places = placeAt(timed, 60, 0);
+  assert.deepEqual([places.x[1], places.total], [120, 540]);
+  assert.deepEqual(cutAt(places, 0, timed, 48, 24, true), { x: INSET + 240, width: 120 }, 'as long as it is, from where the next one comes in');
+  assert.deepEqual(cutAt(places, 1, timed, 0, 24, true), { x: INSET + 360, width: 0 });
+  // The next one drawn wider than it lasts, its frames are at its scale.
+  const wide = placeAt(timed, 60, 400);
+  assert.deepEqual(cutAt(wide, 0, timed, 48, 24, true), { x: INSET + 400 + 200, width: 200 });
 });

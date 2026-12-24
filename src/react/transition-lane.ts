@@ -100,7 +100,7 @@ type Shown = { what: 'menu' | 'card' | 'library'; scene: string; at?: MenuPlace 
 
 function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | null {
   const { lane, kinds } = props;
-  const { stage, scenes, places, fps, tempo, touch } = lane;
+  const { stage, scenes, overlap, timed, places, fps, tempo, touch } = lane;
   const { camera } = stage;
   const words = useTransitionsMessages();
   const easeWords = useEaseWords();
@@ -254,7 +254,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   /** Everything at its place, as the strip and the gesture in hand have it now. */
   const place = (): void => {
     // The strip is given the scenes after what stands over it is drawn, and paints then: until it does, they are not its own.
-    if (camera.given !== scenes) return;
+    if (camera.given !== timed) return;
     const now = liveNow();
     const { held } = hands;
     const hand = held !== null || reached.current !== null || worn.current !== null;
@@ -266,7 +266,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       const cut = now.cuts.get(scene);
       if (!cut) continue;
       const { i, frames } = cut;
-      const look = lookOf(camera.places, i, cut.scene.seconds, frames, fps, room);
+      const look = lookOf(camera.places, i, camera.drawn, frames, fps, overlap, room);
       if (taken.current?.scene === scene) look.seam = taken.current.seam;
       writeLook(el, look, now.off?.[i]);
       // Where the strip only goes by, what the chips say is as React drew it.
@@ -287,15 +287,21 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     if (!band.current) return;
     band.current.hidden = !over;
     if (!over) return;
-    const { x, width } = cutAt(camera.places, over.i, over.scene.seconds, over.frames, fps);
+    const { x, width } = cutAt(camera.places, over.i, camera.drawn, over.frames, fps, overlap);
     band.current.style.left = `${x - width}px`;
     band.current.style.width = `${width}px`;
   };
   const placer = useLatest(place);
 
   // ---------------------------------------------------------------------------------------------- the hands
-  const sooner = (i: number): number => soonerBy([...liveNow().cuts.values()], fps)[i] ?? 0;
-  /** A moment of the strip on a beat of the film as it plays: with each transition before it, a cut comes sooner. */
+  /** How many seconds sooner a cut falls as the film plays than the moment the strip has for it: by each transition before
+   *  it. Where the scenes overlap, that moment is the film's already, and is the next scene's first: the cut, which is where
+   *  the one before it ends, falls later, by its own transition. */
+  const sooner = (i: number): number => {
+    const now = [...liveNow().cuts.values()];
+    return overlap ? -(now[i]?.frames ?? 0) / fps : (soonerBy(now, fps)[i] ?? 0);
+  };
+  /** A moment of the strip that has the cut on a beat of the film as it plays. */
   const onTempo = (i: number, seconds: number, { pps, keys }: Pick<SceneSnapAt, 'pps' | 'keys'>): number => onBeat(seconds - sooner(i), tempo, { pps, fps, keys }) + sooner(i);
   const now = useLatest<JoinsNow>({
     lane,
@@ -505,7 +511,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const walkTo = (i: number): void => {
     const cut = cuts[i];
     if (!cut) return;
-    const { x, width } = cutAt(camera.places, i, cut.scene.seconds, cut.frames, fps);
+    const { x, width } = cutAt(camera.places, i, camera.drawn, cut.frames, fps, overlap);
     stage.scrollTo(scrollToShow(x - width, x, stage.scroll(), camera.room, Math.min(BESIDE, Math.max(0, (camera.room - width) / 2))));
     wanted.current = cut.scene.id;
     setCursor(cut.scene.id);
@@ -595,7 +601,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
   const [over, setOver] = useState<HTMLElement | null>(null);
   useBrowserLayoutEffect(() => (isOver ? undefined : lane.take(setOver)), [isOver, lane.take]);
 
-  const looks = useMemo(() => cuts.map((cut) => lookOf(places, cut.i, cut.scene.seconds, cut.frames, fps, room)), [cuts, places, fps, room]);
+  const looks = useMemo(() => cuts.map((cut) => lookOf(places, cut.i, timed, cut.frames, fps, overlap, room)), [cuts, places, timed, fps, overlap, room]);
   const chip = (i: number): JSX.Element => {
     const { scene, join, frames, most } = cuts[i]!;
     return h(TransitionChip, {

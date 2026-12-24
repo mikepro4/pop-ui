@@ -2,7 +2,7 @@
 // it, when each cut falls as the film plays, and what a cut lands on. Pure functions, safe on a server.
 import { beatsIn, offBeat, type Tempo } from '../time/beats.ts';
 import type { Ease } from '../time/types.ts';
-import type { Scene, ScenePlaces } from './scene-places.ts';
+import { lasting, type Lasting, type Scene, type ScenePlaces } from './scene-places.ts';
 import { snap, SNAP_PX } from './snap.ts';
 import { INSET } from './timeline-math.ts';
 
@@ -44,10 +44,21 @@ export function cutsOf(scenes: readonly Scene[], joins: readonly Join[], fps: nu
   });
 }
 
-/** Where the cut after a scene stands on the strip's sheet, and how wide its frames are drawn before it: at that scene's own scale. */
-export function cutAt({ x, w }: Pick<ScenePlaces, 'x' | 'w'>, i: number, seconds: number, frames: number, fps: number): { x: number; width: number } {
-  const wide = w[i] ?? 0;
-  return { x: INSET + (x[i] ?? 0) + wide, width: seconds > 0 ? (frames / fps / seconds) * wide : 0 };
+/** The pixels a second of a scene on the strip: its own, where it is drawn wider than it lasts. */
+export function scaleOf({ w }: Pick<ScenePlaces, 'w'>, scenes: readonly Lasting[], i: number): number {
+  const scene = scenes[i];
+  const seconds = scene ? lasting(scene) : 0;
+  return seconds > 0 ? (w[i] ?? 0) / seconds : 0;
+}
+
+/**
+ * Where a scene ends on the strip's sheet, and how wide the frames it is seen with the next are drawn before that. On a
+ * strip of whole scenes they are its own last ones, at its scale. Where the scenes overlap it gives way as the next
+ * comes in, so they are the next one's first, at that one's scale, and it ends as far into it.
+ */
+export function cutAt(places: Pick<ScenePlaces, 'x' | 'w'>, i: number, scenes: readonly Lasting[], frames: number, fps: number, overlap: boolean): { x: number; width: number } {
+  const width = (frames / fps) * scaleOf(places, scenes, overlap ? i + 1 : i);
+  return { x: INSET + (places.x[i] ?? 0) + (places.w[i] ?? 0) + (overlap ? width : 0), width };
 }
 
 /** The list with one transition in it as it is now: in its place, or, new, where its scene stands in the film. */
