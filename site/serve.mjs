@@ -1,12 +1,14 @@
 // The server of ui.poppp.design: it serves a folder of static files and nothing else.
 //
-// It serves `site/out` when that folder exists (the built documentation, later) and `site/public` otherwise (the
-// holding page, now). It has no dependency, keeps no state, sets no cookie, reads no secret and calls no other
+// It serves `site/out` when a build has put a first page there and `site/public` otherwise (the holding page): a build
+// that failed leaves the site standing. It has no dependency, keeps no state, sets no cookie, reads no secret and calls no other
 // service. It answers GET and HEAD only.
 //
 // Caching: the build puts a hash of a script's or a stylesheet's content in its name (page-XXXXXXXX.js), so such a
 // file never changes under its name and is kept a year, immutable. Everything else, the HTML first, is asked for
 // again each time (no-cache), so a deploy is seen at once and new HTML never meets an old script.
+//
+// Size: where the build left a file compressed beside it (.br, .gz), a browser that takes it is sent that.
 //
 //   node site/serve.mjs            on $PORT, or 4391 when none is given
 import { createServer } from 'node:http';
@@ -43,14 +45,19 @@ const ALWAYS = {
   'referrer-policy': 'strict-origin-when-cross-origin',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  // Kept out of search results until the documentation is launched, the texts for programs as well as the pages.
+  'x-robots-tag': 'noindex',
 };
 
 /** A script or a stylesheet whose name carries the build's hash of its content. */
 const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css)$/;
 
+/** Next's own, whose every name is made from what it holds. */
+const EXPORTED = /[\\/]_next[\\/]static[\\/]/;
+
 /** How long a file may be kept: a year, immutable, when its name changes with its content; otherwise ask each time. */
 export function cacheFor(/** @type {string} */ file) {
-  return HASHED.test(path.basename(file)) ? 'public, max-age=31536000, immutable' : 'no-cache';
+  return HASHED.test(path.basename(file)) || EXPORTED.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
 /** The file a path names in `root`, or null: never anything outside the served folder. */
@@ -61,8 +68,9 @@ function fileFor(/** @type {string} */ root, /** @type {string} */ pathname) {
   } catch {
     return null;
   }
-  if (decoded.includes('\0')) return null;
-  const wanted = path.normalize(path.join(root, decoded));
+  // A compressed copy is no address of its own.
+  if (decoded.includes('\0') || /\.(?:br|gz)$/.test(decoded)) return null;
+  const wanted = path.normalize(path.join(root, decoded)).replace(/(?<=.)[\\/]$/, '');
   if (wanted !== root && !wanted.startsWith(root + path.sep)) return null;
   for (const candidate of [wanted, wanted + '.html', path.join(wanted, 'index.html')]) {
     try {
@@ -72,6 +80,18 @@ function fileFor(/** @type {string} */ root, /** @type {string} */ pathname) {
     }
   }
   return null;
+}
+
+/**
+ * The file as this browser is best sent it: a compressed copy where there is one it takes.
+ * @returns {{ body: string, headers: Record<string, string> }}
+ */
+function packed(/** @type {string} */ file, /** @type {string} */ takes) {
+  const taken = new Set(takes.split(',').map((one) => one.trim()).filter((one) => !/;\s*q=0(?:\.0*)?$/.test(one)).map((one) => one.split(';')[0]));
+  const vary = 'accept-encoding';
+  if (taken.has('br') && existsSync(`${file}.br`)) return { body: `${file}.br`, headers: { vary, 'content-encoding': 'br' } };
+  if (taken.has('gzip') && existsSync(`${file}.gz`)) return { body: `${file}.gz`, headers: { vary, 'content-encoding': 'gzip' } };
+  return { body: file, headers: { vary } };
 }
 
 /**
@@ -87,8 +107,11 @@ function send(res, status, headers, file, head) {
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
+/** The folder served: what was built, when it holds a first page. */
+const folder = () => (existsSync(path.join(built, 'index.html')) ? built : path.join(here, 'public'));
+
 /** The site's server over `root` (site/out when it is built, site/public otherwise); not yet listening. */
-export function createSite(root = existsSync(built) ? built : path.join(here, 'public')) {
+export function createSite(root = folder()) {
   return createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://site');
     const head = req.method === 'HEAD';
@@ -112,7 +135,8 @@ export function createSite(root = existsSync(built) ? built : path.join(here, 'p
     if (file && path.basename(file) !== '404.html') {
       const ext = /** @type {keyof typeof TYPES} */ (path.extname(file).toLowerCase());
       const type = TYPES[ext] ?? 'application/octet-stream';
-      return send(res, 200, { ...secure, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(file).size }, file, head);
+      const { body, headers } = packed(file, String(req.headers['accept-encoding'] ?? ''));
+      return send(res, 200, { ...secure, ...headers, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(body).size }, body, head);
     }
     const missing = fileFor(root, '/404.html');
     if (missing) return send(res, 404, { ...secure, 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'content-length': statSync(missing).size }, missing, head);
@@ -124,7 +148,7 @@ export function createSite(root = existsSync(built) ? built : path.join(here, 'p
 // Run as the program (npm start, the Procfile), it listens; imported (by its test), it only gives createSite.
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   const port = Number(process.env.PORT) || 4391;
-  const root = existsSync(built) ? built : path.join(here, 'public');
+  const root = folder();
   createSite(root).listen(port, () => {
     console.log(`serving ${path.relative(process.cwd(), root) || '.'} on port ${port}`);
   });

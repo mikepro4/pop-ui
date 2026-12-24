@@ -63,7 +63,7 @@ A component may be merged before it is done; it then lives in a draft entry poin
 5. It fits at 360, 390 and 430 pixels wide, upright and turned.
 6. On Windows and Linux its scrollbars and its key hints are right.
 7. It keeps the craft rules: targets never touch; nothing moves under the pointer; circles are true circles; no coloured line runs along one edge of a rounded shape; a word sits in the middle of its pill; every menu option fits on one line.
-8. Its API is documented, it has a written spec, and a page of the docs shows it live.
+8. Its API is documented, it has a written spec (`<part>.spec.ts`, beside its code), and a page of the docs shows it live.
 9. Every state has a render test, and the audit finds nothing on its page.
 10. It is used in at least one real editor.
 

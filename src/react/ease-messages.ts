@@ -32,7 +32,7 @@ export type EaseMessages = {
   copyAsCss: string;
   copyEasing: string;
   pasteEasing: string;
-  /** An easing in its place in the library: "Out, expo, Arrive, 9 of 10". */
+  /** An easing in its place in the library: "Out, expo, Arrive, 8 of 10". */
   inGroup: (name: string, group: string, at: number, of: number) => string;
   /** What the row's control is called: "Easing: Out, expo". */
   easingIs: (name: string) => string;

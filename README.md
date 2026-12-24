@@ -18,9 +18,12 @@ Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui
 
 ```sh
 npm ci
-npm run site     # writes the page to site/out
-npm start        # serves site/out on port 4391
+npm ci --prefix site   # what the site alone is built with
+npm run site           # writes the first page, and a page for every part, to site/out
+npm start              # serves site/out on port 4391
 ```
+
+What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it.
 
 It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
@@ -68,7 +71,7 @@ keepEdits(); // Each is one commit, told and drawn by the time this returns.
 choose(next);
 ```
 
-What is not there yet: the parts are not at the definition of done (no page of docs per part, no written spec of each in the repository, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+What is not there yet: the parts are not at the definition of done (their pages of docs are not opened yet and show no part live, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
 ## Undo, and words still being typed
 

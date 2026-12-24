@@ -59,7 +59,7 @@ export type TalkProps = TalkHandlers & {
   /** Adds lines at the end of a turn's menu. With `false` that turn has no menu at all. (On a link in a turn the browser
    *  shows its own, which copies the address or opens it.) */
   menu?(turn: Turn): readonly MenuEntry[] | false;
-  /** The turns are on their way: three still ones stand for them until the first is here. */
+  /** The turns are on their way: three skeletons stand for them until the first is here. */
   loading?: boolean;
   /** The list itself, which scrolls. */
   ref?: Ref<HTMLDivElement>;

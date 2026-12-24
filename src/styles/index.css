@@ -2,11 +2,11 @@
  * POP UI's styles: every family's CSS in one file.
  *
  * Everything is in one layer, pop-ui, with four layers inside it: reset, tokens, base, components. Order it once
- * among your own layers, before them, so that any rule of yours wins without !important:
+ * among your own layers: after what resets bare elements, before your components, so that they win without !important:
  *
- *   @layer reset, pop-ui, base, components, utilities;
+ *   @layer reset, base, pop-ui, components, utilities;
  *
- * Tailwind's layers go after pop-ui, so a utility class wins too.
+ * A reset that comes after pop-ui (Tailwind's is in its base layer) would take the ground and corners off its buttons.
  */
 
 /* The same order as @layer pop-ui { @layer reset, tokens, base, components; }, written as one statement because

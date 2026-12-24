@@ -68,7 +68,7 @@ export type ChoiceTurnProps = {
   defaultFull?: boolean;
   onFull?(full: boolean): void;
   label?: string;
-  /** Options still being made: drawn as that many still ones, in place of `options`. Best kept until all are here: one
+  /** Options still being made: drawn as that many skeletons, in place of `options`. Best kept until all are here: one
    *  that comes later goes under those that stand, and moves none of them. */
   loading?: number;
 };

@@ -77,3 +77,7 @@ test('the page keeps the holding page’s noindex, loads nothing from elsewhere 
   assert.match(html, /href="\/page.css"/, 'the build puts the hashed names in place of these');
   assert.match(html, /src="\/page.js"/);
 });
+
+test('the first page links to no page of a part until they are opened', () => {
+  assert.doesNotMatch(renderToString(createElement(App)), /\/components|llms\.txt/);
+});

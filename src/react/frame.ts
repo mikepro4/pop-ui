@@ -39,7 +39,7 @@ export type { Mods, View } from './frame-view.ts';
 export { useFrame } from './frame-view.ts';
 
 export type FrameProps = {
-  /** Draws its loading state (skeleton rows, or the picture's well breathing) until the consumer's data or renderer is ready; everything that already works keeps working. */
+  /** The picture's well breathes until your data or renderer is ready; everything that already works keeps working. */
   loading?: boolean;
   title: string;
   /** false: no head, where what it stands in already shows the name. The title is still its accessible name; `actions` are not

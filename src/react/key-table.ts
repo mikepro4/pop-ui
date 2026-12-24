@@ -227,7 +227,7 @@ function refusal(definition: KeyTableDefinition): string | undefined {
   return undefined;
 }
 
-/** A table of keys, checked: throws one error that names every clash nobody settled. */
+/** A table of keys, checked: in development it throws one error that names every clash nobody settled. */
 export function defineKeys(definition: KeyTableDefinition): KeyTable {
   const why = refusal(definition);
   if (why) throw new Error(why);

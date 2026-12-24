@@ -77,13 +77,14 @@
     "build": "node scripts/build.mjs",
     "prepack": "npm run build",
     "site": "node site/build.mjs",
-    "heroku-postbuild": "npm run site",
+    "heroku-postbuild": "npm ci --prefix site --ignore-scripts || true; node site/build.mjs --host",
     "check": "npm run guard -- --all && npm run typecheck && npm test && npm run build && npm run test:dist",
     "guard": "node scripts/guard.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",
     "test:dist": "node scripts/test.mjs \"scripts/dist/*.test.mjs\"",
     "tokens": "node scripts/styles/tokens.ts",
+    "specs": "node scripts/specs.mjs",
     "hooks": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {

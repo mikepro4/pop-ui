@@ -191,8 +191,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *  line it stays. Default false: a press on one of them goes back to the grid. */
   detailsAlone?: boolean;
   /**
-   * A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. It is shown and said as you answer, and not before: with
-   * nothing, or with `{ say: 'Glow put on 3 layers' }` in your own words (an empty `say` where you say it elsewhere; a thing
+   * A press or ↵: add it. ⇧ ↵ asks to add and stay (`keepOpen`): the browser closes nothing itself either way, you do. It
+   * is shown and said as you answer, and not before: with nothing, or with `{ say: 'Glow put on 3 layers' }` in your own words (an empty `say` where you say it elsewhere; a thing
    * that only `opens` has no others). With `false` nothing was added, and with `{ whyNot: 'The layer is locked' }` why not is
    * said where it was asked. Where you know later, answer with a promise of one of these: until it comes the tile is as it
    * was. (One that fails has added nothing, and is yours to hear of.)

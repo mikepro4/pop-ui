@@ -1,0 +1,405 @@
+/*
+ * The pages of the parts, after POP UI's own sheets (only those they use): one column of names and one of what is said,
+ * hairlines between, and every colour one of POP UI's roles, so that dark and light are the same page.
+ */
+@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components, site;
+
+@import "../../src/styles/tokens.css";
+@import "../../src/styles/scopes.css";
+@import "../../src/styles/base.css";
+@import "../../src/styles/components/parts.css";
+@import "../../src/styles/components/button.css";
+@import "../../src/styles/components/key-hint.css";
+
+@layer site {
+  :root {
+    --doc-edge: clamp(16px, 4vw, 48px);
+    --doc-names: clamp(180px, 22vw, 264px);
+    --doc-gap: 32px;
+    --doc-corner: calc(14px * var(--pu-radius-scale));
+  }
+
+  html {
+    background: var(--pu-ground);
+    color: var(--pu-ink-1);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 24px;
+  }
+
+  body {
+    margin: 0;
+    font: 400 15px / 1.55 var(--pu-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration-color: var(--pu-ink-3);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+  }
+
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  a:focus-visible,
+  .doc-code:focus-visible {
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  p,
+  dl,
+  dd,
+  ul,
+  ol,
+  pre {
+    margin: 0;
+    padding: 0;
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  .doc {
+    box-sizing: border-box;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 var(--doc-edge) 96px;
+  }
+
+  .doc-head,
+  .doc-head nav,
+  .doc-head__acts {
+    display: flex;
+    align-items: center;
+  }
+
+  .doc-head {
+    justify-content: space-between;
+    min-height: 64px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .doc-head nav {
+    gap: 20px;
+  }
+
+  .doc-head__acts {
+    gap: 12px;
+  }
+
+  .doc-head a {
+    padding: 10px 0;
+    text-decoration: none;
+  }
+
+  .doc-head nav a:last-child,
+  .doc-head__acts a {
+    color: var(--pu-ink-2);
+  }
+
+  .doc-head nav a[aria-current],
+  .doc-head a:hover {
+    color: var(--pu-ink-1);
+  }
+
+  /* The word stands on the page's edge, as large as the words beside it; its fill, on a press, goes past. */
+  .doc-head__acts .pu-button {
+    margin-right: calc(-1 * var(--pu-button-pad));
+    font-size: inherit;
+  }
+
+  [data-theme="light"] .doc-to-light,
+  [data-theme="dark"] .doc-to-dark {
+    display: none;
+  }
+
+  .doc-title {
+    padding: 72px 0 40px;
+  }
+
+  h1 {
+    font-size: clamp(38px, 6vw, 72px);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .doc-lead {
+    max-width: 40em;
+    margin-top: 24px;
+    color: var(--pu-ink-2);
+    font-size: clamp(17px, 1.5vw, 20px);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+
+  .doc-facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 var(--doc-gap);
+    margin-bottom: 24px;
+  }
+
+  .doc-facts dt,
+  .doc-note,
+  .doc-section__says,
+  .doc-choices__head {
+    color: var(--pu-ink-2);
+  }
+
+  .doc-facts > div {
+    padding: 12px 0;
+    border-top: 1px solid var(--pu-line-strong);
+    font-size: 14px;
+  }
+
+  .doc-section {
+    display: grid;
+    grid-template-columns: var(--doc-names) minmax(0, 1fr);
+    gap: 0 var(--doc-gap);
+    margin-top: 56px;
+    padding-top: 16px;
+    border-top: 1px solid var(--pu-ink-1);
+  }
+
+  .doc-section__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 820px;
+  }
+
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.55;
+  }
+
+  .doc-section__says {
+    max-width: 22em;
+    font-size: 14px;
+  }
+
+  code {
+    font-family: var(--pu-font-mono);
+    font-size: 0.92em;
+  }
+
+  .doc-code {
+    overflow-x: auto;
+    padding: 16px 18px;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    font: 400 13px / 1.6 var(--pu-font-mono);
+    tab-size: 2;
+  }
+
+  .doc-code code {
+    font: inherit;
+  }
+
+  .doc-code__said {
+    color: var(--pu-ink-2);
+  }
+
+  .doc-list {
+    display: grid;
+    gap: 12px;
+    counter-reset: said;
+    list-style: none;
+  }
+
+  .doc-list li {
+    position: relative;
+    padding-left: 36px;
+    counter-increment: said;
+    text-wrap: pretty;
+  }
+
+  .doc-list li::before {
+    content: "–";
+    position: absolute;
+    left: 0;
+    color: var(--pu-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  ol.doc-list li::before {
+    content: counter(said, decimal-leading-zero);
+  }
+
+  .doc-rows > div {
+    display: grid;
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+    gap: 0 24px;
+    padding: 10px 0;
+    border-top: 1px solid var(--pu-line-strong);
+  }
+
+  .doc-rows > div:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .doc-rows dt {
+    font-weight: 500;
+    overflow-wrap: break-word;
+  }
+
+  .doc-rows--parts dd {
+    color: var(--pu-ink-2);
+  }
+
+  .doc-note {
+    display: block;
+  }
+
+  .doc-keys {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+
+  /* A key in a page is as large as the words beside it. */
+  .doc-keys .pu-keyhint {
+    --pu-key-tile: 22px;
+    --pu-key-tile-type: 13px;
+  }
+
+  .doc-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 14px;
+  }
+
+  .doc-names li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-choices__head,
+  .doc-choices > dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+  }
+
+  .doc-choices > dl {
+    padding: 10px 0;
+    border-top: 1px solid var(--pu-line-strong);
+  }
+
+  .doc-choices__head {
+    padding-bottom: 8px;
+    font-size: 14px;
+  }
+
+  /* The two heads stand over the columns: each pair says them again for a reader, and on a phone for the eye. */
+  .doc-choices dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .doc-choices dl > div {
+    position: relative;
+  }
+
+  .doc-links {
+    columns: 3 160px;
+    column-gap: 24px;
+  }
+
+  .doc-links li {
+    break-inside: avoid;
+    padding: 3px 0;
+  }
+
+  @media (width < 760px) {
+    .doc-title {
+      padding: 40px 0 28px;
+    }
+
+    .doc-facts,
+    .doc-section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .doc-facts > div {
+      display: grid;
+      grid-template-columns: 88px minmax(0, 1fr);
+    }
+
+    .doc-section {
+      gap: 16px;
+      margin-top: 40px;
+      padding-top: 12px;
+    }
+
+    h2 {
+      font-size: 17px;
+    }
+
+    .doc-rows > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+
+    .doc-choices__head {
+      display: none;
+    }
+
+    .doc-choices > dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .doc-choices dt {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      color: var(--pu-ink-2);
+      font-size: 14px;
+    }
+
+    .doc-links {
+      columns: 2 120px;
+    }
+
+    /* A finger's room for every link that stands in a list. */
+    .doc-links li {
+      padding: 0;
+    }
+
+    .doc-links a,
+    .doc-rows--parts dt a {
+      display: inline-block;
+      padding: 10px 0;
+    }
+
+    .doc-rows--parts > div {
+      padding: 4px 0 12px;
+    }
+
+    .doc-head a {
+      padding: 12px 0;
+    }
+  }
+}

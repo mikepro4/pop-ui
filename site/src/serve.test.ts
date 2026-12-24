@@ -82,3 +82,33 @@ test('nothing outside the served folder, however the path is spelt; and the 404 
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('a browser that takes a compressed copy is sent it; the copy has no address of its own; every answer says noindex', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pop-ui-site-'));
+  mkdirSync(path.join(root, 'components'));
+  for (const name of ['index.html', '404.html', 'components/dial.html', 'components/dial.md']) writeFileSync(path.join(root, name), 'plain');
+  for (const [ending, text] of [['br', 'by brotli'], ['gz', 'by gzip']] as const) writeFileSync(path.join(root, `components/dial.html.${ending}`), text);
+  const server = createSite(root);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as AddressInfo;
+  const ask = (pathname: string, takes = '') =>
+    new Promise<{ status: number; packed: string | undefined; robots: string | string[] | undefined; body: string }>((done, fail) => {
+      const asked = request({ host: '127.0.0.1', port, path: pathname, headers: { 'accept-encoding': takes } }, (answer) => {
+        let body = '';
+        answer.setEncoding('utf8').on('data', (more: string) => void (body += more));
+        answer.on('end', () => done({ status: answer.statusCode ?? 0, packed: answer.headers['content-encoding'], robots: answer.headers['x-robots-tag'], body }));
+      });
+      asked.on('error', fail);
+      asked.end();
+    });
+  try {
+    assert.deepEqual(await ask('/components/dial', 'gzip, deflate, br, zstd'), { status: 200, packed: 'br', robots: 'noindex', body: 'by brotli' });
+    assert.deepEqual(await ask('/components/dial/', 'gzip;q=1.0, br;q=0'), { status: 200, packed: 'gzip', robots: 'noindex', body: 'by gzip' });
+    assert.deepEqual(await ask('/components/dial'), { status: 200, packed: undefined, robots: 'noindex', body: 'plain' });
+    assert.deepEqual(await ask('/components/dial.md', 'br'), { status: 200, packed: undefined, robots: 'noindex', body: 'plain' }, 'where there is no copy, the file itself');
+    assert.equal((await ask('/components/dial.html.br', 'br')).status, 404);
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+    rmSync(root, { recursive: true, force: true });
+  }
+});
