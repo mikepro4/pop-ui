@@ -36,6 +36,7 @@ import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
+import { useLeaving } from './leaving.ts';
 import { LineInside } from './menu-line.ts';
 import { isItem, isOff, saysMore, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { MenuSheet } from './menu-sheet.ts';
@@ -169,6 +170,7 @@ function MenuList(props: ListProps): JSX.Element {
   };
   useEffect(() => stopSubTimer, []);
 
+  useLeaving(panel);
   // Every level is a layer: Esc closes the top one, a press outside closes each level it misses.
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),

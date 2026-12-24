@@ -33,6 +33,7 @@ import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { keepFocusIn } from './keep-focus.ts';
 import { endKey, useLayer } from './layers.ts';
+import { Leaving } from './leaving.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
@@ -309,7 +310,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         ref: props.ref,
       })
     : surface$ && host
-      ? createPortal(surface$, host)
+      ? createPortal(createElement(Fragment, null, createElement(Leaving, { surface }), surface$), host)
       : null;
 
   if (!trigger) return createElement(Fragment, null, portal);
