@@ -50,7 +50,7 @@ export function drawBlock(block: Block): ReactElement {
 }
 
 /** The books of the site, in the order of its top bar. */
-const BOOKS = [['components', 'Components'], ['foundations', 'Foundations'], ['contracts', 'Contracts'], ['changelog', 'Changelog']] as const;
+const BOOKS = [['components', 'Components'], ['foundations', 'Foundations'], ['contracts', 'Contracts'], ['changelog', 'Changelog'], ['agents', 'Agents']] as const;
 
 /** The same bar on every page. `address` is the page's own, without its first stroke. */
 export function Head({ address }: { address: string }): ReactElement {
@@ -75,8 +75,8 @@ export const Jump = ({ to }: { to: readonly { id: string; name: string }[] }): R
 const drawSection = (section: Section): ReactElement =>
   h('section', { key: section.id, className: 'doc-section', 'aria-labelledby': section.id }, h('h2', { id: section.id }, section.title), h('div', { className: 'doc-section__body' }, section.blocks.map((one, i) => h(Fragment, { key: i }, drawBlock(one)))));
 
-/** `stage` is the part itself, live (stage.ts), where it has one. */
-export function PartPage({ page, stage }: { page: Page; stage?: ReactElement | undefined }): ReactElement {
+/** `stage` is the part itself, live (stage.ts), where it has one; `agent` is what gives the part to an agent (agents-page.ts). */
+export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElement | undefined; agent?: ReactElement | undefined }): ReactElement {
   return h('div', { className: 'doc' },
     h(Head, { address: `components/${page.slug}` }),
     h('main', null,
@@ -84,6 +84,7 @@ export function PartPage({ page, stage }: { page: Page; stage?: ReactElement | u
       stage ?? null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
       stage ? null : drawCode(page.bring),
+      agent ?? null,
       page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
 }
 

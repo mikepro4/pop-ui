@@ -1,5 +1,5 @@
 // The pages beside the parts': the foundations show every token the styles declare and no other, the contracts name nothing
-// that is not there, and the changelog leaves out no line of its file.
+// that is not there, the changelog leaves out no line of its file, and what an agent is given is true.
 import { dom, key } from '../../src/react/dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,17 +11,21 @@ import { fileURLToPath } from 'node:url';
 import { renderToString } from 'react-dom/server';
 import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
 import { TOKENS } from '../../src/styles/tokens.ts';
+import { AgentsPage, UseWithAgent } from './agents-page.ts';
+import { AGENTS, keepLine, labelOf, promptFor, SKILL, START } from './agents.ts';
 import { ChangelogPage, ReleasePage } from './changelog-page.ts';
 import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './changelog.ts';
 import { ContractsPage } from './contracts-page.ts';
 import { BUNDLE } from '../stages.mjs';
-import { contractsOf, STEP } from './contracts.ts';
+import { contractsOf, ONE_HISTORY, STEP } from './contracts.ts';
 import { FoundationsPage, TokensPage } from './foundations-page.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart, YOURS, YOURS_CODE } from './foundations.ts';
 import { LIVES } from './lives.ts';
+import { KEEP_OPTIONS, OWN_RESET, WITH_TAILWIND } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
+import { agentsTwin, startOf } from './start.ts';
 import { PUBLIC, withYours } from './tokens.ts';
-import { contractsTwin, foundationTwin, tokensTwin } from './twin.ts';
+import { contractsTwin, foundationTwin, install, tokensTwin } from './twin.ts';
 
 const parts = await findParts();
 const setup = readSetup();
@@ -119,4 +123,38 @@ test('the changelog: each release has its page, no line of the file is left out,
   const list = renderToString(h(ChangelogPage, { releases, lead: RELEASED, pages }));
   for (const { slug } of releases) assert.ok(list.includes(`href="/changelog/${slug}"`) && changelogTwin(releases).includes(`/changelog/${slug}.md`), slug);
   assert.throws(() => readChangelog('## 1.0.0 (2027-01-01)\n\n### Added\n\n   a line that stands nowhere'), /does not read/);
+});
+
+test('what an agent is given: a skill as it stands, the lines and addresses it names, and nothing that does not exist', () => {
+  const start = startOf(setup);
+  const [, head = '', body = ''] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(start) ?? [];
+  const field = (name: string): string => new RegExp(`^${name}: (.+)$`, 'm').exec(head)?.[1] ?? '';
+  // Agents hold a skill to these: its name is its folder's, in small letters, and its description is one plain line.
+  assert.equal(field('name'), SKILL);
+  assert.match(SKILL, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  assert.ok(field('description').length > 0 && field('description').length <= 1024 && !field('description').includes(': '));
+  for (const { folder } of AGENTS) assert.ok(keepLine(folder).includes(` ${folder}/${SKILL}/SKILL.md ${START}`));
+  assert.equal(new Set(AGENTS.map(labelOf)).size, AGENTS.length, 'a maker with two folders says which is which');
+  // What would undo what a project has: a density at the root takes a finger's sizes away, and a theme is the project's to set.
+  assert.doesNotMatch(start, /data-density=|<html/);
+  // The order of the layers stands before what it orders, and the layer it names is the one the styles are in.
+  assert.ok(start.includes(WITH_TAILWIND) && start.includes('import your own before any') && start.includes(KEEP_OPTIONS) && /^@layer [^;]*\bbase, pop-ui, components, utilities;\n/.test(WITH_TAILWIND) && start.includes(OWN_RESET));
+  assert.ok(start.includes(STEP) && start.includes(ONE_HISTORY));
+
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.ok(body.includes(`/v${version}/mikepro4-pop-ui-${version}.tgz\n`), 'it installs what this is');
+  const page = renderToString(h(AgentsPage, { install: install(version) }));
+  const control = parts.map(({ slug, spec }) => renderToString(h(UseWithAgent, { part: { name: spec.name, slug } })));
+  // Copy prompt stands first, and every name copies its line.
+  for (const html of [page, ...control]) {
+    const copied = [...html.matchAll(/data-copy="([^"]*)"/g)].map(([, text = '']) => text);
+    assert.ok(copied[0]?.includes(START));
+    assert.deepEqual(copied.slice(1, 1 + AGENTS.length), AGENTS.map((one) => keepLine(one.folder)));
+  }
+  const there = new Set(['start.md', 'llms.txt', 'contracts.md', 'foundations.md', 'changelog.md', 'components/<part>.md', ...parts.map((one) => `components/${one.slug}.md`)]);
+  for (const text of [start, agentsTwin(setup), ...parts.map(({ slug, spec }) => promptFor({ name: spec.name, slug }))]) {
+    for (const [, address = ''] of text.matchAll(/https:\/\/ui\.poppp\.design\/([^\s)`,]*[^\s)`,.])/g)) assert.ok(there.has(address), `/${address} is not of the site`);
+  }
+  // The way in is the one that works today: its release, and no other.
+  for (const text of [start, agentsTwin(setup), page]) assert.doesNotMatch(text, /\bMCP\b|marketplace|\bregistry\b|npx /i);
 });
