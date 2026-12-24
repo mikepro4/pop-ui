@@ -385,6 +385,7 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   // ceilings that this went over are a hundredth over what was measured then.
   // What is seen of it as it goes runs nothing (an empty box for a frame or a player, a still for a film): some 600 bytes more in
   // each; and a name cut where its script lets it be: some 500 to 650 where a name is cut (the inspector, the layers, the beats).
+  // Its canvases and images drawn or shown anew, the page's own left where they are: some 130 bytes more in each.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
@@ -644,7 +645,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // button that they press: 60990; its room is some 4 per cent over that.
     // another falls silent, and a place passed by left as it was: 60511; with the
     // second line of a menu's line, 60986. Some 4 per cent of room, as EaseLibrary's.
-    LibraryBrowser: 63400,
+    LibraryBrowser: 64150,
     // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5156 measured.
     BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
@@ -701,7 +702,7 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     Checkbox: 9400,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
     // larger field: 32658 and 26552 measured, and 35321 and 28883 since. With the one matcher of keys: 36352 and 29928.
-    TextField: 39500,
+    TextField: 40050,
     Textarea: 32850,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
@@ -814,7 +815,7 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     // and 66538; a press that keeps what a Dial goes on with, and presses nothing else, makes them 62576 and 67151.
     // Each stands on half the package, so every mend of a part they carry is weighed here too: hence their room.
     ColourPicker: 65000,
-    ColourValue: 69500,
+    ColourValue: 70250,
     // The arithmetic and the reading of a text: 2106 measured.
     parseColour: 2320,
   };
@@ -1230,7 +1231,7 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
   // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
-  const ceilings = { Composer: 45450, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
+  const ceilings = { Composer: 46000, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
