@@ -33,15 +33,23 @@ const built = existsSync(dist) ? walk(dist) : [];
 const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
 const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
 
-test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and the stylesheets as they are', () => {
+test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and every stylesheet', () => {
   assert.ok(built.length > 0, 'dist/ is missing: run npm run build');
   const js = built.filter((f) => f.endsWith('.js')).sort();
   assert.deepEqual(js, sources.map((f) => f.replace(/\.ts$/, '.js')).sort());
   for (const f of js) assert.ok(built.includes(f.replace(/\.js$/, '.d.ts')), `${f} has no .d.ts`);
   assert.ok(!built.some((f) => /\.test\.|test-helper/.test(f)), 'no test is built');
   const css = walk(src).filter((f) => f.endsWith('.css'));
-  for (const f of css) assert.equal(read(f), readFileSync(path.join(src, f), 'utf8'), f);
   assert.deepEqual(built.filter((f) => f.endsWith('.css')), css);
+});
+
+// The first sheet a page loads settles the order of its layers, and an application may load any of these first: from a script
+// that runs before its own stylesheet, POP UI alone was enough to let Tailwind's reset take a button's ground away.
+test('every stylesheet begins with the order of the layers, and is the source’s after it', () => {
+  const order = '@layer reset, theme, base, pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;\n';
+  for (const f of built.filter((one) => one.endsWith('.css'))) assert.equal(read(f), (f === 'styles/index.css' ? '' : order) + readFileSync(path.join(src, f), 'utf8'), f);
+  const [first, second] = read('styles/index.css').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((line) => line.trim());
+  assert.deepEqual([first, second], ['@layer reset, theme, base, pop-ui;', '@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;']);
 });
 
 test('"use client" stays at the head of every client file, and of every react file that uses a hook', () => {

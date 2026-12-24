@@ -6,7 +6,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, a page of docs for each part, the audit and runs on real phones are still to come. What it holds:
+**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, the opening of the documentation, the audit and runs on real phones are still to come. What it holds:
 
 - **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the type roles, the kind hues, motion's durations and curves, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
 - **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
@@ -19,11 +19,11 @@ Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui
 ```sh
 npm ci
 npm ci --prefix site   # what the site alone is built with
-npm run site           # writes the first page, and a page for every part, to site/out
+npm run site           # writes the first page and the documentation to site/out
 npm start              # serves site/out on port 4391
 ```
 
-What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it.
+What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`.
 
 It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
@@ -43,8 +43,9 @@ import { useState } from 'react';
 import { useHistory } from '@mikepro4/pop-ui/react';
 import { ValueRow } from '@mikepro4/pop-ui/draft';
 
-export function Glow() {
+export function Editor() {
   const [glow, setGlow] = useState(0.64);
+  // One history for the whole editor, handed down to its rows: one in each would take changes back out of order.
   // One undo step a gesture; ⌘ Z and ⇧ ⌘ Z (Ctrl Z, Ctrl Y elsewhere) on the document.
   const history = useHistory({ keys: true });
   return (
@@ -55,6 +56,18 @@ export function Glow() {
   );
 }
 ```
+
+Import the styles once, at the root. What resets bare elements has to come before their cascade layer, `pop-ui`, or buttons lose their ground, corners and padding. The first stylesheet a page loads settles the order of its layers, so import your own before any that brings POP UI's, with the order as its first line. With Tailwind 4 it begins so, and nothing else imports either:
+
+```css
+@layer theme, base, pop-ui, components, utilities;
+@import 'tailwindcss';
+@import '@mikepro4/pop-ui/styles.css';
+```
+
+Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3's is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
+
+The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
 
 A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
 
@@ -71,7 +84,7 @@ keepEdits(); // Each is one commit, told and drawn by the time this returns.
 choose(next);
 ```
 
-What is not there yet: the parts are not at the definition of done (their pages of docs are not opened yet and show no part live, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+What is not there yet: the parts are not at the definition of done (their pages of docs, with the part live on each, are not opened yet; no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
 ## Undo, and words still being typed
 
@@ -103,7 +116,7 @@ const remove = (layer: Layer) => {
 
 ## What is coming
 
-- The parts above at their definition of done, each with a page of docs (what is written of each stands beside its code, `<part>.spec.ts`), and the drafts moved into the React entry as they reach it.
+- The parts above at their definition of done, their pages of docs opened (what is written of each stands beside its code, `<part>.spec.ts`), and the drafts moved into the React entry as they reach it.
 - Time in full (markers, a loop, a tempo, a film's scenes and their minimap, the transitions between scenes, the curves of a timeline's values, a spring pad and a stagger pad are in the prerelease above, as drafts).
 - The canvas: selection by a marquee, snapping and guides, rulers.
 - Structure: a chat, its window and its list of chats, an application's commands in one palette, the picture worked on, ways of setting words, labels painted by a look, what a large piece still waits for, the layers, an inspector's housing and rows, colour, pictures and type, where one is in an application (a side list, a tab bar), dialogs and toasts are in the prerelease above, as drafts.
