@@ -64,6 +64,11 @@ export type TextFieldProps = FieldBaseProps & {
    * Default true inside a ValueRow.Custom, false elsewhere. Never for a password, whatever is given.
    */
   expand?: boolean;
+  /**
+   * ↵ pressed in the field, with its text: after the commit, where there is one, and never for the ↵ that ends a word an
+   * input method is composing. Not in the larger field, nor again for a key held down; ⌘ ↵ (Ctrl ↵) goes on to your own keys.
+   */
+  onEnter?(value: string): void;
   ref?: Ref<HTMLInputElement>;
 };
 
@@ -81,6 +86,7 @@ export function Textarea(props: TextareaProps): JSX.Element;`,
   contract: [
     'A typing session is a gesture: from the first change to ↵ (TextField), ⌘ ↵ (Textarea), ⇥, leaving the field or a press on anything else. Each change of the text is onInput(text, gesture); the end is one commit ({ value, from, gesture: "type:n", label }) when the text differs from what it was; typed back to that, it is told as onCancel.',
     'Esc puts the text back as it was, calls onCancel(from) if any input was sent, and leaves the field in a row; in a form it stays, with its text selected, and with nothing typed Esc is left to what is round it. One Esc does one thing: inside an open larger field it closes that field first, keeping what was typed in the session.',
+    'onEnter(value) of a TextField is told of ↵ with the text in the field, after the commit where there is one: to add what was typed, to go on to the next field. Never of the ↵ that ends a word being composed, of a key held down, or of ↵ in the larger field; ⌘ ↵ goes on to the application’s own keys.',
     '↵ in a Textarea is a new line; ⌘ ↵ keeps. ⇧ ↵ in a TextField with expand opens the larger field. ↵ in a TextField inside a form also sends the form.',
     'The larger field beside the panel is the same session: the row’s field shows the text as it changes, and the commit happens once: at ⌘ ↵, ⇥, a press outside or the sheet’s Done. Esc closes it and the typing goes on in the row’s field; under a finger it keeps the text.',
     'Typing in a field takes every key it needs: the application’s single-letter keys and Space never fire while a field has focus; ⌘ Z inside a field is the browser’s undo of the typing, and passes on to the application when nothing is typed.',

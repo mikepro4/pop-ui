@@ -171,6 +171,21 @@ test('Safari’s ↵ that ends a word, sent after the word has ended, is not a �
   assert.equal(to.commits.length, 0);
 });
 
+test('onEnter: told of ↵ with the text, after its commit, and with nothing typed too; not of one that ends a word, is held down, or has ⌘', async () => {
+  const to = heard();
+  const told: [string, number][] = [];
+  mount(h(One, { heard: to, onEnter: (value: string) => told.push([value, to.commits.length]) }));
+  focusByKeys(input());
+  key('Enter');
+  await type(input(), 'a');
+  key('Enter', { keyCode: 229 } as KeyboardEventInit);
+  key('Enter', { isComposing: true });
+  key('Enter');
+  key('Enter', { repeat: true });
+  key('Enter', { metaKey: true });
+  assert.deepEqual(told, [['Frame 1', 0], ['Frame 1a', 1]]);
+});
+
 /** The page's platform, for the keys, until the test ends. */
 const on = (os: string) => dom.document.documentElement.setAttribute('data-os', os);
 

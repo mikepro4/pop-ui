@@ -248,6 +248,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.8`: `EaseLibrary` has a shelf for the easings a team keeps (`house`), before the person's own and named by `houseName` ("House"); `EaseRow` takes both for its own library.
 - After `v0.2.0-rc.8`: the `menu` of an `EaseRow` may be a function of its own lines, so an application adds to them and does not replace them.
 - After `v0.2.0-rc.8`: rulers and guides on a picture (draft, optional). `CanvasView` takes `rulers`: the frame's own units along the top and the left at any zoom, with the extent of what is chosen marked on them. A guide is pulled out of a ruler, moved, typed exactly (a sum too), and taken away by dropping it back on its ruler, with ⌫ or by its menu; `guides` (`Guide`: `{ id, axis, at }`) and `onGuidesInput`, `onGuidesCommit` and `onGuidesCancel` are told of it, each gesture one step, and without `onGuidesCommit` the guides stand still. What a `SelectionBox` inside moves or resizes lines up with them through the snapping that was there, and goes freely under ⌃. By the keyboard each ruler is a button that adds a guide, and each guide a slider. Their words are in `CanvasMessages`; their colour is the new token `--pu-canvas-guide`.
+- After `v0.2.0-rc.8`: `TextField` takes `onEnter(value)` (draft, optional): told of ↵ in the field with its text, after the commit where there is one, so that an application can add what was typed. Never of the ↵ that ends a word an input method is composing, nor of a key held down.
 
 ### Changed
 
