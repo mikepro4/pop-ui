@@ -155,8 +155,21 @@ export function rememberOpener(element: HTMLElement | null): Opener {
 /** What a list says of an opener that has left it: the row that has the keyboard in its place. */
 export const inItsPlace = new WeakMap<Element, () => HTMLElement | null | undefined>();
 
+let giving = false;
+/** Whether the focus that comes now is being given back, and has not been moved there by a person. */
+export const isGivenBack = (): boolean => giving;
+
 /** Gives focus back to an opener, or to the best place near it. */
 export function returnFocus(doc: Document, opener: Opener): void {
+  giving = true;
+  try {
+    giveBack(doc, opener);
+  } finally {
+    giving = false;
+  }
+}
+
+function giveBack(doc: Document, opener: Opener): void {
   if (take(opener.element)) return;
   for (const el of opener.around) if (el.isConnected && (take(inItsPlace.get(el)?.()) || (isFocusable(el) && take(el)))) return;
   // The surface on top, under any tooltip: that is no place for a keyboard.

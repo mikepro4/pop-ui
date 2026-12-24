@@ -389,6 +389,8 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.3`: `EditorShell` under 800 px or so: a panel that opens over the picture leaves the keyboard to a field in it that has taken it (a find that opens with the panel), and as it closes gives it back to what had it before it opened.
 - After `v0.2.0-rc.6`: `TopBar` measures itself when its own size, its parts or their words change, and no longer after every drawing: a letter typed elsewhere in an application that draws its bar again with each one no longer reads the page’s layout for it.
 - After `v0.2.0-rc.6`: a menu, a list of `Select`, a `Popover` and `LibraryBrowser` over its window are seen to go in 100 ms (`--pu-duration-close`), as a `Dialog` does; they were gone from one frame to the next. Each is closed at once all the same: out of the page, the keyboard back, a press on what was under it. What fades is an inert picture of it, marked `data-pu-leaving`, which a test of yours that counts elements right after a close may meet. With less motion asked for there is none.
+- After `v0.2.0-rc.6`: one Esc on a tile that shows its picture (`Tiles` with `preview`, `RestOptions`) in a `Popover` gives the picture back, sends its tooltip away and closes the popover: it took three. In a popover with none of these a tooltip still goes first, and a preview outside of any popover takes the Esc as it did.
+- After `v0.2.0-rc.6`: a tooltip that Esc has sent away stays away until its control is left and come back to. It came again as what was under the pointer was drawn anew, and as a menu or a popover closed by Esc gave the keyboard back to its button.
 
 ### Known issues
 

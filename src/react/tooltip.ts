@@ -8,8 +8,9 @@
 import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { edgesOf, followScope, isRtl, standBeside, watchPlace } from './float.ts';
+import { isGivenBack } from './focus.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
-import { useLayer } from './layers.ts';
+import { justEscaped, useLayer } from './layers.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
 
 export type TooltipProps = {
@@ -94,6 +95,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const id = useId();
   // Whether the pointer or the keyboard asks for it; `open` overrides either way.
   const [asked, setAsked] = useState(false);
+  // Esc has closed it, and the pointer has not left its control since: it does not come back by itself.
+  const sentAway = useRef(false);
   const control = useRef<HTMLElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const shown = !disabled && open !== false && (open === true || asked);
@@ -122,13 +125,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     };
     const over = (event: PointerEvent): void => {
       const from = event.relatedTarget as Node | null;
-      if (event.pointerType === 'touch' || (from && el.contains(from)) || hasStayed(event)) return;
+      // (What is under the pointer may be drawn anew as Esc is answered, and the pointer be told to come to it.)
+      if (sentAway.current || event.pointerType === 'touch' || (from && el.contains(from)) || hasStayed(event)) return;
       ask(false);
     };
     const out = (event: PointerEvent): void => {
       const to = event.relatedTarget as Node | null;
       if (to && el.contains(to)) return;
       if (!hasStayed(event)) row.pressed = null;
+      sentAway.current = false;
       drop();
     };
     const down = (event: PointerEvent): void => {
@@ -136,11 +141,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       drop();
     };
     const focusIn = (event: FocusEvent): void => {
+      // The keyboard given back by the Esc that closed something: nobody has come to this control.
+      if (isGivenBack() && justEscaped(event.timeStamp)) return;
       if (event.target instanceof Element && byKeyboard(event.target)) ask(true);
     };
     const focusOut = (event: FocusEvent): void => {
       const to = event.relatedTarget as Node | null;
-      if (!to || !el.contains(to)) drop();
+      if (to && el.contains(to)) return;
+      sentAway.current = false;
+      drop();
     };
     const events: [string, EventListener][] = [
       ['pointerover', over as EventListener],
@@ -178,7 +187,12 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       holds: () => false,
       surface: () => box.current,
       passive: true,
-      ...(open === true ? {} : { escape: () => setAsked(false) }),
+      ...(open === true ? {} : {
+            escape: () => {
+              sentAway.current = true;
+              setAsked(false);
+            },
+          }),
       outside: () => setAsked(false),
     },
     () => control.current?.ownerDocument,

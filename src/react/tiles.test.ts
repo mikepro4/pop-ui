@@ -439,13 +439,19 @@ test('with the tile’s own tooltip showing, one Esc takes the preview back and 
   }
 });
 
-test('inside a modal popover a preview’s Esc is its own: the preview goes, the popover stays', async () => {
+test('in a popover one Esc on a tile that shows its picture takes the picture back and closes the popover, with the tile’s tooltip or without', async () => {
   const h1 = heard();
   // No tooltip warm from an earlier one (400 ms of the file's clock since the last went): the popover is the top layer.
   await pass(420);
   mount(h(Popover, { label: 'Pick', open: true, modal: true, initialFocus: 'none', onOpenChange: (open: boolean) => h1.cancels.push(['popover', String(open)]), children: h(Chooser, { heard: h1, preview: true }) }));
   move(null, tile('b'));
   assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
-  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
-  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a'], 'the preview went; the popover heard nothing');
+  const esc = () => fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  esc();
+  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a', 'popover']);
+  h1.cancels.length = 0;
+  focusByKeys(tile('d'));
+  assert.ok(dom.document.querySelector('[role="tooltip"]'));
+  esc();
+  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a', 'popover']);
 });
