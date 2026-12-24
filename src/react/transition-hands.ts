@@ -231,6 +231,10 @@ export function joinHands(read: () => JoinsNow): JoinHands {
       grab = null;
       end('cancel', gesture);
     },
+    // A hold that was answered, by its own menu or by what is round the film, moves nothing as the finger goes on.
+    onLapse: () => {
+      grab = null;
+    },
   }));
 
   return {

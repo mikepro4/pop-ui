@@ -154,7 +154,7 @@ test('the kinds in the menu stand in their groups with the one it has ticked; th
   assert.deepEqual([asked, menus().length], [['b'], 0]);
 });
 
-test('`menu` is given the transition and the lines, and says which are shown; with none a hold goes by, to what is round the strip, and a tap is a tap', () =>
+test('`menu` is given the transition and the lines, and says which are shown; with none a hold goes by, to what is round the strip, and is that and no more: going on it moves nothing, and its lift is no tap', () =>
   withTimers(async (tick) => {
     const seen: string[] = [];
     const more: MenuEntry = { id: 'match', label: 'Match the last one', onSelect: () => void seen.push('matched') };
@@ -168,12 +168,18 @@ test('`menu` is given the transition and the lines, and says which are shown; wi
 
     let round = 0;
     const page = defineMenus({ commands: { page: { label: 'Of the page', run: () => {} } }, menus: { window: ['page'] }, window: 'window' });
-    const bare = openLane({ lane: { menu: () => (round += 1, null) }, round: (view) => h(ContextMenuProvider, { registry: page, children: touch(view) }) });
-    await bare.down(bare.chip('b'), 444, { pointerType: 'touch', pointerId: 7 });
-    await tick(460);
-    await bare.up(444);
-    assert.ok(round > 0);
-    assert.deepEqual(plain(bare.news()), ['chosen b'], 'held, it is a tap as it lifts');
+    for (const chosen of [null, 'b']) {
+      const bare = openLane({ chosen, lane: { menu: () => (round += 1, null) }, round: (view) => h(ContextMenuProvider, { registry: page, children: touch(view) }) });
+      await bare.down(bare.chip('b'), 444, { pointerType: 'touch', pointerId: 7 });
+      await tick(460);
+      assert.equal(all('[role="menuitem"]').length, 1, 'the page’s menu');
+      if (chosen) await bare.move(450, 480);
+      await bare.up(chosen ? 480 : 444);
+      assert.ok(round > 0);
+      assert.deepEqual(plain(bare.news()), [], `${chosen} chosen`);
+      bare.m.unmount();
+      cleanup();
+    }
   }));
 
 test('a finger held still on a chip opens its menu as a sheet; the lift that follows neither chooses again nor scrubs', () =>

@@ -145,6 +145,7 @@
     --pu-bezierpad-handle: 10px;
     --pu-staggerpad-bar: 4px;
     --pu-staggerpad-pad: 150px;
+    --pu-ready-row: 30px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 28px;
@@ -236,6 +237,42 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 40px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 12.5px;
+    --pu-composer-pad: 9px 6px;
+    --pu-composer-pad-inline: 10px 8px;
+    --pu-composer-send: 28px;
+    --pu-composer-stop: 18px;
+    --pu-composer-chip: 24px;
+    --pu-composer-line: 32px;
+    --pu-composer-folded: 40px;
+    /* Next steps over the field: the room between two pills, and either side of a pill's words. */
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 9px;
+    /* Who answers: the room before its sign and after what follows its name. */
+    --pu-answerer-pad: 7px 8px;
+    /* The circle a step's number stands in. */
+    --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 40px;
+    --pu-chat-line: 28px;
+    --pu-chat-window: flex;
+    --pu-chatbutton-size: 40px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 40px;
+    --pu-chatlist-naming: 12px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   [data-density="comfortable"] {
@@ -353,6 +390,7 @@
     --pu-bezierpad-handle: 10px;
     --pu-staggerpad-bar: 4px;
     --pu-staggerpad-pad: 150px;
+    --pu-ready-row: 34px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 32px;
@@ -440,6 +478,39 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 48px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 14px;
+    --pu-composer-pad: 11px 8px;
+    --pu-composer-pad-inline: 12px 8px;
+    --pu-composer-send: 36px;
+    --pu-composer-stop: 24px;
+    --pu-composer-chip: 32px;
+    --pu-composer-line: 40px;
+    --pu-composer-folded: 48px;
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 12px;
+    --pu-answerer-pad: 10px 11px;
+    --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 32px;
+    --pu-chat-window: flex;
+    --pu-chatbutton-size: 48px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 48px;
+    --pu-chatlist-naming: 13px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -558,6 +629,7 @@
     --pu-bezierpad-handle: 16px;
     --pu-staggerpad-bar: 6px;
     --pu-staggerpad-pad: 200px;
+    --pu-ready-row: 52px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 52px;
@@ -645,6 +717,39 @@
     --pu-talk-back-press: auto;
     --pu-talk-said-areas: "went went" ". said" "back back";
     --pu-jobs-row: 56px;
+    /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+       the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+    --pu-composer-type: 16px;
+    --pu-composer-pad: 12px 8px;
+    --pu-composer-pad-inline: 16px 8px;
+    --pu-composer-send: 44px;
+    --pu-composer-stop: 28px;
+    --pu-composer-chip: 36px;
+    --pu-composer-line: 44px;
+    --pu-composer-folded: 56px;
+    --pu-suggestions-gap: 8px;
+    --pu-suggestions-pad: 16px;
+    --pu-answerer-pad: 13px 14px;
+    --pu-stepscard-number: 32px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 44px;
+    --pu-chat-window: none;
+    --pu-chatbutton-size: 56px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 56px;
+    --pu-chatlist-naming: 16px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 13px;
+    --pu-selection-hit: 44px;
+    --pu-selection-free: 24px;
+    --pu-selection-readout-gap: 12px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 16px;
+    --pu-command-field: 56px;
+    --pu-command-row: 48px;
   }
 
   @media (pointer: coarse) {
@@ -761,6 +866,7 @@
       --pu-bezierpad-handle: 16px;
       --pu-staggerpad-bar: 6px;
       --pu-staggerpad-pad: 200px;
+      --pu-ready-row: 52px;
       /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
          rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
       --pu-layerrow-h: 52px;
@@ -848,6 +954,39 @@
       --pu-talk-back-press: auto;
       --pu-talk-said-areas: "went went" ". said" "back back";
       --pu-jobs-row: 56px;
+      /* What a message is written in: its type, the room in its box (over and under, then at its start and its end), Send and
+         the sign of Stop on it, a chip, a line over the box, and the box folded to one line. */
+      --pu-composer-type: 16px;
+      --pu-composer-pad: 12px 8px;
+      --pu-composer-pad-inline: 16px 8px;
+      --pu-composer-send: 44px;
+      --pu-composer-stop: 28px;
+      --pu-composer-chip: 36px;
+      --pu-composer-line: 44px;
+      --pu-composer-folded: 56px;
+      --pu-suggestions-gap: 8px;
+      --pu-suggestions-pad: 16px;
+      --pu-answerer-pad: 13px 14px;
+      --pu-stepscard-number: 32px;
+      /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+         the round button that opens it. */
+      --pu-chat-head: 44px;
+      --pu-chat-line: 44px;
+      --pu-chat-window: none;
+      --pu-chatbutton-size: 56px;
+      /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+      --pu-chatlist-row: 56px;
+      --pu-chatlist-naming: 16px;
+      /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+         room from the box to the read-out, which stands clear of the squares. */
+      --pu-selection-handle: 13px;
+      --pu-selection-hit: 44px;
+      --pu-selection-free: 24px;
+      --pu-selection-readout-gap: 12px;
+      /* The command palette: how far under the window's top it stands, its field and its rows. */
+      --pu-command-top: 16px;
+      --pu-command-field: 56px;
+      --pu-command-row: 48px;
     }
   }
 
@@ -899,6 +1038,8 @@
     --pu-accent-fill: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-share), #000);
     --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-hover-share), #000);
     --pu-key-soft: color-mix(in srgb, var(--pu-key-mark) 16%, transparent);
+    /* What is still to come, in a ring and in a bar. */
+    --pu-ring-track: rgb(var(--pu-ink-rgb) / 0.14);
     /* The timeline's colours that follow the theme: the line between two rows of one bar, a track's faint line, the
        peek line in the lanes and on the ruler, a beat, the FoldStrip's spans, and a key under the pointer (lighter). */
     --pu-timeline-row-line: rgb(var(--pu-ink-rgb) / 0.04);

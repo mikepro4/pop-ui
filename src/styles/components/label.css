@@ -1,0 +1,107 @@
+/*
+ * Label: words and an icon on a plate (plate.css paints it and holds its hover, press, focus and off). One line, never
+ * wrapped or cut; an icon is centred with the words as one; a dot hangs off them, out of the flow, with room for it on both
+ * sides, so the words keep the middle. Under a finger a button or a link is pressed on at least the scope's target: a box
+ * inside it, seen by nobody, that moves nothing.
+ */
+
+@layer pop-ui.components {
+  .pu-label {
+    flex: none;
+    flex-direction: row;
+    gap: var(--pu-label-gap);
+    vertical-align: middle;
+    white-space: nowrap;
+
+    &[data-dot] {
+      padding-inline: max(var(--pu-plate-pad-x), calc(var(--pu-label-gap) + 1em));
+    }
+
+    &[data-state="loading"] {
+      cursor: var(--pu-cursor-wait);
+
+      & > :is(.pu-label__word, .pu-label__icon) {
+        opacity: 0;
+      }
+    }
+
+    & > .pu-spinner {
+      --pu-spinner-ring: 0.12em;
+
+      position: absolute;
+      inset: 0;
+      width: 1em;
+      height: 1em;
+      margin: auto;
+    }
+  }
+
+  /* Spaced letters leave their space after the last one too: it is taken back, or the words stand off the middle. */
+  .pu-label__word {
+    position: relative;
+    display: block;
+    margin-inline-end: calc(-1 * var(--pu-plate-tracking));
+  }
+
+  .pu-label__icon {
+    display: block;
+    flex: none;
+    width: var(--pu-label-icon);
+    height: var(--pu-label-icon);
+    color: var(--pu-label-icon-ink);
+
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .pu-label__dot {
+    position: absolute;
+    top: 50%;
+    width: 0.38em;
+    height: 0.38em;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-label-icon-ink);
+    translate: 0 -50%;
+
+    &[data-side="start"] {
+      inset-inline-end: calc(100% + var(--pu-label-gap));
+    }
+
+    &[data-side="end"] {
+      inset-inline-start: calc(100% + var(--pu-label-gap) - var(--pu-plate-tracking));
+    }
+  }
+
+  .pu-label__target {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--pu-target));
+    height: max(100%, var(--pu-target));
+    translate: -50% -50%;
+  }
+
+  .pu-label__busy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (forced-colors: active) {
+    .pu-label__icon {
+      color: inherit;
+    }
+
+    .pu-label__dot {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+  }
+}

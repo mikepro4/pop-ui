@@ -13,6 +13,8 @@
  *             control; and the view switch (three signs in one well). Under a finger the switch is in the search's row
  *   filters   a row each under it: its name in ink 3 at 11 px, then its options as chips on their own line, the lines
  *             starting under one another. Under a finger one row for all of them: several are fields that open a list
+ *   controls  the open kind's own, on one line under those: the consumer's parts, a field 132 px wide, 8 px apart, as many as
+ *             fit; a button at its end opens the others, each beside its name
  *   grid      cards at least 248 px, as many as fit and never more than six a row; dense at least 184 and eight; a
  *             list of rows at least 420, two columns; 12 px apart (dense 8). Its columns are the grid's own room's
  *             (worked out from it by the script, never from the window). A group may be dense, or compact: small
@@ -22,7 +24,14 @@
  *             the facts and the hover actions share one cell at the line's end, so the line never changes width
  *   groups    a head per group: its name at 12 px weight 600, its count, one line of about at 11 px; each as tall as
  *             it is
- *   details   in place of the grid: Back, the thing large (16:9, radius 10), its name, about and facts, Add
+ *   own       the name of one's own thing is typed in its place: a field over the whole line, as tall as the line
+ *   heard     a thing that is heard before it is added has a round Listen of 32 px in the middle of its picture (24 in a
+ *             list and a popover), the accent and Stop while it is heard; and an Add of its own at the end of its words,
+ *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger. In a
+ *             popover's cards and under a finger its facts begin the second line, so its name has the whole of the first
+ *   details   in place of the grid: Back, where the thing is from and its bookmark; the thing large (16:9, radius 10),
+ *             its name, all that is said of it and its facts, then the consumer's own part. What can be done with it, Add
+ *             last in the accent, stands at the end of the browser's foot, where the keys were
  *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
  *             search and the foot stay
  *   foot      40 px at least: the consumer's foot at the start, the keys at the end
@@ -31,10 +40,13 @@
  *
  *   hover     a tile one step lighter (the ink at 7%), the bookmark and Add in place of the facts
  *   pressed   gives by the scope's press scale in 90 ms
- *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box
+ *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box. What the browser gives the
+ *             keyboard to itself and is no control (the details, the grid, the window) has none
  *   on now    an even 1.5 px accent ring inside the tile's edge
  *   coming    the picture a well that breathes, the name in ink 3; not pressed
  *   added     the picture darkens and a 24 px tick stands in its middle for a second
+ *   not now   a thing that cannot be added now is drawn as any other, its Add off; asked for, why not stands over its
+ *             picture for four seconds. In the foot that stands in the place of ↵ Add, and in the details beside Add
  */
 
 @layer pop-ui.components {
@@ -87,6 +99,21 @@
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
   }
 
+  /* Given the keyboard by the browser itself, and no controls: no ring, in a contrast theme either. (The window's own
+     shadow stays.) */
+  .pu-librarybrowser__sheet,
+  .pu-librarybrowser__scroll:focus-visible,
+  .pu-librarybrowser__grid:focus-visible,
+  .pu-librarybrowser__details:focus-visible {
+    outline: none;
+  }
+
+  .pu-librarybrowser__scroll:focus-visible,
+  .pu-librarybrowser__grid:focus-visible,
+  .pu-librarybrowser__details:focus-visible {
+    box-shadow: none;
+  }
+
   .pu-librarybrowser__body {
     --pu-librarybrowser-card: 248px;
     --pu-librarybrowser-card-dense: 184px;
@@ -95,6 +122,7 @@
     --pu-librarybrowser-most-dense: 8;
     --pu-librarybrowser-card-compact: 88px;
     --pu-librarybrowser-most-compact: 8;
+    --pu-librarybrowser-control: 132px;
     --pu-librarybrowser-gap: 12px;
     /* Round what it holds, at the sides; a popover's own padding, and a sheet's, is round it already. */
     --pu-librarybrowser-pad: 16px;
@@ -399,6 +427,39 @@
     min-width: 0;
   }
 
+  /* ----------------------------------------------------------------------------------- a kind's own controls */
+
+  /* One line: what it has no room for is behind the button at its end. A field stands as wide whatever is chosen in it, so
+     nothing beside it moves; a row of words is as wide as its words. */
+  .pu-librarybrowser__controls {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    /* Room beside the line, never in it: how many stand on it is asked of its width. */
+    margin: 0 var(--pu-librarybrowser-pad) 8px;
+  }
+
+  /* As wide as it is: one that would have to be squeezed to stand here goes behind the button instead. */
+  .pu-librarybrowser__control {
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pu-librarybrowser__controls > .pu-librarybrowser__control > :is(.pu-field:not(.pu-segmented), .pu-value) {
+    width: var(--pu-librarybrowser-control);
+    max-width: 100%;
+  }
+
+  /* The others, each beside its name. */
+  .pu-librarybrowser__others {
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(132px, 1fr);
+    gap: 8px 12px;
+    align-items: center;
+  }
+
   /* --------------------------------------------------------------------------------------------- the grid */
 
   .pu-librarybrowser__scroll {
@@ -413,7 +474,6 @@
 
   .pu-librarybrowser__grid {
     position: relative;
-    outline: none;
   }
 
   /* Its columns, written by the script from the grid's own room. */
@@ -437,6 +497,11 @@
     padding: 16px 0 8px;
   }
 
+  /* More between headings, and where they end. */
+  .pu-librarybrowser__row--head[data-over] {
+    padding-top: 28px;
+  }
+
   .pu-librarybrowser__row--head[data-place="0"] {
     padding-top: 4px;
   }
@@ -451,6 +516,19 @@
   .pu-librarybrowser__groupname {
     color: var(--pu-ink-1);
     font: var(--pu-weight-title) var(--pu-type) / 1.3 var(--pu-font-sans);
+  }
+
+  /* A heading, on a line of its own, and the groups under it a step quieter. */
+  .pu-librarybrowser__under {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__row--head[data-under] .pu-librarybrowser__groupname {
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
   .pu-librarybrowser__groupabout {
@@ -559,6 +637,67 @@
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
   }
 
+  /* Why a thing cannot be added now, where that was asked: over its picture, or over the whole of a row and of a small
+     start, for four seconds. */
+  .pu-librarybrowser__note {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 4px 8px;
+    border-radius: inherit;
+    background: var(--pu-over-ground);
+    /* The words of the picture under it, or of its row, are not read through these. */
+    backdrop-filter: blur(6px);
+    color: var(--pu-over-ink);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-align: center;
+    text-wrap: balance;
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  /* Over a picture it is cut by the picture's own corners: no edge of the picture shines round it. */
+  .pu-librarybrowser__well > .pu-librarybrowser__note {
+    inset: -1px;
+    border-radius: 0;
+  }
+
+  /* What a press on a thing that is heard does: Listen, and Stop on the one that is heard. */
+  .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 32px;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: var(--pu-librarybrowser-hear);
+    height: var(--pu-librarybrowser-hear);
+    margin: auto;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+  }
+
+  .pu-librarybrowser__row:is([data-shape="list"], [data-shape="small"]) .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 24px;
+  }
+
+  /* Large, in its details, a press anywhere on its picture is this one's; on a picture of the consumer's own, only this. */
+  .pu-librarybrowser__large > .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 44px;
+  }
+
+  .pu-librarybrowser__large > .pu-librarybrowser__picture + .pu-librarybrowser__hear::before {
+    position: absolute;
+    inset: -100vmax;
+    content: "";
+  }
+
+  [data-playing] > * > .pu-librarybrowser__hear {
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+  }
+
   .pu-librarybrowser__meta {
     display: grid;
     gap: 2px;
@@ -576,8 +715,10 @@
   }
 
   /* A thing still coming has no buttons: at a desk its line is as tall as its neighbours', which have, so their second
-     lines stand level. (A popover's and a compact tile have none at all.) */
-  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__row:not([data-shape="small"], [data-shape="compact"]) .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__line {
+     lines stand level. (A popover's and a compact tile have none at all.) So is that of one that is heard, whose Add stands
+     beside it. */
+  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__row:not([data-shape="small"], [data-shape="compact"]) .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__line,
+  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__line {
     min-height: max(24px, var(--pu-iconbutton));
   }
 
@@ -609,10 +750,38 @@
     background: var(--pu-accent-fill);
   }
 
+  /* The name of one's own, typed in its place: its words begin where they did. */
+  .pu-librarybrowser__naming {
+    grid-area: 1 / 1 / 2 / -1;
+    box-sizing: border-box;
+    width: calc(100% + 8px);
+    min-width: 0;
+    height: 24px;
+    margin: 0 -4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-ground-sunken);
+    color: var(--pu-ink-1);
+    /* The field's size: a phone does not zoom into it. */
+    font: 550 var(--pu-type-field) / 1.3 var(--pu-font-sans);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* In a row, and beside an Add of its own, the field ends where the line does. */
+  :is(.pu-librarybrowser__row[data-shape="list"], .pu-librarybrowser__tile[data-plays]) .pu-librarybrowser__naming {
+    width: calc(100% + 4px);
+    margin-inline-end: 0;
+  }
+
   /* The facts and the hover actions share one cell: the actions stand over the facts' place, so the line keeps its
      width either way. */
   .pu-librarybrowser__end {
     display: grid;
+    grid-area: 1 / 2;
     grid-template-areas: "end";
     align-items: center;
     justify-items: end;
@@ -641,12 +810,41 @@
     visibility: visible;
   }
 
-  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts,
-  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
+  /* Where there are none (a popover, a finger, no bookmarks where Add is not one of them), the facts stay. */
+  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child),
+  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child) {
     visibility: hidden;
   }
 
+  /* While its name is typed the line is the field's, and keeps its height. */
+  .pu-librarybrowser__scroll .pu-librarybrowser__row .pu-librarybrowser__tile[data-renaming] .pu-librarybrowser__end > * {
+    visibility: hidden;
+  }
+
+  /* Its own Add, at the end of its words, beside both lines of them. */
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 4px;
+  }
+
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__take {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: start;
+  }
+
+  /* With no second line it stands in the middle of the first. */
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__meta:not(:has(> .pu-librarybrowser__about)) > .pu-librarybrowser__take {
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .pu-librarybrowser__about > .pu-librarybrowser__facts {
+    margin-inline-end: 3px;
+  }
+
   .pu-librarybrowser__about {
+    grid-column: 1;
     overflow: hidden;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
@@ -692,6 +890,11 @@
     font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
+  .pu-librarybrowser__row[data-shape="compact"] .pu-librarybrowser__naming {
+    height: 20px;
+    text-align: center;
+  }
+
   .pu-librarybrowser__row[data-shape="compact"] .pu-librarybrowser__end {
     display: none;
   }
@@ -706,6 +909,11 @@
 
   .pu-librarybrowser__row[data-shape="list"] .pu-librarybrowser__meta {
     padding: 0;
+  }
+
+  /* Its facts end as far from the edge as on a card; the buttons that take their place stand 4 px from it. */
+  .pu-librarybrowser__row[data-shape="list"] .pu-librarybrowser__tile:not([data-plays]) .pu-librarybrowser__facts {
+    margin-inline-end: 4px;
   }
 
   .pu-librarybrowser__tile--coming {
@@ -763,11 +971,22 @@
     color: var(--pu-ink-3);
   }
 
+  /* Back points to where its line begins. */
+  .pu-librarybrowser__detailshead:dir(rtl) > .pu-iconbutton:first-child svg {
+    rotate: 0.5turn;
+  }
+
   .pu-librarybrowser__crumb {
-    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    flex: 1 1 auto;
+    overflow: hidden;
+    min-width: 0;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .pu-librarybrowser__large {
+    position: relative;
     display: grid;
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -783,24 +1002,96 @@
     font: var(--pu-font-title);
   }
 
+  /* One's own is pressed to be typed in its place: its words stand where any title's do. */
+  .pu-librarybrowser__rename,
+  .pu-librarybrowser__title > .pu-librarybrowser__naming {
+    display: block;
+    box-sizing: border-box;
+    height: auto;
+    min-height: var(--pu-iconbutton);
+    margin: 0 -6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    font: inherit;
+  }
+
+  .pu-librarybrowser__rename {
+    max-width: calc(100% + 12px);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: var(--pu-cursor-text);
+    transition: background var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-librarybrowser__rename:hover {
+    background: rgb(var(--pu-ink-rgb) / 0.07);
+  }
+
+  .pu-librarybrowser__title > .pu-librarybrowser__naming {
+    width: min(100% + 12px, 48ch);
+  }
+
+  /* A line of words no longer than is easily read. */
   .pu-librarybrowser__text {
+    max-width: 68ch;
     margin: 0;
     color: var(--pu-ink-2);
     font: var(--pu-weight-body) var(--pu-type) / 1.5 var(--pu-font-sans);
+    white-space: pre-line;
   }
 
   .pu-librarybrowser__details .pu-librarybrowser__facts {
     margin: 0;
+    white-space: normal;
   }
 
+  .pu-librarybrowser__more {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin-top: 6px;
+  }
+
+  /* At the foot's end. */
   .pu-librarybrowser__detailsfoot {
     display: flex;
-    gap: 8px;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
     justify-content: flex-end;
+    min-width: 0;
+  }
+
+  /* Why one of them is off, beside them. */
+  .pu-librarybrowser__why {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--pu-ink-2);
+    text-overflow: ellipsis;
+  }
+
+  .pu-librarybrowser__off {
+    display: contents;
+  }
+
+  /* In a popover and under a finger they have a line of their own, under what the consumer has there; a finger's share
+     its whole width. */
+  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot {
+    flex: 1 1 100%;
+  }
+
+  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot > .pu-librarybrowser__why {
+    flex: 1 1 100%;
   }
 
   .pu-librarybrowser__body[data-touch] .pu-librarybrowser__detailsfoot .pu-button {
     --pu-button-h: var(--pu-target);
+
+    flex: 1 1 auto;
   }
 
   /* ---------------------------------------------------------------------------------------------- foot */
@@ -808,7 +1099,8 @@
   .pu-librarybrowser__foot {
     display: flex;
     flex: none;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     align-items: center;
     justify-content: space-between;
     box-sizing: border-box;
@@ -822,9 +1114,10 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
-  /* Cut at its end alone: a letter's tail and a control's focus ring are whole. */
+  /* Cut at its end alone: a letter's tail and a control's focus ring are whole. It keeps 160 px of the line; where what
+     stands at the end leaves less, that goes under it. */
   .pu-librarybrowser__where {
-    flex: 1 1 auto;
+    flex: 1 1 160px;
     min-width: 0;
     margin-inline: -4px;
     padding-inline: 4px;
@@ -832,6 +1125,15 @@
     overflow-y: visible;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .pu-librarybrowser__where:empty {
+    flex-basis: 0;
+  }
+
+  /* While a question of yours is asked in the foot, what stands at its end does nothing: its keys are the question's. */
+  .pu-librarybrowser__foot > [inert] {
+    visibility: hidden;
   }
 
   .pu-librarybrowser__keys {
@@ -883,11 +1185,6 @@
   }
 
   /* Under a finger both forms fill their sheet, whose own body never scrolls round them; the foot goes to its edges. */
-  .pu-sheet__inner:has(> .pu-popover-sheet > .pu-librarybrowser__body),
-  .pu-popover-sheet:has(> .pu-librarybrowser__body) {
-    height: 100%;
-  }
-
   .pu-librarybrowser__body[data-touch] .pu-librarybrowser__foot {
     margin-inline: calc(-1 * var(--pu-edge));
     padding-inline: var(--pu-edge);
@@ -973,9 +1270,22 @@
       outline-offset: -2px;
     }
 
+    /* The rail's one stop is the open kind. */
+    .pu-librarybrowser__kind[aria-current="true"]:focus-visible {
+      outline-width: 4px;
+      outline-offset: -4px;
+    }
+
     .pu-librarybrowser__tick {
       background: Highlight;
       color: HighlightText;
+    }
+
+    /* A contrast theme keeps the clearness of a ground: this one has none. */
+    .pu-librarybrowser__note {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      backdrop-filter: none;
     }
 
     .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__name {

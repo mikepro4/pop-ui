@@ -15,6 +15,7 @@ import { FrameContext, geometryOf, FIT, type FrameGeometry, type Mods } from './
 import { nextGesture } from './gesture.ts';
 import { escapedKey } from './key-steps.ts';
 import type { MenuEntry } from './menu.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { usePictureMessages } from './picture-messages.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -137,15 +138,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const [busy, setBusy] = useState(false);
   const [named, setNamed] = useState(false);
   const menuAt = useMenuPlace();
-  // A list with no lines is no menu.
-  const lines = menu && (typeof menu === 'function' || menu.length > 0) ? menu : null;
-  // The lines of the menu now open, built as it opened.
-  const built = useRef<readonly MenuEntry[] | null>(null);
-  const openMenu = (place: Parameters<typeof menuAt.open>[0]): void => {
-    if (!lines) return;
-    built.current = typeof lines === 'function' ? lines() : lines;
-    menuAt.open(place);
-  };
+  // The lines of its menu, made each time it is asked for.
+  const made = useRef<readonly MenuEntry[]>([]);
+  /** Whether it has a menu now. A menu with no lines is none, and what is asked of it is for what is round the handle. */
+  const asked = (): boolean => (made.current = typeof menu === 'function' ? menu() : menu || []).length > 0;
 
   // Where the drag began (its true place) and the place it has reached.
   const grip = useRef<{ from: Place; back: () => Place; at: Place; chosen: boolean | undefined } | null>(null);
@@ -214,10 +210,12 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const hold = useLongPress(
     (at) => {
       drag.cancel();
-      if (lines) openMenu({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
-      else if (at.pointerType !== 'mouse') setNamed(true);
+      const mouse = at.pointerType === 'mouse';
+      if (mouse || asked()) menuAt.open({ x: at.x, y: at.y, how: mouse ? 'pointer' : 'hold' });
+      else setNamed(true);
     },
-    { disabled: off },
+    // One that is off says its name under no finger, but its menu opens as by the keys.
+    { accept: () => !off || asked() },
   );
 
   useBrowserLayoutEffect(() => {
@@ -247,9 +245,9 @@ export function Handle(props: HandleProps): JSX.Element | null {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
     if (isMenuKey(event)) {
-      if (!lines) return;
+      if (!asked()) return;
       event.preventDefault();
-      openMenu(placeAt(event.currentTarget));
+      menuAt.open(placeAt(event.currentTarget));
       return;
     }
     if (event.key === 'Escape' && keyed.current) {
@@ -323,12 +321,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
       onPointerCancel: hold.handlers.onPointerCancel,
       onPointerLeave: hold.handlers.onPointerLeave,
       onContextMenu: (event: Parameters<typeof hold.handlers.onContextMenu>[0]) => {
-        // The browser's menu never shows over a handle; with no menu of its own, the picture's answers.
-        event.preventDefault();
-        if (lines) {
-          event.stopPropagation();
-          hold.handlers.onContextMenu(event);
-        }
+        // The browser's menu never shows over a handle; with no menu of its own, the picture's answers, or what is round it.
+        if (!asked()) return neverTheBrowsers(event, true);
+        event.stopPropagation();
+        hold.handlers.onContextMenu(event);
       },
     },
     stalk,
@@ -343,6 +339,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
     ...(named ? { open: true } : {}),
     children: target,
   });
-  const opened = menuAt.place && built.current ? partMenu(built.current, menuAt.place, messages.menuOf(label), button.current, menuAt.close) : null;
+  const opened = menuAt.place && made.current.length ? partMenu(made.current, menuAt.place, messages.menuOf(label), button.current, menuAt.close) : null;
   return h(Fragment, null, tip, opened);
 }

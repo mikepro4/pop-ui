@@ -6,6 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { iconVars, lookVars } from '../looks/look-css.ts';
+import { PLAIN_LOOKS } from '../looks/plain-looks.ts';
 import {
   SHEETS,
   STYLES_DIR,
@@ -37,8 +39,8 @@ const under = (b: Block, prelude: string) => b.path.slice(0, -1).includes(prelud
 const CONTEXTUAL = new Set(['--pu-kind', '--pu-cursor-now']);
 
 /** Tokens deliberately left for components to declare (none yet: each part adds its own tier-3 values). */
-// Written by the parts themselves, on their own elements: the place a layer holds on the layer stack.
-const LEFT_TO_COMPONENTS = new Set<string>(['--pu-layer']);
+// Written by the parts themselves, on their own elements: the place a layer holds on the layer stack; a look's own values.
+const LEFT_TO_COMPONENTS = new Set<string>(['--pu-layer', ...PLAIN_LOOKS.flatMap(({ look }) => [...Object.keys(lookVars(look)), ...Object.keys(look.icon ? iconVars(look.icon) : {})])]);
 
 test('index.css orders the four layers inside pop-ui and imports every sheet in that order', () => {
   const index = loadIndex();
@@ -200,6 +202,27 @@ test('corners: a superellipse, and every radius at 0.8 where corner-shape is not
   assert.equal(props(fallback).get('--pu-radius-scale'), '0.8');
   const derived = props(blockOf(sheets, PRELUDE.derived));
   for (const [n, v] of derived) if (n.startsWith('--pu-radius-')) assert.match(v, /\* var\(--pu-radius-scale\)\)$/, n);
+});
+
+test('what a part draws in its ::before and ::after, a line on its edge or a ring round it, has the part’s own corner; the ends of a pill are half circles', () => {
+  const parts = '[class^="pu-"], [class*=" pu-"]';
+  for (const half of ['::before', '::after']) {
+    const rule = all.filter((b) => selectors(b.prelude).includes(`:where(${parts})${half}`)).flatMap((b) => b.decls);
+    assert.deepEqual(rule.filter((d) => d.prop === 'corner-shape').map((d) => d.value), ['inherit'], half);
+  }
+  // A box no thicker than twice its radius, in any density: thinner than 3 px no eye tells the two apart.
+  for (const scope of SCOPES) {
+    const map = context(sheets, 'dark', scope);
+    /** What is written of its size, in px; nothing where it reads what a part sets on itself. */
+    const size = (b: Block, ...names: string[]): number => {
+      const value = b.decls.find((d) => names.includes(d.prop))?.value ?? '';
+      return (value.match(/--[\w-]+/g) ?? []).every((name) => map.has(name)) ? px(new Map(map).set('--size', value), '--size') : NaN;
+    };
+    const halves = all.filter((b) => /::(before|after)/.test(b.prelude));
+    const pills = halves.filter((b) => [size(b, 'height', 'block-size'), size(b, 'width', 'inline-size')].some((side) => side > 3 && side <= 2 * size(b, 'border-radius')));
+    assert.ok(pills.length >= 6, `${scope}: ${pills.length}`);
+    for (const b of pills) assert.ok(b.decls.some((d) => d.prop === 'corner-shape' && d.value === 'round'), `${scope}, ${b.file}: ${b.prelude}`);
+  }
 });
 
 test('less motion: every duration of the chrome is 0 but the spinner’s, and a press does not give', () => {

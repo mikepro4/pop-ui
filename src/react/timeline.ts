@@ -30,6 +30,7 @@ import { keysNear, speedAt, valueAt } from '../time/track.ts';
 import { easeAt } from '../time/ease.ts';
 import type { Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { FoldStrip, type FoldStripProps } from './fold-strip.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
@@ -39,6 +40,7 @@ import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -1875,10 +1877,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     (at: LongPressAt) => {
       openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
     },
-    // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
-    // hold is let go by, and one where the application gives no line. So is one on a part in the rows' place.
-    { yieldInside: true, accept: (at) => menuFrom(at.target, at.x) !== null },
+    // The corner, the playhead and the ground under the rows have no menu, nor has a place the application gives no line for:
+    // a press that asks for one there is let go by, for what is round the timeline. A row's diamond has a menu of its own,
+    // and an icon of the strip of play its name; what a finger holds in the strip's clock, a field, is the system's.
+    // A part in the rows' place answers for itself.
+    { yieldInside: true, accept: (at) => !typedFieldAt(at.target) && menuFrom(at.target, at.x) !== null },
   );
+  /** What is held, on the sheet, on the strip of play over it and on what stands between them, opens what a right click opens there. */
+  const holds = ownEvents({
+    ...press.handlers,
+    onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+      if (menuFrom(event.target as Element, event.clientX)) press.handlers.onContextMenu(event);
+    },
+  });
 
   // ---------------------------------------------------------------------------------------- what the keys do
   const rowsKeys = (rowId: string): string[] => {
@@ -2201,8 +2212,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (is('⇧ L')) return run(() => transport.current?.loop());
     if (is('⇧ F10') || native.key === 'ContextMenu') {
       if (foreign) return;
+      // What a right click opens there; where it has no menu, the key is for what is round it.
       const b = (target as HTMLElement).getBoundingClientRect();
-      if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler], [data-pu-strip]') || fromParts((a) => a.target?.(target))) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
+      if (openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard')) run(() => undefined);
       return;
     }
     // On a row's name, the tree's keys: → opens a folded row, ← folds an open one, or goes to the row it sits under.
@@ -2568,13 +2580,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           'div',
           { className: 'pu-timeline__head' },
           h('div', { className: 'pu-timeline__start' }, props.head?.start, standing || parted ? null : tools),
-          h('div', { className: 'pu-timeline__middle' }, sorted.transport),
+          h('div', { className: 'pu-timeline__middle', ...holds }, sorted.transport),
           h(
             'div',
             { className: 'pu-timeline__end' },
             props.head?.end,
             folded
-              ? h('div', { className: 'pu-timeline__strip' }, props.strip ?? view?.strip ?? h(FoldStrip, {}))
+              ? h('div', { className: 'pu-timeline__strip', ...holds }, props.strip ?? view?.strip ?? h(FoldStrip, {}))
               : h(
                   'div',
                   { className: 'pu-timeline__view' },
@@ -2587,7 +2599,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                   h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onClick: () => lens.zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   h(
                     Tooltip,
-                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
+                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', ...pressKeys, onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
                   ),
                   h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onClick: () => lens.zoomBy(ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   ),
@@ -2621,16 +2633,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             style: sheetStyle,
             // A menu or a popover the timeline opened is drawn at the end of the page, but React carries its events up
             // through the timeline: only events from the timeline's own elements are heard.
-            ...ownEvents({
-              onDoubleClick,
-              onClick,
-              onPointerDown: press.handlers.onPointerDown,
-              onPointerMove: press.handlers.onPointerMove,
-              onPointerUp: press.handlers.onPointerUp,
-              onPointerCancel: press.handlers.onPointerCancel,
-              onContextMenu: press.handlers.onContextMenu,
-            }),
-            onPointerLeave: press.handlers.onPointerLeave,
+            ...ownEvents({ onDoubleClick, onClick }),
+            ...holds,
           },
           sorted.ruler
             ? h(
@@ -2719,11 +2723,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           onKeyDown,
           onKeyUp,
           onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-            // The transport's cluster and the folded strip answer with the ruler's menu; nothing shows the browser's.
-            const target = event.target as Element;
-            if (event.defaultPrevented) return;
-            event.preventDefault();
-            if (target.closest('[data-pu-transport], [data-pu-strip]')) openMenuAt(target, event.clientX, event.clientY, 'pointer');
+            // Where it has no menu, what is round it answers, and never the browser's, but in a field.
+            if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event, true);
           },
         }),
         onFocus: noteFocus,
@@ -2752,7 +2753,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           })
         : null,
       head,
-      bare || !sorted.over.length ? null : h('div', { className: 'pu-timeline__over' }, sorted.over),
+      bare || !sorted.over.length ? null : h('div', { className: 'pu-timeline__over', ...holds }, sorted.over),
       bare
         ? null
         : h(

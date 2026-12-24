@@ -179,7 +179,7 @@ test('found by its words in any case and order, and whole when nothing is typed'
 });
 
 test('found by its keys: as signs, by their names, and as this system writes them', () => {
-  for (const words of ['⌘ D', '⌘d', 'cmd d', 'command D', 'Cmd+D']) assert.deepEqual(found(words), ['Duplicate'], words);
+  for (const words of ['⌘ D', '⌘d', '⌘+D', 'cmd d', 'command D', 'Cmd+D', 'cmd-d', 'cmdd']) assert.deepEqual(found(words), ['Duplicate'], words);
   for (const words of ['ctrl d', 'Ctrl+D', 'control d', '⌘ d']) assert.deepEqual(found(words, 'windows'), ['Duplicate'], words);
   assert.deepEqual(found('ctrl d'), [], 'on a Mac it is ⌘');
   assert.deepEqual(found('ctrl [', 'windows'), ['Send to the back']);

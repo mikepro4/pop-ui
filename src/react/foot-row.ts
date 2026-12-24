@@ -3,6 +3,7 @@
 // walk along it; when what the keyboard was on is taken away, the one in its place has it. A finger held still on one of
 // the row shows that one's name over it for a moment, and so does a press on one that is off, with the reason.
 import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { keepPressKeys } from './button.ts';
 import { isRtl } from './float.ts';
 import { focusIsIn, isFocusable } from './focus.ts';
 import { byKeys } from './nav-place.ts';
@@ -30,6 +31,7 @@ export type FootRow = {
     onFocus(event: ReactFocusEvent<HTMLElement>): void;
     onBlur(event: ReactFocusEvent<HTMLElement>): void;
     onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void;
+    onKeyUp(event: ReactKeyboardEvent<HTMLElement>): void;
     onPointerDown(event: ReactPointerEvent<HTMLElement>): void;
     onPointerMove(event: ReactPointerEvent<HTMLElement>): void;
     onPointerUp(event: ReactPointerEvent<HTMLElement>): void;
@@ -110,6 +112,7 @@ export function useFootRow(row: RefObject<HTMLElement | null>, mark: string, nam
       onKeyDown: (event) => {
         // A key held down is one press: ↵ kept down would press again whatever has the keyboard by then.
         if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        keepPressKeys(event);
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) return;
         const ones = all().filter(isFocusable);
         const from = ones.indexOf(event.target as HTMLElement);
@@ -121,6 +124,7 @@ export function useFootRow(row: RefObject<HTMLElement | null>, mark: string, nam
         const next = ones[to] ?? (event.repeat ? undefined : ones[to < 0 ? ones.length - 1 : 0]);
         next?.focus({ preventScroll: true });
       },
+      onKeyUp: keepPressKeys,
       onPointerDown: (event) => {
         setNamed(null);
         hold.onPointerDown(event);

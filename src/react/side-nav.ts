@@ -11,6 +11,7 @@
 import { createElement as h, Fragment, memo, useContext, useEffect, useId, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent as ReactTouchEvent } from 'react';
 import { announce } from './announce.ts';
 import { Badge } from './badge.ts';
+import { keepPressKeys, pressKeys } from './button.ts';
 import { writeCount } from './count-words.ts';
 import { revealIn, watchSize } from './float.ts';
 import { focusables, focusIsIn, inItsPlace, isFocusable } from './focus.ts';
@@ -19,13 +20,13 @@ import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { KeyHint } from './key-tiles.ts';
 import { useLanguage } from './language.ts';
-import { RenameField } from './layer-row.ts';
 import { controlAt, typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, ownEvents, renderPart, useBrowserLayoutEffect, type IconLike, type RenderProp } from './parts.ts';
 import { byKeys, goesHere, openInTab, OVER, placeIdAt, placeIn, useLinksKeepMenu, type PlaceState } from './nav-place.ts';
 import { usePlacesMessages } from './places-messages.ts';
+import { RenameField } from './rename-field.ts';
 import { guardSecondPress } from './second-press.ts';
 import { SideNavFitContext, SideNavShell } from './side-nav-shell.ts';
 import { Skeleton } from './skeleton.ts';
@@ -269,7 +270,9 @@ const Place = memo(function Place(props: PlaceProps): JSX.Element {
         event.preventDefault();
         setRenaming(true);
       }
+      keepPressKeys(event);
     },
+    onKeyUp: keepPressKeys,
     children: h(
       Fragment,
       null,
@@ -602,7 +605,7 @@ function SideNavPart(props: SideNavProps): JSX.Element {
               ...(folded ? {} : { open: false }),
               children: h(
                 'button',
-                { type: 'button', className: 'pu-sidenav__find', 'aria-keyshortcuts': find.keys ? ariaKeys(find.keys, platform) : undefined, onClick: () => find.onFind() },
+                { type: 'button', className: 'pu-sidenav__find', ...pressKeys, 'aria-keyshortcuts': find.keys ? ariaKeys(find.keys, platform) : undefined, onClick: () => find.onFind() },
                 h('span', { className: 'pu-sidenav__sign', 'aria-hidden': true }, h(SearchIcon, {})),
                 h('span', { className: 'pu-sidenav__word' }, find.label),
                 find.keys ? h('span', { className: 'pu-sidenav__keys', 'aria-hidden': true }, h(KeyHint, { keys: find.keys, look: 'text' })) : null,

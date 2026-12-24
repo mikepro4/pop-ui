@@ -646,7 +646,10 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
         onPointerUp: held.handlers.onPointerUp,
         onPointerCancel: held.handlers.onPointerCancel,
         onPointerLeave: held.handlers.onPointerLeave,
-        onContextMenu: held.handlers.onContextMenu,
+        // One with no menu leaves a right click, as it does a hold, to what is round the film.
+        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+          if (hasMenu(joinAt(event.target))) held.handlers.onContextMenu(event);
+        },
         onLostPointerCapture: (event: ReactPointerEvent) => hands.lost(event.nativeEvent),
         onDoubleClick: (event: ReactMouseEvent) => {
           const scene = joinAt(event.target);

@@ -2,7 +2,7 @@
 // snapping and ⌃, the arrow keys, a spring without handles, a pad drawn at half its size, the numbers, double-click,
 // no render per move.
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState } from 'react';
 import { bezierOf } from '../time/ease.ts';
@@ -266,6 +266,37 @@ test('a number of the pad opens one menu, the number’s, by a right click and b
   await act(async () => void t.box.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
   assert.deepEqual(menus(), ['Curve menu'], 'its ground: its own');
   t.unmount();
+});
+
+test('a handle is held from the press, and let go when the press came to nothing: a hold that opened the menu, a second finger, the pointer taken back', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const t = pad('in-out');
+  try {
+    const drawn = (): number => t.root.parentElement!.querySelectorAll('.pu-bezierpad[data-dragging], .pu-bezierpad__handle[data-held]').length;
+    const at = where(handles()[0]!);
+    const finger = { pointerType: 'touch', y: at[1] };
+    const other = { pointerType: 'touch', pointerId: 2 };
+    for (const [what, go] of [
+      ['a hold', () => mock.timers.tick(460)],
+      ['a second finger', () => pointer(dom.document.body, 'pointerdown', 300, other)],
+      ['taken back', () => pointer(t.box, 'pointercancel', at[0], finger)],
+    ] as const) {
+      await act(async () => pointer(t.box, 'pointerdown', at[0], finger));
+      assert.equal(drawn(), 2, `${what}: held`);
+      await act(async () => go());
+      await act(async () => pointer(t.box, 'pointermove', at[0] + 30, finger));
+      await act(async () => frame());
+      await act(async () => pointer(t.box, 'pointerup', at[0] + 30, finger));
+      await act(async () => pointer(dom.document.body, 'pointerup', 300, other));
+      assert.deepEqual([drawn(), dom.document.querySelectorAll('[role="menu"]').length], [0, what === 'a hold' ? 1 : 0], what);
+      await act(async () => key(dom.document.activeElement ?? dom.document.body, 'keydown', 'Escape'));
+      await act(async () => mock.timers.tick(1000));
+    }
+    assert.deepEqual([t.log.inputs, t.log.commits, t.log.cancels], [[], [], []], 'and the easing is as it was');
+  } finally {
+    t.unmount();
+    mock.timers.reset();
+  }
 });
 
 test('the pad that holds the long press keeps a held finger from selecting its words or showing the callout; its numbers stay text', async () => {

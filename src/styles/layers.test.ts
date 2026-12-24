@@ -92,3 +92,9 @@ test('a contrast theme: the chosen row and tile, the row a drop goes into or tha
   assert.equal(decl('.pu-layers__drop', 'background', forced), 'Highlight');
   assert.equal(decl('.pu-layersrail__drop', 'background', forced), 'Highlight');
 });
+
+test('a layer’s share: the ring in the ink of the spinner it follows; round a tile’s picture, 2 px clear of it', () => {
+  assert.equal(decl('.pu-layerrow__waiting', 'color'), 'var(--pu-ink-2)');
+  assert.equal(decl('.pu-layersrail__waiting', 'color'), 'var(--pu-ink-2)');
+  for (const side of ['inline-size', 'block-size']) assert.equal(decl('& > .pu-ring', side), 'calc(var(--pu-layersrail-inner) + 4px)');
+});

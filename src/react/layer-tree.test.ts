@@ -258,6 +258,20 @@ test('a row’s description says its marks in their order: keyed, moves, loading
   assert.equal(row.getAttribute('aria-label'), 'Title, text layer');
 });
 
+test('what a layer loads: a spinner while nobody knows how much has come, and the ring of its share in the same place once it is known', () => {
+  layout();
+  const node = (loading?: number | 'waiting'): LayerNode => leaf('x', 'Title', 'text', loading === undefined ? {} : { marks: { loading } });
+  const row = (loading?: number | 'waiting') => h(LayerRow, { node: node(loading), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1 });
+  const m = mount(row('waiting'));
+  const place = m.find('.pu-layerrow__waiting')!;
+  assert.deepEqual([place.children.length, place.querySelector<HTMLElement>('.pu-spinner')?.dataset.size], [1, 'sm']);
+  m.render(row(0.25));
+  const ring = place.querySelector<HTMLElement>('.pu-ring')!;
+  assert.deepEqual([place.children.length, ring.dataset.size, ring.style.getPropertyValue('--pu-ready-share'), ring.getAttribute('aria-hidden')], [1, 'sm', '0.25', 'true']);
+  m.render(row());
+  assert.ok(m.find('.pu-layerrow__waiting') === null);
+});
+
 // ------------------------------------------------------------------------------------------------- choosing
 
 test('a press chooses one; ⇧ a range from the anchor; the command key toggles one', () => {
@@ -1773,4 +1787,30 @@ test('under a finger a tap chooses; a second tap on the chosen row does nothing;
   const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field');
   assert.ok(field, 'a double tap on the name renames');
   same(dom.document.activeElement, field);
+});
+
+test('a layer’s own icon stands in the place of its kind’s: on its row, on the head that stays over a group’s rows, and new when it changes; the find’s chips are the kinds’', async () => {
+  layout(28, 280);
+  const star = h('svg', { 'data-star': '' });
+  const nodes = (icon?: LayerNode['icon']): LayerNode[] => [leaf('a', 'Alpha'), { id: 'G', kind: 'group', name: 'Sky', ...(icon ? { icon } : {}), children: Array.from({ length: 60 }, (_, i) => leaf(`s${i}`, `Star ${i}`, 'text', i === 0 ? { icon: star } : {})) }];
+  const m = mount(h(Host, { got: heard(), nodes: nodes(star), more: { defaultOpen: ['G'] } }));
+  const sign = (el: Element | null | undefined) => el?.querySelector('.pu-layerrow__kind')?.querySelector('[data-star]') !== null;
+  assert.deepEqual([sign(rowEl('a')), sign(rowEl('G')), sign(rowEl('s0')), sign(rowEl('s1'))], [false, true, true, false]);
+  const sc = m.find('.pu-layers__scroller')!;
+  const down = async (): Promise<Element | null> => {
+    act(() => {
+      sc.scrollTop = 30 * 28;
+      sc.dispatchEvent(new dom.Event('scroll'));
+    });
+    await frame();
+    return m.find('.pu-layers__sticky');
+  };
+  assert.equal(sign(await down()), true);
+  cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  mount(h(Host, { got: heard(), nodes: nodes(), more: { defaultOpen: ['G'] } }));
+  assert.equal(sign(rowEl('G')), false);
+  press(rowEl('a')!, 'f', { metaKey: true }, 'KeyF');
+  const chips = [...dom.document.querySelectorAll('.pu-layers__chip')];
+  assert.ok(chips.length === 2 && chips.every((c) => c.querySelector('[data-star]') === null));
 });

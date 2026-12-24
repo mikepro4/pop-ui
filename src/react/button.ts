@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, drawIcon, renderPart, type IconLike, type RenderProp } from './parts.ts';
+import { cx, drawIcon, goesNoFurther, renderPart, type IconLike, type RenderProp } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 
@@ -48,13 +48,17 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
 };
 
 
-/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut, nor where React's
- *  root is the document itself, on which the application listens too. */
+/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. With ⌘ or ⌃ held they
+ *  are a command's before they are a button's, and go on to it; ⌘ ↵ on a link is the link's, which opens beside the page. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
-  if (event.key !== ' ' && event.key !== 'Enter') return;
-  event.stopPropagation();
-  event.nativeEvent.stopImmediatePropagation();
+  const enter = event.key === 'Enter';
+  if (!enter && event.key !== ' ') return;
+  if ((event.metaKey || event.ctrlKey) && !(enter && (event.target as Element).closest('a[href]'))) return;
+  goesNoFurther(event);
 }
+
+/** The same for a button that a part draws by itself and that hears no other key: spread into its props. */
+export const pressKeys = { onKeyDown: keepPressKeys, onKeyUp: keepPressKeys };
 
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */
 export function describe(id: string, more: string | undefined, reason: string | undefined): { describedBy?: string; node: ReactNode } {
@@ -113,6 +117,8 @@ export function Button(props: ButtonProps): JSX.Element {
   };
   const element = renderPart(render, 'button', own, { tone, loading, disabled: off });
   const word = typeof children === 'string' ? children : '';
-  const tip = keys || more || reason ? createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}), ...(more && !reason ? { more } : {}), kind: 'label', children: element }) : element;
+  // Its tooltip is there whether it has something to say or not (whyTip in choice.ts says why).
+  const quiet = !(keys || more || reason);
+  const tip = createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}), ...(more && !reason ? { more } : {}), kind: 'label', ...(quiet ? { open: false } : {}), children: element });
   return createElement(Fragment, null, tip, about.node);
 }

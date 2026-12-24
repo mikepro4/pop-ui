@@ -42,7 +42,6 @@ import { isDragging, onceLifted } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useLanguage } from './language.ts';
-import { RenameField } from './layer-row.ts';
 import { byPointer } from './lift-guard.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -51,7 +50,8 @@ import type { LinkedColour, PaletteColour, PaletteGroup } from './palette-contex
 import { usePaletteMessages } from './palette-messages.ts';
 import { freeName, moveColour, placeBeside, sectionsOf, type Place } from './palette-model.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { RenameField } from './rename-field.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Swatch } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
@@ -474,7 +474,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (matchKeys(event.nativeEvent, '⌘ C', keyboardOf(page()))) {
       // Left to the browser, which makes a copy of it; an application's own Copy does not also run.
       if (here === null) return;
-      event.stopPropagation();
+      goesNoFurther(event);
       onClipboardKey(page(), 'copy', (clipboard) => clipboard.setData('text/plain', written(find(here)?.value ?? '')));
       return;
     }
@@ -734,7 +734,7 @@ function Row(props: RowProps): JSX.Element {
   const movable = editable && !compact;
   const hold = useLongPress((at) => own.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => ways.lift(colour.id) } : {}),
-    accept: () => movable || hasMenu,
+    accept: (at) => movable || own.opens('touch', at.target),
   }).handlers;
   useBrowserLayoutEffect(() => {
     if (!hasMenu) return;
@@ -772,9 +772,7 @@ function Row(props: RowProps): JSX.Element {
       'data-over': props.over ?? undefined,
       ...own.attributes,
       ...hold,
-      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-        if (!event.defaultPrevented) hold.onContextMenu(event);
-      },
+      onContextMenu: own.handlers.onContextMenu,
       onPointerEnter: () => {
         const name = row.current?.querySelector('.pu-palette__name');
         setCut(Boolean(name && name.scrollWidth > name.clientWidth));
@@ -836,5 +834,5 @@ function Naming(props: { name: string; label: string; row(): HTMLElement | null;
     if (!field.current || !row || !name || !list) return;
     Object.assign(field.current.style, { top: `${list.offsetTop + row.offsetTop}px`, left: `${list.offsetLeft + name.offsetLeft}px`, width: `${name.offsetWidth}px`, height: `${row.offsetHeight}px` });
   });
-  return h('div', { ref: field, className: 'pu-palette__naming' }, h(RenameField, { name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
+  return h('div', { ref: field, className: 'pu-palette__naming' }, h(RenameField, { className: 'pu-layerrow__field', name: props.name, label: props.label, onEnd: props.onEnd }));
 }

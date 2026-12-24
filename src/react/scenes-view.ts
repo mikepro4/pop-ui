@@ -22,6 +22,7 @@ import { nextGesture } from './gesture.ts';
 import { useLanguage } from './language.ts';
 import { useLessMotion } from './live-limit.ts';
 import { askKeys } from './match-keys.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { MapContext, NONE, type MapSource, type MapView } from './minimap-source.ts';
@@ -888,6 +889,8 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     const command = event.metaKey || event.ctrlKey;
     if (isMenuKey(event)) {
       const i = inHand();
+      // With no line for it, the key is for what is round the film.
+      if (!linesFor(i).length) return;
       // One far from the view is not drawn; the scene the keys are on always is.
       const tile = stage.tiles.get(i) ?? stage.tiles.get(active);
       return run(() => tile && openMenu('scene', scenes[i]!.id, placeAt(tile), strip.current));
@@ -1000,9 +1003,9 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       'data-find': finding || undefined,
       'data-widened': places.widened > 0 || undefined,
       ...ownEvents({
-        // Nothing here shows the browser's own menu; in a Timeline, the ruler and the map answer with the timeline's.
+        // Where nothing here has a menu, what is round it answers, and never the browser's; in a Timeline, the ruler and the map answer with the timeline's.
         onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-          if (!tl && !(event.target as Element).closest('input')) event.preventDefault();
+          if (!tl && !(event.target as Element).closest('input')) neverTheBrowsers(event, true);
         },
       }),
     },
@@ -1052,7 +1055,8 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
           onPointerUp: press.handlers.onPointerUp,
           onPointerCancel: press.handlers.onPointerCancel,
           onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-            if (sceneUnder(event.target as Element) >= 0) press.handlers.onContextMenu(event);
+            const i = sceneUnder(event.target as Element);
+            if (i >= 0 && linesFor(i).length) press.handlers.onContextMenu(event);
           },
           onClick: (event: ReactMouseEvent<HTMLElement>) => {
             const more = (event.target as Element).closest('[data-pu-more]');
@@ -1078,7 +1082,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
           said: moment ? words.filmAt(whenWords(seconds, language), moment.i + 1, count, scenes[moment.i]!.name) : count ? words.scenesCount(count) : words.noScenes,
           ready: readied ? readyRuns(count, isReady) : [],
           readySaid: readied && readyCount < count ? words.scenesReady(readyCount, count) : undefined,
-          press: rulerPress.handlers,
+          press: { ...rulerPress.handlers, onContextMenu: (event) => void (tl && rulerPress.handlers.onContextMenu(event)) },
           onStep,
         }),
         actProps ? h(SceneActs, { ...actProps, form: 'brackets', onPress: fitAct }) : null,

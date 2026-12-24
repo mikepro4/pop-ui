@@ -2,12 +2,14 @@
 // What the parts for choosing and typing share: the value in force (given, a commit held for a late store, or the
 // part's own when uncontrolled) with the one way it is committed; how a part stands in a row (its name, what the row
 // says of it, whether it is off, whether it is keyed); and its caption under a finger.
-import { createElement, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type RefObject } from 'react';
+import { createElement, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { useRow, type RowAround } from './row-context.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
+
+export { neverTheBrowsers } from './menu-host.ts';
 
 type ChoiceProps<T> = Controlled<T> & { label: string; onCommit(commit: Commit<T>): void };
 
@@ -92,21 +94,4 @@ export function whyTip(words: string | undefined, control: ReactElement, quiet =
 /** The reason a part is wrong or off, written under it where there is no pointer to rest (a finger). */
 export function caption(words: string | undefined, id: string, wrong = false): ReactElement | null {
   return words ? createElement('span', { id, className: 'pu-field__caption', 'data-wrong': wrong || undefined }, words) : null;
-}
-
-/**
- * A right click on a part with no menu of its own is left to the row or the surface round it, whose menu opens. When
- * nothing answers it, the browser's menu still never shows: it is prevented as the event leaves the window. A finger's
- * or a pen's hold is the system's.
- */
-export function neverTheBrowsers(event: ReactMouseEvent<HTMLElement>): void {
-  const native = event.nativeEvent as MouseEvent & { pointerType?: string };
-  if (native.pointerType === 'touch' || native.pointerType === 'pen') return;
-  const view = event.currentTarget.ownerDocument.defaultView;
-  if (!view) return;
-  const last = (at: Event): void => {
-    if (at === native) at.preventDefault();
-  };
-  view.addEventListener('contextmenu', last);
-  setTimeout(() => view.removeEventListener('contextmenu', last), 0);
 }

@@ -133,6 +133,15 @@
     min-width: 0;
   }
 
+  /* What a finger holds here opens a menu of the timeline's: no words are selected, and nothing of the phone's shows. */
+  .pu-timeline__middle,
+  .pu-timeline__strip,
+  .pu-timeline__sheet {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   .pu-timeline__end {
     grid-area: tail;
     justify-content: flex-end;
@@ -251,9 +260,6 @@
   .pu-timeline__sheet {
     position: relative;
     min-height: 100%;
-    -webkit-touch-callout: none;
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   /* A part in the rows' place is as tall as the room under the ruler: it scrolls along the lanes and never up or down. */
@@ -872,6 +878,7 @@
     height: 7px;
     margin-top: -3.5px;
     border-radius: 3.5px;
+    corner-shape: round;
     background: var(--pu-timeline-key-mark);
     box-shadow: 0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel);
     content: "";

@@ -3,7 +3,8 @@
 // calls, and the release that follows is not a press. With onLift, the hold first lifts the thing: a carry that
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
-import { forgetAnswer, forgetLift, holdAt, isDragging, markAnswered, markLifted, swallowNextClick, wasAnswered } from './hold.ts';
+import { answerHold, askedBy, forgetAnswer, forgetLift, holdAt, isDragging, markLifted, timeHold, wasAnswered } from './hold.ts';
+import type { LiftGuard } from './lift-guard.ts';
 import { keepTyped } from './typing.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
@@ -18,7 +19,7 @@ export type LongPressHandlers = {
   onPointerUp(event: PointerEvent<HTMLElement>): void;
   onPointerCancel(event: PointerEvent<HTMLElement>): void;
   onPointerLeave(event: PointerEvent<HTMLElement>): void;
-  /** A right click (or Android's own long-press event) calls onLong too; the browser's menu never shows. */
+  /** A right click calls onLong too, at once; the browser's menu never shows. */
   onContextMenu(event: MouseEvent<HTMLElement>): void;
 };
 
@@ -54,7 +55,8 @@ type Press = {
   view: Window;
   /** The element's drawn scale, so the slop is counted in its own pixels. */
   scale: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Stops the timing of the hold; undefined once the hold is reached. */
+  timing: (() => void) | undefined;
   /** After a lift: the window listeners that hear the carry or the release, wherever the pointer goes. */
   detach: (() => void) | null;
   /** This press lifted its thing: only then is the lift its own to forget (another element's hold on the same pointer,
@@ -94,27 +96,21 @@ export function useLongPress(
   const press = useRef<Press | null>(null);
   /** The pointers down on the element: a hold is one finger's, never one of two. */
   const down = useRef(new Set<number>());
-  const swallowing = useRef<{ off(): void; active(): boolean } | null>(null);
+  const swallowing = useRef<LiftGuard | null>(null);
 
   const handlers = useMemo<LongPressHandlers>(() => {
     const end = (): void => {
       const p = press.current;
       if (!p) return;
-      clearTimeout(p.timer);
+      p.timing?.();
       p.detach?.();
       if (p.lifted) forgetLift(p.pointerId);
       press.current = null;
     };
 
-    const swallow = (p: Press): void => {
-      swallowing.current?.off();
-      swallowing.current = swallowNextClick(p.view, p.pointerId);
-    };
-
-    // The hold is reached (by the timer, or by Android's own contextmenu coming first).
+    // The hold is reached: by our time, or by the phone's own word for it.
     const fire = (p: Press): void => {
-      clearTimeout(p.timer);
-      p.timer = undefined;
+      p.timing = undefined;
       // A drag of the same pointer has already started: the press was a drag, not a hold. A part inside answered it,
       // or it is not this element's: it is let go by.
       const { yieldInside, accept } = latest.current;
@@ -130,9 +126,8 @@ export function useLongPress(
       }
       const o = latest.current;
       fired.current = true;
-      markAnswered(p.pointerId);
-      p.view.navigator?.vibrate?.(10);
-      swallow(p);
+      swallowing.current?.off();
+      swallowing.current = answerHold(p.view, p.pointerId);
       if (!o.onLift) {
         end();
         o.onLong(p.at);
@@ -179,7 +174,7 @@ export function useLongPress(
     // Before the hold is reached, the element's own events stop the timer.
     const stopTimer = (event: PointerEvent<HTMLElement>): void => {
       const p = press.current;
-      if (p && p.timer !== undefined && event.pointerId === p.pointerId) end();
+      if (p?.timing && event.pointerId === p.pointerId) end();
     };
 
     return {
@@ -190,7 +185,7 @@ export function useLongPress(
         down.current.add(event.pointerId);
         // A second finger: two fingers are the view, so a hold still being timed is given up, and a lifted one runs on.
         if (press.current || down.current.size > 1) {
-          if (press.current && press.current.timer !== undefined) end();
+          if (press.current?.timing) end();
           return;
         }
         fired.current = false;
@@ -209,17 +204,17 @@ export function useLongPress(
           last: { x: event.clientX, y: event.clientY },
           view,
           scale,
-          timer: undefined,
+          timing: undefined,
           detach: null,
           lifted: false,
         };
-        p.timer = setTimeout(() => fire(p), o.ms ?? 450);
+        p.timing = timeHold(view, event.pointerId, o.ms ?? 450, () => fire(p));
         press.current = p;
         warnStyle(element, view);
       },
       onPointerMove(event) {
         const p = press.current;
-        if (!p || p.timer === undefined || event.pointerId !== p.pointerId) return;
+        if (!p?.timing || event.pointerId !== p.pointerId) return;
         const travel = Math.hypot(event.clientX - p.at.x, event.clientY - p.at.y) / p.scale;
         if (travel > (latest.current.slop ?? 8)) end();
         else p.last = { x: event.clientX, y: event.clientY };
@@ -234,34 +229,18 @@ export function useLongPress(
       },
       onPointerLeave: stopTimer,
       onContextMenu(event) {
+        // A right click, ⌃ click, ⇧ F10 or the Menu key, at once. What a phone makes of a finger held still is heard with the
+        // press (timeHold), and comes here when nothing that timed the press has taken it.
         const o = latest.current;
         if (o.disabled) return;
-        const p = press.current;
-        // A finger's or a pen's own contextmenu (a phone's long press) on what this element does not take: let it go by,
-        // not prevented (words stay the system's to select). A right click is not asked.
-        const kind = (event.nativeEvent as globalThis.MouseEvent & { pointerType?: string }).pointerType;
-        if ((kind === 'touch' || kind === 'pen') && o.accept && !o.accept({ x: event.clientX, y: event.clientY, target: event.target as Element, pointerType: kind })) {
-          if (p && p.timer !== undefined) end();
-          return;
-        }
-        // It came first, and the hold it stands for is not this element's: let it go by, unanswered.
-        if (p && p.timer !== undefined && ((o.yieldInside && wasAnswered(p.pointerId)) || (o.accept && !o.accept(p.at)))) {
-          end();
-          return;
-        }
+        const at: LongPressAt = { x: event.clientX, y: event.clientY, target: event.target as Element, pointerType: askedBy(event.nativeEvent) };
+        // A finger's or a pen's on what this element does not take: let it go by, not prevented (words stay the system's to
+        // select). A right click is not asked.
+        if (at.pointerType !== 'mouse' && o.accept && !o.accept(at)) return;
         event.preventDefault();
-        // Android's own contextmenu after the hold was reached: the same press, already answered.
-        if (fired.current && (p !== null || swallowing.current?.active())) return;
-        // It came first: it counts as the hold, and the timer stops.
-        if (p && p.timer !== undefined) {
-          fire(p);
-          return;
-        }
-        // A right click, ⌃ click, ⇧ F10 or the Menu key: at once.
-        const native = event.nativeEvent as globalThis.MouseEvent & { pointerType?: string };
-        const pointerType = native.pointerType === 'touch' || native.pointerType === 'pen' ? native.pointerType : 'mouse';
+        end();
         fired.current = true;
-        o.onLong({ x: event.clientX, y: event.clientY, target: event.target as Element, pointerType });
+        o.onLong(at);
       },
     };
   }, [latest]);
@@ -270,7 +249,7 @@ export function useLongPress(
     () => () => {
       const p = press.current;
       if (p) {
-        clearTimeout(p.timer);
+        p.timing?.();
         p.detach?.();
         if (p.lifted) forgetLift(p.pointerId);
         press.current = null;

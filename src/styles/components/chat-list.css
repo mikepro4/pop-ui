@@ -1,0 +1,507 @@
+/*
+ * ChatList: the other chats, in what a chat's title opens or in a column of a page. A search on the well, New chat, then
+ * the chats in their groups, which alone scroll. A row is straight and as wide as the list, with a hairline along the top
+ * of every one but the first of its group: a real top border, under which its fills lie.
+ *
+ *   hover      one step of fill, and its buttons over its end. The words fade out under them, on the row's own ground,
+ *              and are cut nowhere else than they were
+ *   pressed    the pressed fill; a row does not give
+ *   in hand    the same buttons, and while the search has the keyboard the ring inside the row
+ *   current    the chosen fill
+ *   unread     a 6 px dot of the accent after the name; at work, a whole 9 px ring there. Their room is always kept, so a
+ *              name never moves
+ *   renamed    a field in the middle of the row, in place of its words
+ *   loading    six still rows
+ *   empty      the words that say so
+ *
+ * Under a finger a row is 56 px and has no buttons: they are lines of the menu that a hold opens. In a sheet, whose body
+ * scrolls, the search stays over the rows.
+ *
+ * What it stands on is said by --pu-chatlist-ground, for the buttons: the panel's ground, and in a popover the raised one.
+ */
+
+@layer pop-ui.components {
+  /* A row's fill, read by the row and by the ground under its buttons, so that both change in one step. */
+  @property --pu-chatlist-fill {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  .pu-chatlist {
+    --pu-chatlist-ground: var(--pu-ground-panel);
+    /* From the sides of what it stands in to its words; its fills and lines go the whole way. */
+    --pu-chatlist-side: var(--pu-space-2);
+
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    max-height: 100%;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / calc(var(--pu-type) + 4px) var(--pu-font-sans);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-popover .pu-chatlist {
+    --pu-chatlist-ground: var(--pu-ground-raised);
+  }
+
+  /* -------------------------------------------------------------------------------------- the search and New chat */
+
+  .pu-chatlist__top {
+    flex: none;
+    padding: var(--pu-space-2) var(--pu-chatlist-side);
+  }
+
+  .pu-chatlist__search {
+    display: flex;
+    gap: var(--pu-space-1-5);
+    align-items: center;
+    height: var(--pu-control-md);
+    padding-inline: var(--pu-space-2) 2px;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-chatlist__search:focus-within {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-chatlist__field {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+    outline: none;
+    appearance: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-chatlist__field:focus {
+    box-shadow: none;
+  }
+
+  .pu-chatlist__field::placeholder {
+    color: var(--pu-ink-3);
+    opacity: 1;
+  }
+
+  /* With a chat in hand the keyboard is seen on that chat. */
+  .pu-chatlist[data-in-hand] .pu-chatlist__search:focus-within {
+    box-shadow: none;
+  }
+
+  .pu-chatlist[data-in-hand] .pu-chatlist__field {
+    caret-color: transparent;
+  }
+
+  /* Its plus and its words stand under those of the search. */
+  .pu-chatlist__new {
+    display: flex;
+    flex: none;
+    gap: var(--pu-space-1-5);
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--pu-control-md);
+    margin: 0;
+    padding: 0 calc(var(--pu-chatlist-side) + var(--pu-space-2));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: var(--pu-font-label);
+    text-align: start;
+    cursor: inherit;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chatlist__new:hover {
+    background: var(--pu-well);
+  }
+
+  .pu-chatlist__new:active {
+    background: var(--pu-press);
+  }
+
+  .pu-chatlist :is(.pu-chatlist__new, .pu-chatlist__search) > svg {
+    flex: none;
+  }
+
+  .pu-chatlist__word {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    line-height: calc(var(--pu-type) + 4px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-chatlist__key {
+    display: flex;
+    flex: none;
+  }
+
+  /* --------------------------------------------------------------------------------------------- what scrolls */
+
+  .pu-chatlist__body {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    outline: none;
+  }
+
+  .pu-chatlist__body:focus-visible {
+    box-shadow: none;
+  }
+
+  /* The groups one under the other, each as tall as its chats; a name being written lies over them. */
+  .pu-chatlist__rows,
+  .pu-chatlist__group {
+    position: relative;
+    min-width: 0;
+  }
+
+  .pu-chatlist__label {
+    overflow: hidden;
+    padding: var(--pu-space-2) var(--pu-chatlist-side) var(--pu-space-1);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-title) var(--pu-type-sm) / calc(var(--pu-type-sm) + 3px) var(--pu-font-sans);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-chatlist__none {
+    margin: 0;
+    padding: var(--pu-space-3) var(--pu-chatlist-side) var(--pu-space-4);
+    color: var(--pu-ink-3);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    overflow-wrap: anywhere;
+  }
+
+  /* --------------------------------------------------------------------------------------------- a chat */
+
+  .pu-chatlist__row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+    height: var(--pu-chatlist-row);
+    /* As much under the two lines as the border is over them. */
+    padding: 0 var(--pu-chatlist-side) var(--pu-hairline);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    background-color: var(--pu-chatlist-fill);
+    overflow: clip;
+    transition: --pu-chatlist-fill var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chatlist__row[data-index="0"] {
+    border-color: transparent;
+  }
+
+  .pu-chatlist__row:not([data-coming]):is(:hover, [data-open]) {
+    --pu-chatlist-fill: var(--pu-well);
+  }
+
+  .pu-chatlist__row[aria-current],
+  .pu-chatlist__row[aria-current]:is(:hover, [data-open]) {
+    --pu-chatlist-fill: var(--pu-fill-chosen);
+  }
+
+  /* A button over it is pressed by itself. */
+  .pu-chatlist__row:not([data-coming]):active:not(:has(.pu-chatlist__act:active)) {
+    --pu-chatlist-fill: var(--pu-press);
+  }
+
+  /* The ring lies over the buttons, and under the row's line. */
+  .pu-chatlist__top:focus-within ~ .pu-chatlist__body .pu-chatlist__row[data-hand]::after {
+    position: absolute;
+    inset: 0;
+    box-shadow: var(--pu-focus-ring);
+    content: "";
+    pointer-events: none;
+  }
+
+  .pu-chatlist__first {
+    display: flex;
+    flex: none;
+    gap: var(--pu-space-1-5);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .pu-chatlist__name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: var(--pu-weight-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-chatlist__mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 9px;
+    height: 9px;
+  }
+
+  .pu-chatlist__mark > .pu-spinner {
+    width: 9px;
+    height: 9px;
+    color: var(--pu-ink-2);
+  }
+
+  .pu-chatlist__row[data-unread]:not([data-working]) .pu-chatlist__mark::before {
+    width: var(--pu-chatlist-dot);
+    height: var(--pu-chatlist-dot);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background-color: var(--pu-accent);
+    content: "";
+  }
+
+  /* What it is about gives way before when it was. */
+  .pu-chatlist__meta {
+    display: flex;
+    flex: none;
+    min-width: 0;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type-sm);
+    line-height: calc(var(--pu-type-sm) + 3px);
+    white-space: nowrap;
+  }
+
+  .pu-chatlist__about,
+  .pu-chatlist__when {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-chatlist__about {
+    flex-shrink: 9999;
+  }
+
+  .pu-chatlist__point {
+    flex: none;
+    margin-inline: var(--pu-space-1);
+  }
+
+  /* ----------------------------------------------------------------------------------------- what can be done to it */
+
+  /* As far as they reach, and the room the words fade out in before them. */
+  .pu-chatlist__acts {
+    --pu-chatlist-fade: 24px;
+
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    padding-inline: var(--pu-chatlist-fade) var(--pu-space-1);
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--pu-duration-fast) var(--pu-ease-colour),
+      visibility var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* The row's ground, with its fill on it. It fades at both its sides, and the one past the row's end is not seen: so it is
+     the same whichever way the page reads. */
+  .pu-chatlist__acts::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 0 calc(-1 * var(--pu-chatlist-fade));
+    background-color: var(--pu-chatlist-ground);
+    background-image: linear-gradient(var(--pu-chatlist-fill) 0 0);
+    mask-image: linear-gradient(to right, transparent, #000 var(--pu-chatlist-fade), #000 calc(100% - var(--pu-chatlist-fade)), transparent);
+    content: "";
+  }
+
+  .pu-chatlist__row:is(:hover, [data-open]) > .pu-chatlist__acts,
+  .pu-chatlist__top:focus-within ~ .pu-chatlist__body .pu-chatlist__row[data-hand] > .pu-chatlist__acts {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .pu-chatlist__act {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--pu-control-sm);
+    height: var(--pu-control-sm);
+    border-radius: var(--pu-radius-sm);
+    color: var(--pu-ink-2);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chatlist__act:hover {
+    background-color: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-chatlist__act:active {
+    background-color: var(--pu-press);
+  }
+
+  .pu-chatlist__act > svg {
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+  }
+
+  /* What takes a chat away stands apart: 6 px, a line, 6 px. */
+  .pu-chatlist__act + .pu-chatlist__act[data-act="delete"] {
+    margin-inline-start: 11px;
+  }
+
+  .pu-chatlist__act + .pu-chatlist__act[data-act="delete"]::before {
+    position: absolute;
+    inset-inline-start: -7px;
+    width: 1px;
+    height: 12px;
+    background-color: var(--pu-line-strong);
+    content: "";
+    pointer-events: none;
+  }
+
+  /* --------------------------------------------------------------------------------------------- its name, typed */
+
+  .pu-chatlist__row[data-renaming] > :is(.pu-chatlist__first, .pu-chatlist__meta) {
+    visibility: hidden;
+  }
+
+  /* Over the whole row; the field in it is as tall as a small control, its letters begin where the name's do, and it ends as
+     far from the row's end. */
+  .pu-chatlist__naming {
+    --pu-layerrow-h: calc(var(--pu-control-sm) + var(--pu-space-1-5));
+
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding-inline: var(--pu-chatlist-side) calc(var(--pu-chatlist-side) - var(--pu-space-1));
+    /* As the name's, but 16 px under a finger: a phone zooms the page into a field of less. */
+    font-size: var(--pu-chatlist-naming);
+    line-height: 1;
+  }
+
+  /* --------------------------------------------------------------------------------------------- still coming */
+
+  .pu-chatlist__row[data-coming] {
+    gap: var(--pu-space-1-5);
+  }
+
+  .pu-chatlist__row[data-coming] > .pu-skeleton {
+    width: 58%;
+    height: 8px;
+  }
+
+  .pu-chatlist__row[data-coming] > .pu-skeleton + .pu-skeleton {
+    width: 34%;
+    height: 6px;
+  }
+
+  /* --------------------------------------------------------------------------------------------- in a sheet */
+
+  /* Its body scrolls: the search stays over the rows, up to the sheet's head, over the room the sheet keeps there. And a row
+     goes from one side of the sheet to the other, over the room it keeps at those. */
+  .pu-sheet__body .pu-chatlist {
+    --pu-chatlist-side: var(--pu-edge);
+
+    max-height: none;
+    margin-inline: calc(-1 * var(--pu-edge));
+  }
+
+  .pu-sheet__body .pu-chatlist__body {
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .pu-sheet__body .pu-chatlist__top {
+    position: sticky;
+    top: calc(-1 * var(--pu-space-2));
+    z-index: calc(var(--pu-z-raised) + 1);
+    margin-top: calc(-1 * var(--pu-space-2));
+    background: var(--pu-ground-sheet);
+  }
+
+  /* --------------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-chatlist__search {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-chatlist__search:focus-within {
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+    }
+
+    .pu-chatlist[data-in-hand] .pu-chatlist__search:focus-within {
+      outline: none;
+    }
+
+    .pu-chatlist__row[data-index="0"] {
+      border-color: Canvas;
+    }
+
+    .pu-chatlist__row[aria-current] {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-chatlist__row[aria-current] :is(.pu-chatlist__meta, .pu-spinner) {
+      color: HighlightText;
+    }
+
+    .pu-chatlist__top:focus-within ~ .pu-chatlist__body .pu-chatlist__row[data-hand]::after {
+      border: 2px solid CanvasText;
+    }
+
+    .pu-chatlist__acts::before {
+      background: Canvas;
+    }
+
+    .pu-chatlist__act:hover {
+      color: Highlight;
+    }
+
+    .pu-chatlist__row[data-unread]:not([data-working]) .pu-chatlist__mark::before {
+      forced-color-adjust: none;
+      background-color: Highlight;
+    }
+
+    .pu-chatlist__row[aria-current][data-unread]:not([data-working]) .pu-chatlist__mark::before {
+      background-color: HighlightText;
+    }
+  }
+}

@@ -1,0 +1,489 @@
+/*
+ * Composer: a box in which a message is written, and what stands over it. From the top: the lines that wait (or say why
+ * nothing is sent), 6 px, the box: a row of chips for the attachments, the field, the row of Add, the application's
+ * tools, who answers and Send. Everything grows upward from Send: its place from the foot never changes. In a low window
+ * (a phone on its side, over its keyboard) what waits and the field grow less tall, and scroll. In a chat's window the
+ * box's top edge is pulled, and the field is at least that tall.
+ *
+ *   rest       the well, held by one pixel of the line's colour all round; what the field asks for in ink 3, on one line
+ *   focus      the well one step up and the accent's ring round the box, however the field was reached
+ *   hover      Add, a tool, Send: the ground under it a shade up; the box does not change
+ *   pressed    Send gives way twice as far as a button does, since on a circle less is seen of it
+ *   nothing    there is nothing to send, or sending is held: Send's ground is grey, its arrow in the ink of what is off
+ *   working    while nothing is typed Send's circle carries the square of Stop
+ *   over       a file, a link or a text held over it: a dashed ring of the accent round the box
+ *   folded     one line in the window's place, on a ground of its own: the field, how much goes with it, Send, Open
+ *
+ * The box's room, its field's type and the sizes of Send, a chip and a line are the scope's (scopes.css). Add stands so
+ * that its icon begins where the text does.
+ */
+
+@layer pop-ui.components {
+  .pu-composer {
+    --pu-above-keyboard: 0px;
+    --pu-above-keyboard-seen: 100vh;
+    /* How tall a person made the field, in a chat's window. */
+    --pu-composer-least: 0px;
+    --pu-composer-gap: max(6px, var(--pu-tool-gap));
+    --pu-composer-leading: calc(var(--pu-composer-type) * 1.5);
+    display: grid;
+    gap: var(--pu-composer-gap);
+    min-width: 0;
+    padding-block-end: var(--pu-above-keyboard);
+    color: var(--pu-ink-1);
+    /* A whole number of pixels, and even beside a button's word: both stand on one line of pixels. */
+    font: var(--pu-weight-body) var(--pu-type) / calc(var(--pu-type) + 4px) var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* --------------------------------------------------------------------------------- the lines over the box */
+
+  .pu-composer__waiting,
+  .pu-composer__chips {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* More than four scroll by themselves, so that what is said stays in view over them; in a low window more than one. (The
+     4 px that a new line comes up from are inside it: a list that is whole has nothing to scroll.) */
+  .pu-composer__waiting {
+    display: grid;
+    gap: max(4px, var(--pu-tool-gap));
+    min-width: 0;
+    max-height: calc(4px + max(var(--pu-composer-line), min(4 * var(--pu-composer-line) + 3 * max(4px, var(--pu-tool-gap)), var(--pu-above-keyboard-seen) - 220px)));
+    margin-block-end: -4px;
+    padding-block-end: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pu-composer__line {
+    --pu-composer-line-pad: calc((var(--pu-composer-line) - var(--pu-iconbutton)) / 2);
+    display: flex;
+    gap: var(--pu-composer-gap);
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--pu-composer-line);
+    padding-block: var(--pu-composer-line-pad);
+    /* It begins where the field's text does. */
+    padding-inline: var(--pu-composer-pad-inline);
+    padding-inline-end: var(--pu-composer-line-pad);
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    animation: pu-composer-in var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  @keyframes pu-composer-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+
+  .pu-composer__mark {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-composer__mark > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Words read the other way than the page stand where the line begins all the same, beside its mark. */
+  .pu-composer__words {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-composer__line > .pu-button + .pu-iconbutton {
+    margin-inline-start: calc(var(--pu-tool-gap) - var(--pu-composer-gap));
+  }
+
+  /* Why nothing is sent is read whole. Its button has a ground, which never touches the line's edge; where it would leave
+     the words no more than a few letters a line, it stands under them. */
+  .pu-composer__held {
+    --pu-composer-line-pad: max(4px, (var(--pu-composer-line) - var(--pu-button-h)) / 2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    color: var(--pu-ink-1);
+  }
+
+  .pu-composer__held > .pu-composer__words {
+    flex-basis: min(100%, 11em);
+    padding-block: 3px;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-composer__held:not(:has(> .pu-button)) {
+    padding-inline: var(--pu-composer-pad-inline);
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the box */
+
+  .pu-composer__box {
+    position: relative;
+    display: grid;
+    gap: var(--pu-gap);
+    box-sizing: border-box;
+    min-width: 0;
+    padding-block: var(--pu-composer-pad);
+    padding-inline: var(--pu-composer-pad-inline);
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-well);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    cursor: var(--pu-cursor-text);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-composer__box:has(> .pu-composer__input:focus) {
+    background: var(--pu-well-hover);
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-composer[data-over] > .pu-composer__box {
+    background: var(--pu-accent-soft);
+    box-shadow: none;
+    outline: var(--pu-focus-width) dashed var(--pu-accent);
+    outline-offset: calc(-1 * var(--pu-focus-width));
+  }
+
+  /* Its text stands a little further in than a chip's edge. */
+  .pu-composer__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: max(4px, var(--pu-tool-gap) + var(--pu-target) - var(--pu-composer-chip)) max(4px, var(--pu-tool-gap));
+    min-width: 0;
+    margin-block-end: calc(max(0px, var(--pu-target) - var(--pu-composer-chip)) / 2);
+    margin-inline-start: -3px;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-composer__chip {
+    --pu-iconbutton: calc(var(--pu-composer-chip) - 4px);
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    height: var(--pu-composer-chip);
+    padding-inline: 8px;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type-sm) / calc(var(--pu-type-sm) + 5px) var(--pu-font-sans);
+  }
+
+  .pu-composer__chip:has(> .pu-composer__thumb) {
+    padding-inline-start: 3px;
+  }
+
+  .pu-composer__chip:has(> .pu-iconbutton) {
+    padding-inline-end: 2px;
+  }
+
+  .pu-composer__thumb {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: calc(var(--pu-composer-chip) - 6px);
+    height: calc(var(--pu-composer-chip) - 6px);
+    overflow: hidden;
+    border-radius: calc(var(--pu-radius-control) - 3px);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-composer__thumb > :where(img, video, canvas, svg, picture) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pu-composer__thumb[data-icon] > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-composer__name {
+    min-width: 0;
+    max-width: var(--pu-composer-chip-label);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-composer__chip > .pu-iconbutton {
+    margin-inline-start: -2px;
+    border-radius: calc(var(--pu-radius-control) - 2px);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-composer__chip > .pu-iconbutton > .pu-iconbutton__icon {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  /* Under a finger its × is pressed from as far round it as a finger needs; two of them stay 8 px apart. */
+  .pu-composer__chip > .pu-iconbutton::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--pu-iconbutton) - max(var(--pu-iconbutton), var(--pu-target))) / 2);
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the field */
+
+  .pu-composer__input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: var(--pu-composer-leading);
+    /* What a person gave it, and no more than half of the window it is in. */
+    min-height: max(var(--pu-composer-leading), min(var(--pu-composer-least), 50cqh));
+    /* Its lines; in a low window as many as leave the row under it, and a line or two of what is said, in view. */
+    max-height: max(var(--pu-composer-leading), min(var(--pu-composer-lines) * var(--pu-composer-leading), var(--pu-above-keyboard-seen) - var(--pu-composer-send) - 100px));
+    margin: 0;
+    padding: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: var(--pu-weight-body) var(--pu-composer-type) / var(--pu-composer-leading) var(--pu-font-sans);
+    font-stretch: inherit;
+    text-align: start;
+    cursor: var(--pu-cursor-text);
+    resize: none;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  @supports (field-sizing: content) {
+    .pu-composer__input:not(:placeholder-shown) {
+      height: auto;
+      field-sizing: content;
+    }
+  }
+
+  .pu-composer__input:is(:focus, :focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+
+  /* One line, however narrow the box: a field with nothing in it is one line tall. */
+  .pu-composer__input::placeholder {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    opacity: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-composer__count {
+    display: none;
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the row */
+
+  .pu-composer__row {
+    display: flex;
+    gap: max(4px, var(--pu-tool-gap));
+    align-items: flex-end;
+    justify-content: flex-end;
+    min-width: 0;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  /* (Neither is ever narrower than the widest thing in it: that would lie over the other.) */
+  .pu-composer__side,
+  .pu-composer__end {
+    display: flex;
+    gap: inherit;
+    align-items: center;
+    min-width: min-content;
+  }
+
+  /* On one line with Send; tools that do not fit stand in a second one, over the first. */
+  .pu-composer__side {
+    flex-wrap: wrap;
+    margin-block: calc((var(--pu-composer-send) - var(--pu-iconbutton)) / 2);
+    margin-inline: calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2) auto;
+  }
+
+  /* Who answers has all that the tools leave, and gives way before they do: down to its sign, before one of them goes to a
+     second line. */
+  .pu-composer__end {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-height: var(--pu-composer-send);
+  }
+
+  /* A true circle. Its icon and its fill are what says whether it sends, stops or has nothing to do; its box is always
+     the same. */
+  .pu-composer__send {
+    --pu-press-scale: calc(1 - 2 * var(--pu-scope-press-give) * var(--pu-motion));
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--pu-composer-send);
+    height: var(--pu-composer-send);
+    margin: 0;
+    margin-inline-start: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
+    cursor: var(--pu-cursor-arrow);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-composer__send:hover {
+    background: color-mix(in srgb, var(--pu-ink-1) 86%, transparent);
+  }
+
+  .pu-composer__send:active:not([data-off]) {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-composer__send[data-off] {
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-off);
+  }
+
+  .pu-composer__sign {
+    width: var(--pu-icon-lg);
+    height: var(--pu-icon-lg);
+  }
+
+  .pu-composer__send[data-stop] > .pu-composer__sign {
+    width: var(--pu-composer-stop);
+    height: var(--pu-composer-stop);
+  }
+
+  .pu-composer__open {
+    display: none;
+  }
+
+  /* --------------------------------------------------------------------------------------------- folded to it */
+
+  /* The same elements, shown or not: nothing is made again as the window folds. It stands over a picture, so it has a
+     ground and a shadow of its own. */
+  .pu-composer[data-housing="folded"] > :is(.pu-composer__waiting, .pu-composer__held),
+  .pu-composer[data-housing="folded"] :is(.pu-composer__chips, .pu-composer__side, .pu-composer__end) {
+    display: none;
+  }
+
+  .pu-composer[data-housing="folded"] > .pu-composer__box {
+    display: flex;
+    gap: max(4px, var(--pu-tool-gap));
+    align-items: center;
+    height: var(--pu-composer-folded);
+    padding-block: 0;
+    padding-inline: 14px calc((var(--pu-composer-folded) - var(--pu-composer-send)) / 2);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  .pu-composer[data-housing="folded"] > .pu-composer__box:has(> .pu-composer__input:focus) {
+    box-shadow: var(--pu-focus-ring), var(--pu-shadow-float);
+  }
+
+  .pu-composer[data-housing="folded"] .pu-composer__row {
+    display: contents;
+  }
+
+  .pu-composer[data-housing="folded"] .pu-composer__input {
+    flex: 1 1 0;
+    height: var(--pu-composer-leading);
+    min-height: 0;
+    max-height: var(--pu-composer-leading);
+    field-sizing: fixed;
+  }
+
+  .pu-composer[data-housing="folded"] .pu-composer__count {
+    display: block;
+  }
+
+  .pu-composer[data-housing="folded"] .pu-composer__open {
+    display: inline-grid;
+  }
+
+  /* ----------------------------------------------------------------------------------- the list under a slash */
+
+  /* Add's own menu, over the field: as wide as it, and no taller than 62% of the window; then it scrolls. */
+  .pu-slashlist {
+    width: var(--pu-composer-menu);
+    max-height: min(var(--pu-composer-menu-most), 62vh);
+  }
+
+  /* ----------------------------------------------------------------------------------------- contrast themes */
+
+  @media (forced-colors: active) {
+    .pu-composer__box,
+    .pu-composer__line,
+    .pu-composer__chip {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-composer__box:has(> .pu-composer__input:focus) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-composer__input:is(:focus, :focus-visible) {
+      outline: none;
+    }
+
+    .pu-composer[data-over] > .pu-composer__box {
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-composer__send,
+    .pu-composer__send:hover {
+      forced-color-adjust: none;
+      background: ButtonText;
+      color: ButtonFace;
+    }
+
+    .pu-composer__send[data-off] {
+      background: ButtonFace;
+      box-shadow: inset 0 0 0 1px GrayText;
+      color: GrayText;
+    }
+  }
+}

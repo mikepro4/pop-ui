@@ -21,7 +21,7 @@ import { isRtl } from './float.ts';
 import { focusables, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
-import { isItem, isOff, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
+import { isItem, isOff, moreId, saysMore, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { CLOSE_MS, Sheet, SheetSteerContext, useSheetStack, type SheetSteer } from './sheet.ts';
 
@@ -227,7 +227,7 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
         'aria-checked': entry.checked === undefined ? undefined : entry.checked,
         'aria-haspopup': entry.items ? 'menu' : undefined,
         'aria-disabled': off || undefined,
-        'aria-describedby': reasonId,
+        ...saysMore(entry, `${baseId}-${index}`, reasonId),
         'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform, entry.otherKeys) : undefined,
         'data-danger': entry.danger || undefined,
         'data-active': active === index || undefined,
@@ -243,12 +243,13 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
       icons ? createElement('span', { className: 'pu-sheetmenu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
       // A reason stands whole under the word, on as many lines as it needs (a finger cannot rest on a line to read
       // what is cut), and is the line's description. The word stays on one line.
-      reason !== undefined
+      reason !== undefined || entry.more !== undefined
         ? createElement(
             'span',
             { className: 'pu-sheetmenu__text' },
             createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
-            createElement('span', { id: reasonId, className: 'pu-sheetmenu__why' }, reason),
+            entry.more !== undefined ? createElement('span', { id: moreId(`${baseId}-${index}`), className: 'pu-sheetmenu__more' }, entry.more) : null,
+            reason !== undefined ? createElement('span', { id: reasonId, className: 'pu-sheetmenu__why' }, reason) : null,
           )
         : createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
       // Keys are a keyboard's: none on a phone. A value stands at the end.

@@ -272,6 +272,7 @@
     display: var(--pu-touch-only);
     width: 6px;
     border-radius: 3px;
+    corner-shape: round;
     opacity: 1;
   }
 

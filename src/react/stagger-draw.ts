@@ -7,7 +7,8 @@
 // spring its felt length) and gets the strength (a spring the bounce) that takes it there, found by halving; with none
 // left it is a straight line, and goes on to the other side. That line of strengths is read once, as the hand takes
 // hold, so a frame of the drag costs a few reads. Where nothing reaches the hand, the pace stays at the nearest it can
-// be, and where all of it lies the other way, at what it was.
+// be, and where all of it lies the other way, at what it was. A bend starts from the feel nearest the pace, which is
+// found to about a thousandth: so a piece may drift that much against the hand before it goes with it, and still goes.
 //
 // A hold, steps and a curve of several pieces (a bounce) have no one strength: a bar of theirs is met by a plain curve,
 // so their first move changes the pace whole. So does the first move of some bars of a spring of half a bounce or more,
@@ -91,7 +92,8 @@ const GIVES = 0.02;
 const STRAIGHT = 0.02;
 const READS = 64;
 const HALVINGS = 14;
-/** How near a start comes to where it was sent for the pace to have reached it, as a share of the spread. */
+/** Two starts this near one another are one to the eye, as a share of the spread: a pace that brings a piece so near to
+ *  where it was sent has reached it, and one that takes it back by no more has not turned back. */
 const REACHED = 0.002;
 /** How much strength a curve's own shape takes to fade into its feel's: read that far past the ends of the strengths, so
  *  the least of them is a straight line however near it the pace began. */
@@ -102,6 +104,11 @@ const LINE = bendStart(readerOf(), 'linear') as Extract<BendStart, { kind: 'curv
 const FARTHER = 0.1;
 /** A straight pace that starts the piece this near the farthest its own balance does is the end of its reach. */
 const LEVEL = 0.01;
+/** A pace that starts no piece farther than this from where a straight one does is as good as straight: a piece that its
+ *  own balance hardly takes along goes through the straight line, to the other side. */
+const NEAR = 0.04;
+/** Where a pace is held against the straight one. */
+const PLACES = Array.from({ length: 19 }, (_, i) => (i + 1) / 20);
 
 type Read = { n: number; v: number };
 /** What a hand on a piece gives: the pace that starts it `to` of the way through the spread, or as near as it can. */
@@ -127,6 +134,8 @@ function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | nul
   const heights = reads.map((r) => r.v);
   if (Math.max(...heights) - Math.min(...heights) < GIVES) return () => pace;
 
+  const nearLine = past !== null && PLACES.every((p) => Math.abs(read(pace, p) - p) <= NEAR);
+
   /** The way for a piece that goes later (1) or earlier (-1): its reads from the pace's own to the farthest of them, and
    *  what goes on from there. */
   const wayOf = (sign: 1 | -1): { way: readonly Read[]; on: Pull } => {
@@ -135,16 +144,28 @@ function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | nul
       const way = [own, ...rest];
       // Past a place where it turns back only for a good deal more: there the pace has to leap.
       let end = 0;
-      for (let i = 1; i < way.length; i++) if (by(way[i]!) > by(way[end]!) + (end === i - 1 ? 0 : FARTHER)) end = i;
+      let back = false;
+      for (let i = 1; i < way.length; i++) {
+        const more = by(way[i]!) - by(way[end]!);
+        if (more > (back ? FARTHER : 0)) [end, back] = [i, false];
+        else if (more < -REACHED) back = true;
+      }
+      // One that takes the piece no farther than that is no way.
+      if (by(way[end]!) < REACHED) end = 0;
       const last = way.length - 1;
       const straight = past !== null && way[last]!.n <= 0 && by(way[last]!) > Math.max(GIVES, by(way[end]!) - LEVEL);
       const held = at(way[end]!.n);
+      const far = straight ? 1 : by(way[end]!);
       return {
+        whole: way,
         way: straight ? way : way.slice(0, end + 1),
         on: straight ? past : () => held,
-        goes: (straight ? 1 : by(way[end]!)) + (last > 0 && by(way[1]!) > 0 ? FARTHER : 0),
+        far,
+        goes: far > 0 && by(way[1]!) > 0 ? far + FARTHER : far,
       };
     });
+    const far = Math.max(down!.far, up!.far);
+    if (nearLine && far < FARTHER && (read(past!(sign > 0 ? 1 : 0), share) - own.v) * sign > far + FARTHER) return { way: down!.whole, on: past! };
     return down!.goes > up!.goes ? down! : up!;
   };
   const ways = { later: wayOf(1), earlier: wayOf(-1) };

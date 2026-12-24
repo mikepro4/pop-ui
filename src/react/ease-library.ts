@@ -17,6 +17,7 @@ import {
   type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type Ref,
@@ -26,6 +27,7 @@ import { toCSS } from '../time/css.ts';
 import { EASE_GROUPS, PRESETS } from '../time/presets.ts';
 import type { Ease, EaseGroup, EasePreset } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { lessMotion } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
@@ -34,6 +36,7 @@ import { finds, easeTitle, easeFigures, presetName } from './ease-words.ts';
 import { StarFilledIcon, StarIcon } from '../icons/icons.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
@@ -251,7 +254,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     else if (tiles && event.key === 'ArrowRight') go(at + 1);
     else if (tiles && event.key === 'ArrowLeft') go(at - 1);
     else if ((event.key === 'Home' || event.key === 'End') && (query === '' || event.target !== find.current)) go(event.key === 'Home' ? 0 : flat.length - 1);
-    else if (event.key === 'Enter' && activeItem) {
+    // (With ⌘ or ⌃ held it comes from a button of the library's too, and is a command's.)
+    else if (event.key === 'Enter' && activeItem && !(event.target as Element).closest('button')) {
       event.preventDefault();
       keep(activeItem);
     } else if (event.key === 'Escape' && (previewing.current || active)) {
@@ -284,6 +288,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     }
     return lines;
   };
+  const ofItem = (target: Element): boolean => target.closest('[data-pu-item]') !== null;
   const { handlers: hold } = useLongPress(
     (at) => {
       const el = at.target.closest<HTMLElement>('[data-pu-item]');
@@ -291,7 +296,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       if (item) openMenu(item, el, placeOf(at));
     },
     // An easing's menu is all it has: a hold on its head, its shelves or a group's title is let go by.
-    { accept: (at) => at.target.closest('[data-pu-item]') !== null },
+    { accept: (at) => ofItem(at.target) },
   );
 
   // ------------------------------------------------------------------------------------------ naming
@@ -403,7 +408,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       { ref: body, className: 'pu-easelibrary__body', onPointerLeave: () => layout !== 'sheet' && setActive(null) },
       h('div', { id: `${id}-list`, role: 'listbox', 'aria-label': label, className: 'pu-easelibrary__list', ...(loading && shelf === 'yours' ? { 'aria-busy': true } : {}) }, content),
       shelf === 'yours' && props.onSave && value !== undefined && !naming
-        ? h('button', { type: 'button', className: 'pu-easelibrary__keep-as', onClick: () => startNaming({ what: 'keep' }) }, words.keepAs)
+        ? h('button', { type: 'button', className: 'pu-easelibrary__keep-as', ...pressKeys, onClick: () => startNaming({ what: 'keep' }) }, words.keepAs)
         : null,
       naming
         ? h('input', {
@@ -460,6 +465,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           key: s,
           type: 'button',
           className: 'pu-easelibrary__shelf',
+          ...pressKeys,
           'aria-pressed': shelf === s,
           onClick: () => {
             setShelf(s);
@@ -511,6 +517,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
               {
                 type: 'button',
                 className: 'pu-easelibrary__pick',
+                ...pressKeys,
                 'aria-label': n,
                 'aria-pressed': value === ease,
                 'data-chosen': value === ease ? '' : undefined,
@@ -532,7 +539,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           },
           // Under a finger the field would raise the keyboard over the list: it is one tap away.
           initialFocus: touch ? 'first' : { get current() { return root.current?.ownerDocument.querySelector<HTMLElement>(`[data-pu-library-of="${id}"] .pu-easelibrary__find`) ?? null; } },
-          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all' }, words.allEasings(presets.length)),
+          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all', ...pressKeys }, words.allEasings(presets.length)),
           children: h('div', { 'data-pu-library-of': id }, h(EaseLibrary, { ...withoutRef(props), layout: 'dock' })),
         }),
       ),
@@ -556,6 +563,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                   key: g,
                   type: 'button',
                   className: 'pu-easelibrary__chip',
+                  ...pressKeys,
                   'aria-pressed': group === g,
                   onClick: () => {
                     setShelf('all');
@@ -572,6 +580,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             {
               type: 'button',
               className: 'pu-easelibrary__keep',
+              ...pressKeys,
               disabled: shown === null,
               onClick: () => {
                 const item = flat.find((x) => x.id === shown);
@@ -592,6 +601,12 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         // Only its own: what its menu or its strip's popover (drawn elsewhere) hears is not the library's.
         ...ownEvents({
           ...hold,
+          // So is a right click; one in a field of its own is the field's.
+          onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
+            const at = event.target as Element;
+            if (ofItem(at)) hold.onContextMenu(event);
+            else if (!typedFieldAt(at)) neverTheBrowsers(event);
+          },
           onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
             hold.onPointerLeave(event);
             rootProps.onPointerLeave(event);

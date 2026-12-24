@@ -6,12 +6,7 @@
 //
 // What a drop is: a file from the device. A piece of a page (a picture, a link, words) carried over the field is not
 // one: nothing shows, and let go on it nothing happens. A file of another kind is refused in words and changes nothing.
-//
-// Nothing that is let go on the field is opened by the browser, nor a file that has been over it and is let go beside
-// it, whatever it lands on (a number, a switch, a text), but on a file input, which takes it, or a text edited in
-// place, whose editor may. Every other drop is the page's own. For all of this the field is the last to hear a drop:
-// what a zone of the application's own takes, on its way or over the whole page, is left to it. What the field itself
-// takes is prevented and not stopped: such a zone hears it after the field, and looks at `defaultPrevented`.
+// What becomes of a drop on it, beside it and in a zone of the application's own is carried-files.ts.
 import {
   createElement as h,
   Fragment,
@@ -20,7 +15,6 @@ import {
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
-  type DragEvent as ReactDragEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -29,6 +23,7 @@ import {
 import { ImageIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
+import { useCarried } from './carried-files.ts';
 import { useStanding } from './choice.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { IconButton } from './icon-button.ts';
@@ -111,31 +106,6 @@ export function kindsAsked(accept?: string): string {
   if (words.some((word) => word === 'image/*' || word.startsWith('*'))) return '';
   const names = words.map((word) => (word.startsWith('.') ? word.slice(1) : word.endsWith('/*') ? word.slice(0, -2) : (word.split('/')[1] ?? word).split('+')[0]!));
   return [...new Set(names.map((name) => name.toUpperCase()))].join(', ');
-}
-
-/** What is carried is a file of the device's: a picture dragged out of a page names files too, but comes with markup. */
-function carriesFile(data: DataTransfer | null): boolean {
-  const types = Array.from(data?.types ?? []);
-  return types.includes('Files') && !types.includes('text/html');
-}
-
-/** Whether a file let go at `at` may be taken there: by a file input, or by the editor of a text edited in place, which
- *  hears of no drop where the drag over it is refused. */
-function takesFiles(at: Node | null): boolean {
-  const el = at && 'closest' in at ? (at as Element) : at?.parentElement;
-  const near = el?.closest('input[type="file"], [contenteditable]');
-  return Boolean(near && near.getAttribute('contenteditable') !== 'false');
-}
-
-/** The files of a drop or a paste, folders left out. */
-function filesOf(data: DataTransfer | null): File[] {
-  const files = Array.from(data?.files ?? []);
-  const folders = new Set(
-    Array.from(data?.items ?? [])
-      .filter((item) => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)
-      .map((item) => item.getAsFile()?.name),
-  );
-  return files.filter((file) => !folders.has(file.name));
 }
 
 // ----------------------------------------------------------------------------------------------------- the field
@@ -229,82 +199,8 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
   });
 
   // ------------------------------------------------------------------------------------------------ a file held over
-  const [over, setOver] = useState(false);
-  /** While something that has been carried over the field is still about: takes the listeners off. */
-  const watching = useRef<(() => void) | null>(null);
-  /** It is a file, which the field has asked for: let go beside the field, it is not opened either. */
-  const invited = useRef(false);
-  const watch = (): void => {
-    const view = doc()?.defaultView;
-    if (!view || watching.current) return;
-    const inside = (event: DragEvent): boolean => Boolean(root.current?.contains(event.target as Node | null));
-    // Heard last, at the window: what anything on the way has taken is prevented by then, and is left to it. The
-    // browser would open the rest, a file, a picture or a link of another page, in place of this one or in a tab.
-    // Many a zone of an application's begins to listen only once a drag is in the page, which may be after this: so
-    // these two are put last again as each event goes in.
-    const last = (): void => {
-      view.removeEventListener('dragover', untaken);
-      view.addEventListener('dragover', untaken);
-      view.removeEventListener('drop', drop);
-      view.addEventListener('drop', drop);
-    };
-    const along = (event: DragEvent): void => {
-      last();
-      if (!inside(event)) setOver(false);
-    };
-    const untaken = (event: DragEvent): void => {
-      const data = event.dataTransfer;
-      if (event.defaultPrevented || !data) return;
-      if (!inside(event) && !(invited.current && !takesFiles(event.target as Node | null))) return;
-      event.preventDefault();
-      data.dropEffect = 'none';
-    };
-    const drop = (event: DragEvent): void => {
-      untaken(event);
-      done();
-    };
-    // Nothing is told when it is let go outside the window or by Esc; the pointer moves again only after it.
-    const done = (): void => {
-      setOver(false);
-      invited.current = false;
-      watching.current?.();
-      watching.current = null;
-    };
-    view.addEventListener('dragover', along, true);
-    view.addEventListener('drop', last, true);
-    view.addEventListener('pointermove', done, true);
-    last();
-    watching.current = () => {
-      view.removeEventListener('dragover', along, true);
-      view.removeEventListener('drop', last, true);
-      view.removeEventListener('pointermove', done, true);
-      view.removeEventListener('dragover', untaken);
-      view.removeEventListener('drop', drop);
-    };
-  };
-  useEffect(() => () => watching.current?.(), []);
-
-  const carried = (event: ReactDragEvent<HTMLElement>): void => {
-    watch();
-    if (!carriesFile(event.dataTransfer)) return;
-    invited.current = true;
-    // Prevented when it takes none, too: the browser would open the file in place of the page.
-    event.preventDefault();
-    event.dataTransfer.dropEffect = closed() ? 'none' : 'copy';
-    setOver(!closed());
-  };
+  const { over, handlers: carried } = useCarried(root, { takes: () => !closed(), onFiles: take });
   const handlers = ownEvents({
-    onDragEnter: carried,
-    onDragOver: carried,
-    onDragLeave: (event: ReactDragEvent<HTMLElement>) => {
-      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOver(false);
-    },
-    onDrop: (event: ReactDragEvent<HTMLElement>) => {
-      if (!carriesFile(event.dataTransfer)) return;
-      event.preventDefault();
-      setOver(false);
-      take(filesOf(event.dataTransfer));
-    },
     onPaste: (event: ReactClipboardEvent<HTMLElement>) => {
       const files = Array.from(event.clipboardData?.files ?? []);
       // Words on the clipboard are not the field's.
@@ -424,6 +320,7 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
         'data-disabled': off || undefined,
         ...owned.attributes,
         ...ownEvents(owned.handlers),
+        ...carried,
         ...handlers,
         ...ownEvents({ onKeyDown }),
       },

@@ -1,0 +1,817 @@
+/*
+ * Chat: one box (.pu-chat__frame) with a head, what is said, and what is typed, in a root that says where it is.
+ *
+ *   docked     a column of the page, ruled off by an even line. Its inner edge is pulled
+ *   floating   a window over the page, in the container it stands in: --pu-chat-inset, -w and -h are written on the root
+ *              by chat-window.ts. Its head moves it, its edges and corners size it
+ *   large      the same window in the middle, as tall as there is room; the words and the field keep to a column
+ *   folded     the field alone, and over it the last answer (or the work that goes on) in one line, in a corner. The
+ *              head and the talk are still there, out of sight, as large as they were
+ *   a button   (data-fold="button") folded to the round button in the corner: the field is out of sight too
+ *   on its way data-moving on the root: the frame goes from where it was seen to its new place. Its talk has the size it
+ *              is going to have from the first moment, so its lines break anew once. Into the button it goes empty, and its
+ *              corners become the circle's
+ *   an edge    hover and drag show the line of the accent; focus the same line, a little finer; a tag says the size
+ *   a sheet    (data-form="sheet") under a finger: the sheet is the box, and its lowest height is folded
+ *
+ * Its measures that change with density are in scopes.css; its places, sizes and time in tokens.css.
+ */
+
+@layer pop-ui.components {
+  /* Written on the root while a person moves or sizes the window, and read there alone. Handed down to every line of a
+     long talk, each write would have the browser look at all of them again. */
+  @property --pu-chat-inset {
+    syntax: "*";
+    inherits: false;
+  }
+
+  @property --pu-chat-w {
+    syntax: "*";
+    inherits: false;
+  }
+
+  @property --pu-chat-h {
+    syntax: "*";
+    inherits: false;
+  }
+
+  .pu-chat {
+    --pu-chat-w: var(--pu-chat-dock);
+    position: relative;
+    display: var(--pu-chat-window);
+    flex: none;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: var(--pu-chat-w);
+    max-width: 100%;
+    height: 100%;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / calc(var(--pu-type) + 4px) var(--pu-font-sans);
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* These are where it stands before it has been measured, and on a server: in the corner at the end of the foot. */
+  .pu-chat[data-form="window"]:is([data-housing="floating"], [data-housing="folded"]) {
+    --pu-chat-in: var(--pu-chat-margin);
+    --pu-chat-inset: auto var(--pu-chat-in) var(--pu-chat-in) auto;
+    --pu-chat-w: min(var(--pu-chat-float-w), 100% - 2 * var(--pu-chat-margin));
+    --pu-chat-h: min(var(--pu-chat-float-h), 85%, 100% - 2 * var(--pu-chat-margin));
+    position: absolute;
+    z-index: var(--pu-z-sticky);
+    inset: var(--pu-chat-inset);
+    width: var(--pu-chat-w);
+    height: var(--pu-chat-h);
+  }
+
+  .pu-chat[data-form="window"]:is([data-housing="floating"], [data-housing="folded"]):dir(rtl) {
+    --pu-chat-inset: auto auto var(--pu-chat-in) var(--pu-chat-in);
+  }
+
+  .pu-chat[data-in-window]:is([data-housing="floating"], [data-housing="folded"]) {
+    position: fixed;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the frame */
+
+  .pu-chat__frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    /* Under way it is shorter than what is in it: the field stays at its foot. */
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+    /* What stands in it may ask how large it is: the window's size is not the page's. */
+    container: pu-chat / size;
+    transition:
+      border-radius var(--pu-chat-move) var(--pu-ease-out),
+      box-shadow var(--pu-chat-move) var(--pu-ease-out);
+  }
+
+  .pu-chat:is([data-housing="floating"], [data-housing="folded"]) > .pu-chat__frame {
+    box-shadow: var(--pu-chat-shadow);
+  }
+
+  .pu-chat__head {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    height: var(--pu-chat-head);
+    padding-inline: 6px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-chat__head::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--pu-hairline);
+    background: var(--pu-line);
+  }
+
+  /* A window is moved by what is empty in its head, under the arrow: the hand is for the view. */
+  .pu-chat__head[data-moves] {
+    touch-action: none;
+  }
+
+  .pu-chat__title {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    height: var(--pu-control-md);
+    margin: 0;
+    padding: 0;
+    padding-inline: 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    color: inherit;
+    font: var(--pu-font-title);
+    text-align: start;
+    cursor: inherit;
+  }
+
+  .pu-chat__title[data-list] {
+    padding-inline-end: 6px;
+    cursor: var(--pu-cursor-arrow);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chat__title[data-list]:is(:hover, [data-state="open"]) {
+    background: var(--pu-fill-2);
+  }
+
+  .pu-chat__title[data-list]:active {
+    background: var(--pu-press);
+  }
+
+  .pu-chat__name {
+    min-width: 0;
+    overflow: hidden;
+    /* Room for what hangs below the line. */
+    padding-block: 2px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-chat__more {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-chat__more > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .pu-chat__actions {
+    display: flex;
+    flex: none;
+    gap: var(--pu-tool-gap);
+    align-items: center;
+    margin-inline-start: auto;
+    padding-inline-start: 6px;
+  }
+
+  /* However long the title, there is something to take hold of. */
+  .pu-chat__head[data-moves] > .pu-chat__actions {
+    padding-inline-start: 24px;
+  }
+
+  .pu-chat__divider {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin-inline: calc(6px - var(--pu-tool-gap));
+    background: var(--pu-line-strong);
+  }
+
+  /* What the list of chats is as wide as, and stands under. */
+  .pu-chat__under {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 8px;
+    height: 0;
+    pointer-events: none;
+  }
+
+  .pu-chat__body {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .pu-chat__room {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden auto;
+  }
+
+  .pu-chat__room > .pu-stepscard {
+    margin: 12px;
+  }
+
+  .pu-chat__foot {
+    display: grid;
+    flex: none;
+    gap: 6px;
+    align-self: center;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 8px 8px;
+  }
+
+  /* As wide as it can be read, in the middle. */
+  .pu-chat[data-large] .pu-chat__room {
+    --pu-talk-pad: 14px max(12px, (100% - var(--pu-chat-measure)) / 2) 12px;
+  }
+
+  .pu-chat[data-large] .pu-chat__foot {
+    padding-inline: max(8px, (100% - var(--pu-chat-measure)) / 2);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- on its way */
+
+  .pu-chat[data-moving="size"] .pu-chat__room {
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .pu-chat__head,
+  .pu-chat__room,
+  .pu-chat__foot {
+    transition: opacity var(--pu-duration-open) var(--pu-ease-colour);
+  }
+
+  .pu-chat[data-housing="folded"] :is(.pu-chat__head, .pu-chat__room),
+  .pu-chat[data-fold="button"] .pu-chat__foot {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--pu-duration-fast) var(--pu-ease-colour),
+      visibility 0s var(--pu-duration-fast);
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- folded */
+
+  .pu-chat[data-form="window"][data-housing="folded"] {
+    --pu-chat-w: min(var(--pu-chat-dock), 100% - 2 * var(--pu-chat-margin));
+    gap: var(--pu-chat-gap);
+    height: auto;
+  }
+
+  /* In a corner at the top the line is under the field, which so stands where the window's edge was. */
+  .pu-chat[data-corner~="top"][data-housing="folded"] {
+    flex-direction: column-reverse;
+  }
+
+  .pu-chat[data-form="window"][data-fold="field"] > .pu-chat__frame {
+    transition: none;
+  }
+
+  .pu-chat[data-form="window"][data-fold="field"]:not([data-moving]) > .pu-chat__frame {
+    position: relative;
+    height: auto;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    container-type: inline-size;
+  }
+
+  .pu-chat[data-fold="field"]:not([data-moving]) .pu-chat__head {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  /* As large as it was when the chat was open (written on it), or, never having been, as large as it would be. */
+  .pu-chat[data-form="window"][data-housing="folded"] .pu-chat__room {
+    width: var(--pu-chat-float-w);
+    height: calc(var(--pu-chat-float-h) - 140px);
+  }
+
+  .pu-chat[data-fold="field"] .pu-chat__foot {
+    padding: 0;
+  }
+
+  .pu-chat[data-fold="field"] .pu-chat__foot > :not(.pu-composer, :has(.pu-composer)) {
+    display: none;
+  }
+
+  .pu-chat__line {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    align-self: flex-start;
+    box-sizing: border-box;
+    max-width: 100%;
+    height: var(--pu-chat-line);
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--pu-radius-xl);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-2);
+    font: inherit;
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    animation: pu-chat-line var(--pu-duration-open) var(--pu-ease-colour);
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chat[data-corner~="right"] > .pu-chat__line {
+    margin-left: auto;
+  }
+
+  .pu-chat[data-corner~="left"] > .pu-chat__line {
+    margin-right: auto;
+  }
+
+  .pu-chat__line:is(:hover, :focus-visible) {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-chat__line:focus-visible {
+    box-shadow: var(--pu-focus-ring), var(--pu-shadow-float);
+  }
+
+  /* The work that goes on: a small ring, one size in every density. */
+  .pu-chat__line > .pu-spinner {
+    flex: none;
+    width: 10px;
+    height: 10px;
+  }
+
+  @keyframes pu-chat-line {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .pu-chat__said {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-chat__seconds {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ----------------------------------------------------------------------------------------- folded to a button */
+
+  /* The root is as large as the button. The frame lies in it unseen, and is seen while it goes into it and comes out. */
+  .pu-chat[data-form="window"][data-fold="button"] {
+    --pu-chat-in: calc(2 * var(--pu-chat-margin));
+    width: auto;
+  }
+
+  .pu-chat[data-form="window"][data-fold="button"] > .pu-chat__frame {
+    border-radius: calc(var(--pu-chatbutton-size) / 2);
+    corner-shape: round;
+    box-shadow: var(--pu-chatbutton-shadow);
+  }
+
+  .pu-chat[data-form="window"][data-fold="button"]:not([data-moving]) > .pu-chat__frame {
+    visibility: hidden;
+  }
+
+  /* As wide as it was when the chat was open (written on it), or as it would be. */
+  .pu-chat[data-form="window"][data-fold="button"] .pu-chat__foot {
+    width: var(--pu-chat-float-w);
+  }
+
+  .pu-chat > .pu-chatbutton {
+    z-index: var(--pu-z-raised);
+    animation: pu-chat-line var(--pu-duration-open) var(--pu-ease-colour);
+  }
+
+  /* ----------------------------------------------------------------------------------------------------- edges */
+
+  /* Half in the window and half out of it, short of the corners, which are the corners' own. */
+  .pu-chat__edge {
+    --pu-chat-edge-out: calc(var(--pu-chat-edge) / -2);
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    box-sizing: border-box;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-chat__edge::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - var(--pu-chat-edge-line) / 2);
+    border-radius: calc(var(--pu-chat-edge-line) / 2);
+    background-color: var(--pu-accent);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-chat__edge:is(:hover, [data-dragging], :focus-visible)::before {
+    opacity: 1;
+  }
+
+  /* While one of them is in the hand no other lights up under the pointer. */
+  .pu-chat[data-dragging] > .pu-chat__edge:not([data-dragging])::before {
+    opacity: 0;
+  }
+
+  .pu-chat__edge:focus-visible {
+    --pu-chat-edge-line: 1.5px;
+    box-shadow: none;
+  }
+
+  .pu-chat__edge:is([data-edge="e"], [data-edge="w"], [data-edge="dock"]) {
+    top: var(--pu-chat-edge-in);
+    bottom: var(--pu-chat-edge-in);
+    width: var(--pu-chat-edge);
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-chat__edge:is([data-edge="e"], [data-edge="w"], [data-edge="dock"])::before {
+    top: 0;
+    bottom: 0;
+  }
+
+  .pu-chat__edge:is([data-edge="n"], [data-edge="s"], [data-edge="field"]) {
+    right: var(--pu-chat-edge-in);
+    left: var(--pu-chat-edge-in);
+    height: var(--pu-chat-edge);
+    cursor: var(--pu-cursor-resize-ns);
+  }
+
+  .pu-chat__edge:is([data-edge="n"], [data-edge="s"], [data-edge="field"])::before {
+    right: 0;
+    left: 0;
+  }
+
+  .pu-chat__edge[data-edge="e"] {
+    right: var(--pu-chat-edge-out);
+  }
+
+  .pu-chat__edge[data-edge="w"] {
+    left: var(--pu-chat-edge-out);
+  }
+
+  .pu-chat__edge:is([data-edge="n"], [data-edge="field"]) {
+    top: var(--pu-chat-edge-out);
+  }
+
+  /* Between what is said and what is typed: there it is one of the lines that rooms are divided by. It is laid inside the
+     box, over the box's own line and over the ring of a field that has the keyboard. */
+  .pu-chat__edge[data-edge="field"] {
+    cursor: var(--pu-cursor-edge-row);
+  }
+
+  .pu-chat__edge[data-edge="field"]::before {
+    top: 50%;
+    bottom: calc(50% - var(--pu-chat-edge-line));
+  }
+
+  .pu-chat__edge[data-edge="s"] {
+    bottom: var(--pu-chat-edge-out);
+  }
+
+  /* The docked column's, in the middle of the gap beside it. */
+  .pu-chat__edge[data-edge="dock"] {
+    inset-inline-start: calc((var(--pu-gap) + var(--pu-chat-edge)) / -2);
+    cursor: var(--pu-cursor-edge-col);
+  }
+
+  .pu-chat[data-side="start"] > .pu-chat__edge[data-edge="dock"] {
+    inset-inline: auto calc((var(--pu-gap) + var(--pu-chat-edge)) / -2);
+  }
+
+  /* A corner's line goes round it with the frame. */
+  .pu-chat__edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="se"], [data-edge="sw"]) {
+    width: var(--pu-chat-corner);
+    height: var(--pu-chat-corner);
+  }
+
+  .pu-chat__edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="se"], [data-edge="sw"])::before {
+    box-sizing: border-box;
+    inset: auto;
+    width: calc(var(--pu-chat-corner) / 2 + var(--pu-radius-asset));
+    height: calc(var(--pu-chat-corner) / 2 + var(--pu-radius-asset));
+    border: 0 solid var(--pu-accent);
+    corner-shape: var(--pu-corner-shape);
+    background: none;
+    pointer-events: none;
+  }
+
+  .pu-chat__edge:is([data-edge="nw"], [data-edge="ne"]) {
+    top: calc(var(--pu-chat-corner) / -2);
+  }
+
+  .pu-chat__edge:is([data-edge="sw"], [data-edge="se"]) {
+    bottom: calc(var(--pu-chat-corner) / -2);
+  }
+
+  .pu-chat__edge:is([data-edge="nw"], [data-edge="sw"]) {
+    left: calc(var(--pu-chat-corner) / -2);
+  }
+
+  .pu-chat__edge:is([data-edge="ne"], [data-edge="se"]) {
+    right: calc(var(--pu-chat-corner) / -2);
+  }
+
+  .pu-chat__edge:is([data-edge="nw"], [data-edge="se"]) {
+    cursor: var(--pu-cursor-resize-nwse);
+  }
+
+  .pu-chat__edge:is([data-edge="ne"], [data-edge="sw"]) {
+    cursor: var(--pu-cursor-resize-nesw);
+  }
+
+  .pu-chat__edge[data-edge="nw"]::before {
+    top: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    left: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    border-width: var(--pu-chat-edge-line) 0 0 var(--pu-chat-edge-line);
+    border-radius: var(--pu-radius-asset) 0 0;
+  }
+
+  .pu-chat__edge[data-edge="ne"]::before {
+    top: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    right: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    border-width: var(--pu-chat-edge-line) var(--pu-chat-edge-line) 0 0;
+    border-radius: 0 var(--pu-radius-asset) 0 0;
+  }
+
+  .pu-chat__edge[data-edge="sw"]::before {
+    bottom: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    left: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    border-width: 0 0 var(--pu-chat-edge-line) var(--pu-chat-edge-line);
+    border-radius: 0 0 0 var(--pu-radius-asset);
+  }
+
+  .pu-chat__edge[data-edge="se"]::before {
+    right: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    bottom: calc(var(--pu-chat-corner) / 2 - var(--pu-chat-edge-line) / 2);
+    border-width: 0 var(--pu-chat-edge-line) var(--pu-chat-edge-line) 0;
+    border-radius: 0 0 var(--pu-radius-asset);
+  }
+
+  /* The size, inside the window beside what is pulled; the docked column's, over the page beside it. */
+  .pu-chat__tag {
+    position: absolute;
+    display: none;
+    padding: 2px 6px;
+    /* More than half as tall as it is, so its ends are half circles whatever it says. */
+    border-radius: var(--pu-radius-asset);
+    corner-shape: round;
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .pu-chat__edge[data-dragging] > .pu-chat__tag:not(:empty) {
+    display: block;
+  }
+
+  .pu-chat__edge:is([data-edge="e"], [data-edge="w"], [data-edge="dock"]) > .pu-chat__tag {
+    top: 50%;
+    translate: 0 -50%;
+  }
+
+  .pu-chat__edge:is([data-edge="n"], [data-edge="s"]) > .pu-chat__tag {
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .pu-chat__edge[data-edge$="e"] > .pu-chat__tag {
+    right: calc(100% + 6px);
+  }
+
+  .pu-chat__edge[data-edge$="w"] > .pu-chat__tag {
+    left: calc(100% + 6px);
+  }
+
+  .pu-chat__edge[data-edge^="n"] > .pu-chat__tag {
+    top: calc(100% + 6px);
+  }
+
+  .pu-chat__edge[data-edge^="s"] > .pu-chat__tag {
+    bottom: calc(100% + 6px);
+  }
+
+  .pu-chat__edge[data-edge="dock"] > .pu-chat__tag {
+    inset-inline-end: calc(100% + 6px);
+  }
+
+  .pu-chat[data-side="start"] > .pu-chat__edge[data-edge="dock"] > .pu-chat__tag {
+    inset-inline: calc(100% + 6px) auto;
+  }
+
+  /* ------------------------------------------------------------------------------------------ the list of chats */
+
+  /* Under the head and 8 px in from the window's sides, in a surface that has no room of its own round it. */
+  .pu-popover:has(> .pu-popover__body > .pu-chat__list) {
+    max-width: none;
+    padding: 0;
+  }
+
+  .pu-popover__body:has(> .pu-chat__list) {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .pu-chat__list {
+    /* The window's width less its sides, and its height: written as it opens. */
+    --pu-chat-list-w: calc(100vw - 16px);
+    --pu-chat-list-h: 100vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--pu-chat-list-most), var(--pu-chat-list-w));
+    max-height: calc(0.7 * var(--pu-chat-list-h));
+    overflow: hidden auto;
+  }
+
+  /* (In a sheet it is the sheet's body that scrolls.) */
+  .pu-popover-sheet > .pu-chat__list {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* --------------------------------------------------------------------------------------------- under a finger */
+
+  .pu-chat-sheet > .pu-sheet__body {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .pu-chat-sheet > .pu-sheet__body > .pu-sheet__inner {
+    height: 100%;
+  }
+
+  /* Its head is held for its menu: a finger held there selects nothing. What is said is as it is anywhere. */
+  .pu-chat[data-form="sheet"] {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-chat[data-form="sheet"] .pu-chat__room {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  .pu-chat[data-form="sheet"] > .pu-chat__frame {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The home strip is the field's to keep clear of, where no keyboard covers it. A panel at the side ends over it. */
+  .pu-chat[data-form="sheet"] .pu-chat__foot {
+    padding: 0 8px calc(8px + max(0px, var(--pu-safe-bottom) - var(--pu-keyboard)));
+  }
+
+  .pu-chat-sheet[data-side] .pu-chat__foot {
+    padding-bottom: 8px;
+  }
+
+  .pu-chat[data-form="sheet"] .pu-talk__log {
+    touch-action: pan-y;
+  }
+
+  .pu-chat[data-form="sheet"][data-fold="field"] {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .pu-chat[data-form="sheet"][data-fold="field"] > .pu-chat__frame {
+    flex: none;
+    overflow: visible;
+    container-type: inline-size;
+  }
+
+  .pu-chat[data-form="sheet"][data-fold="field"] .pu-chat__foot {
+    padding-inline: 0;
+  }
+
+  /* Its talk is as wide as it is when the sheet is open, so that it is where it was. */
+  .pu-chat[data-form="sheet"][data-fold="field"] .pu-chat__room {
+    left: -8px;
+    width: calc(100% + 16px);
+  }
+
+  .pu-chat[data-form="sheet"] > .pu-chat__line {
+    align-self: stretch;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Folded, the field is a well of the sheet's as it is when that is open: nothing floats over a sheet. */
+  .pu-chat[data-form="sheet"] .pu-composer[data-housing="folded"] > .pu-composer__box {
+    background: var(--pu-well);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .pu-chat[data-form="sheet"] .pu-composer[data-housing="folded"] > .pu-composer__box:has(> .pu-composer__input:focus) {
+    background: var(--pu-well-hover);
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  /* Folded to a button there is no height of the sheet, and nothing of it to be seen or reached. The button stands by
+     the screen, clear of its edges and of whatever is highest at its foot. (A sheet that rose would carry it along.) */
+  .pu-chat-sheet:has(.pu-chat[data-fold="button"]) {
+    visibility: hidden;
+    transition:
+      height var(--pu-duration-sheet) var(--pu-ease-out),
+      visibility 0s var(--pu-duration-sheet);
+    animation-duration: 0s;
+  }
+
+  .pu-chat[data-form="sheet"] > .pu-chatbutton {
+    position: fixed;
+    bottom: calc(16px + max(var(--pu-safe-bottom), var(--pu-sheet-bottom), var(--pu-keyboard)));
+    inset-inline-end: calc(16px + max(var(--pu-safe-left), var(--pu-safe-right)));
+    visibility: visible;
+  }
+
+  /* -------------------------------------------------------------------------------------------- contrast themes */
+
+  @media (forced-colors: active) {
+    .pu-chat[data-form="window"] > .pu-chat__frame,
+    .pu-chat__line {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-chat[data-form="window"][data-housing="folded"]:not([data-moving]) > .pu-chat__frame {
+      border: 0;
+    }
+
+    .pu-chat__head::after,
+    .pu-chat__divider {
+      background: CanvasText;
+    }
+
+    .pu-chat__title[data-list] {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-chat__edge:is(:hover, [data-dragging], :focus-visible)::before {
+      border-color: Highlight;
+      background: Highlight;
+    }
+
+    .pu-chat__edge:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-chat__tag {
+      border: 1px solid CanvasText;
+    }
+  }
+}

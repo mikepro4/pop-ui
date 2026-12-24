@@ -17,6 +17,10 @@ test('case and accents are left out, and an ı is an i', () => {
   assert.deepEqual(['Écru', 'ZÜRICH', 'Işık', 'İSTANBUL', 'Ώmega', 'plain'].map(foldWords), ['ecru', 'zurich', 'isik', 'istanbul', 'ωmega', 'plain']);
 });
 
+test('a sigma at the end of a word is a sigma: a word is found as it is typed, letter by letter, in capitals too', () => {
+  assert.deepEqual(['ΟΔΟΣ', 'οδός', 'ΟΔΟΣΗΜΑ'].map(foldWords), ['οδοσ', 'οδοσ', 'οδοσημα']);
+});
+
 test('in a browser whose language is Turkish a font and an easing are found as in any other', (t) => {
   for (const [query, name] of ANSWERS) assert.equal(found(query), name, query);
   t.after(turkishBrowser());
