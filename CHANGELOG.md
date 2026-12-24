@@ -242,6 +242,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.7`: `pullOf` (draft, with its type `StaggerPull`), the sum behind a pulled bar of `StaggerPad`, for an application that draws the starts itself: the pace that starts a piece where the hand has it.
 - After `v0.2.0-rc.7`: `CurveEditor`, and `CurvesView` with it, takes `allows`, as the other parts that set an easing do, and calls an easing of its `own` by its name. One that is not allowed is not in its library and is not pasted; Linear, or Hold, has no button and no line there; H does not hold; and ] and [ leave a key as it is where the next one is not allowed. A curve made by hand is told as before, and H gives back the one it held, also where it is not allowed. `own` is on the library's sheet under a finger too, where it was missing.
 - After `v0.2.0-rc.8`: `TopBar`’s `place` can take a press of its own, `onPlace(button)`: it is then a real button named by its words, to open a list of projects at it. Once it has left the bar, and on a phone, where the place was not to be found, it is the first line of the main menu. Without it the place is plain words, as before.
+- After `v0.2.0-rc.8`: `Timeline` takes `onPeek(t)`: where the peek line stands, over the ruler or the lanes, in seconds, to show the picture of that moment while a mouse rests there. A mouse only, at most once a frame, `null` at once as it leaves or a press begins; nothing is drawn anew for it. The line itself now goes with the press, not with the first pixel after it.
 
 ### Changed
 
