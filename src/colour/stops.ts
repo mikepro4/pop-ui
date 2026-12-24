@@ -495,7 +495,7 @@ function fromGradient(inside: string, radial?: boolean): ColourStop[] {
   const byHand = given.filter((words, i) => ahead[i]! > 0 && isColour(words[ahead[i]!]!));
   // An angle before one colour alone is no place: it is the way the gradient runs, the comma after it left out.
   if (byHand.filter(([place]) => ANGLE.test(place!)).length === 1) return [];
-  const size = (words: readonly string[], i: number): boolean => radial && i === 0 && !byHand.length && ANYTHING.test(words[ahead[i]!]!);
+  const size = (words: readonly string[], i: number): boolean => radial === true && i === 0 && !byHand.length && ANYTHING.test(words[ahead[i]!]!);
   const all = given.map((words, i) => (ahead[i]! > 0 && !size(words, i) ? [...words.slice(ahead[i]), ...words.slice(0, ahead[i])] : words));
   // What is passed over before the first of them has no colour in it.
   const first = all.findIndex(([word, ...rest]) => (!PRELUDE.test(word!) && placeOf(word) === undefined) || rest.some(isColour));
