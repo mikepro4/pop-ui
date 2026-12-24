@@ -295,7 +295,8 @@ test('a row that has gone leaves nothing in hand, once it was taken by hand: ↵
   await typeInto(field(), 'o');
   assert.equal(inHand(), 'One', 'the best there is, for the next letter');
   without('One');
-  assert.equal(inHand(), 'Two', 'and for a hand that nobody has moved');
+  assert.equal(inHand(), 'Four', 'and the first of what stands there, for a hand that nobody has moved');
+  assert.deepEqual(listed(), ['Files: Four Two'], 'one that has come back since is under it');
 });
 
 test('a row whose own menu is open is in hand: with the row gone both its lines are off, and neither runs nor copies what has come in its place', (t) => {

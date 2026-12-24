@@ -266,12 +266,25 @@ test('what stands there is left out below by what it is, and not by its id: a pa
 test('asked the same words again the sections stand as they stood, whatever has come on or gone off; one that was not there stands under them', () => {
   const off = (id: string): Part<Findable> => ({ ...part(id, []), rows: [row(`Row ${id}`, { disabled: true })] });
   const on = (id: string, more?: Partial<Part<Findable>>): Part<Findable> => part(id, [`Row ${id}`], more);
-  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were }).map(({ id }) => id).join('');
+  const order = (parts: readonly Part<Findable>[], were: readonly string[], typed = ''): string => standSections(parts, { typed, within: null, recent: [], title: '', were: were.map((id) => ({ id, rows: [] })) }).map(({ id }) => id).join('');
   for (const typed of ['', 'row']) {
     assert.equal(order([off('A'), on('B'), on('C')], [], typed), 'BCA');
     assert.equal(order([on('A'), off('B'), on('C')], ['B', 'C', 'A'], typed), 'BCA');
     assert.equal(order([on('N'), on('A'), on('B'), on('C')], ['B', 'C', 'A'], typed), 'BCAN');
     assert.equal(order([on('N'), on('A', { came: 2 }), on('B', { came: 1 }), part('W', null, { came: Infinity })], ['B', 'A'], typed), 'BANW');
+  }
+});
+
+test('and so do its rows: one that has gone off stays where it was, also of more than are shown; what was run lately too', () => {
+  const labels = ['Row a', 'Row b', 'Row c', 'Row d', 'Row e', 'Row f'];
+  const list = (off: readonly string[]): Part<Findable> => ({ ...part('A', []), commands: true, rows: labels.map((label) => row(label, { disabled: off.includes(label) })) });
+  const shown = (off: readonly string[], typed: string, recent: readonly string[], were?: readonly Standing<Findable>[]): readonly Standing<Findable>[] => standSections([list(off)], { typed, within: null, recent, title: '', ...(were ? { were } : {}) });
+  const names = (of: readonly Standing<Findable>[]): string => of[0]!.rows.map(({ label }) => label.at(-1)).join('');
+  for (const [typed, recent] of [['', []], ['row', []], ['', ['Row b', 'Row a', 'Row c']]] as const) {
+    const first = shown(['Row a'], typed, recent);
+    assert.equal(names(first), recent.length ? 'bca' : 'bcde');
+    assert.equal(names(shown(['Row b'], typed, recent, first)), names(first), 'a on, b off');
+    assert.equal(names(shown(['Row b'], typed, recent)), recent.length ? 'acb' : 'acde', 'asked anew');
   }
 });
 

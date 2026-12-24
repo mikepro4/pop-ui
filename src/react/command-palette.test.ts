@@ -621,6 +621,20 @@ test('a section that comes on, or goes off, while the palette is open does not m
   }
 });
 
+test('a row that has gone off stands where it stood in its section, under the finger that is on it', async () => {
+  const page = (off: string): ReactNode => h(Editor, { start: true, registry: null, sources: [{ id: 'pages', title: 'Pages', find: () => ['One', 'Two', 'Three'].map((label) => ({ id: label, label, disabled: label === off, run: () => void log.push(label) })) }] });
+  const m = mount(page(''));
+  await settle();
+  over(rowOf('Two'));
+  m.render(page('Two'));
+  assert.deepEqual(labels(), ['One', 'Two', 'Three']);
+  assert.equal(rowOf('Two').getAttribute('aria-disabled'), 'true');
+  press(rows()[1]!);
+  assert.deepEqual(log, [], 'and not the one that would have come there');
+  await typeInto(field(), 't');
+  assert.deepEqual(labels(), ['Three', 'Two']);
+});
+
 test('a dialog that the command opens gives the keyboard back to what had it before the palette', async () => {
   const had = opened();
   await typeInto(field(), 'exp');

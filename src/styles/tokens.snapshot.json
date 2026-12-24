@@ -755,6 +755,7 @@
     "--pu-timeline-height",
     "--pu-timeline-height-least",
     "--pu-timeline-height-most",
+    "--pu-timeline-hidden",
     "--pu-timeline-indent",
     "--pu-timeline-inset",
     "--pu-timeline-key-hit",

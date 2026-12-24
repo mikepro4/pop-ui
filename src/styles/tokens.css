@@ -307,6 +307,8 @@
     --pu-timeline-bar-tint-chosen: 44%;
     --pu-timeline-lane-tint: 5%;
     --pu-timeline-line-tint: 40%;
+    /* How much of a hidden row is left: a name on a bar is 3 : 1 at least on every hue, also chosen. */
+    --pu-timeline-hidden: 0.6;
     /* A bar's corner; a ring key's line; the flag's and the tag's pill and the ruler's numbers; the lift of a held key
        and a held bar; the loupe under a finger; the top edge's grip and the heights it resizes between. */
     --pu-timeline-bar-radius: 5px;

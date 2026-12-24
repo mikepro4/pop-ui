@@ -106,15 +106,23 @@ export function scorePaletteItem(item: Findable, words: string): number {
   return said.words ? scoreOf(item, said) : 0;
 }
 
-type Found<T> = { item: T; score: number; late: number };
+type Found<T> = { item: T; score: number; late: number; at: number };
 
-/** The best `most` of the rows that answer, the best first. */
-function rank<T extends Findable>(items: readonly T[], said: Asked, recent: readonly string[], most: number): Found<T>[] {
+/** Where each stood, for rows or sections that keep their place: one that did not is after them all. */
+function placesOf(stood: readonly { id: string }[]): (one: { id: string }) => number {
+  const at = new Map(stood.map(({ id }, i) => [id, i]));
+  return ({ id }) => at.get(id) ?? Infinity;
+}
+
+/** The best `most` of the rows that answer, the best first; those that `stood` there, as they stood, before the others. */
+function rank<T extends Findable>(items: readonly T[], said: Asked, recent: readonly string[], most: number, stood: readonly T[] = []): Found<T>[] {
   const { words } = said;
   const late = new Map(recent.map((id, i) => [id, i]));
+  const placeOf = placesOf(stood);
   // What is before what: the off ones last, then by how well they answer, the newest run, the shorter label. Of two that are
   // alike the one given first stays first.
   const before = (a: Found<T>, b: Found<T>): boolean => {
+    if (a.at !== b.at) return a.at < b.at;
     const off = Number(Boolean(a.item.disabled)) - Number(Boolean(b.item.disabled));
     return (off || b.score - a.score || (a.late === b.late ? 0 : a.late - b.late) || (words ? a.item.label.length - b.item.label.length : 0)) < 0;
   };
@@ -123,7 +131,7 @@ function rank<T extends Findable>(items: readonly T[], said: Asked, recent: read
   for (const item of items) {
     const score = words ? scoreOf(item, said) : STARTS;
     if (!score) continue;
-    const one = { item, score, late: words ? (late.get(item.id) ?? Infinity) : 0 };
+    const one = { item, score, late: words ? (late.get(item.id) ?? Infinity) : 0, at: placeOf(item) };
     let at = found.length;
     while (at > 0 && before(one, found[at - 1]!)) at -= 1;
     if (at < most) found.splice(at, 0, one);
@@ -246,30 +254,34 @@ export const RECENT = ':recent';
 /**
  * The sections as they stand, the empty ones left out. With words typed, the one that has the best row is first, so that the first
  * row is the best answer there is. With none, what was run lately stands in place of the commands. A section in which nothing can be
- * done, every row of it off, stands after those in which something can. That is settled as the words are asked: `were` are the
- * sections as they stood for the same ones, by id, and they stand so still, whatever has come on or gone off since.
+ * done, every row of it off, stands after those in which something can. So does a row that is off, in its own
+ * section. That is settled as the words are asked: `were` are the sections as they stood for the same ones, and they and their rows
+ * stand so still, whatever has come on or gone off since.
  *
  * What comes late stands under what was there, in the order it came, and what is still coming under that: nothing that is there
  * already is moved. Asked anew, a section keeps its place and its height: what it said before stands in it, as far as that answers
  * the new words too, and a place is held for each row that does not. So a source that takes a moment does not blink at each letter;
  * and one that had nothing is not there until it has.
  */
-export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title, were = [] }: { typed: string; within: string | null; recent: readonly string[]; title: string; were?: readonly string[] }): readonly Standing<T>[] {
+export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title, were = [] }: { typed: string; within: string | null; recent: readonly string[]; title: string; were?: readonly Pick<Standing<T>, 'id' | 'rows'>[] }): readonly Standing<T>[] {
   const now = asked(typed);
   const { words } = now;
+  const placeOf = placesOf(were);
+  const stoodIn = (id: string): readonly T[] | undefined => were.find((one) => one.id === id)?.rows;
   let given = parts.filter(({ id }) => within === null || id === within);
   const lately: T[] = [];
   if (!words && within === null && recent.length) {
     const at = new Map<string, T>();
     for (const { rows, came } of given) if (!came) for (const row of rows ?? []) if (recent.includes(row.id) && !at.has(row.id)) at.set(row.id, row);
     const rows = recent.flatMap((id) => at.get(id) ?? []);
-    lately.push(...rankRows(rows, '', [], LATELY));
+    lately.push(...rank(rows, now, [], LATELY, stoodIn(RECENT)).map(({ item }) => item));
     if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => at.get(row.id) !== row) ?? null }));
   }
   /** What of its rows is shown for some words; those that come ranked are known to answer the words that they came for. */
-  const shownOf = ({ most, ranked }: Part<T>, rows: readonly T[], said: Asked, came: boolean): readonly T[] => {
+  const shownOf = ({ id, most, ranked }: Part<T>, rows: readonly T[], said: Asked, came: boolean): readonly T[] => {
     const held = within === null ? most : Math.max(ALONE, most);
-    if (!ranked) return rank(rows, said, recent, held).map(({ item }) => item);
+    const stood = came ? stoodIn(id) : undefined;
+    if (!ranked) return rank(rows, said, recent, held, stood).map(({ item }) => item);
     return (came ? rows : rows.filter((row) => scoreOf(row, said))).slice(0, held);
   };
   const standing = given.map((part, at) => {
@@ -280,7 +292,7 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
     const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
     const off = shown.length > 0 && shown.every((row) => row.disabled);
-    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, stood: were.includes(id) ? were.indexOf(id) : Infinity, at };
+    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, off, stood: placeOf(part), at };
   });
   // (Of two that were not there, and of two that are both still coming, the first or the second is no number, and the rest decides.)
   standing.sort((a, b) => a.stood - b.stood || a.came - b.came || b.best - a.best || Number(a.off) - Number(b.off) || a.at - b.at);

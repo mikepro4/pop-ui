@@ -419,6 +419,7 @@
     .pu-sheetmenu__line[aria-disabled],
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__icon,
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__mark,
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__hint,
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why,
     .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more {
       color: GrayText;

@@ -13,7 +13,7 @@
 // The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
@@ -148,6 +148,54 @@ function scrollingBox(own: HTMLElement | null): HTMLElement | null {
   return own;
 }
 
+/** That box, measured once: to ask it at each draw lays the whole page out each time. The browser tells of another size of the
+ *  tree's scroller or of its rows; and rows written at another height since are measured as they are next asked after, but for
+ *  more of them in a scroller that overflows already. */
+function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTMLElement | null>): RefObject<HTMLElement | null> {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const known = useRef<{ box: HTMLElement | null; tall: number }>({ box: null, tall: 0 }).current;
+  const watcher = useRef<{ sizes: ResizeObserver; of: Element | null } | null>(null);
+  const scroller = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        const el = own.current;
+        const list = rows.current;
+        // (Its height as it is written, or in the flow how many it holds: neither asks for the layout.)
+        const tall = parseFloat(list?.style.height ?? '') || (list?.childElementCount ?? 0);
+        const { box } = known;
+        if (el && watcher.current && (box === el ? tall >= known.tall : tall === known.tall && box?.contains(el))) return box;
+        known.tall = tall;
+        return (known.box = scrollingBox(el));
+      },
+    }),
+    [],
+  );
+  useBrowserLayoutEffect(() => {
+    const Observer = (own.current?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null)?.ResizeObserver;
+    if (!Observer) return;
+    const sizes = new Observer(() => {
+      const was = known.box;
+      known.box = null;
+      if (scroller.current !== was) redraw();
+    });
+    sizes.observe(own.current!);
+    watcher.current = { sizes, of: null };
+    return () => {
+      sizes.disconnect();
+      watcher.current = null;
+    };
+  }, []);
+  // The list is not there while nothing is found, and is another after.
+  useBrowserLayoutEffect(() => {
+    const at = watcher.current;
+    if (!at || at.of === rows.current) return;
+    if (at.of) at.sizes.unobserve(at.of);
+    at.of = rows.current;
+    if (at.of) at.sizes.observe(at.of);
+  });
+  return scroller;
+}
+
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
 
@@ -222,8 +270,8 @@ export function Layers(props: LayersProps): JSX.Element {
   const ownScroller = useRef<HTMLDivElement | null>(null);
   // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
   // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
-  const scroller = useMemo(() => ({ get current(): HTMLElement | null { return scrollingBox(ownScroller.current); } }), []);
   const tree = useRef<HTMLDivElement | null>(null);
+  const scroller = useScrollingBox(ownScroller, tree);
   const line = useRef<HTMLElement | null>(null);
   const findField = useRef<HTMLInputElement | null>(null);
 

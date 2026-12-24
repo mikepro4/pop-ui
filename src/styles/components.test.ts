@@ -144,7 +144,7 @@ test('in a contrast theme a disabled line of a menu, and of its sheet, is GrayTe
   const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
   for (const [menu, parts] of [
     ['.pu-menu', ['icon', 'mark', 'keys', 'hint', 'more']],
-    ['.pu-sheetmenu', ['icon', 'mark', 'why', 'more']],
+    ['.pu-sheetmenu', ['icon', 'mark', 'hint', 'why', 'more']],
   ] as const) {
     assert.equal(colour(`${menu}__line[aria-disabled]`), 'GrayText');
     for (const part of parts) assert.equal(colour(`${menu}__line[aria-disabled] ${menu}__${part}`), 'GrayText', `${menu}: ${part}`);

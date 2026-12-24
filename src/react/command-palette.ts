@@ -323,17 +323,20 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
   const taken = useRef<Taken>({ asked: '', key: '', at: 0, byHand: false, byKeys: false, kept: NONE });
   const byHand = taken.current.asked === asked && taken.current.byHand;
   const kept = byHand ? taken.current.kept : NONE;
-  /** The sections as they were drawn last, less those that had not answered. For as long as the words are the same they stand so: what
-   *  a pointer at rest is on, or a finger comes down on, is not moved by a command that has come on or gone off. */
-  const drawnLast = useRef<{ asked: string; ids: readonly string[] }>({ asked: '', ids: NONE }).current;
+  /** The sections as they were drawn last, with their rows, less what had not answered. For as long as the words are the same they
+   *  stand so: what a pointer at rest is on, or a finger comes down on, is not moved by a command that has come on or gone off. */
+  const drawnLast = useRef<{ asked: string; were: readonly Pick<Standing<Line>, 'id' | 'rows'>[] }>({ asked: '', were: NONE }).current;
   const stand = useMemo(() => {
-    const were = settled.current && drawnLast.asked === asked ? drawnLast.ids : NONE;
+    const were = settled.current && drawnLast.asked === asked ? drawnLast.were : NONE;
     return standSections<Line>([...own, ...parts], { typed: said, within, recent, title: words.recent, were });
   }, [own, parts, said, within, recent, words]);
   const sections = useMemo(() => standOn(kept, stand, (one) => parts.some((part) => part.id === one)), [kept, stand, parts]);
   useBrowserLayoutEffect(() => {
     drawnLast.asked = asked;
-    drawnLast.ids = sections.map((one) => one.id).filter((one) => !parts.some((part) => part.id === one && part.came === Infinity));
+    drawnLast.were = sections.flatMap(({ id: one, rows }) => {
+      const part = parts.find((other) => other.id === one);
+      return part?.came === Infinity ? [] : [{ id: one, rows: part && !part.rows ? NONE : rows }];
+    });
   });
   const trail = said && trailing ? trailing(said) : null;
   const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, within: one.id, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, within: one.id, line }))));
