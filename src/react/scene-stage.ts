@@ -47,6 +47,8 @@ export type FilmStage = {
   seam: number;
   /** While scenes are carried: how far from its own place each stands, in px, by its place in the film; null: none is. */
   shifts: ReadonlyMap<number, number> | null;
+  /** Two fingers are on the strip: it is the view that they move, and neither presses anything. */
+  two: boolean;
   /** How a moment (in seconds of the film) is written on the flag. */
   write(seconds: number): string;
   /** Where the view stands on the sheet: known here, never asked of the page in the middle of a frame. */
@@ -150,6 +152,7 @@ export function filmStage(): FilmStage {
     runs: new Map(),
     seam: 1,
     shifts: null,
+    two: false,
     write: (seconds) => whenWords(seconds),
     scroll: () => seen,
     scrollTo(left) {

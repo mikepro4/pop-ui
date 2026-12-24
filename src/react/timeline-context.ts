@@ -65,10 +65,12 @@ export type TimeBus = {
  * `moments`: on the ruler's row beneath the playhead's flag, through the lanes under the rows, and over them (markers,
  * the span that loops, beats); one instance in each place (PlaceContext says which), and one that draws nothing while
  * there is no ruler to stand on, so its acts and its keys go on.
- * `view`: in place of the rows (the scenes of a film).
+ * `view`: in place of the ruler and the rows (the scenes of a film).
+ * `rows`: in place of the rows alone, under the ruler and the playhead and at the lanes' zoom (the curves of the values).
+ * At a desk only: under a finger the rows stay.
  * `over`: over the ruler, beside the names and as wide as the lanes, while there are lanes (a map of the whole of them).
  */
-export type TimelinePlace = 'moments' | 'view' | 'over';
+export type TimelinePlace = 'moments' | 'view' | 'rows' | 'over';
 
 /** A tempo as the ruler draws it: beats a minute, where beat 1 falls in the timeline's own seconds, beats to a bar. */
 export type TimelineBeats = { bpm: number; first: number; perBar: number };
@@ -149,8 +151,16 @@ export type TimelineLanes = {
   /** Nearer or farther by a factor, a place of the lanes held where it is in the view; `rest`, once it is over. */
   zoomBy(factor: number, about: number): void;
   rest(): void;
+  /** The whole length in their room (⇧ 1). */
+  fit(): void;
   /** Hears them each time they scroll, are drawn at another zoom or have another room. */
   listen(heard: () => void): () => void;
+  /**
+   * The width a part in the rows' place keeps for itself at the start of the lanes (a list docked there). They keep
+   * their scale and show that much less, and what is in view stays where it was on the screen: only the playhead, when
+   * the part would cover it, comes out beside it.
+   */
+  dock(width: number): void;
 };
 
 /** What the Timeline gives every part inside it. */
@@ -217,6 +227,13 @@ export type TimelineShared = {
   /** The consumer's commit, when there is one (the KeyPopover's default). */
   onKeysCommit: ((c: Commit<readonly KeyMove[]>) => void) | undefined;
   newKeyEase: Ease;
+  /** An id for a key made by a part. */
+  newKey(): string;
+  /** Whether drags hold to what is near them: the one switch, in the head. */
+  snapping: boolean;
+  setSnapping(on: boolean): void;
+  /** Whether its height is dragged by its top edge. */
+  resizable: boolean;
   /** The Transport drawn inside it, for Space, ⇧ Space and ⇧ L. */
   transport: { current: TransportControl | null };
   /** The rows as given (a part that reads them draws again when they change). */
@@ -230,6 +247,17 @@ export type TimelineShared = {
   stand(view: TimelineView): () => void;
   /** Opens the menu of what was held there as a right click on it does: a view's own ruler has the ruler's. */
   menuAt(on: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): void;
+  /**
+   * A part that belongs in the rows' place and is not a child of the Timeline's own asks for it, once it is mounted:
+   * it is given the element to draw in while there are lanes, and null while there are none. The function given back
+   * ends it.
+   */
+  takeRows(give: (place: HTMLElement | null) => void): () => void;
+  /**
+   * For a part as it takes the rows' place: the keyboard, when it was on one of them, goes on to what `to` finds (it is
+   * told the id of the key the keyboard was on). Nothing happens when it was not.
+   */
+  takeKeyboard(to: (key: string | null) => HTMLElement | SVGElement | null | undefined): void;
   /** What a view leaves for its return (its zoom, how far along it was), by its own name, for the Timeline's life. */
   kept: Map<string, unknown>;
   /** Where the Timeline is in its document, for parts that write the moment themselves. */
@@ -258,9 +286,9 @@ export function useTimeline(): TimelineShared | null {
   return useContext(TimelineContext);
 }
 
-/** Where a part is being drawn inside the Timeline: on the ruler's row, through the lanes under the rows, or over them
- *  (`lanes`); null: nowhere in particular. */
-export const PlaceContext = createContext<'ruler' | 'under' | 'lanes' | null>(null);
+/** Where a part is being drawn inside the Timeline: on the ruler's row, through the lanes under the rows, over them
+ *  (`lanes`), or in place of the rows; null: nowhere in particular. */
+export const PlaceContext = createContext<'ruler' | 'under' | 'lanes' | 'rows' | null>(null);
 
 /** Whether the density scope an element sits in is touch (the scopes' own switch, --pu-touch-only). */
 export function isTouchScope(el: Element | null): boolean {

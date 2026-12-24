@@ -223,7 +223,8 @@ test('a pinch over it zooms about what is under the fingers on the map, once, an
     const at = (place: number, zoom: number): number => ((place - 12) * 12) / (760 * zoom - 24);
     // Inside the window: 40 px of the map are 160 px of the lanes, and of the view, whose middle is at 380.
     await act(async () => void wheel(map(), { deltaY: -10, ctrlKey: true, x: 40 }));
-    const zoom = parseFloat(body().querySelector<HTMLElement>('.pu-timeline__sheet')!.style.width) - 200;
+    // The lanes' own part of the sheet's width: the names, and what is docked beside them, are variables in it.
+    const zoom = parseFloat(/[\d.]+(?=px\)$)/.exec(body().querySelector<HTMLElement>('.pu-timeline__sheet')!.style.width)![0]);
     near(zoom, 3040 * Math.exp(0.1), 1);
     near(at(body().scrollLeft + 160, 4 * Math.exp(0.1)), at(160, 4), 0.001);
     assert.deepEqual(log.zooms, []);

@@ -28,6 +28,8 @@ type Source<T> = {
   /** The hold of the value as a whole, when what made the gesture holds only a part of it (one number of two). */
   hold?: CommitHold<T>;
   events: ValueEvents<T>;
+  /** A value told of the gesture in hand, with what the application has changed besides since it began. */
+  onto?: (value: T) => T;
   /** After each end: the part draws again from what it is given. */
   ended?: () => void;
 };
@@ -49,8 +51,11 @@ function makeEnds<T>(read: () => Source<T>): GestureEnds<T> & { drop(): void } {
     over = [...over.slice(-7), gesture];
     live = null;
   };
-  const send = (commit: Commit<T>): unknown => {
+  /** Read before the gesture is over: it is of the one in hand. */
+  const onto = (value: T, gesture: string): T => (live?.gesture === gesture ? (read().onto?.(value) ?? value) : value);
+  const send = ({ value, from, ...rest }: Commit<T>): unknown => {
     const { hold, events, ended } = read();
+    const commit: Commit<T> = { ...rest, value: onto(value, rest.gesture), from: onto(from, rest.gesture) };
     close(commit.gesture);
     hold?.keep(commit);
     const result = events.onCommit(commit);
@@ -58,8 +63,9 @@ function makeEnds<T>(read: () => Source<T>): GestureEnds<T> & { drop(): void } {
     ended?.();
     return result;
   };
-  const giveBack = (from: T, gesture: string): void => {
+  const giveBack = (start: T, gesture: string): void => {
     const { events, ended } = read();
+    const from = onto(start, gesture);
     close(gesture);
     events.onCancel?.(from, gesture);
     ended?.();
@@ -67,7 +73,7 @@ function makeEnds<T>(read: () => Source<T>): GestureEnds<T> & { drop(): void } {
   const finish = (but?: string): void => {
     const run = live;
     if (!run || run.gesture === but) return;
-    if (sameData(run.at, run.from)) giveBack(run.back(), run.gesture);
+    if (sameData(onto(run.at, run.gesture), onto(run.from, run.gesture))) giveBack(run.back(), run.gesture);
     else send({ value: run.at, from: run.from, gesture: run.gesture, label: read().label });
   };
   return {
@@ -79,7 +85,7 @@ function makeEnds<T>(read: () => Source<T>): GestureEnds<T> & { drop(): void } {
         live = { gesture, from, back: hold ? hold.start(from) : () => given, at: value };
       }
       live.at = value;
-      read().events.onInput?.(value, gesture);
+      read().events.onInput?.(onto(value, gesture), gesture);
     },
     commit(commit) {
       if (over.includes(commit.gesture)) return undefined;

@@ -1373,6 +1373,46 @@ test('the whole film, from dist: its scenes in a timeline and a map render on a 
   }
 });
 
+test('the curves of a timeline and the transitions of a film, from dist: they render on a server, their sum works in Node, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const tracks = [{ id: 'o', name: 'Opacity', unit: '%', keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }, { id: 'b', t: 1.5, v: 100, ease: 'out' }] }];
+  const scenes = [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 2 }, { id: 'c', name: 'Home', seconds: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Timeline, { length: 3, fps: 24, time: 1, onTime() {}, rows: [{ kind: 'track', ...tracks[0] }] }, h(draft.Timeline.Ruler), h(draft.CurvesView, { tracks, onCommit() {} })),
+      h(draft.ScenesView, { scenes, open: 'a', onOpen() {}, fps: 24, tempo: { bpm: 120 } },
+        h(draft.TransitionLane, { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit() {} }),
+      ),
+    ),
+  );
+  assert.match(html, /class="pu-curves[^>]*data-lanes=""/);
+  assert.ok(!html.includes('role="treegrid"'), 'in place of the rows');
+  assert.match(html, /role="gridcell"[^>]*aria-label="Dissolve from scene 1 to scene 2, 12 frames"/);
+  assert.match(html, /role="gridcell"[^>]*aria-label="Cut from scene 2 to scene 3"/);
+  assert.deepEqual([draft.joinMost(4, 2, 24), draft.joinMost(4, 1 / 24, 24)], [24, 0]);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
+  const ceilings = {
+    // CurveEditor, which it is in a Timeline's lanes: 78854 by itself, 83898 measured with what joins the two; beside a
+    // Timeline and a CurveEditor 757.
+    CurvesView: 86800,
+    // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 87074
+    // measured; beside a ScenesView and those 12129.
+    TransitionLane: 90600,
+    // How long a transition may last: 126 measured.
+    joinMost: 145,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('the command palette, from dist: how well a row answers is a sum that a server can ask, the palette itself is only its place there and its dialog’s, and both are within their ceilings (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

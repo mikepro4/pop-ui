@@ -269,6 +269,8 @@
     --pu-easelibrary-tile: 148px;
     --pu-curves-pad: 16px;
     --pu-curves-list: 196px;
+    /* The curves in a timeline: under this height of its body the values, the foot and the library fold. */
+    --pu-curvesview-fold: 196px;
     /* The spring's pad: its picture's height at 320 px wide (its shape kept, and never over twice this tall), the most
        it takes of the window's height (as the pictures of Lights and Focus, which take every touch too), and the dot
        that runs along it. The lines of 0 and 1 follow the theme (the last rule of scopes.css). */
@@ -280,7 +282,8 @@
     --pu-staggerpad-bar-gap: 2px;
     /* The timeline: its head, its ruler, the room kept before 0 and after the length, a level's indent, the reach of
        snapping, a key's two rings and a bar's inset; the moment, the peek and the snap guide as the timeline writes
-       them (lengths along the lanes), and the FoldStrip's playhead (a share of the strip). The sizes that change with
+       them (lengths along the lanes), the width a part has docked at the start of the lanes, written by it too, and the
+       FoldStrip's playhead (a share of the strip). The sizes that change with
        density (rows, the name column, a key's target and marks, a bar's ends) are in scopes.css; the colours that
        follow the theme are made with the roles (the last rule of scopes.css). */
     --pu-timeline-head: 40px;
@@ -294,6 +297,7 @@
     --pu-timeline-at: 0px;
     --pu-timeline-peek: 0px;
     --pu-timeline-guide: 0px;
+    --pu-timeline-dock: 0px;
     --pu-foldstrip-at: 0%;
     --pu-timeline-guide-on: 0;
     /* How strongly a kind's hue shows: a bar at rest, under the pointer and chosen (words on it stay ink 1: 4.5 : 1

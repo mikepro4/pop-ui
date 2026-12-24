@@ -128,6 +128,14 @@
     --pu-scenes-rows: minmax(0, 1fr) auto;
     --pu-scenes-side: column nowrap;
     --pu-scenes-height: 216px;
+    /* A film's transitions: a chip's height and its least width, a plain cut's width, their corner, the target of an edge, and how
+       wide both scenes at a cut are for a chip to stand on it. */
+    --pu-transition-chip: 22px;
+    --pu-transition-least: 24px;
+    --pu-transition-plain: 20px;
+    --pu-transition-radius: 6px;
+    --pu-transition-edge: 20px;
+    --pu-transition-room: 48px;
     --pu-minimap-height: 20px;
     --pu-minimap-band: 10px;
     --pu-touch-only: none;
@@ -365,6 +373,14 @@
     --pu-scenes-rows: minmax(0, 1fr) auto;
     --pu-scenes-side: column nowrap;
     --pu-scenes-height: 216px;
+    /* A film's transitions: a chip's height and its least width, a plain cut's width, their corner, the target of an edge, and how
+       wide both scenes at a cut are for a chip to stand on it. */
+    --pu-transition-chip: 28px;
+    --pu-transition-least: 28px;
+    --pu-transition-plain: 26px;
+    --pu-transition-radius: 8px;
+    --pu-transition-edge: 24px;
+    --pu-transition-room: 56px;
     --pu-minimap-height: 20px;
     --pu-minimap-band: 10px;
     --pu-touch-only: none;
@@ -596,6 +612,14 @@
     --pu-scenes-rows: auto auto minmax(0, 1fr);
     --pu-scenes-side: row wrap;
     --pu-scenes-height: 320px;
+    /* A film's transitions: a chip's height and its least width, a plain cut's width, their corner, the target of an edge, and how
+       wide both scenes at a cut are for a chip to stand on it. */
+    --pu-transition-chip: 44px;
+    --pu-transition-least: 72px;
+    --pu-transition-plain: 44px;
+    --pu-transition-radius: 12px;
+    --pu-transition-edge: 28px;
+    --pu-transition-room: 116px;
     --pu-minimap-height: 44px;
     --pu-minimap-band: 12px;
     --pu-touch-only: block;
@@ -825,6 +849,14 @@
       --pu-scenes-rows: auto auto minmax(0, 1fr);
       --pu-scenes-side: row wrap;
       --pu-scenes-height: 320px;
+      /* A film's transitions: a chip's height and its least width, a plain cut's width, their corner, the target of an edge, and how
+         wide both scenes at a cut are for a chip to stand on it. */
+      --pu-transition-chip: 44px;
+      --pu-transition-least: 72px;
+      --pu-transition-plain: 44px;
+      --pu-transition-radius: 12px;
+      --pu-transition-edge: 28px;
+      --pu-transition-room: 116px;
       --pu-minimap-height: 44px;
       --pu-minimap-band: 12px;
       --pu-touch-only: block;
@@ -1028,6 +1060,8 @@
     /* The span that loops, on the ruler: its band and its foot. */
     --pu-workarea-band: rgb(var(--pu-ink-rgb) / 0.045);
     --pu-workarea-foot: rgb(var(--pu-ink-rgb) / 0.32);
+    /* The frames two scenes are both seen, hatched over the strip while a transition's edge is in hand. */
+    --pu-transition-band: rgb(var(--pu-ink-rgb) / 0.16);
     /* The act that holds the open scene: its whole fill in the accent, on the panel's ground. */
     --pu-scenes-act-open: color-mix(in srgb, var(--pu-accent) 26%, var(--pu-ground-panel));
     /* A map of the whole: the ring of the part in view, and the two tones acts take by turns. */

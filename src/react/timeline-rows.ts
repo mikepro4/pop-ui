@@ -28,7 +28,7 @@ export type KeyProps = {
 export const at = (t: number): string => `calc(var(--pu-timeline-inset) + var(--pu-timeline-pps) * ${t + 0})`;
 
 /** A value as its row writes it: its own format, or the number and its unit. */
-export function valueWords(row: TrackRow | undefined, v: number, locale?: string): string {
+export function valueWords(row: Pick<TrackRow, 'unit' | 'format'> | undefined, v: number, locale?: string): string {
   if (!Number.isFinite(v)) return '–';
   if (row?.format) return row.format(v);
   const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v + 0);

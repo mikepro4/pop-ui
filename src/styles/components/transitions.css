@@ -1,0 +1,397 @@
+/*
+ * TransitionLane: the transitions of a film, on the cuts of the Scenes view's strip. A chip as wide as the frames both
+ * scenes are seen, its end on the cut, in the middle of the strip's height: 22 px tall and never under 24 px wide (28 and
+ * 28 comfortable, 44 and 72 under a finger), on the raised ground inside an even ring, with its easing drawn 28 by 16 px
+ * in it; under a finger its kind's name is below that. A plain cut has a small chip in its middle with the cut's icon.
+ * Where a scene beside a cut is too narrow for either there is a mark of 2 by 12 px at the strip's foot, bright where
+ * there is a transition, and the chip stands over it while it is wanted.
+ *
+ *   rest       no hue: colour is for what is chosen
+ *   hover      the chip one step up in 140 ms, the grip of its edge; over a mark, its chip
+ *   pressed    the chip gives by the scope's press (0.97 at a desk; nothing under a finger)
+ *   chosen     the accent's soft fill over the raised ground, an even 1.5 px accent ring inside; under a finger its grip
+ *   focus      an even 1.5 px accent ring inside the chip, or round the target of its edge, with the grip
+ *   dragging   the cut: its chip moves with the ends of its two scenes; the edge: the frames both scenes are seen are
+ *              hatched over the strip's height
+ *   the beat   a dot of 5 px under the cut: success on it, warning off it
+ */
+
+@layer pop-ui.components {
+  .pu-transitions,
+  .pu-transitions__row {
+    position: absolute;
+    inset: 0;
+  }
+
+  .pu-transitions {
+    font-family: var(--pu-font-sans);
+  }
+
+  /* The frames both scenes are seen: only while an edge is in hand. */
+  .pu-transitions__band {
+    position: absolute;
+    top: var(--pu-space-2);
+    bottom: var(--pu-space-2);
+    background: repeating-linear-gradient(135deg, var(--pu-transition-band) 0 2px, transparent 2px 5px);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- on a cut */
+
+  /* The place of a cut and what a press on it reaches. Where it stands and how wide it is are written on it. */
+  .pu-transitions__cut {
+    position: absolute;
+    top: calc(50% - var(--pu-transition-chip) / 2);
+    min-width: var(--pu-transition-least);
+    height: var(--pu-transition-chip);
+    border-radius: calc(var(--pu-transition-radius) * var(--pu-radius-scale));
+    pointer-events: auto;
+    touch-action: none;
+    translate: -100% 0;
+  }
+
+  .pu-transitions__cut[data-plain] {
+    width: var(--pu-transition-plain);
+    min-width: 0;
+    translate: -50% 0;
+  }
+
+  .pu-transitions__cut[data-seam] {
+    top: auto;
+    bottom: var(--pu-space-2);
+    width: calc(var(--pu-target) / 2);
+    min-width: 0;
+    height: var(--pu-target);
+    translate: -50% 0;
+  }
+
+  .pu-transitions__cut:is([data-chosen], :focus-within, [data-dragging]) {
+    z-index: 1;
+  }
+
+  .pu-transitions__cut:hover {
+    z-index: 2;
+  }
+
+  /* The ring of the keys is its chip's. */
+  .pu-transitions__cut:focus-visible {
+    box-shadow: none;
+  }
+
+  /* On the cut's own line, as tall as what stands on it: what opens from a cut opens from here, so that it holds still
+     while the chip is made longer. */
+  .pu-transitions__mark {
+    position: absolute;
+    top: 0;
+    right: -1px;
+    bottom: 0;
+    width: 2px;
+    pointer-events: none;
+  }
+
+  .pu-transitions__cut:is([data-plain], [data-seam]) > .pu-transitions__mark {
+    right: calc(50% - 1px);
+  }
+
+  .pu-transitions__cut[data-seam] > .pu-transitions__mark::before {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 12px;
+    border-radius: 1px;
+    corner-shape: round;
+    background: var(--pu-ink-1);
+    content: "";
+  }
+
+  .pu-transitions__cut[data-seam][data-plain] > .pu-transitions__mark::before {
+    background: var(--pu-ink-3);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the chip */
+
+  .pu-transitions__chip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: calc(var(--pu-transition-radius) * var(--pu-radius-scale));
+    background-color: var(--pu-ground-raised);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    color: var(--pu-ink-1);
+    cursor: var(--pu-cursor-arrow);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-colour);
+  }
+
+  .pu-transitions__cut[data-moves] > .pu-transitions__chip {
+    cursor: var(--pu-cursor-grab);
+  }
+
+  .pu-transitions__cut[data-seam] > .pu-transitions__chip {
+    top: auto;
+    right: auto;
+    left: 50%;
+    width: var(--pu-transition-least);
+    height: var(--pu-transition-chip);
+    visibility: hidden;
+    translate: -50% 0;
+  }
+
+  .pu-transitions__cut[data-seam][data-plain] > .pu-transitions__chip {
+    width: var(--pu-transition-plain);
+  }
+
+  .pu-transitions__cut[data-seam]:is(:hover, :focus-within, [data-chosen], [data-dragging]) > .pu-transitions__chip {
+    visibility: visible;
+  }
+
+  .pu-transitions__cut:hover > .pu-transitions__chip {
+    background-color: color-mix(in srgb, rgb(var(--pu-ink-rgb)) 4%, var(--pu-ground-raised));
+  }
+
+  .pu-transitions__cut:not([data-dragging]) > .pu-transitions__chip:active {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-transitions__cut[data-chosen] > .pu-transitions__chip {
+    background-color: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), var(--pu-ground-raised));
+    box-shadow: inset 0 0 0 1.5px var(--pu-accent);
+  }
+
+  .pu-transitions__cut:focus-visible > .pu-transitions__chip {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  /* In a hand the pointer is the cut's, wherever it goes. */
+  .pu-transitions__cut[data-dragging="cut"] {
+    cursor: var(--pu-cursor-grabbing);
+  }
+
+  .pu-transitions__cut[data-dragging="edge"] {
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  /* As wide as the chip leaves it, up to 28 px. */
+  .pu-transitions__picture {
+    --pu-easeglyph-w: min(28px, 100%);
+    --pu-easeglyph-h: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    width: 100%;
+    height: 16px;
+    padding: 0 3px;
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  /* A picture of yours is shown whole. */
+  .pu-transitions__picture > :where(img, video, canvas, svg) {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .pu-transitions__plain {
+    display: none;
+    color: var(--pu-ink-3);
+    pointer-events: none;
+  }
+
+  .pu-transitions__cut[data-plain] > .pu-transitions__chip > .pu-transitions__picture {
+    display: none;
+  }
+
+  .pu-transitions__cut[data-plain] > .pu-transitions__chip > .pu-transitions__plain {
+    display: block;
+  }
+
+  .pu-transitions__plain > svg {
+    display: block;
+  }
+
+  /* Under a finger, which rests on nothing, the kind is written. */
+  .pu-transitions__name {
+    display: var(--pu-touch-only);
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0 6px;
+    font: 600 var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- its edge */
+
+  /* Most of its target lies before the chip, so that the narrowest chip is still a press on the chip; its grip stands
+     3 px before the chip, where it covers nothing of the picture. */
+  .pu-transitions__edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(6px - var(--pu-transition-edge));
+    display: var(--pu-desk-only);
+    width: var(--pu-transition-edge);
+    border-radius: calc(var(--pu-transition-radius) * var(--pu-radius-scale));
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  /* A finger takes the edge of what it has chosen, and of nothing else. */
+  .pu-transitions__cut[data-chosen] > .pu-transitions__edge {
+    display: block;
+  }
+
+  .pu-transitions__cut[data-seam] > .pu-transitions__edge {
+    display: none;
+  }
+
+  /* Rung by the ground, so that it is seen on any picture. */
+  .pu-transitions__edge::before,
+  .pu-transitions__edge::after {
+    position: absolute;
+    top: calc(50% - 10px);
+    right: 9px;
+    display: var(--pu-desk-only);
+    width: 3px;
+    height: 20px;
+    border-radius: 1.5px;
+    corner-shape: round;
+    background: var(--pu-timeline-grip);
+    box-shadow: 0 0 0 1px var(--pu-ground-panel);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+    content: "";
+  }
+
+  .pu-transitions__edge::after {
+    display: var(--pu-touch-only);
+    width: 6px;
+    border-radius: 3px;
+    corner-shape: round;
+    opacity: 1;
+  }
+
+  .pu-transitions__cut:is(:hover, [data-dragging="edge"]) > .pu-transitions__edge::before,
+  .pu-transitions__edge:focus-visible::before {
+    opacity: 1;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the beat */
+
+  .pu-transitions__beat {
+    position: absolute;
+    top: calc(100% + 3px);
+    right: -2.5px;
+    width: 5px;
+    height: 5px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-success);
+    box-shadow: 0 0 0 1.5px var(--pu-ground-panel);
+    pointer-events: none;
+  }
+
+  .pu-transitions__cut[data-beat="off"] > .pu-transitions__beat {
+    background: var(--pu-warning);
+  }
+
+  .pu-transitions__cut:is([data-plain], [data-seam]) > .pu-transitions__beat {
+    right: calc(50% - 2.5px);
+  }
+
+  /* In the room under the strip's tiles. */
+  .pu-transitions__cut[data-seam] > .pu-transitions__beat {
+    top: calc(100% + 1.5px);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- its card */
+
+  /* No key is set on what is here: a row goes from one side to the other, its name and its well on the easing's lines. */
+  .pu-transitions__card {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
+    --pu-row-gap: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(var(--pu-keypopover-width), calc(100vw - 32px));
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-transitions__card > .pu-value-row {
+    margin-inline-end: calc(-1 * var(--pu-row-gap));
+  }
+
+  .pu-sheet .pu-transitions__card {
+    width: auto;
+  }
+
+  .pu-transitions__ease {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* Its list scrolls inside the library, so the card stays as tall as the window lets it. */
+  .pu-transitions__card .pu-easelibrary[data-layout="dock"] {
+    width: auto;
+    height: min(320px, 45vh);
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-transitions__chip {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+
+    .pu-transitions__cut[data-chosen] > .pu-transitions__chip {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-transitions__cut:focus-visible {
+      outline: none;
+    }
+
+    .pu-transitions__cut:focus-visible > .pu-transitions__chip {
+      outline: 2px dashed Highlight;
+      outline-offset: -3px;
+    }
+
+    .pu-transitions__cut[data-seam] > .pu-transitions__mark::before,
+    .pu-transitions__edge::before,
+    .pu-transitions__edge::after {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-transitions__cut[data-seam][data-plain] > .pu-transitions__mark::before {
+      background: GrayText;
+    }
+
+    .pu-transitions__band {
+      background: repeating-linear-gradient(135deg, Highlight 0 2px, transparent 2px 5px);
+      forced-color-adjust: none;
+    }
+
+    .pu-transitions__beat {
+      background: CanvasText;
+      box-shadow: 0 0 0 1.5px Canvas;
+      forced-color-adjust: none;
+    }
+
+    /* Off the beat it is a ring, not a disc. */
+    .pu-transitions__cut[data-beat="off"] > .pu-transitions__beat {
+      background: Canvas;
+      box-shadow: inset 0 0 0 1px CanvasText;
+    }
+  }
+}

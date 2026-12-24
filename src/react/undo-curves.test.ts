@@ -1,16 +1,19 @@
 // CurveEditor's gestures under every kind of consumer (consumers.test-helper.ts). Its value is a change (KeyMove[]):
 // the page keeps tracks and applies moves to them, as an application does, and its history records each commit with
 // applyMoves. One commit, one step, the end the same as under a consumer of commits only, the commit's from putting the
-// start back exactly, undo and redo exact; Esc and a hover that leaves cancel.
+// start back exactly, undo and redo exact; Esc and a hover that leaves cancel. Each in a panel of its own and in a
+// Timeline's lanes (CurvesView), where two keys more change what it holds.
 import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, hover, leave, mountTree } from './render.test-helper.ts';
 import { afterEach, test, beforeEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, useState } from 'react';
+import { act, createElement as h, useRef, useState, type JSX } from 'react';
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
-import { CurveEditor, type CurveTrack } from './curve-editor.ts';
+import { CurveEditor, type CurveEditorProps, type CurveTrack } from './curve-editor.ts';
+import { CurvesView } from './curves-view.ts';
+import { Timeline } from './timeline.ts';
 import { HoldCommits } from './commit-hold.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
@@ -64,7 +67,14 @@ type CProbe = {
 
 const deepCopy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false, holdMs?: number) {
+/** The editor in a Timeline's lanes, given what a panel of its own is given. */
+function InLanes({ length, fps, time: first = 0, ...view }: CurveEditorProps): JSX.Element {
+  const [time, onTime] = useState(first);
+  const rows = view.tracks.map((t) => ({ kind: 'track' as const, id: t.id, name: t.name, keys: t.keys }));
+  return h(Timeline, { length, fps, time, onTime, rows, newId: () => 'made' }, h(Timeline.Ruler, { key: 'r' }), h(CurvesView, { key: 'v', ...view }));
+}
+
+function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false, holdMs?: number, Editor: (props: CurveEditorProps) => JSX.Element = CurveEditor) {
   const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {}, set: () => {}, bump: () => {} };
   function Page() {
     const [tracks, setTracks] = useState<readonly CurveTrack[]>(start);
@@ -85,7 +95,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       q.fresh = [];
       for (const run of ready) run();
     };
-    return h(CurveEditor, {
+    return h(Editor, {
       tracks,
       length: 2.4,
       fps: 24,
@@ -281,12 +291,19 @@ const CASES: Case[] = [
   },
 ];
 
-for (const c of CASES) {
+/** In the lanes alone: K at the playhead, and ⌫. */
+const LANE_CASES: Case[] = [
+  { gesture: 'K (a key at the playhead)', more: { time: 1 }, run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'k'))) },
+  { gesture: 'K on a key (taken away)', more: { time: 1.6 }, run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'k'))) },
+  { gesture: '⌫ (the chosen key)', more: { defaultSelected: ['c'] }, run: async () => void (await act(async () => key(keyEl('c'), 'keydown', 'Backspace'))) },
+];
+
+for (const [where, Editor, c] of [...CASES.map((c) => ['CurveEditor', CurveEditor, c] as const), ...[...CASES, ...LANE_CASES].map((c) => ['CurvesView', InLanes, c] as const)]) {
   const reference: { end?: readonly CurveTrack[] | undefined } = {};
   for (const consumer of CONSUMERS)
-    test(`CurveEditor, ${c.gesture}, under ${consumer}`, async () => {
+    test(`${where}, ${c.gesture}, under ${consumer}`, async () => {
       const start = c.start ?? START;
-      const { probe, t, svg } = mountCurves(consumer, start, c.more ?? {}, c.touch);
+      const { probe, t, svg } = mountCurves(consumer, start, c.more ?? {}, c.touch, undefined, Editor);
       await c.run(probe, t, svg);
       const faults: string[] = [];
       const show = (v: unknown) => JSON.stringify(v).slice(0, 300);
@@ -323,7 +340,7 @@ for (const c of CASES) {
       const next = probe.commits.at(-1);
       if (probe.commits.length !== count + 1 || !next) faults.push('the next gesture did not commit once');
       else if (!next.from.some((m) => m.key === 'b' && m.t === 1)) faults.push(`the next gesture begins at ${show(next.from)}, the page set key b at 1 s`);
-      holds(faults, `CurveEditor, ${c.gesture}, ${consumer}`);
+      holds(faults, `${where}, ${c.gesture}, ${consumer}`);
     });
 }
 

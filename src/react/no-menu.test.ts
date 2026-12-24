@@ -45,6 +45,7 @@ import { Timeline } from './timeline.ts';
 import { TopBar } from './top-bar.ts';
 import { Transport } from './transport.ts';
 import { Value } from './value.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { ValueRow } from './value-row.ts';
 
 useTestClock();
@@ -125,6 +126,7 @@ const PARTS: Part[] = [
   { part: 'Talk, a turn', file: 'talk.ts', none: ['a function that says false'], on: '.pu-talk__turn', draw: (m) => h(Talk, { turns: [{ kind: 'said', id: 's', text: 'Own' }], ...m }) },
   { part: 'Timeline, a key of it', file: 'timeline.ts', none: ['a function that gives none'], on: '[data-pu-key]', draw: (m) => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', id: 'o', name: 'Own', unit: '%', keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }] }], onKeysCommit: noop, ...m }) },
   { part: 'TopBar', file: 'top-bar.ts', none: ['no lines'], on: '.pu-topbar', draw: (m) => h(TopBar, { title: 'Own', ...m } as never) },
+  { part: 'TransitionLane, a cut of it', file: 'transition-lane.ts', none: ['a function that gives none'], on: '[data-pu-join="a"]', draw: (m) => h(ScenesView, { scenes: [{ id: 'a', name: 'Own', seconds: 2 }, { id: 'b', name: 'Next', seconds: 2 }], open: 'a', onOpen: noop }, h(TransitionLane, { joins: [], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit: noop, ...m })) },
   { part: 'ValueRow', file: 'value-row.ts', none: LISTS, on: '#part .pu-value-row__name', keys: '#part [role="slider"]', draw: (m) => h(ValueRow, { ...NUMBER, look: 'track', ...m }) },
   { part: 'ValueRow.Custom', file: 'value-row.ts', none: LISTS, on: '#part .pu-value-row__name', keys: '#in', draw: (m) => h(ValueRow.Custom, { label: 'Own', onReset: noop, children: h('button', { id: 'in' }), ...m }) },
 ];

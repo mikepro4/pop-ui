@@ -3,22 +3,27 @@
 // speed graph. One function for the render and for a drag's every frame, so the two always agree.
 import { kindOf } from '../time/ease.ts';
 import type { Ease, Key, TimeModel, Track } from '../time/types.ts';
-import { jumpsOf, polyline, readerOf, READ_EVERY, traceEase } from './ease-draw.ts';
+import { jumpsOf, polyline, readerOf, readsIn, READ_EVERY, traceEase } from './ease-draw.ts';
 import { handlesOf, ordered, segmentInto, speedsOf, type Segment } from './curve-math.ts';
+import { nominal } from './timeline-math.ts';
 
 /** Room at each end of the time, and above and below the values, in pixels. */
 export const PAD_X = 16;
 export const PAD_Y = 18;
 
 export type Range = { low: number; high: number };
-export type Frame = { width: number; height: number; length: number };
+/** `pad`: the room at each end of the time where it is not PAD_X (the Timeline's lanes keep 12 px). */
+export type Frame = { width: number; height: number; length: number; pad?: number };
+/** A stretch of the graph, from one x to another: what is in view. */
+export type Seen = readonly [number, number];
 
-export const xOf = (f: Frame, t: number): number => PAD_X + (t / f.length) * (f.width - 2 * PAD_X);
-export const tOf = (f: Frame, x: number): number => ((x - PAD_X) / (f.width - 2 * PAD_X)) * f.length;
+const padOf = (f: Frame): number => f.pad ?? PAD_X;
+export const xOf = (f: Frame, t: number): number => padOf(f) + (t / f.length) * (f.width - 2 * padOf(f));
+export const tOf = (f: Frame, x: number): number => ((x - padOf(f)) / (f.width - 2 * padOf(f))) * f.length;
 export const yOf = (f: Frame, r: Range, v: number): number => f.height - PAD_Y - ((v - r.low) / (r.high - r.low || 1)) * (f.height - 2 * PAD_Y);
 export const vOf = (f: Frame, r: Range, y: number): number => r.low + ((f.height - PAD_Y - y) / (f.height - 2 * PAD_Y)) * (r.high - r.low);
 /** Seconds a pixel, and units a pixel. */
-export const secondsPerPx = (f: Frame): number => f.length / Math.max(1, f.width - 2 * PAD_X);
+export const secondsPerPx = (f: Frame): number => f.length / Math.max(1, f.width - 2 * padOf(f));
 export const unitsPerPx = (f: Frame, r: Range): number => (r.high - r.low) / Math.max(1, f.height - 2 * PAD_Y);
 
 /** A key's shape, as the timeline draws it: linear a circle, hold and steps a square, the rest a diamond; the first a circle. */
@@ -52,13 +57,16 @@ function speedIn(read: (e: Ease, p: number, s?: number) => number, seg: Segment,
   return Number.isFinite(speed) ? speed : 0;
 }
 
-/** The value or the speed of a track read along the graph: values at keys' easings, with a preview worn by one key. */
-function swapped(keys: readonly Key[], wear?: { key: string; ease: Ease } | null): Key[] {
-  return wear ? keys.map((k) => (k.id === wear.key ? { ...k, ease: wear.ease } : k)) : [...keys];
+/** An easing tried on, and the keys that wear it. */
+export type Wear = { keys: ReadonlySet<string>; ease: Ease };
+
+/** The value or the speed of a track read along the graph: values at keys' easings, with a preview worn by some of them. */
+function swapped(keys: readonly Key[], wear?: Wear | null): Key[] {
+  return wear ? keys.map((k) => (wear.keys.has(k.id) ? { ...k, ease: wear.ease } : k)) : [...keys];
 }
 
 /** The least and the most a track reaches over the graph's time, in value or in speed; never a room of 0. */
-export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: TimeModel, wear?: { key: string; ease: Ease } | null): Range {
+export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: TimeModel, wear?: Wear | null): Range {
   const read = readerOf(model);
   const ks = swapped(keys, wear);
   let low = Infinity;
@@ -85,8 +93,11 @@ export function rangeOf(keys: readonly Key[], mode: 'value' | 'speed', model?: T
   return { low, high };
 }
 
-/** The path of a whole track: flat before its first key and after its last, each segment read every 1.5 px. */
-export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value' | 'speed', model?: TimeModel, wear?: { key: string; ease: Ease } | null, only?: number): string {
+/**
+ * The path of a whole track: flat before its first key and after its last, each segment read every 1.5 px. In a lane
+ * far wider than its view a segment is read only where it is in view (`seen`).
+ */
+export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value' | 'speed', model?: TimeModel, wear?: Wear | null, only?: number, seen?: Seen): string {
   const read = readerOf(model);
   const ks = swapped(keys, wear);
   if (ks.length === 0) return '';
@@ -94,23 +105,24 @@ export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value
   const first = ks[0]!;
   const last = ks[ks.length - 1]!;
   const y = (v: number): number => yOf(f, r, v);
-  if (only === undefined) {
-    points.push([xOf(f, Math.min(0, first.t)), y(mode === 'value' ? first.v : 0)]);
-  }
+  /** Outside its keys a value stands still: at a key's height, or at a speed of 0. */
+  const still = (t: number, v: number): [number, number] => [xOf(f, t), y(mode === 'value' ? v : 0)];
+  if (only === undefined) points.push(still(Math.min(0, first.t), first.v), still(first.t, first.v));
   for (let i = 1; i < ks.length; i++) {
     if (only !== undefined && i !== only) continue;
     const seg = segmentInto(ks, i)!;
     const left = xOf(f, seg.a.t);
     const right = xOf(f, seg.b.t);
     if (mode === 'value') {
-      const traced = traceEase(read, seg.b.ease, left, right, (e) => y(seg.a.v + seg.dv * e), seg.dt);
+      const traced = traceEase(read, seg.b.ease, left, right, (e) => y(seg.a.v + seg.dv * e), seg.dt, seen);
       points.push(...(traced.points as [number, number][]));
     } else {
       // The speed read every 1.5 px; at each jump of the value, an upright line to the top of the graph and back.
       const count = Math.max(2, Math.ceil((right - left) / READ_EVERY));
+      const [from, to] = readsIn(left, right, count, seen);
       const jumps = seg.dv === 0 ? [] : jumpsOf(seg.b.ease);
       let next = 0;
-      for (let j = 0; j <= count; j++) {
+      for (let j = from; j <= to; j++) {
         const p = j / count;
         while (next < jumps.length && jumps[next]! <= p) {
           const x = left + (right - left) * jumps[next]!;
@@ -123,8 +135,7 @@ export function trackPath(keys: readonly Key[], f: Frame, r: Range, mode: 'value
       }
     }
   }
-  if (only === undefined) points.push([xOf(f, Math.max(f.length, last.t)), y(mode === 'value' ? last.v : 0)]);
-  if (ks.length === 1 && only === undefined) return polyline([points[0]!, [xOf(f, first.t), y(mode === 'value' ? first.v : 0)], points[points.length - 1]!]);
+  if (only === undefined) points.push(still(last.t, last.v), still(Math.max(f.length, last.t), last.v));
   return polyline(points);
 }
 
@@ -193,6 +204,33 @@ export function timeLines(f: Frame, fps: number): { x: number; strong: boolean; 
     }
   }
   return out;
+}
+
+/** How far apart two lines must stand to be drawn as lines, in pixels, and the coarser steps of whole seconds. */
+const LINE_APART = 6;
+const WHOLES = [1, 5, 10, 30, 60, 300, 600] as const;
+
+/**
+ * The lines of the time in the Timeline's lanes, in view, on whole pixels: a path of the fine ones and one of the
+ * whole seconds, as its ruler counts them (24 frames at 23.976 a second). The fine ones are the tenths of a second;
+ * once a frame is over 8 px, the frames, each under its tick. Where two would stand closer than 6 px there are no fine
+ * ones, and then the seconds are drawn by fives, tens, and so on.
+ */
+export function lanePaths(f: Frame, fps: number, seen: Seen): readonly [string, string] {
+  const pps = 1 / secondsPerPx(f);
+  const from = Math.max(0, tOf(f, seen[0]));
+  const to = Math.min(f.length, tOf(f, seen[1]));
+  const rate = nominal(fps);
+  const second = rate / fps;
+  /** A line every so often, but for each of so many (a whole second has its own). */
+  const lines = (every: number, but?: number): string => {
+    let d = '';
+    for (let i = Math.ceil(from / every - 1e-9); i * every <= to + 1e-9; i++) if (!but || i % but) d += `M${Math.round(xOf(f, i * every)) + 0.5} 0V${f.height}`;
+    return d;
+  };
+  const whole = WHOLES.find((s) => s * pps >= LINE_APART) ?? WHOLES[WHOLES.length - 1]!;
+  const fine = pps / fps > 8 ? lines(1 / fps, rate) : pps / 10 >= LINE_APART ? lines(second / 10, 10) : '';
+  return [fine, lines(whole * second)];
 }
 
 /** The value read off a track at a moment for a list of tracks (the overlaid values, each in its own range). */
