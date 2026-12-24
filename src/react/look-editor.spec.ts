@@ -56,8 +56,12 @@ export type LooksMessages = {
   /** The choice of a shadow's kind, and its three words, which are its name in the list too. */
   shadowKind: string;
   shadowKinds: Readonly<Record<LookShadow['kind'], string>>;
+  /** What is done to a shadow, as a commit is called; the first is the button's word too. */
   addShadow: string;
   removeShadow: string;
+  duplicateShadow: string;
+  hideShadow: string;
+  showShadow: string;
   duplicate: string;
   /** The eye's names: of a shadow that is drawn, and of one that is not. */
   hide: (name: string) => string;
@@ -86,6 +90,8 @@ export type LooksMessages = {
   byItself: Readonly<Record<Exclude<LookState, 'rest'>, string>>;
   /** What a commit is called: the group, what was changed, and the state it is of when it is not rest. */
   changed: (group: string, what: string, state: string | null) => string;
+  /** What was done to a shadow in a state, which says itself what it is: "Hide a shadow, hover". */
+  doneIn: (what: string, state: string) => string;
   /** Beside a group's name, in a state: it has nothing of its own; and it has. */
   asAtRest: string;
   itsOwn: string;
@@ -121,7 +127,7 @@ export type LooksMessages = {
 };`,
   contract: [
     'The value is the look with its states (LookStates), whole. Each gesture, in whichever control, is many inputs and one commit of it; Esc gives onCancel, and commits nothing. Choosing a state is no change: it gives onStateChange alone.',
-    'What is changed goes into the state that is shown, and into rest when that is the one. A field a state has not of its own is drawn as at rest and follows it; a group with one of its own says “Its own”, and its button gives that back in one commit.',
+    'What is changed goes into the state that is shown, and into rest when that is the one. A field a state has not of its own is drawn as at rest and follows it; a group with one of its own says “Its own”, and its button gives that back in one commit, after which the keyboard is on the group’s first control.',
     'The state chosen is the one drawn. Until a state has a fill of its own it answers as every plate does (it lifts, deepens or dims by itself), the picture shows that, and the line under the choice says so.',
     'What would move the words is set at rest alone: their size, weight, tracking and capitals, the room round them, and how the corners are drawn.',
     'Lengths are shown and typed in px at the words’ size, and kept in ems.',

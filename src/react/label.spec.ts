@@ -23,11 +23,13 @@ export const SPEC: Spec = {
   ],
   api: `import type { HTMLAttributes, JSX, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react';
 // LabelLook, LookColour: see Look.
+// LookStates: see LookStates.
 
 export function Label(props: LabelProps): JSX.Element;
 
 export type LabelBase = Omit<HTMLAttributes<HTMLElement>, 'children' | 'onClick'> & {
-  look: LabelLook;
+  /** One look, or a look with its states: a button or a link then shows each of them as it is in it. */
+  look: LabelLook | LookStates;
   /** The words: one line, never cut. */
   children: string;
   /** The colour it sits on, against which its states are worked out. Default the theme's. */
@@ -62,6 +64,7 @@ export type LabelProps = LabelBase & ({
 /** The icon of that name, or null when there is none. */
 export function iconByName(name: string): ReactNode;`,
   contract: [
+    'Given a look with its states (LookStates), a button or a link shows each as it is in it: under the pointer, pressed, off. A state with no fill of its own answers by itself, as with one look. The keyboard’s focus is the outline in both.',
     'Without onClick or href it is a span: it says something and takes no press, no focus and no hover.',
     'With onClick it is a native button (type button unless asked): ↵ and Space press it; with href a native link, which ↵ follows.',
     'Hover is one step of light on a dark fill (white, at least 8%) or of shade on a light one (black, at least 6%), grown up to two and a half times until it is seen, eased in 140 ms; pressed is a further step (at least 14% or 10.5%) and a give to 0.97 in 90 ms, none under touch. Where a press would leave the words too hard to read, both go the other way. Neither moves the layout.',

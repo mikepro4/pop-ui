@@ -104,6 +104,23 @@ function readChange(rest: Look, given: Record<string, unknown>): { change: LookC
 
 /** The states' own properties are not among those a state has: the plate works them out of rest. */
 const STEPS = new Set(['--pu-plate-hover', '--pu-plate-down', '--pu-plate-focus']);
+/**
+ * A look's states in one style, for a plate's element: a property that differs holds its value for each of the four, and
+ * the sheet turns on the one of the state it is in (looks.css). A state with a fill of its own takes no step over it, and
+ * is not dimmed when it is off.
+ */
+export function stateVars(states: LookStates, ground?: LookColour): LookVars & { opacity?: number } {
+  const [vars, ...others] = (['rest', ...CHANGED] as const).map((state) => [state, lookVars(lookIn(states, state), ground)] as const);
+  const all = [vars!, ...others];
+  const drawn: LookVars & { opacity?: number } = { ...vars![1] };
+  for (const prop of Object.keys(drawn) as (keyof LookVars)[])
+    if (!STEPS.has(prop) && others.some(([, one]) => one[prop] !== drawn[prop])) drawn[prop] = all.map(([state, one]) => `var(--pu-plate-at-${state}, ${one[prop]})`).join(' ');
+  if (states.hover?.fills) drawn['--pu-plate-hover'] = 'transparent';
+  if (states.press?.fills) drawn['--pu-plate-down'] = 'transparent';
+  if (states.off?.fills) drawn.opacity = 1;
+  return drawn;
+}
+
 const LIVE = ':not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
 
 /**

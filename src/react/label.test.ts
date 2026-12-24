@@ -57,6 +57,18 @@ test('a plate is any element, painted: its own role, classes and style kept', ()
   assert.equal(plate.style.getPropertyValue('--pu-plate-ink'), '#ffffff');
 });
 
+test('a look with its states: drawn as at rest, each state in its style, and an icon of the words’ colour going with them', () => {
+  const look = { rest: plain('ink'), hover: { ink: '#ffe9a8' } };
+  mount(h(Label, { look, iconFor: iconByName, onClick: () => {}, children: 'Try it' }));
+  const of = (name: string): string => label().style.getPropertyValue(name);
+  assert.match(of('--pu-plate-ink'), /^var\(--pu-plate-at-rest, #ffffff\) var\(--pu-plate-at-hover, #ffe9a8\)/);
+  assert.equal(of('--pu-label-icon-ink'), 'var(--pu-plate-ink)');
+  assert.ok(label().querySelector('.pu-label__icon svg'));
+  cleanup();
+  mount(h(Plate, { look, render: h('section', { id: 'price' }) }, 'Pro'));
+  assert.match(document.getElementById('price')!.style.getPropertyValue('--pu-plate-ink'), /at-hover/);
+});
+
 test('iconByName gives nothing for a name there is no icon of', () => {
   for (const name of ['__proto__', 'constructor', 'no-such-icon']) assert.equal(iconByName(name), null);
 });

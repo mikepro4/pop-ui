@@ -16,6 +16,7 @@ import { ResetIcon } from '../icons/icons.ts';
 import { ColourValue } from './colour-value.ts';
 import { fitWords } from './fit-words.ts';
 import { watchSize } from './float.ts';
+import { focusables } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Label } from './label.ts';
@@ -55,6 +56,8 @@ export type LookEditorProps = Controlled<LookStates> &
 
 type Group = 'fill' | 'border' | 'corners' | 'words' | 'shadows';
 const FIELD = { fill: 'fills', border: 'border', corners: 'corners', words: 'ink', shadows: 'shadows' } as const satisfies Record<Group, keyof LookChange>;
+/** What is done to a shadow is called by its own words, not after its group. */
+const ACTS = ['addShadow', 'removeShadow', 'duplicateShadow', 'hideShadow', 'showShadow'] as const;
 const STATES = ['rest', 'hover', 'press', 'off'] as const;
 const GROUNDS = { dark: '#0c0c0e', light: '#ffffff', both: undefined } as const;
 /** A fill where there was none, and corners that were neither. */
@@ -128,6 +131,14 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
     if (run.begun() === undefined) picture.current(null);
   });
 
+  // The button that gives a group back goes as it is pressed: the keyboard goes on to the first control of the group.
+  const left = useRef<Element | null>(null);
+  useBrowserLayoutEffect(() => {
+    const from = left.current;
+    left.current = null;
+    if (from && !from.querySelector('.pu-lookeditor__head button')) focusables(from)[0]?.focus();
+  });
+
   const look = lookIn(value, state);
   const own = state === 'rest' ? null : (value[state] ?? {});
   const said = state === 'rest' ? null : words.states[state];
@@ -152,7 +163,15 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
         h('span', { className: 'pu-lookeditor__name' }, words.groups[name]),
         says === null ? null : h('span', { className: 'pu-lookeditor__says' }, says),
         has && state !== 'rest'
-          ? h(IconButton, { icon: ResetIcon, label: words.followRest(words.groups[name]), disabled: off, onClick: () => void run.commit(follow(run.now(), state, FIELD[name]), nextGesture('set'), words.followRest(words.groups[name])) })
+          ? h(IconButton, {
+              icon: ResetIcon,
+              label: words.followRest(words.groups[name]),
+              disabled: off,
+              onClick: ({ currentTarget: button }) => {
+                if (button.ownerDocument.activeElement === button) left.current = button.closest('.pu-lookeditor__group');
+                run.commit(follow(run.now(), state, FIELD[name]), nextGesture('set'), words.followRest(words.groups[name]));
+              },
+            })
           : null,
       ),
       ...rows,
@@ -319,7 +338,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       : [h('p', { key: 'same', className: 'pu-lookeditor__note' }, words.sameWords)]),
   );
 
-  const shadows = group('shadows', h(ShadowList, { key: 'list', label: words.groups.shadows, em: look.words.size, value: look.shadows, disabled, ...events<'shadows', readonly LookShadow[]>('shadows', 'shadows', (_, to) => to) }));
+  const shadows = group('shadows', h(ShadowList, { key: 'list', label: words.groups.shadows, em: look.words.size, value: look.shadows, disabled, ...eventsOf<LookStates, readonly LookShadow[]>(run, (from, to) => put(from, state, 'shadows', to), (what) => (ACTS.some((one) => words[one] === what) ? (said === null ? what : words.doneIn(what, said)) : words.changed(words.groups.shadows, what, said))) }));
 
   return h(
     'div',

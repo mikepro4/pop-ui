@@ -108,7 +108,7 @@ export const SPEC: Spec = {
 
 /* And from @mikepro4/pop-ui/styles/tokens: */
 /** Every custom property of POP UI's styles that is for you to read or set, in the order they first appear. */
-export const TOKENS: readonly ['--pu-raw-black', '--pu-raw-white', '--pu-raw-ink' /* and 877 more */];
+export const TOKENS: readonly ['--pu-raw-black', '--pu-raw-white', '--pu-raw-ink' /* and 881 more */];
 
 export type Token = (typeof TOKENS)[number];
 
@@ -195,5 +195,5 @@ export type RangeName = (typeof RANGES)[number]['name'];`,
     { do: 'Order the pop-ui layer once in your own sheet.', dont: 'Fight specificity with !important.' },
     { do: 'Leave a Mac’s scrollbars to the system.', dont: 'Draw a scrollbar of your own on every system.' },
   ],
-  size: 4160,
+  size: 4291,
 };
