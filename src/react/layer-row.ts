@@ -10,9 +10,10 @@
 // `extend` lines; with none, the registry's menu answers (data-menu="layer", its name as data-menu-name).
 import { createElement as h, Fragment, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
-import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tree-model.ts';
+import { findWords, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
+import { middleCut } from './middle-cut.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs } from './parts.ts';
 import { ProgressRing } from './progress-ring.ts';

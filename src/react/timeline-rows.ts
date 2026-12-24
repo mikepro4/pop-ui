@@ -249,7 +249,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
     twist,
     icon,
     // (Named outright: a reader may say a word parted in two halves as two.)
-    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': row.name, 'data-kind': row.kind }, cutName(row.name)),
+    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': row.name, dir: 'auto', 'data-kind': row.kind }, cutName(row.name)),
     track ? h('span', { className: 'pu-timeline__value', ref: valueRef, 'aria-hidden': true }) : null,
     row.kind === 'bar' && row.actions ? h('span', { className: 'pu-timeline__actions' }, row.actions) : null,
     track

@@ -108,6 +108,8 @@ test('beside a long name what it is stands whole, and the name gives way in its 
   assert.equal(decl('cut-name', '.pu-cut__head', 'text-overflow'), 'ellipsis');
   // A half with nothing round it to give it a line of its own would stand in no line that gives way.
   for (const [file, where] of [['inspector', '.pu-inspector__word'], ['timeline', '.pu-timeline__title']] as const) assert.equal(decl(file, where, 'display'), 'flex');
+  // A Hebrew name in the timeline, whose first letter is at its right, stands at the row's start all the same.
+  assert.equal(decl('timeline', '.pu-timeline__name:dir(ltr) > .pu-timeline__title:dir(rtl)', 'justify-content'), 'flex-end');
 });
 
 test('the title of what floats is in its surface’s ink: what the page gives its headings is not its own', () => {
