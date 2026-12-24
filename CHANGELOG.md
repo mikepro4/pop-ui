@@ -221,6 +221,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.6`: `ScenesView` takes `overlap` (draft): the scenes run into one another by their `join`, so the film is shorter than its scenes together by every transition, and the strip, its ruler, its map and each moment told are that film’s. A scene holds the strip up to where the next comes in, and its own length is still all of it. Without it nothing changes.
 - After `v0.2.0-rc.6`: `CommandPalette`: `sections` sets the commands in sections by where each lives (`where`), each with its chip, under what was run lately and not in place of it; and a row of a source may say `checked`: a tick after its name, as a command that is on has.
 - After `v0.2.0-rc.6`: `LibraryBrowser` has `tap="add"`: a finger’s tap on a picture adds the thing at once, as a press at a desk does; its details are then under its name. Left out, a tap opens the details, as before.
+- After `v0.2.0-rc.6`: `Dialog`, `Confirm` and `confirm` take `scope` (draft): attributes of your own that the dialog carries, in a window and in a sheet, for a stylesheet that starts from them. It is drawn at the end of the body, where they were not in force: its title had the colour that the page round the application gives its headings.
 
 ### Changed
 
@@ -398,6 +399,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.6`: a long name in the inspector’s head and in the names of `Timeline` is cut in its middle, as in `Layers`, so that two that begin alike are told apart; and what the thing is stands whole beside it in the inspector ("Group", and not "Gro…").
 - After `v0.2.0-rc.6`: what is chosen is called so by every part: `messages.canvas.selected`, `messages.layers.nothingSelected` and `messages.layers.selectedCount` say "chosen", as the inspector and the timeline do. (Their names are the same.)
 - After `v0.2.0-rc.6`: in the touch scope what is typed is 16 px only where some pointer is a finger’s, for the phone that zooms to smaller letters. Where `data-density="touch"` is set on a narrow window at a desk, the text fields and the box of `Composer` are written in 15 px, as the text round them is.
+- After `v0.2.0-rc.6`: the titles of `Dialog`, `Sheet`, `Popover`, the keys’ sheet and the inspector say that they are in the ink of their surface: a colour given to `h2` in a layer under the package’s no longer reaches them.
 
 ### Known issues
 

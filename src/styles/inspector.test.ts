@@ -109,3 +109,11 @@ test('beside a long name what it is stands whole, and the name gives way in its 
   // A half with nothing round it to give it a line of its own would stand in no line that gives way.
   for (const [file, where] of [['inspector', '.pu-inspector__word'], ['timeline', '.pu-timeline__title']] as const) assert.equal(decl(file, where, 'display'), 'flex');
 });
+
+test('the title of what floats is in its surface’s ink: what the page gives its headings is not its own', () => {
+  for (const [file, title] of [['dialog', 'dialog__title'], ['sheet', 'sheet__title'], ['popover', 'popover__title'], ['keys-sheet', 'keyssheet__title'], ['inspector', 'inspector__name']] as const) assert.equal(decl(file, `.pu-${title}`, 'color'), 'inherit', title);
+});
+
+test('a card’s badge is no smaller than 10.5 px, whatever the scope', () => {
+  assert.match(decl('card', '.pu-card__badge', 'font') ?? '', /^500 10\.5px /);
+});

@@ -75,6 +75,7 @@
   }
 
   .pu-inspector__name {
+    color: inherit;
     display: flex;
     flex: 1 1 auto;
     align-items: baseline;
