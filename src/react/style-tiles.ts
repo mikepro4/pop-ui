@@ -14,6 +14,7 @@ import { Button } from './button.ts';
 import { Chips } from './chips.ts';
 import { useTouchScope } from './density.ts';
 import { watchSize } from './float.ts';
+import { fitWords } from './fit-words.ts';
 import { foldWords } from './fold-words.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { usePicturesMessages } from './pictures-messages.ts';
@@ -63,21 +64,6 @@ const COMING = 6;
 /** What is found is said once typing rests this long. */
 const SAY_MS = 300;
 
-/** Draws each sample as large as it is, or as much smaller as its tile asks. All are read before any is written. */
-function fit(root: Element | null): void {
-  const rooms = Array.from(root?.querySelectorAll<HTMLElement>('.pu-styletiles__room') ?? []);
-  const scales = rooms.map((room) => {
-    const words = room.firstElementChild as HTMLElement;
-    return Math.min(1, room.clientWidth / (words.offsetWidth || 1), room.clientHeight / (words.offsetHeight || 1));
-  });
-  rooms.forEach((room, i) => {
-    const words = room.firstElementChild as HTMLElement;
-    // (Not laid out yet, or not at all: it is measured as it is.)
-    if (room.clientWidth) words.style.scale = scales[i]! < 1 ? String(Math.floor(scales[i]! * 1000) / 1000) : '';
-    room.toggleAttribute('data-fitted', room.clientWidth > 0);
-  });
-}
-
 const isNothing = (drawn: ReactNode): boolean => drawn === null || drawn === undefined || typeof drawn === 'boolean';
 
 export function StyleTiles<T extends StyleItem = StyleItem>(props: StyleTilesProps<T>): JSX.Element {
@@ -117,12 +103,12 @@ export function StyleTiles<T extends StyleItem = StyleItem>(props: StyleTilesPro
     [found, render, sample],
   );
 
+  const rooms = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>('.pu-styletiles__room') ?? []);
   // As they are drawn, and again as a tile or the words in one change size (a face has come).
-  useBrowserLayoutEffect(() => fit(root.current));
+  useBrowserLayoutEffect(() => fitWords(rooms()));
   const waiting = tiles.map(({ id, picture }) => `${id} ${picture.props.className}`).join('\n');
   useBrowserLayoutEffect(() => {
-    const rooms = Array.from(root.current?.querySelectorAll('.pu-styletiles__room') ?? []);
-    return watchSize(rooms.flatMap((room) => [room, room.firstElementChild]), () => fit(root.current));
+    return watchSize(rooms().flatMap((room) => [room, room.firstElementChild]), () => fitWords(rooms()));
   }, [waiting, loading]);
 
   // How many are left is said once typing rests; not as it is drawn first.

@@ -44,6 +44,7 @@ export const SPEC: Spec = {
 // LookingMessages: see RestOptions.
 // ChoiceMessages: see Select.
 // ListsMessages: see Chips.
+// LooksMessages: see LookEditor.
 // MomentsMessages: see Markers and work area.
 // NumbersMessages: see Pair.
 // ColourMessages: see ColourPicker.
@@ -273,6 +274,8 @@ export type Messages = {
   feedback?: Partial<FeedbackMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
+  /** The words of LookEditor and ShadowList; theirs are in looks-messages.ts. */
+  looks?: Partial<LooksMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
   motion?: Partial<MotionMessages>;
   /** The words of the surfaces that answer (Dialog, Confirm, Toast), and of the command palette; theirs are in overlays-messages.ts

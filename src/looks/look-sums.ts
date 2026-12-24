@@ -83,8 +83,8 @@ function surface(look: Look, ground: LookColour): Rgba[] {
   for (const fill of [...look.fills].reverse()) lay(colours(fill.paint).map((colour) => faded(colour, fill.opacity)));
   if (look.light.top > 0) lay([NOTHING, faded(WHITE, look.light.top)]);
   // A shadow inside the edge counts where it comes in as far as the words do.
-  for (const { kind, x, y, blur, spread: grown, colour, opacity } of look.shadows) {
-    if (kind === 'inner' && (Math.abs(y) + blur + grown > look.shape.padY || Math.abs(x) + blur + grown > look.shape.padX)) lay([NOTHING, faded(read(colour), opacity)]);
+  for (const { kind, x, y, blur, spread: grown, colour, opacity, off } of look.shadows) {
+    if (!off && kind === 'inner' && (Math.abs(y) + blur + grown > look.shape.padY || Math.abs(x) + blur + grown > look.shape.padX)) lay([NOTHING, faded(read(colour), opacity)]);
   }
   return under;
 }
