@@ -40,8 +40,8 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
   kinds?: readonly LookShadow['kind'][];
   /** The most there can be. Default 8, which is the most a look holds. */
   most?: number;
-  /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. Default 100, which is
-   *  the most a look keeps and \`lookCss\` draws. */
+  /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. It is never under
+   *  100, and one that is no finite number is 100. Default 100, which is the most a look keeps and \`lookCss\` draws. */
   opacityMost?: number;
   /** The chosen shadow, by its place; null for none. Left out, the list keeps it, the first to begin with. */
   chosen?: number | null;
@@ -112,7 +112,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
     '`kinds` names the kinds you have, and the others are not offered. A shadow that is of another already shows it among them and keeps it: nothing is changed by being shown, and once it is given one of yours the other is gone from the choice. With no more than one to choose there is no row for it. Without `fresh`, Add puts in one of the first kind you have.',
-    'A strength goes to 100%. `opacityMost` lets it go above, for a shadow or a glow you draw more than whole: it is kept as the share it is (1.5 for 150%). A look has no such thing: readLook brings it back to 1, and lookCss draws it so.',
+    'A strength goes to 100%. `opacityMost` lets it go above, for a shadow or a glow you draw more than whole: it is kept as the share it is (1.5 for 150%). It is never under 100, and one that is no finite number is 100. A look has no such thing: readLook brings it back to 1, and lookCss draws it so.',
     'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger. From 264 px, a panel’s width, no word and no figure in it is cut, in any density; at a desk from 240, what is left inside such a panel.',
     'Two of a kind are told apart by their number, from the top: “Outer 2”.',
     'The choice can be yours: `chosen`, a place in the list or null for none, and `onChosen`, told at a press and, after an act on the list has been committed, where the chosen shadow is now.',

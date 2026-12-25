@@ -48,8 +48,8 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     kinds?: readonly LookShadow['kind'][];
     /** The most there can be. Default 8, which is the most a look holds. */
     most?: number;
-    /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. Default 100, which is
-     *  the most a look keeps and `lookCss` draws. */
+    /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. It is never under
+     *  100, and one that is no finite number is 100. Default 100, which is the most a look keeps and `lookCss` draws. */
     opacityMost?: number;
     /** The chosen shadow, by its place; null for none. Left out, the list keeps it, the first to begin with. */
     chosen?: number | null;
@@ -145,7 +145,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
   const words = useLooksMessages();
   const messages = useMessages();
   const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false, eye = true } = props;
-  const strongest = Math.max(100, props.opacityMost ?? 100);
+  const strongest = Math.max(100, Number.isFinite(props.opacityMost) ? props.opacityMost! : 100);
   const fresh = props.fresh ? bounded(props.fresh, strongest) : ({ ...NEW, kind: offered(KINDS, props.kinds, undefined)[0] ?? NEW.kind } as ListedShadow as S);
   const off = Boolean(disabled);
   const root = useRef<HTMLDivElement | null>(null);

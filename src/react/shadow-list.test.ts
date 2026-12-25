@@ -178,6 +178,14 @@ test('what `fresh` has outside its bounds is held to them, by Reset and by Add, 
   assert.deepEqual(less.probe.value(), [{ y: 0.123456789, blur: 0.75 }]);
 });
 
+test('the most a strength may be is never under 100, and 100 where what is given is no finite number', () => {
+  for (const [given, most] of [[undefined, '100'], [50, '100'], [NaN, '100'], [Infinity, '100'], [-Infinity, '100'], [200, '200']] as const) {
+    const { t } = shown([FAR], given === undefined ? {} : { opacityMost: given });
+    assert.equal(t.q('.pu-listitem__control input').getAttribute('aria-valuemax'), most, String(given));
+    cleanup();
+  }
+});
+
 test('Reset on the choice of a kind: the kind of a new shadow, where it is offered', () => {
   const twice = (t: Tree): void => act(() => void row(t, 'Kind').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
   const { t, probe } = shown([{ ...FAR, kind: 'glow' }]);
