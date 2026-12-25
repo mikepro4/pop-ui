@@ -1,0 +1,522 @@
+/*
+ * The first page, after the sheet every page has (pages.css) and the parts it is made of. One column of 1,120: a sentence, one
+ * press in the inverse fill, the editor in its frame, three cards. Nothing on it moves by itself.
+ */
+@layer site {
+  .home {
+    --home-gap: 16px;
+  }
+
+  .home-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 88px 0 56px;
+    text-align: center;
+  }
+
+  .home-head h1 {
+    max-width: 24em;
+    font-size: 42px;
+    line-height: 1.1;
+    letter-spacing: -0.034em;
+  }
+
+  .home-says {
+    margin-top: 16px;
+    color: var(--pu-ink-2);
+    font-size: 17px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  .home-head .home-prompt {
+    height: 40px;
+    margin-top: 32px;
+    padding: 0 20px;
+    border-radius: 12px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
+    font-size: 15px;
+    font-weight: 500;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background var(--pu-duration-fast) var(--pu-ease-colour), scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .home-head .home-prompt:hover {
+    background: color-mix(in oklab, var(--pu-ink-1) 86%, var(--pu-ground));
+    text-decoration: none;
+  }
+
+  .home-head .home-prompt:active {
+    scale: 0.97;
+  }
+
+  .home-head .home-prompt:focus-visible {
+    border-radius: 12px;
+  }
+
+  .home-agents {
+    margin-top: 12px;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    text-wrap: balance;
+  }
+
+  /* The line gives up its middle where it has no room: what it brings, and its version, stay in sight. */
+  .home-install {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    height: 36px;
+    margin-top: 28px;
+    padding-left: 14px;
+    border-radius: 10px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .home-install code {
+    display: flex;
+    min-width: 0;
+    color: var(--pu-ink-2);
+    font-size: 12px;
+    white-space: pre;
+  }
+
+  .home-install code > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .home-install code > :last-child {
+    flex: none;
+    color: var(--pu-ink-1);
+  }
+
+  .home-head .home-install__copy {
+    flex: none;
+    height: 100%;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 500;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .home-told {
+    display: grid;
+    align-items: start;
+    min-height: 1.5em;
+    margin-top: 12px;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  .home-told[data-said] {
+    color: var(--pu-ink-1);
+  }
+
+  /* With no script there is no press that copies: the prompt and the whole of the line are there to be chosen. */
+  .home-words {
+    max-width: 34em;
+    margin-top: 32px;
+    text-wrap: balance;
+  }
+
+  @media (scripting: none) {
+    .home-head :is(.home-prompt, .home-install__copy) {
+      display: none;
+    }
+
+    .home-install {
+      height: auto;
+      padding: 9px 14px;
+    }
+
+    .home-install code {
+      display: block;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /*
+   * The editor: a bar, the layers, the picture and the values side by side, the timeline under them, parted by hairlines. Its
+   * parts bring no ground of their own; the frame has one.
+   */
+  .home-editor {
+    display: grid;
+    grid-template: "bar bar bar" 44px "layers picture values" 424px "time time time" auto / 208px minmax(0, 1fr) 248px;
+    overflow: clip;
+    border-radius: 20px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+    font-size: var(--pu-type);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .home-editor__rest {
+    display: contents;
+  }
+
+  .home-editor__bar {
+    grid-area: bar;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--pu-line);
+    font-weight: 600;
+  }
+
+  .home-editor__bar > div {
+    display: flex;
+    gap: var(--pu-tool-gap);
+  }
+
+  .home-editor__layers,
+  .home-editor__values {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .home-editor__layers {
+    grid-area: layers;
+    border-right: 1px solid var(--pu-line);
+  }
+
+  .home-editor__values {
+    grid-area: values;
+    border-left: 1px solid var(--pu-line);
+  }
+
+  .home-editor :is(.home-editor__layers, .home-editor__values) .pu-panel {
+    height: 100%;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .home-editor__none {
+    padding: 0 8px;
+    color: var(--pu-ink-2);
+  }
+
+  .home-editor__picture {
+    grid-area: picture;
+    position: relative;
+    container-type: size;
+    min-width: 0;
+    background: var(--pu-ground);
+  }
+
+  .home-editor__picture > .pu-canvas {
+    position: relative;
+    background: none;
+  }
+
+  .home-editor__still {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  /* It stands in for the view until that runs. */
+  .home-editor__rest[data-live] .home-editor__still {
+    display: none;
+  }
+
+  /* As large as the view fits the frame: with 24 px of air. */
+  .home-editor__still > div {
+    --share: min((100cqw - 48px) / 1280, (100cqh - 48px) / 720);
+    width: calc(1280 * var(--share));
+    height: calc(720 * var(--share));
+    overflow: clip;
+  }
+
+  /* The picture is in its own units: a length by a pixel is how many times. */
+  .home-editor__still .home-picture {
+    transform-origin: 0 0;
+    scale: tan(atan2(var(--share), 1px));
+  }
+
+  .home-editor__time {
+    grid-area: time;
+    min-width: 0;
+    border-top: 1px solid var(--pu-line);
+  }
+
+  /* The names stand under the layers, before the timeline runs as after. */
+  .home-editor__time .pu-timeline {
+    --pu-timeline-names: 208px;
+  }
+
+  /* The picture, in its own units. */
+  .home-picture {
+    position: relative;
+    overflow: clip;
+    background: linear-gradient(#232a5c, #6a4c86 38%, #d98a86 70%, #f6c89a 90%);
+  }
+
+  .home-picture > div {
+    position: absolute;
+    white-space: nowrap;
+  }
+
+  .home-picture__text {
+    display: grid;
+    place-items: center;
+    color: #fff8ee;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.045em;
+  }
+
+  .home-picture__shape {
+    border-radius: 50%;
+    corner-shape: round;
+    background: radial-gradient(circle at 50% 40%, #fffaf0, #ffdca6 60%, #ffc27a);
+    box-shadow: 0 0 120px 40px rgb(255 205 140 / 0.45);
+  }
+
+  .home-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px var(--home-gap);
+    margin-top: 72px;
+  }
+
+  .home-card__stage {
+    display: grid;
+    align-items: center;
+    box-sizing: border-box;
+    height: 344px;
+    padding: 20px;
+    border-radius: 20px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .home-card h2 {
+    margin-top: 16px;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  .home-card > p {
+    max-width: 24em;
+    margin-top: 4px;
+    color: var(--pu-ink-2);
+    text-wrap: pretty;
+  }
+
+  .home-scrub {
+    display: grid;
+    gap: 20px;
+  }
+
+  .home-light {
+    display: grid;
+    place-items: center;
+    height: 112px;
+  }
+
+  .home-light span {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: #ffdcae;
+  }
+
+  /* The two counts stand on the value's own two edges: its name's, and its field's. */
+  .home-counts {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+    padding-left: 4px;
+  }
+
+  /* Each count over its word, which stands still however wide the count grows. */
+  .home-counts > div {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+  }
+
+  .home-counts dd {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .home-counts dt {
+    color: var(--pu-ink-2);
+    font-size: 13px;
+  }
+
+  .home-curve {
+    display: grid;
+    gap: 20px;
+  }
+
+  .home-curve__lane {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    padding-right: 24px;
+  }
+
+  /* One flat colour: its triangle is a fill and a line, which would show where they lie over each other. */
+  .home-curve__lane > button:not(:hover) {
+    color: color-mix(in oklab, var(--pu-ink-1) 66%, var(--pu-ground-panel));
+  }
+
+  .home-curve__track {
+    position: relative;
+    height: 24px;
+  }
+
+  .home-curve__track > * {
+    position: absolute;
+    top: 50%;
+    border-radius: 50%;
+    corner-shape: round;
+    translate: -50% -50%;
+  }
+
+  .home-curve__track i {
+    width: 5px;
+    height: 5px;
+    background: var(--pu-ink-off);
+  }
+
+  .home-curve__track span {
+    width: 18px;
+    height: 18px;
+    background: var(--pu-ink-1);
+  }
+
+  .home-key {
+    display: grid;
+    gap: 20px;
+  }
+
+  /* A short track says where it begins and ends, before it runs as after. */
+  .doc-waits:not([data-live]) .home-key .pu-timeline__count:not(:first-child, :last-child) {
+    display: none;
+  }
+
+  .home-all {
+    margin-top: 72px;
+    text-align: center;
+  }
+
+  @media (width < 1080px) {
+    /* Two lines, well inside the column, whichever face they are set in. */
+    .home-says {
+      max-width: 34em;
+    }
+
+    .home-editor {
+      grid-template: "bar bar" 44px "layers picture" 160px "values picture" auto "time time" auto / 208px minmax(0, 1fr);
+    }
+
+    /* The cards one under another, each with its words beside it. */
+    .home-cards {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      margin-top: 40px;
+    }
+
+    .home-card {
+      display: grid;
+      grid-template: "stage name" 1fr "stage says" 1fr / minmax(0, 360px) minmax(0, 1fr);
+      column-gap: 32px;
+    }
+
+    .home-card__stage {
+      grid-area: stage;
+    }
+
+    .home-card h2 {
+      align-self: end;
+    }
+
+    .home-editor__values {
+      border-top: 1px solid var(--pu-line);
+      border-left: 0;
+      border-right: 1px solid var(--pu-line);
+    }
+  }
+
+  /* A phone has the curve in the editor's place: the one instrument a thumb plays as well as a mouse does. */
+  @media (width < 760px) {
+    .home-head {
+      padding: 48px 0 32px;
+    }
+
+    .home-head h1 {
+      /* Two lines, from the narrowest phone up. */
+      font-size: min(7.4vw, 40px);
+      line-height: 1.14;
+    }
+
+    .home-says {
+      margin-top: 12px;
+      font-size: 16px;
+    }
+
+    .home-editor {
+      display: none;
+    }
+
+    .home-cards {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 40px;
+      margin-top: 0;
+    }
+
+    .home-card {
+      display: block;
+    }
+
+    .home-card--curve {
+      order: -1;
+    }
+
+    .home-card__stage {
+      height: 340px;
+      padding: 16px;
+    }
+
+    .home-counts {
+      padding-left: 16px;
+    }
+
+    .home-card--key .home-card__stage {
+      align-items: start;
+    }
+
+    /* The pad's own shape (200 by 132), and what stands over and under it. */
+    .home-card--curve .home-card__stage {
+      align-items: start;
+      height: calc(198px + (100vw - 2 * var(--doc-edge) - 32px) * 0.66);
+    }
+  }
+}

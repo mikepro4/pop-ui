@@ -1,0 +1,385 @@
+/*
+ * The wall of parts, after the sheet every page has and the parts' own. Three columns, each tile the part itself on a panel's
+ * ground inside a hairline, its name and one sentence under it. Tiles side by side are as tall as each other.
+ */
+@property --wall-more {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer site {
+  .wall-head {
+    padding: 72px 0 32px;
+  }
+
+  .wall-head h1 {
+    font-size: 42px;
+    line-height: 1.1;
+    letter-spacing: -0.034em;
+  }
+
+  .wall-head .doc-lead {
+    margin-top: 16px;
+    font-size: 17px;
+  }
+
+  /* The jobs, with how many parts each has, stay at the head of the window. */
+  .wall-bar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 168px;
+    align-items: center;
+    gap: 16px;
+    margin-inline: calc(-1 * var(--doc-edge));
+    padding: 10px var(--doc-edge);
+    background: var(--pu-ground);
+    box-shadow: 0 1px var(--pu-line);
+  }
+
+  .wall-jobs {
+    display: flex;
+    gap: 2px;
+    margin-inline: -9px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--wall-more)), transparent);
+    animation: wall-more linear;
+    animation-timeline: scroll(self inline);
+  }
+
+  /* Where the row goes on, it fades: a row that is all in sight has nothing to scroll, and no fade. */
+  @keyframes wall-more {
+    from,
+    90% {
+      --wall-more: 40px;
+    }
+
+    to {
+      --wall-more: 0px;
+    }
+  }
+
+  .wall-jobs a {
+    flex: none;
+    padding: 6px 9px 7px;
+    border-radius: 9px;
+    corner-shape: var(--pu-corner-shape);
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour), background var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .wall-jobs a:is(:hover, [aria-current]) {
+    color: var(--pu-ink-1);
+  }
+
+  .wall-jobs a[aria-current] {
+    background: var(--pu-fill-2);
+  }
+
+  .wall-jobs a > span {
+    margin-left: 2px;
+    color: var(--pu-ink-3);
+    font-weight: 400;
+  }
+
+  .wall-bar .doc-find {
+    max-width: none;
+    margin: 0;
+  }
+
+  .wall-bar .doc-find input {
+    height: 32px;
+    padding: 0 76px 0 12px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+
+  .wall-job {
+    padding-top: 56px;
+    scroll-margin-top: 24px;
+  }
+
+  .wall-job__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin-bottom: 20px;
+  }
+
+  .wall-job__head h2 {
+    font-size: 22px;
+    letter-spacing: -0.02em;
+    scroll-margin-top: 80px;
+  }
+
+  .wall-job__head p {
+    color: var(--pu-ink-2);
+  }
+
+  .wall-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 40px 16px;
+  }
+
+  .wall-tile {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    grid-column: span 2;
+    min-width: 0;
+  }
+
+  /* One detail of a timeline has half the width, and its names less of that. */
+  .wall-tile[data-span="1.5"] {
+    grid-column: span 3;
+  }
+
+  .wall-tile[data-span="1.5"] .pu-timeline {
+    --pu-timeline-names: 128px;
+  }
+
+  .wall-tile[data-span="1.5"] [data-stands="key-popover"] .pu-timeline {
+    --pu-timeline-names: 168px;
+  }
+
+  .wall-tile[data-span="2"] {
+    grid-column: span 4;
+  }
+
+  .wall-tile[data-span="3"] {
+    grid-column: 1 / -1;
+  }
+
+  /* What brings the page's own ground with it lies in the tile with round corners, as in a window. */
+  .wall-tile__stage .doc-waits > :is(.pu-canvas, .pu-shell, .pu-sidenav),
+  .wall-tile__stage .doc-waits > * > :is(.pu-canvas, .pu-shell, .pu-sidenav),
+  .wall-tile__stage > [data-stands="chat"] > * {
+    border-radius: 8px;
+    corner-shape: var(--pu-corner-shape);
+  }
+
+  /* An easing's picture is as large as its place: small in a row, and here as large as a pad's. */
+  .wall-tile__stage > [data-stands="ease-glyph"] {
+    --pu-easeglyph-w: 180px;
+    --pu-easeglyph-h: 110px;
+  }
+
+  .wall-tile__stage > [data-stands="ease-glyph"] * {
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Under a finger the chat is a button at the foot of the window: here only while its own tile is in sight. */
+  body:has([data-away] > [data-stands="chat"]) > .pu-sheet-layer:has([data-housing="folded"]) {
+    display: none;
+  }
+
+  /* Beside it hang two others, one under the other. */
+  .wall-tile[data-tall] {
+    grid-row: span 2;
+  }
+
+  .wall-tile__stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 200px;
+    padding: 20px;
+    border-radius: 16px;
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    font-size: var(--pu-type);
+  }
+
+  .wall-tile__stage > .doc-waits {
+    display: flow-root;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  .wall-tile__stage > [data-wide] {
+    width: 100%;
+  }
+
+  /* A line is a band, not a box. */
+  .wall-tile:is([data-span="1.5"], [data-span="3"]) .wall-tile__stage {
+    min-height: 160px;
+  }
+
+  /* A miniature: the part laid out at its own size and drawn at four fifths of it, its foot fading where there is more. */
+  .wall-tile__mini {
+    --share: 0.8;
+    width: calc(var(--w) * var(--share) * 1px);
+    height: calc(var(--h) * var(--share) * 1px);
+    max-width: 100%;
+    overflow: clip;
+    mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
+  }
+
+  .wall-tile__mini > .doc-waits {
+    max-width: none;
+    scale: var(--share);
+    transform-origin: 0 0;
+  }
+
+  .wall-tile__seen {
+    max-width: 23em;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .wall-tile__says {
+    padding-top: 12px;
+  }
+
+  .wall-tile h3 {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .wall-tile h3 a {
+    text-decoration: none;
+  }
+
+  .wall-tile h3 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+
+  .wall-tile__says p {
+    max-width: 44em;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  /* Room for two lines, so that the tiles of a row are as tall as each other whatever is said of them. */
+  .wall-tile:not([data-span="3"]) h3 + p {
+    min-height: 3em;
+  }
+
+  .wall-tile[data-span="3"] p {
+    max-width: none;
+  }
+
+  .wall-tile .wall-tile__open {
+    margin-top: 6px;
+    color: var(--pu-ink-1);
+  }
+
+  /* What plays in a tile rests while nobody sees it. */
+  [data-away] *,
+  [data-away] *::before,
+  [data-away] *::after {
+    animation-play-state: paused !important;
+  }
+
+  @media (width < 1080px) {
+    .wall-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-flow: dense;
+    }
+
+    .wall-tile {
+      grid-column: auto;
+    }
+
+    .wall-tile:is([data-span="1.5"], [data-span="2"]) {
+      grid-column: span 2;
+    }
+
+    .wall-tile[data-span="1.5"] .doc-waits .pu-timeline {
+      --pu-timeline-names: revert-layer;
+    }
+
+    /* An editor's panels are folded to their rails where a picture has little room, so they are drawn folded before they run. */
+    .doc-waits:not([data-live]) .pu-shell .pu-dock {
+      --pu-dock-size: var(--pu-rail) !important;
+    }
+
+    .doc-waits:not([data-live]) .pu-shell .pu-dock__body {
+      visibility: hidden;
+    }
+  }
+
+  @media (width < 760px) {
+    .wall-head {
+      padding: 40px 0 24px;
+    }
+
+    .wall-head h1 {
+      font-size: 30px;
+      letter-spacing: -0.028em;
+    }
+
+    .wall-head .doc-lead {
+      margin-top: 12px;
+      font-size: 16px;
+    }
+
+    .wall-bar {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding-block: 6px 10px;
+    }
+
+    .wall-jobs {
+      margin-inline: calc(-1 * var(--doc-edge));
+      padding-inline: calc(var(--doc-edge) - 9px);
+    }
+
+    .wall-jobs a {
+      padding-block: 11px 12px;
+      font-size: 15px;
+    }
+
+    .wall-bar .doc-find input {
+      height: 40px;
+      font-size: 16px;
+    }
+
+    .wall-job {
+      padding-top: 40px;
+    }
+
+    .wall-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .wall-tile[data-span] {
+      grid-area: auto;
+    }
+
+    .wall-tile[data-span] h3 + p {
+      min-height: 0;
+    }
+
+    .wall-tile__stage {
+      padding: 20px 16px;
+    }
+
+    .doc-waits:not([data-live]) .pu-shell .pu-dock {
+      display: none;
+    }
+
+    /* The press that opens the popover has the whole line. */
+    [data-stands="key-popover"] .pu-timeline__tools {
+      display: none;
+    }
+  }
+}

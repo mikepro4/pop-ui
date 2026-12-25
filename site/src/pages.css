@@ -32,6 +32,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Letters stand each by itself, in the parts as in the words round them: the typeface would join some (ti, tt). */
+  * {
+    font-variant-ligatures: no-common-ligatures;
+  }
+
   a {
     color: inherit;
     text-decoration-color: var(--pu-ink-3);
@@ -49,73 +54,205 @@
     outline-offset: 2px;
   }
 
-  h1,
-  h2,
-  h3,
-  p,
-  dl,
-  dd,
-  ul,
-  ol,
-  pre {
+  /* What a part of the kit draws keeps the part's own rules: the page's are for the page's own words. */
+  :where(h1, h2, h3, p, dl, dd, ul, ol, pre):not([class*="pu-"]) {
     margin: 0;
     padding: 0;
   }
 
-  ul {
+  ul:where(:not([class*="pu-"])) {
     list-style: none;
   }
 
   .doc {
     box-sizing: border-box;
-    max-width: 1240px;
+    max-width: calc(1120px + 2 * var(--doc-edge));
     margin: 0 auto;
-    padding: 0 var(--doc-edge) 96px;
+    padding: 0 var(--doc-edge) 40px;
   }
 
-  /* The same bar on every page: the name, the books, and what the page can be had as. On a phone the books have a line of
-     their own, and on a very narrow one that line alone goes sideways. */
+  /* The same bar on every page: the name, what there is, and what acts. It is as wide as the window, and what stands in it as
+     the column under it. What has no room on a phone is in one list under Menu. */
   .doc-head {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 28px;
-    min-height: 64px;
+    position: relative;
+    /* Over a bar that sticks under it: the menu opens across both. */
+    z-index: 4;
+    border-bottom: 1px solid var(--pu-line);
     font-size: 14px;
     font-weight: 500;
   }
 
-  .doc-head nav,
+  .doc-head__in {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 32px;
+    box-sizing: border-box;
+    max-width: calc(1120px + 2 * var(--doc-edge));
+    height: 55px;
+    margin: 0 auto;
+    padding: 0 var(--doc-edge);
+  }
+
+  .doc-head__in > nav,
   .doc-head__acts {
     display: flex;
     align-items: center;
   }
 
-  .doc-head nav {
-    gap: 20px;
+  .doc-head__in > nav {
+    gap: 24px;
   }
 
   .doc-head__acts {
-    gap: 12px;
+    gap: 20px;
   }
 
-  .doc-head a {
-    padding: 10px 0;
+  .doc-head :is(a, summary, .doc-search) {
     color: var(--pu-ink-2);
     text-decoration: none;
     white-space: nowrap;
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
   }
 
-  .doc-head .doc-head__home,
-  .doc-head nav a[aria-current],
-  .doc-head a:hover {
+  .doc-head__in > nav > a,
+  .doc-head__wide a,
+  .doc-head summary,
+  .doc-head .doc-search {
+    padding: 10px 0;
+  }
+
+  .doc-head .doc-head__home {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    word-spacing: 0.06em;
+  }
+
+  .doc-head__home svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+
+  .doc-head :is(.doc-head__home, a[aria-current], summary[data-current], a:hover, summary:hover, .doc-drop[open] > summary, .doc-search:hover) {
     color: var(--pu-ink-1);
   }
 
+  .doc-head .doc-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: none;
+    font: inherit;
+  }
+
+  .doc-search:focus-visible,
+  .doc-head summary:focus-visible {
+    border-radius: 2px;
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: 2px;
+  }
+
+  @media (scripting: none) {
+    .doc-head .doc-search,
+    .doc-theme {
+      display: none;
+    }
+  }
+
+  /* A list that opens under the bar. It is the page's own: it opens with no script. */
+  .doc-drop {
+    position: relative;
+  }
+
+  .doc-drop summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    list-style: none;
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .doc-drop summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .doc-drop summary svg {
+    width: 10px;
+    height: 10px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.25;
+  }
+
+  .doc-drop__list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: -14px;
+    display: grid;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--doc-edge));
+    padding: 6px;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  .doc-drop__list a {
+    display: grid;
+    padding: 8px 12px 9px;
+    border-radius: calc(var(--doc-corner) - 5px);
+    corner-shape: var(--pu-corner-shape);
+    color: var(--pu-ink-1);
+  }
+
+  .doc-drop__list a:hover {
+    background: var(--pu-fill-2);
+  }
+
+  .doc-drop__list a > span {
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .doc-drop--all {
+    display: none;
+  }
+
   /* The word stands on the page's edge, as large as the words beside it; its fill, on a press, goes past. */
-  .doc-head__acts .pu-button {
-    margin-right: calc(-1 * var(--pu-button-pad));
+  .doc-theme .pu-button {
+    margin-inline: calc(-1 * var(--pu-button-pad));
+    color: var(--pu-ink-2);
     font-size: inherit;
+    font-weight: inherit;
+  }
+
+  .doc-theme .pu-button:hover {
+    color: var(--pu-ink-1);
+  }
+
+  .doc-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 96px;
+    padding-top: 16px;
+    border-top: 1px solid var(--pu-line);
+    color: var(--pu-ink-2);
+    font-size: 13px;
+  }
+
+  .doc-foot a:hover {
+    color: var(--pu-ink-1);
   }
 
   [data-theme="light"] .doc-to-light,
@@ -127,7 +264,7 @@
     padding: 72px 0 40px;
   }
 
-  h1 {
+  h1:where(:not([class*="pu-"])) {
     font-size: clamp(38px, 6vw, 72px);
     font-weight: 600;
     line-height: 1;
@@ -144,6 +281,41 @@
     line-height: 1.45;
     letter-spacing: -0.01em;
     text-wrap: pretty;
+  }
+
+  /*
+   * A timeline that is drawn on the page and not yet live. It measures its place only once it runs, so until then its place is
+   * measured here: the lanes as wide as they are, the moment where it is (`settled`, live.mjs). Nothing moves when it wakes.
+   */
+  .doc-waits:not([data-live]) {
+    overflow: clip;
+    overflow-clip-margin: 20px;
+  }
+
+  .doc-waits:not([data-live]) .pu-timeline__body {
+    container-type: inline-size;
+  }
+
+  .doc-waits:not([data-live]) .pu-timeline__sheet {
+    --still-lanes: calc(100cqw - var(--pu-timeline-names) - var(--pu-timeline-dock));
+    --pu-timeline-pps: calc((var(--still-lanes) - 24px) / var(--still-length)) !important;
+    --pu-timeline-at: calc(12px + var(--pu-timeline-pps) * var(--still-at));
+    width: 100% !important;
+  }
+
+  /* Where there is room, the curves have their easings docked beside the names, as wide as the library of them is. */
+  @media (width >= 1080px) {
+    .doc-waits:not([data-live]) .pu-timeline:has([data-parted]) {
+      --pu-timeline-dock: 236px;
+    }
+  }
+
+  .doc-waits:not([data-live]) .pu-timeline__ruler {
+    background-image: repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px calc(var(--pu-timeline-pps) * var(--still-tick))) !important;
+  }
+
+  .doc-waits .pu-timeline__value:empty::before {
+    content: var(--still-value, "");
   }
 
   /* What is said to a reader who hears the page, or for a moment to one who sees it. */
@@ -209,7 +381,7 @@
   .doc-jump {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 20px;
+    gap: 0 22px;
     padding-bottom: 8px;
     font-size: 14px;
   }
@@ -473,7 +645,7 @@
     }
   }
 
-  h2 {
+  h2:where(:not([class*="pu-"])) {
     font-size: 15px;
     font-weight: 600;
     line-height: 1.55;
@@ -491,13 +663,13 @@
     font-size: 14px;
   }
 
-  h3 {
+  h3:where(:not([class*="pu-"])) {
     font-size: 14px;
     font-weight: 500;
     line-height: 1.45;
   }
 
-  code {
+  code:where(:not([class*="pu-"])) {
     font-family: var(--pu-font-mono);
     font-size: 0.92em;
   }
@@ -833,7 +1005,7 @@
       padding-top: 12px;
     }
 
-    h2 {
+    h2:where(:not([class*="pu-"])) {
       font-size: 17px;
     }
 
@@ -879,9 +1051,41 @@
       padding: 4px 0 12px;
     }
 
-    .doc-head {
+    .doc-head__in {
       grid-template-columns: minmax(0, 1fr) auto;
-      padding-top: 6px;
+    }
+
+    .doc-head__in > nav,
+    .doc-head__wide {
+      display: none;
+    }
+
+    .doc-head__acts {
+      gap: 20px;
+    }
+
+    .doc-head :is(summary, .doc-search) {
+      padding-block: 12px;
+    }
+
+    .doc-drop--all {
+      display: block;
+    }
+
+    .doc-drop--all .doc-drop__list {
+      right: calc(8px - var(--doc-edge));
+      left: auto;
+      box-sizing: border-box;
+      width: calc(100vw - 16px);
+      max-width: none;
+    }
+
+    .doc-drop--all .doc-drop__list a {
+      align-content: center;
+      box-sizing: border-box;
+      min-height: 48px;
+      padding-block: 6px;
+      font-size: 16px;
     }
 
     .doc-prompt {
@@ -901,24 +1105,6 @@
     .doc-agents .doc-copy[data-said]::after,
     .doc-copied > .doc-copy[data-said]::after {
       top: 12px;
-    }
-
-    .doc-head nav {
-      grid-row: 2;
-      grid-column: 1 / -1;
-      justify-content: space-between;
-      gap: 8px;
-      /* All five stand in 358 px, a phone's width less its edges. */
-      font-size: 13px;
-      letter-spacing: -0.01em;
-      margin-inline: calc(-1 * var(--doc-edge));
-      padding-inline: var(--doc-edge);
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-
-    .doc-head a {
-      padding: 12px 0;
     }
 
     .doc-jump {

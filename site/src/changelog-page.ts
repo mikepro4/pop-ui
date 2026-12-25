@@ -2,7 +2,7 @@
 import { createElement as h, Fragment, type ReactElement, type ReactNode } from 'react';
 import type { ChangeBlock, Entry, Release } from './changelog.ts';
 import { drawCode } from './code.ts';
-import { Find, Head, Jump } from './part-page.ts';
+import { Find, Shell, Jump } from './part-page.ts';
 
 type Pages = Readonly<Record<string, string>>;
 
@@ -42,7 +42,7 @@ const drawBlock = (block: ChangeBlock, pages: Pages): ReactElement =>
 const dated = (one: Release): string => one.date || 'Not released: some of it is in a prerelease';
 
 export function ChangelogPage({ releases, lead, pages }: { releases: readonly Release[]; lead: string; pages: Pages }): ReactElement {
-  return h('div', { className: 'doc' }, h(Head, { address: 'changelog' }),
+  return h(Shell, { address: 'changelog' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, 'Changelog'), h('p', { className: 'doc-lead' }, lead)),
       releases.map((one) => h('section', { key: one.slug, className: 'doc-section', 'aria-labelledby': `of-${one.slug}` },
@@ -54,10 +54,10 @@ export function ChangelogPage({ releases, lead, pages }: { releases: readonly Re
 
 export function ReleasePage({ release, pages }: { release: Release; pages: Pages }): ReactElement {
   const all = release.groups.reduce((sum, one) => sum + one.count, 0);
-  return h('div', { className: 'doc' }, h(Head, { address: `changelog/${release.slug}` }),
+  return h(Shell, { address: `changelog/${release.slug}` },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, release.name), h('p', { className: 'doc-lead' }, dated(release)), h(Find, { label: `Find in ${all} changes`, within: 'changes', one: 'change', many: 'changes' })),
       h(Jump, { to: release.groups.map((one) => ({ id: one.id, name: `${one.title} ${one.count}` })) }),
       release.says ? h('div', { className: 'doc-release__says' }, release.says.split('\n').filter(Boolean).map((text, i) => h('p', { key: i }, inline(text, pages, new Set())))) : null,
-      h('div', { id: 'changes' }, release.groups.map((group) => h('section', { key: group.id, className: 'doc-section doc-section--wide', 'aria-labelledby': group.id }, h('div', null, h('h2', { id: group.id }, group.title)), h('div', { className: 'doc-section__body' }, group.blocks.map((block, i) => h(Fragment, { key: i }, drawBlock(block, pages)))))))));
+      h('div', { id: 'changes' }, release.groups.map((group) => h('section', { key: group.id, className: 'doc-section doc-section--wide', 'aria-labelledby': group.id, 'data-finds': '' }, h('div', null, h('h2', { id: group.id }, group.title)), h('div', { className: 'doc-section__body' }, group.blocks.map((block, i) => h(Fragment, { key: i }, drawBlock(block, pages)))))))));
 }

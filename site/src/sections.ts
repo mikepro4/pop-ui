@@ -39,6 +39,7 @@ export type Part = { slug: string; spec: Spec; elsewhere?: Readonly<Record<strin
 
 export const PACKAGE = '@mikepro4/pop-ui';
 export const SITE = 'https://ui.poppp.design';
+export const REPOSITORY = 'https://github.com/mikepro4/pop-ui';
 
 /**
  * What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite. It is right for every version of

@@ -14,7 +14,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 - **The parts** (`/react`): `Button`, `IconButton`, `Tooltip`, `Menu` and `Popover` (a sheet under a finger); `Sheet` and `SafeArea`; `Panel` and `Section`; the `Dial`; the easing parts, `EaseGlyph`, `EaseRow`, `EaseLibrary`, `BezierPad` and `CurveEditor`; the controls on the picture, `Frame`, `Handle`, `Lights` and its renderer `PlainLights`. The lights' geometry and drawing also have an entry with no React (`/lights`), for a server, a worker or Node.
 - **Drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond; the timeline (`Timeline` and its pieces, `Transport`, `KeyPopover`, `FoldStrip`); the editor's frame (`EditorShell`, `PanelGroup`, `Tabs`, `TopBar`, and `ContextMenuProvider` with its registry of menus), whose phone form draws no docked panel, only the strips you give it. And 154 icons drawn for editors, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`). They work and are tested, and may change in any release.
 
-Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui.poppp.design). To build it yourself:
+Try it at [ui.poppp.design](https://ui.poppp.design): a small editor made of the parts, and all 126 parts on one page, 123 of them live (`/components`). To build it yourself:
 
 ```sh
 npm ci
@@ -23,7 +23,7 @@ npm run site           # writes the first page and the documentation to site/out
 npm start              # serves site/out on port 4391
 ```
 
-What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`.
+What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
 It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
@@ -84,7 +84,7 @@ keepEdits(); // Each is one commit, told and drawn by the time this returns.
 choose(next);
 ```
 
-What is not there yet: the parts are not at the definition of done (their pages of docs, with the part live on each, are not opened yet; no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+What is not there yet: the parts are not at the definition of done (no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
 ## Undo, and words still being typed
 

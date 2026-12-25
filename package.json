@@ -77,7 +77,7 @@
     "build": "node scripts/build.mjs",
     "prepack": "npm run build",
     "site": "node site/build.mjs",
-    "heroku-postbuild": "npm ci --prefix site --ignore-scripts || true; node site/build.mjs --host",
+    "heroku-postbuild": "npm ci --prefix site --include=dev --ignore-scripts || true; node site/build.mjs --host",
     "check": "npm run guard -- --all && npm run typecheck && npm test && npm run build && npm run test:dist",
     "guard": "node scripts/guard.mjs",
     "typecheck": "tsc -p tsconfig.json",

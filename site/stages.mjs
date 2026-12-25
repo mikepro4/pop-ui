@@ -51,7 +51,7 @@ function unseen(/** @type {readonly { slug: string }[]} */ parts, /** @type {{ h
 export const stageNames = (dir = 'stages') => globSync(`${dir}/*.tsx`, { cwd: here }).map((file) => path.basename(file, '.tsx')).sort();
 
 /**
- * Every stage, checked against the props of its part. `Stage` is the drawing of one and `parts` what stands on each: both from the
+ * Every stage, checked against the props of its part. `Stage` is the drawing of one on its page, `Standing` in its tile on the wall, and `drawn` what stands on each: all from the
  * one bundle, so that they share what the panel holds. One that is wrong stops them all, unless there is a `left` to write it
  * into: then the others are read without it.
  * @param {readonly import('./src/sections.ts').Part[]} parts
@@ -60,7 +60,7 @@ export const stageNames = (dir = 'stages') => globSync(`${dir}/*.tsx`, { cwd: he
  */
 export async function readStages(parts, left, dir = 'stages') {
   let names = stageNames(dir);
-  const { Stage, files } = await opened(names, dir).catch(async (error) => {
+  const { Stage, Standing, files } = await opened(names, dir).catch(async (error) => {
     if (!left) throw error;
     const had = left.size;
     for (const name of names) await opened([name], dir, 'silent').catch((why) => left.set(`components/${name}`, `its stage cannot be read: ${reason(why)}`));
@@ -97,22 +97,25 @@ export async function readStages(parts, left, dir = 'stages') {
     left?.set(`components/${slug}`, why);
     stages.delete(slug);
   }
-  return { stages, Stage, drawn: new Map(Object.entries(files).map(([slug, one]) => /** @type {const} */ ([slug, one.default]))) };
+  return { stages, Stage, Standing, drawn: new Map(Object.entries(files).map(([slug, one]) => /** @type {const} */ ([slug, one.default]))) };
 }
 
 const reason = (/** @type {unknown} */ error) => (error instanceof Error ? error.message : String(error));
 
 /**
  * Those stages in one bundle, as they run.
- * @returns {Promise<{ Stage: typeof import('./src/stage.ts').Stage, files: Record<string, { default: import('react').ComponentType, stage: StageOf }> }>}
+ * @returns {Promise<{ Stage: typeof import('./src/stage.ts').Stage, Standing: typeof import('./src/wall-tile.ts').Standing, files: Record<string, { default: import('react').ComponentType, stage: StageOf }> }>}
  */
 async function opened(/** @type {readonly string[]} */ names, /** @type {string} */ dir, /** @type {'warning' | 'silent'} */ logLevel = 'warning') {
-  const entry = [`export { Stage } from './src/stage.ts';`, ...names.map((name, i) => `import * as s${i} from './${dir}/${name}.tsx';`), `export const files = { ${names.map((name, i) => `${JSON.stringify(name)}: s${i}`).join(', ')} };`].join('\n');
+  const entry = [`export { Stage } from './src/stage.ts'; export { Standing } from './src/wall-tile.ts';`, ...names.map((name, i) => `import * as s${i} from './${dir}/${name}.tsx';`), `export const files = { ${names.map((name, i) => `${JSON.stringify(name)}: s${i}`).join(', ')} };`].join('\n');
   const outfile = path.join(here, '.made', `stages-${process.pid}-${(turn += 1)}.mjs`);
   await build({ ...BUNDLE, logLevel, stdin: { contents: entry, resolveDir: here, loader: 'ts' }, outfile });
   return await import(pathToFileURL(outfile).href);
 }
 let turn = 0;
+
+/** What a stage's part begins with in its tile on the wall. @param {Staged} stage @returns {import('./src/wall-tile.ts').With} */
+export const withOf = (stage) => ({ start: stage.start, ...(stage.touch ? { touch: stage.touch } : {}), taken: heldBy(stage.code) });
 
 /** The code of a stage as it begins: what the page's text for programs shows. */
 export const startCode = (/** @type {Staged} */ stage) => printed(stage.code, stage.knobs.map((one) => one.name), stage.start);

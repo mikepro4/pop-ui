@@ -7,8 +7,8 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { BUDGETS, faults, still } from '../pages.mjs';
 import { readStages, SEEN, startCode } from '../stages.mjs';
-import { keysIn, ListPage, PartPage } from './part-page.ts';
-import { jobOf, pageOf, shortOf } from './sections.ts';
+import { keysIn, PartPage } from './part-page.ts';
+import { pageOf, shortOf } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 import { llmsOf, twinOf } from './twin.ts';
 
@@ -54,14 +54,6 @@ test('llms.txt: which package first, then one line for every part, under 30 kB',
   for (const { slug } of parts) assert.equal(lines.filter((line) => line.includes(`/components/${slug}.md)`)).length, 1, slug);
   assert.ok(setup.rules.length >= 4 && setup.rules.every((rule) => text.includes(rule)), 'the README’s rules of undo');
   assert.ok(Buffer.byteLength(text) <= 30_000, `${Buffer.byteLength(text)} bytes`);
-});
-
-test('the list has every part once, and each stands under one thing an editor does', () => {
-  const html = renderToString(createElement(ListPage, { parts }));
-  for (const part of parts) {
-    assert.ok(jobOf(part.spec));
-    assert.equal(html.split(`href="/components/${part.slug}"`).length - 1, 1, part.slug);
-  }
 });
 
 test('a part in one breath: a whole sentence, never cut inside a bracket, never a word or two', () => {

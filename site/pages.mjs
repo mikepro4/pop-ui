@@ -1,7 +1,8 @@
 // The pages of the parts: from each spec (`src/**/<part>.spec.ts`) its page, the page's Markdown twin and its line in
 // llms.txt, put into site/out beside the first page.
 //
-//   components.html, components/<part>.html   exported by Next (site/app), every word in the HTML
+//   components.html                           the wall of parts: each drawn here, and live when a reader is near (src/wall-page.ts)
+//   components/<part>.html                    exported by Next (site/app), every word in the HTML
 //   foundations.html, foundations/tokens.html every token of the package's styles, shown
 //   contracts.html                            what an application must know, with a few of its rules live
 //   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
@@ -21,12 +22,10 @@
 // could be found by a search, one with a word left unfilled, or one that cannot be made at all is left out alone, and named: the
 // others go out with no link to it (`sift`). One of `NEEDED`, or more than a tenth of them all, stops the whole.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
-import { build } from 'esbuild';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './src/changelog.ts';
@@ -35,9 +34,12 @@ import { firstScript } from './src/first-script.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart } from './src/foundations.ts';
 import { LIVES } from './src/lives.ts';
 import { PartPage } from './src/part-page.ts';
+import { hung } from './src/wall-page.ts';
+import { TILES } from './src/wall-tiles.ts';
 import { pageOf } from './src/sections.ts';
-import { BUNDLE, readStages, SEEN, sheetsFor, sheetsOf, startCode } from './stages.mjs';
-import { findParts, readSetup } from './src/specs.ts';
+import { buildLive, bundled, hash, LIVE, settled, sheetWith } from './live.mjs';
+import { readStages, SEEN, sheetsFor, sheetsOf, startCode, withOf } from './stages.mjs';
+import { readSetup } from './src/specs.ts';
 import { agentsTwin, startOf } from './src/start.ts';
 import { contractsTwin, foundationTwin, install, llmsOf, tokensTwin, twinOf } from './src/twin.ts';
 
@@ -47,7 +49,8 @@ const exported = path.join(here, '.pages');
 
 /**
  * What a page may cost on its first load, compressed as the server sends it: one that is only read (a foundation), a
- * part's own, which has room left for the part itself, and the list of them all.
+ * part's own, which has room left for the part itself, and the list of them all. The typeface is held to a weight of its own
+ * (typeface.mjs): it is one file for the whole site, kept a year.
  */
 export const BUDGETS = {
   reading: { bytes: 150_000, requests: 20 },
@@ -56,8 +59,6 @@ export const BUDGETS = {
   wide: { bytes: 340_000, requests: 30 },
   list: { bytes: 450_000, requests: 40 },
 };
-
-const hash = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 10);
 
 /** The files of the site's own that a page asks for as it opens; one marked nomodule is asked for by no browser of today. @param {string} html */
 export function asked(html) {
@@ -112,8 +113,8 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   const files = asked(html);
   for (const file of files) {
     const body = file.startsWith('/') && !file.startsWith('//') ? read(file) : null;
-    if (body) bytes += weight(body);
-    else out.push(`it asks for ${file}, which the site does not have`);
+    if (!body) out.push(`it asks for ${file}, which the site does not have`);
+    else if (!file.endsWith('.woff2')) bytes += weight(body);
   }
   // What comes once a reader is near the stage counts as well: it comes before anything is pressed.
   const later = askedLater(html);
@@ -125,23 +126,6 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   const requests = files.length + later.length + 1;
   if (bytes > budget.bytes || requests > budget.requests) out.push(`it costs ${bytes} bytes in ${requests} requests, over ${budget.bytes} in ${budget.requests}`);
   return { faults: out, bytes, requests };
-}
-
-/** One sheet of the parts' own sheets, but for those every page has, over the same layers. Stages of one family share it. @param {readonly string[]} all */
-async function sheetWith(all, name = 'components/stage') {
-  const styles = path.join(here, '..', 'src', 'styles');
-  const own = readFileSync(path.join(here, 'src', 'pages.css'), 'utf8');
-  const files = all.filter((file) => !own.includes(`/styles/${file}"`));
-  const made = await build({ stdin: { contents: files.map((file) => `@import "./${file}";`).join('\n'), resolveDir: styles, loader: 'css' }, bundle: true, minify: true, write: false, target: ['chrome120', 'firefox121', 'safari17.2'], logLevel: 'warning' });
-  const text = made.outputFiles[0]?.text ?? '';
-  return { address: `/${name}-${hash(text)}.css`, text };
-}
-
-/** A script of the site's own, in one file. */
-async function bundled(/** @type {string} */ file) {
-  const made = await build({ ...BUNDLE, external: [], format: 'iife', entryPoints: [path.join(here, 'src', file)], minify: true, write: false, legalComments: 'none', target: ['chrome120', 'firefox121', 'safari17.2'] });
-  const text = made.outputFiles[0]?.text ?? '';
-  return { address: `/${path.basename(file).replace(/\.tsx?$/, '')}-${hash(text)}.js`, text };
 }
 
 const reason = (/** @type {unknown} */ error) => (error instanceof Error ? error.message : String(error));
@@ -190,21 +174,48 @@ export function sift(names, left, make, check) {
 }
 
 /**
- * Makes the pages and puts them into `out`, but for those that cannot be made, which it gives back with why; or throws and
- * leaves `out` as it was.
+ * The tiles as their scripts come: a wide one by itself, small ones by the row, whose parts share most of what they are made of.
+ * @param {readonly { slug: string, span: number }[]} tiles
  */
-export async function addPages(/** @type {string} */ out) {
-  const next = path.join(here, 'node_modules', 'next', 'dist', 'bin', 'next');
-  if (!existsSync(next)) throw new Error('the pages need the site’s own packages: npm ci --prefix site');
-  const parts = await findParts();
-  const setup = readSetup();
-  const script = `/first-${hash(firstScript)}.js`;
+export function packed(tiles) {
+  /** @type {string[][]} */
+  const packs = [];
+  let open = false;
+  for (const { slug, span } of tiles) {
+    const last = packs.at(-1);
+    if (open && last && last.length < 3 && span < 3) last.push(slug);
+    else packs.push([slug]);
+    open = span < 3;
+  }
+  return packs;
+}
 
-  for (const dir of [made, exported]) rmSync(dir, { recursive: true, force: true });
+/**
+ * The parts that can be tried, read before anything is built of them: what each stage is, what is left out, and the packs the
+ * wall's tiles come in.
+ * @param {readonly import('./src/sections.ts').Part[]} parts
+ */
+export async function readParts(parts) {
+  rmSync(made, { recursive: true, force: true });
   mkdirSync(made, { recursive: true });
   /** The pages that cannot be made, by their names, each with why. @type {Map<string, string>} */
   const left = new Map();
-  const { stages, Stage, drawn: standing } = await readStages(parts, left);
+  const read = await readStages(parts, left);
+  const packs = packed(hung(parts).flatMap(({ tiles }) => tiles.flatMap(({ part, tile }) => (read.stages.has(part.slug) && !tile.still ? [{ slug: part.slug, span: tile.span }] : []))));
+  return { ...read, parts, left, packs };
+}
+
+/**
+ * Makes the pages and puts them into `out`, but for those that cannot be made, which it gives back with why; or throws and
+ * leaves `out` as it was.
+ */
+export async function addPages(/** @type {string} */ out, /** @type {Awaited<ReturnType<typeof readParts>>} */ { parts, left, stages, Stage, Standing, drawn: standing, packs }, /** @type {{ address: string, text: string }} */ reader, type = '') {
+  const next = path.join(here, 'node_modules', 'next', 'dist', 'bin', 'next');
+  if (!existsSync(next)) throw new Error('the pages need the site’s own packages: npm ci --prefix site');
+  const setup = readSetup();
+  const script = `/first-${hash(firstScript)}.js`;
+
+  rmSync(exported, { recursive: true, force: true });
   /** @type {Map<string, string>} */
   const twins = new Map();
   // Each is drawn once here, so that one that throws is known by its name: Next would end with it, and make none.
@@ -223,14 +234,30 @@ export async function addPages(/** @type {string} */ out) {
       return [];
     }
   });
-  const reader = await bundled('reader.ts');
   const tokens = { name: TOKENS_NAME, lead: TOKENS_LEAD, parts: tokensByPart(parts) };
   const contracts = contractsOf(setup);
   const releases = readChangelog();
   const lives = await bundled('lives-client.ts');
   const livesSheet = await sheetWith(await sheetsFor(`export { LIVES } from './src/lives.ts';`), 'lives');
   const drawn = Object.fromEntries(Object.entries(LIVES).map(([id, Live]) => [id, renderToString(createElement(Live), { identifierPrefix: `${id}-` })]));
-  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
+  // The wall: every part that can be tried, as it stands before it runs.
+  const live = await buildLive(['wall-client'], packs);
+  // What is near a reader who has just come: the first two packs.
+  const opens = live.weigh('src/wall-client.ts', ...packs.slice(0, 2).map((_, i) => `packs/${i}`)).own;
+  if (opens > LIVE.wall) throw new Error(`the wall opens with ${opens} bytes of scripts, over ${LIVE.wall}`);
+  const packOf = new Map(packs.flatMap((pack, i) => pack.map((slug) => /** @type {const} */ ([slug, i]))));
+  /** @type {Record<string, import('./src/wall-page.ts').Drawn>} */
+  const wall = Object.fromEntries([...stages].map(([slug, stage]) => {
+    const own = withOf(stage);
+    // ⌘ K is the page's own here, as any key a part would bind at the window.
+    const start = { ...own, start: { ...own.start, ...TILES[slug]?.given } };
+    const part = /** @type {import('react').ComponentType} */ (standing.get(slug));
+    const pack = packOf.get(slug);
+    return [slug, { html: settled(renderToString(createElement(Standing, { ...start, part }), { identifierPrefix: `${slug}-` })), with: start, ...(pack === undefined ? {} : { pack }), ...(stage.wide ? { wide: true } : {}), ...(stage.width ? { width: stage.width } : {}), ...(stage.height ? { height: stage.height } : {}) }];
+  }));
+  const wallSheet = await sheetWith(await sheetsFor([...stages.keys()].map((slug, i) => `export { default as p${i} } from './stages/${slug}.tsx';`).join('\n')), 'wall', undefined, 'wall.css');
+  const seen = Object.fromEntries(pages.flatMap((page) => (page.seen ? [[page.slug, page.seen]] : [])));
+  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, wall, seen, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
   // Each page brings its own part and no other.
   writeFileSync(path.join(made, 'stages.js'), `'use client';\nimport dynamic from 'next/dynamic';\nexport const STAGES = {\n${[...stages.keys()].map((slug) => `  ${JSON.stringify(slug)}: dynamic(() => import(${JSON.stringify(`../stages/${slug}.tsx`)})),`).join('\n')}\n};\n`);
   const run = spawnSync(process.execPath, [next, 'build'], { cwd: here, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' } });
@@ -244,6 +271,8 @@ export async function addPages(/** @type {string} */ out) {
     ['/start.md', startOf(setup)],
     [lives.address, lives.text],
     [livesSheet.address, livesSheet.text],
+    [wallSheet.address, wallSheet.text],
+    ...live.files,
   ]);
   for (const [name, text] of /** @type {[string, string][]} */ ([
     ['foundations', foundationTwin(FOUNDATIONS)],
@@ -294,9 +323,10 @@ export async function addPages(/** @type {string} */ out) {
       const twin = twins.get(name);
       if (twin !== undefined) files.set(`/${name}.md`, unlinked(twin, left.keys()));
       const html = unlinked(page.html, left.keys());
-      const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${more}</head>`));
+      const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${type}${more}</head>`));
       // The examples of the contracts are live, but by one small file: they are not Next's.
-      if (!page.css) head(name === 'contracts' ? `<meta name="later" content="${lives.address}"/>` : '');
+      if (name === 'components') head(`<link rel="stylesheet" href="${wallSheet.address}"/>${live.preload('wall-client').join('')}<script type="module" src="${live.asked('wall-client')}"></script>`);
+      else if (!page.css) head(name === 'contracts' ? `<meta name="later" content="${lives.address}"/>` : '');
       else {
         const inline = unlinked(page.inline, left.keys());
         const own = `/${name}-${hash(inline)}.js`;
@@ -343,6 +373,7 @@ export async function addPages(/** @type {string} */ out) {
   const smallest = checked.reduce((a, b) => (b.bytes < a.bytes ? b : a));
   console.log(books.map((name) => { const one = checked.find((page) => page.name === name); return `  /${name}: ${one?.bytes} bytes in ${one?.requests} requests`; }).join('\n'));
   console.log(`  ${stages.size} of ${parts.length} parts can be tried on their own pages; ${Object.keys(SEEN).length} show nothing by themselves and say where they are seen: ${Object.keys(SEEN).join(', ')}`);
+  console.log(`  /components, the wall: ${opens} bytes of its own scripts, gzipped, as it opens; ${live.weigh('src/wall-client.ts', ...packs.map((_, i) => `packs/${i}`)).own} once every part has come`);
   const says = `${checked.length} pages with their twins and llms.txt; the lightest /${smallest.name}, ${smallest.bytes} bytes in ${smallest.requests} requests, the heaviest /${largest.name}, ${largest.bytes} in ${largest.requests}`;
   return { says, left };
 }

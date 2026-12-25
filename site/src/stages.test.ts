@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -78,6 +78,7 @@ test('what is copied is what stands on the stage, whatever its props', async () 
 test('every part can be tried on its page, or its page says in one sentence where it is seen', () => {
   assert.equal(stages.size + Object.keys(SEEN).length, parts.length);
   assert.deepEqual(shownBy(parts, stages), []);
+  assert.ok(readFileSync(new URL('../../README.md', import.meta.url), 'utf8').includes(`all ${parts.length} parts on one page, ${stages.size} of them live`), 'the README counts them');
   for (const [slug, says] of Object.entries(SEEN)) assert.match(says, /^[^.]+\.$/, `${slug}: one sentence`);
   // What the build says of a part that comes without either, of a sentence left behind, and of one that leads nowhere.
   const [told = ''] = shownBy([...parts, { slug: 'a-new-part' }], stages);

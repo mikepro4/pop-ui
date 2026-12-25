@@ -3,7 +3,7 @@
 import { createElement as h, Fragment, type ReactElement, type ReactNode } from 'react';
 import { KeyHint } from '../../src/react/key-tiles.ts';
 import { drawCode } from './code.ts';
-import { jobOf, JOBS, shortOf, type Block, type Page, type Part, type Section } from './sections.ts';
+import { REPOSITORY, type Block, type Page, type Section } from './sections.ts';
 import { ThemeSwitch } from './theme-switch.ts';
 
 /** A name that is not broken over two lines. */
@@ -49,20 +49,49 @@ export function drawBlock(block: Block): ReactElement {
   }
 }
 
-/** The books of the site, in the order of its top bar. */
-const BOOKS = [['components', 'Components'], ['foundations', 'Foundations'], ['contracts', 'Contracts'], ['changelog', 'Changelog'], ['agents', 'Agents']] as const;
+/** The guides there are, each with what is in it. */
+const GUIDES = [
+  { to: 'foundations', name: 'Foundations', says: 'Colour, type, space, motion, density' },
+  { to: 'contracts', name: 'Contracts', says: 'Undo, typing, keys, touch, accessibility' },
+] as const;
 
-/** The same bar on every page. `address` is the page's own, without its first stroke. */
-export function Head({ address }: { address: string }): ReactElement {
+/** What finds any page: a word in the bar, and ⌘ K. Its list is a file of its own, asked for at the first press (reader.ts). */
+const Search = (): ReactElement => h('button', { type: 'button', className: 'doc-search', 'data-search': '', 'aria-keyshortcuts': 'Meta+K Control+K' }, h('span', null, 'Search'), h(KeyHint, { keys: '⌘ K' }));
+
+/**
+ * The same bar on every page: the name, what there is, and at the end what acts. `address` is the page's own, without its
+ * first stroke, and '' for the first page. What does not fit on a phone stands in one list under Menu.
+ */
+function Head({ address }: { address: string }): ReactElement {
   const [book] = address.split('/');
-  return h('header', { className: 'doc-head' },
-    h('a', { className: 'doc-head__home', href: '/' }, 'POP UI'),
-    h('nav', { 'aria-label': 'POP UI' }, BOOKS.map(([one, name]) => h('a', { key: one, href: `/${one}`, 'aria-current': one === address ? 'page' : one === book ? true : undefined }, name))),
-    h('div', { className: 'doc-head__acts' }, h('a', { href: address === 'components' ? '/llms.txt' : `/${address}.md` }, 'As text'), h(ThemeSwitch)));
+  const link = (to: string, ...shown: ReactNode[]): ReactElement => h('a', { key: to, href: `/${to}`, 'aria-current': to === address ? 'page' : to === book ? true : undefined }, ...shown);
+  const guides = GUIDES.map((one) => link(one.to, one.name, h('span', null, one.says)));
+  const github = h('a', { href: REPOSITORY }, 'GitHub');
+  return h('header', { className: 'doc-head' }, h('div', { className: 'doc-head__in' },
+    h('a', { className: 'doc-head__home', href: '/', 'aria-current': address === '' ? 'page' : undefined }, h('svg', { viewBox: '0 0 16 16', 'aria-hidden': true }, h('path', { d: 'M8 1.5 14.5 8 8 14.5 1.5 8Z' })), 'POP UI'),
+    h('nav', { 'aria-label': 'POP UI' },
+      link('components', 'Components'),
+      h('details', { className: 'doc-drop' }, h('summary', { 'data-current': GUIDES.some((one) => one.to === book) || undefined }, 'Guides', chevron), h('div', { className: 'doc-drop__list' }, guides)),
+      link('agents', 'For agents'),
+      link('changelog', 'Changelog')),
+    h('div', { className: 'doc-head__acts' }, h(Search), h('span', { className: 'doc-head__wide' }, github), h(ThemeSwitch),
+      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
 }
 
-/** A press copies `text`; what it says of itself stands in its own place (reader.ts, pages.css). */
-export const copies = (text: string, shown: ReactNode, className = ''): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text }, h('span', null, shown));
+const chevron = h('svg', { viewBox: '0 0 10 10', 'aria-hidden': true }, h('path', { d: 'M2 3.5 5 6.5 8 3.5' }));
+
+/** What every page stands in: the bar over it, and under it one line, its terms and the page as text for a program. */
+export function Shell({ address, text = `/${address}.md`, className = '', children }: { address: string; text?: string; className?: string; children?: ReactNode }): ReactElement {
+  return h(Fragment, null, h(Head, { address }),
+    h('div', { className: `doc ${className}`.trim() }, children,
+      h('footer', { className: 'doc-foot' }, h('p', null, 'Free under the ', h('a', { href: `${REPOSITORY}/blob/main/LICENSE` }, 'MIT licence'), '.'), h('p', null, h('a', { href: text }, 'This page as text')))));
+}
+
+/**
+ * A press copies `text`; what it says of itself stands in its own place (reader.ts, pages.css), or, with `says`, on the line of
+ * the page that is kept for it (`data-told`). `name` is for a press whose own words do not say what it copies.
+ */
+export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
 
 /** Finds in what is on the page as a person types. It works by a script, and is not there without one. */
 export function Find({ label, within, one, many }: { label: string; within: string; one: string; many: string }): ReactElement {
@@ -77,8 +106,7 @@ const drawSection = (section: Section): ReactElement =>
 
 /** `stage` is the part itself, live (stage.ts), where it has one; `agent` is what gives the part to an agent (agents-page.ts). */
 export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElement | undefined; agent?: ReactElement | undefined }): ReactElement {
-  return h('div', { className: 'doc' },
-    h(Head, { address: `components/${page.slug}` }),
+  return h(Shell, { address: `components/${page.slug}` },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
       stage ?? null,
@@ -87,22 +115,4 @@ export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElem
       stage ? null : drawCode(page.bring),
       agent ?? null,
       page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
-}
-
-/** Every part in one list, under what it does in an editor. */
-export function ListPage({ parts }: { parts: readonly Part[] }): ReactElement {
-  return h('div', { className: 'doc' },
-    h(Head, { address: 'components' }),
-    h('main', null,
-      h('div', { className: 'doc-title' }, h('h1', null, 'Components'), h('p', { className: 'doc-lead' }, `${parts.length} parts of an editor, each with what it keeps to, its keys and its API.`), h(Find, { label: 'Find a part', within: 'parts-all', one: 'part', many: 'parts' })),
-      h(Jump, { to: JOBS.map((job) => ({ id: job.id, name: job.name })) }),
-      h('div', { id: 'parts-all' }, JOBS.map((job) => {
-        const mine = parts.filter((one) => jobOf(one.spec) === job);
-        return mine.length
-          ? h('section', { key: job.id, className: 'doc-section', 'aria-labelledby': job.id },
-              h('div', null, h('h2', { id: job.id }, job.name), h('p', { className: 'doc-section__says' }, job.says)),
-              // Found by its name, and by the name of anything it brings.
-              h('dl', { className: 'doc-rows doc-rows--parts' }, mine.map((one) => h('div', { key: one.slug, 'data-find': [one.spec.name, ...one.spec.exports].join(' ') }, h('dt', null, h('a', { href: `/components/${one.slug}` }, one.spec.name)), h('dd', null, prose(shortOf(one.spec.purpose)))))))
-          : null;
-      }))));
 }

@@ -1,83 +1,141 @@
-// The first page, over the small DOM the components' tests use: written on the server, taken over in the browser with
-// no mismatch, and the promise it makes kept: one drag of Place is many inputs and one commit, one step to undo.
-import { dom, drawAt, frame, key, pointer } from '../../src/react/dom.test-helper.ts';
+// The first page, over the small DOM the components' tests use: every live piece of it is written on the server and taken over
+// in the browser with no mismatch, and the promise its editor makes is kept: one drag is many inputs and one step to undo.
+import { dom, drawAt, frame, pointer } from '../../src/react/dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { act, createElement } from 'react';
+import { act, createElement, type ComponentType } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { App } from './app.ts';
+import { Curve } from './home-curve.ts';
+import { EditorPicture } from './home-editor.ts';
+import { KeyIt } from './home-key.ts';
+import { EditorLayers } from './home-layers.ts';
+import { HOME, HomePage, type Island } from './home-page.ts';
+import { Scrub } from './home-scrub.ts';
+import { createEditor, keyAt, setAt, START, toggleKey, valueOf } from './home-store.ts';
+import { EditorTime } from './home-timeline.ts';
+import { EditorValues } from './home-values.ts';
 
-const figures = (host: HTMLElement) => [...host.querySelectorAll('.site-figure__n')].map((n) => Number(n.textContent));
+const ISLANDS: Record<Island, ComponentType<any>> = { picture: EditorPicture, layers: EditorLayers, values: EditorValues, time: EditorTime, scrub: Scrub, curve: Curve, key: KeyIt };
 
-test('the page hydrates its server markup with no mismatch, and a drag of Place is many inputs, one commit, one undo step', async () => {
+/** A piece as the page has it, taken over as it is in a browser; what React says of it is kept. */
+async function live(part: ComponentType<any>, props: object = {}) {
   const host = dom.document.createElement('div');
-  host.innerHTML = renderToString(createElement(App));
+  host.innerHTML = renderToString(createElement(part, props), { identifierPrefix: 'one-' });
   dom.document.body.append(host);
-  const before = host.innerHTML;
-  const errors: unknown[] = [];
-  // React 19 neither patches nor throws for an attribute that differs: it keeps the server's and, in development,
-  // says so through console.error. So what it says is heard too.
+  // React 19 neither patches nor throws for an attribute that differs: it says so through console.error.
   const said: string[] = [];
   const error = console.error;
   console.error = (...parts: unknown[]) => void said.push(parts.map(String).join(' ').slice(0, 300));
-  let root: ReturnType<typeof hydrateRoot> | null = null;
+  let root: ReturnType<typeof hydrateRoot>;
   try {
     await act(async () => {
-      root = hydrateRoot(host, createElement(App), { onRecoverableError: (error) => void errors.push(error) });
+      root = hydrateRoot(host, createElement(part, props), { identifierPrefix: 'one-', onRecoverableError: (error) => void said.push(String(error)) });
     });
   } finally {
     console.error = error;
   }
-  assert.deepEqual(errors.map(String), [], 'hydrated with no mismatch');
-  assert.deepEqual(said, [], 'and React said nothing of an attribute that differs');
-  // React 19 only logs a mismatch of an attribute, so the markup itself is compared: the same before and after. A
-  // fill's style is written again after hydration with the same values; only its spelling may differ.
-  const plain = (html: string) => html.replace(/style="([^"]*)"/g, (_, css: string) => `style="${css.replace(/\s|;$/g, '')}"`);
-  assert.equal(plain(host.innerHTML), plain(before), 'the markup after hydration is the server’s');
-  assert.deepEqual(figures(host), [0, 0, 0]);
-  assert.equal(host.querySelectorAll('.site-diamonds button').length, 0, 'the legend draws marks, not buttons');
-  assert.equal(host.querySelectorAll('.site-diamonds .site-mark[aria-hidden="true"] svg').length, 3);
+  return {
+    host,
+    said,
+    done(): void {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
 
-  const place = [...host.querySelectorAll('.pu-value-row')].find((r) => r.textContent?.startsWith('Place'))!;
-  const well = place.querySelector('.pu-value__well') as HTMLElement;
+/** A drag along a value's field. */
+async function drag(well: HTMLElement, ...to: number[]): Promise<void> {
   drawAt(well, 1, 200, 24);
   await act(async () => pointer(well, 'pointerdown', 10));
-  for (const x of [20, 40, 60, 80]) {
+  for (const x of to) {
     await act(async () => {
       pointer(well, 'pointermove', x);
       await frame();
     });
   }
-  await act(async () => pointer(well, 'pointerup', 80));
-  const [inputs, commits, steps] = figures(host);
+  await act(async () => pointer(well, 'pointerup', to.at(-1) ?? 10));
+}
+
+const rowOf = (host: HTMLElement, name: string): HTMLElement => [...host.querySelectorAll<HTMLElement>('.pu-value-row')].find((row) => row.textContent?.startsWith(name))!;
+
+for (const [name, part] of Object.entries(ISLANDS)) {
+  test(`taken over with no mismatch: ${name}`, async () => {
+    const one = await live(part);
+    assert.deepEqual(one.said, []);
+    one.done();
+  });
+}
+
+test('the first card counts what a hand did: many inputs, one commit', async () => {
+  const one = await live(Scrub);
+  const counts = () => [...one.host.querySelectorAll('dd')].map((n) => Number(n.textContent));
+  assert.deepEqual(counts(), [0, 0]);
+  await drag(rowOf(one.host, 'Glow').querySelector<HTMLElement>('.pu-value__well')!, 20, 40, 60, 80);
+  const [inputs, commits] = counts();
   assert.ok(inputs! >= 3, `inputs ${inputs}`);
   assert.equal(commits, 1);
-  assert.equal(steps, 1);
-  assert.equal(place.querySelector('.pu-keyframe')?.getAttribute('data-state'), 'here', 'a key was added at this moment');
-
-  const undo = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Undo Place') as HTMLButtonElement;
-  await act(async () => undo.click());
-  assert.deepEqual(figures(host).slice(1), [1, 0]);
-  assert.equal(place.querySelector('.pu-keyframe')?.getAttribute('data-state'), 'some');
-  await act(async () => key(dom.document.body, 'keydown', 'z', { metaKey: true, shiftKey: true }));
-  assert.equal(figures(host)[2], 1, '⇧ ⌘ Z redoes it');
-  act(() => root!.unmount());
-  host.remove();
+  one.done();
 });
 
-test('the page keeps the holding page’s noindex, loads nothing from elsewhere and runs no inline script', () => {
+test('in the small editor a drag of a keyed value puts one key where the playhead stands, and one undo takes it back', async () => {
+  const mine = createEditor();
+  const picture = await live(EditorPicture, { one: mine });
+  const values = await live(EditorValues, { one: mine });
+  const sun = () => mine.now().doc.layers.find((layer) => layer.id === 'sun')!;
+  assert.equal(sun().opacity.keys.length, 2);
+  const before = mine.now().doc;
+  await drag(rowOf(values.host, 'Opacity').querySelector<HTMLElement>('.pu-value__well')!, 0, -20, -40, -60);
+  assert.equal(sun().opacity.keys.length, 3, 'one key, whatever the number of inputs');
+  assert.ok(keyAt(sun().opacity, mine.now().time));
+  const [undo, redo] = picture.host.querySelectorAll<HTMLButtonElement>('.home-editor__bar button');
+  await act(async () => undo!.click());
+  assert.deepEqual(mine.now().doc, before);
+  assert.equal(undo!.disabled, true, 'there was one step');
+  await act(async () => redo!.click());
+  assert.equal(sun().opacity.keys.length, 3);
+  values.done();
+  picture.done();
+});
+
+test('a value over time: set between keys it gets one, set at a key it moves it, and the last key taken away leaves its value', () => {
+  const { opacity } = START.layers[2]!;
+  const between = setAt(opacity, 2, 40);
+  assert.deepEqual(between.keys.map(({ t }) => t), [0.2, 1, 2]);
+  assert.equal(valueOf(between, 2), 40);
+  assert.equal(setAt(between, 2.01, 50).keys.length, 3, 'within half a frame it is the same moment');
+  const alone = toggleKey(toggleKey(opacity, 0.2), 1);
+  assert.deepEqual(alone, { still: 100, keys: [] });
+  assert.equal(setAt(alone, 3, 20).still, 20);
+});
+
+const page = renderToString(createElement(HomePage, { parts: 126, tried: 123, version: '1.0.0-rc.1', install: 'npm install https://example.test/a/pop-ui.tgz', drawn: Object.fromEntries(Object.keys(ISLANDS).map((name) => [name, ''])) as Record<Island, string> }));
+
+test('the page has one sentence, one filled action, and a line that says what a press did', () => {
+  assert.equal(page.match(/<h1/g)?.length, 1);
+  assert.ok(page.includes(HOME.name));
+  assert.equal(page.match(/home-prompt/g)?.length, 1);
+  assert.match(page, /role="status"[^>]*>1\.0\.0-rc\.1 is a prerelease\./, 'at rest it says what installs');
+  assert.ok(!HOME.rests('1.0.0').includes('prerelease'));
+  assert.doesNotMatch(page, /<img|<video|<picture|<dialog/);
+});
+
+test('with no script the prompt is there to be read', () => {
+  assert.match(page, /<noscript><p[^>]*>Use POP UI for the editor in this project\.[^<]*<\/p><\/noscript>/);
+});
+
+test('the page leads only to pages there are', () => {
+  const own = [...page.matchAll(/href="(\/[^"#]*)"/g)].map(([, to]) => to!);
+  assert.ok(own.includes('/components'));
+  assert.deepEqual([...new Set(own)].filter((to) => !['/', '/components', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
+});
+
+test('its frame keeps the noindex, loads nothing from elsewhere and holds no script', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex" \/>/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'the server allows scripts from the site itself only');
-  assert.doesNotMatch(html, /<img|<video|<picture/);
   assert.match(html, /<link rel="icon" href="\/favicon.svg" type="image\/svg\+xml" \/>/, 'an icon of its own, so the tab asks for no missing one');
-  assert.match(html, /href="\/page.css"/, 'the build puts the hashed names in place of these');
-  assert.match(html, /src="\/page.js"/);
-});
-
-test('the first page links to no page of a part until they are opened', () => {
-  assert.doesNotMatch(renderToString(createElement(App)), /\/components|llms\.txt/);
 });

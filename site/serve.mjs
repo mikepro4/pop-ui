@@ -14,6 +14,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,8 +51,8 @@ const ALWAYS = {
   'x-robots-tag': 'noindex',
 };
 
-/** A script or a stylesheet whose name carries the build's hash of its content. */
-const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css)$/;
+/** A script, a stylesheet or a typeface whose name carries the build's hash of its content. */
+const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2)$/;
 
 /** Next's own, whose every name is made from what it holds. */
 const EXPORTED = /[\\/]_next[\\/]static[\\/]/;
@@ -105,17 +106,25 @@ function packed(/** @type {string} */ file, /** @type {string} */ takes) {
 function send(res, status, headers, file, head) {
   res.writeHead(status, { ...ALWAYS, ...headers });
   if (head || !file) return res.end();
-  createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  // Either end that breaks off lets go of the other, and is an error of this answer alone.
+  pipeline(createReadStream(file), res, () => {});
 }
 
 /** The folder served: what was built, when it holds a first page. */
 const folder = () => (existsSync(path.join(built, 'index.html')) ? built : path.join(here, 'public'));
 
+/** An answer of one line. @param {import('node:http').ServerResponse} res @param {number} status @param {string} says @param {boolean} head */
+function plain(res, status, says, head) {
+  res.writeHead(status, { ...ALWAYS, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(head ? undefined : says);
+}
+
 /** The site's server over `root` (site/out when it is built, site/public otherwise); not yet listening. */
 export function createSite(root = folder()) {
-  return createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://site');
+  const answer = (/** @type {import('node:http').IncomingMessage} */ req, /** @type {import('node:http').ServerResponse} */ res) => {
     const head = req.method === 'HEAD';
+    const url = URL.parse(req.url ?? '/', 'http://site');
+    if (!url) return plain(res, 400, 'That address cannot be read.\n', head);
     if (req.method !== 'GET' && !head) {
       res.writeHead(405, { ...ALWAYS, allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
       return res.end('Only GET and HEAD.\n');
@@ -143,6 +152,15 @@ export function createSite(root = folder()) {
     if (missing) return send(res, 404, { ...secure, 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'content-length': statSync(missing).size }, missing, head);
     res.writeHead(404, { ...ALWAYS, ...secure, 'content-type': 'text/plain; charset=utf-8' });
     res.end(head ? undefined : 'Not found.\n');
+  };
+  return createServer((req, res) => {
+    // Whatever goes wrong in one answer ends that answer, never the server.
+    try {
+      answer(req, res);
+    } catch {
+      if (res.headersSent) res.destroy();
+      else plain(res, 500, 'Something went wrong here.\n', req.method === 'HEAD');
+    }
   });
 }
 
