@@ -5,11 +5,14 @@
 import { dom, frame, implicitCapture, key, pointer, wheel } from './dom.test-helper.ts';
 import { cleanup, mount, watchListeners } from './render.test-helper.ts';
 import { withTimers } from './scenes.test-helper.ts';
+import { withoutAWord } from './server.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { context, resolve, SCOPES } from '../../scripts/styles/contrast.ts';
 import { loadSheets } from '../../scripts/styles/css.ts';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState, type ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
 import { Timeline, type TimelineProps, type TimelineRow } from './timeline.ts';
@@ -145,6 +148,50 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
   assert.equal(ruler.getAttribute('aria-label'), 'Time at the playhead');
   assert.equal(ruler.getAttribute('aria-valuetext'), '0.00 seconds, frame 0');
 });
+
+test('until the page is measured the stylesheet says where things stand, in any density and at any width; then they are in pixels, on the same places', () => {
+  const sheets = loadSheets();
+  /** Where the rows, a bar, a key, the playhead and the ruler's ticks stand in a page's timeline, in pixels. */
+  const places = (page: Element, density: (typeof SCOPES)[number], wide: number) => {
+    const el = (part: string): Element => page.querySelector(`.pu-timeline__${part}`)!;
+    // As it is written: this small DOM keeps no sum within a sum.
+    const written = (at: Element, name: string): string => new RegExp(`(?:^|; ?)${name}: ?([^;]+)`).exec(at.getAttribute('style') ?? '')?.[1] ?? '';
+    const tokens = context(sheets, 'dark', density);
+    for (const name of ['--pu-timeline-pps', '--pu-timeline-at']) tokens.set(name, written(el('playhead'), name) || written(el('sheet'), name));
+    const px = (css: string): number => {
+      const sum = resolve(tokens, css).replaceAll('100cqi', String(wide)).replace(/([\d.])px/g, '$1').replaceAll('calc(', '(');
+      assert.match(sum, /^[-+*/(),.\d\smax]+$/, css);
+      return Math.round(new Function('max', `return ${sum}`)(Math.max) * 1000) / 1000;
+    };
+    return {
+      rows: [...page.querySelectorAll('.pu-timeline__row')].map((row) => [px(written(row, 'top')), px(written(row, 'height'))]),
+      tall: px(written(el('rows'), 'height')),
+      lanes: px(written(el('sheet'), 'width')),
+      bar: px(written(el('bar'), 'left')),
+      key: px(written(el('key'), 'left')),
+      playhead: px('var(--pu-timeline-at)'),
+      tick: px(/transparent (?:1px|calc\(.+? 1px\)) (.+?)\)(?:,|;|$)/.exec(written(el('ruler'), 'background-image'))![1]!),
+    };
+  };
+  for (const look of ['bars', 'blocks', 'dope'] as const) {
+    const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: ROWS, look, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
+    const drawn = dom.document.createElement('div');
+    drawn.innerHTML = renderToString(tree);
+    const m = mount(tree);
+    // What stands in for a page that is measured here is a desk's.
+    const now = places(m.host, 'compact', 0);
+    assert.deepEqual(places(drawn, 'compact', 960), now, look);
+    assert.deepEqual([now.lanes, now.playhead, now.tick], [960, 12 + PPS, Math.round((PPS / FPS) * 1000) / 1000]);
+    // A phone: rows a finger's target each, and the length in the room its names leave.
+    const phone = places(drawn, 'touch', 390);
+    assert.deepEqual([phone.rows, phone.tall], [now.rows.map((_, i) => [44 * i, 44]), 44 * now.rows.length], look);
+    assert.deepEqual([phone.lanes, phone.playhead], [390, 12 + (390 - 128 - 24) / LENGTH]);
+    cleanup();
+  }
+});
+
+test('a page drawn on a server is taken over without a word', () =>
+  withoutAWord(Object.fromEntries((['bars', 'blocks', 'dope'] as const).map((look) => [look, h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, look, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead))]))));
 
 test('a 40 px drag of two chosen keys: an input a frame and one commit whose from restores the rows', async () => {
   const { m, log } = harness();

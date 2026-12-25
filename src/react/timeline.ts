@@ -215,6 +215,8 @@ const PARTS: TimelineParts = { Ruler, Track: TrackPart, Bar: BarPart, Key: KeyPa
 
 /** The rows' heights where the stylesheet cannot be read (a server, a test's small DOM): bars, blocks and dope, a row and a track. */
 const HEIGHTS = { bars: [24, 20], blocks: [32, 24], dope: [20, 16] } as const;
+/** The token that says how tall a row, or a track under one, is in a look. */
+const heightOf = (kind: 'row' | 'sub', look: keyof typeof HEIGHTS): string => `--pu-timeline-${kind}${look === 'bars' ? '' : `-${look}`}`;
 const RULER_H = 28;
 /** How far above the finger the loupe stands, and how far beside it where there is no room above. */
 const LOUPE_RISE = 112;
@@ -419,7 +421,7 @@ const placeOfChild = (child: ReactNode): TimelinePlace | undefined => (isValidEl
 const onMoments = (child: ReactNode): boolean => placeOfChild(child) === 'moments';
 const isView = (child: ReactNode): boolean => placeOfChild(child) === 'view';
 /** The sheet's width: the names, what a part has docked beside them, and the lanes. */
-const sheetWidth = (lanes: number): string => `calc(var(--pu-timeline-names) + var(--pu-timeline-dock) + ${lanes}px)`;
+const sheetWidth = (lanes: string): string => `calc(var(--pu-timeline-names) + var(--pu-timeline-dock) + ${lanes})`;
 const isInRows = (child: ReactNode): boolean => placeOfChild(child) === 'rows';
 /** Whether an element is a part's that stands in the rows' place: what happens to it is that part's to hear. */
 const ofPart = (el: Element): boolean => el.closest('.pu-timeline__part') !== null;
@@ -479,16 +481,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const sheet = useRef<HTMLDivElement | null>(null);
   const grip = useRef<HTMLDivElement | null>(null);
   const guide = useRef<HTMLSpanElement | null>(null);
-  const [box, setBox] = useState({ width: 960, room: 760, height: 240, names: NAMES, touch: false, row: 24, sub: 20, drawn: 0 });
+  const [box, setBox] = useState({ width: 960, room: 760, height: 240, names: NAMES, touch: false, row: 24, sub: 20, drawn: 0, measured: false });
   const measure = useCallback(() => {
     const el = root.current;
     const sc = scroller.current;
     if (!el) return;
     const names = cssPx(el, '--pu-timeline-names', NAMES);
     const touch = isTouchScope(el);
-    const [row, sub] = look === 'bars' ? [cssPx(el, '--pu-timeline-row', HEIGHTS.bars[0]), cssPx(el, '--pu-timeline-sub', HEIGHTS.bars[1])] : [cssPx(el, `--pu-timeline-row-${look}`, HEIGHTS[look][0]), cssPx(el, `--pu-timeline-sub-${look}`, HEIGHTS[look][1])];
-    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, touch, row, sub, drawn: el.offsetHeight };
-    setBox((was) => (was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
+    const [row, sub] = [cssPx(el, heightOf('row', look), HEIGHTS[look][0]), cssPx(el, heightOf('sub', look), HEIGHTS[look][1])];
+    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, touch, row, sub, drawn: el.offsetHeight, measured: true };
+    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
   }, [look]);
   useBrowserLayoutEffect(() => {
     measure();
@@ -521,6 +523,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const shown = useMemo(() => showRows(rows), [rows]);
   const heights = useMemo(() => shown.map((s) => (box.touch ? 44 : s.row.kind === 'track' ? box.sub : box.row)), [shown, box.touch, box.row, box.sub]);
   const tops = useMemo(() => topsOf(heights), [heights]);
+  // Until the page is measured (a server's drawing, and the browser's first) where a row stands is the stylesheet's to
+  // say: under a finger the rows are taller, and what is under the timeline would move as they grew.
+  const places = useMemo(() => {
+    if (box.measured) return { top: (i: number) => `${tops[i]}px`, height: (i: number) => `${heights[i]}px` };
+    const [row, sub] = [`var(${heightOf('row', look)})`, `var(${heightOf('sub', look)})`];
+    const subs = topsOf(shown.map((s) => (s.row.kind === 'track' ? 1 : 0)));
+    return { top: (i: number) => `calc(${i - subs[i]!} * ${row} + ${subs[i]} * ${sub})`, height: (i: number) => (shown[i]!.row.kind === 'track' ? sub : row) };
+  }, [box.measured, tops, heights, shown, look]);
   const rowIndex = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const tracks = useMemo(() => rows.filter((r): r is TrackRow => r.kind === 'track'), [rows]);
   const keyIndex = useMemo(() => {
@@ -1041,7 +1051,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const from = lanesAt();
     zoomAbout.current = anchor;
     Object.assign(live.current, { zoom: zoom$, pps: p });
-    sh.style.width = sheetWidth(lanes);
+    sh.style.width = sheetWidth(`${lanes}px`);
     sh.style.setProperty('--pu-timeline-pps', `${p}px`);
     sc.scrollLeft = Math.max(0, from + INSET + anchor.t * p - anchor.at);
     show(live.current.t);
@@ -2801,12 +2811,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   shown.forEach((s, i) => {
     if ((i < range[0] || i >= range[1]) && s.row.id !== focusRow) return;
     const custom = props.loading ? h('span', { className: 'pu-timeline__skeleton' }) : (props.renderRow?.(s.row, PARTS) ?? null);
-    drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: tops[i]!, height: heights[i]!, begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, gathered: gathered?.get(s.row.id), custom }));
+    drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: places.top(i), height: places.height(i), begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, gathered: gathered?.get(s.row.id), custom }));
   });
 
+  // Until the page is measured the lanes take the room the stylesheet finds beside the names, by the arithmetic of laneWidth
+  // and pixelsPerSecond, and the playhead stands at its moment in them.
+  const room = `max(120px, 100cqi - var(--pu-timeline-names)) * ${clamp(zoom, ZOOM_MIN, ZOOM_MAX)}`;
   const sheetStyle = {
-    width: sheetWidth(laneW),
-    '--pu-timeline-pps': `${pps}px`,
+    ...(box.measured
+      ? { width: sheetWidth(`${laneW}px`), '--pu-timeline-pps': `${pps}px` }
+      : { width: sheetWidth(room), '--pu-timeline-pps': `calc((${room} - 2 * var(--pu-timeline-inset)) / ${length})`, '--pu-timeline-at': at(props.time) }),
     // The tempo in seconds, for whatever draws it through the lanes: a beat's length, and the first bar's moment.
     ...(beats ? { '--pu-beats-step': 60 / beats.bpm, '--pu-beats-phase': phaseOf(beats.first, (beats.perBar * 60) / beats.bpm) } : {}),
   } as CSSProperties;
@@ -2946,7 +2960,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                   'aria-rowcount': shown.length,
                   'aria-multiselectable': true,
                   'aria-busy': props.loading || undefined,
-                  style: { height: `${tops[tops.length - 1]}px` } as CSSProperties,
+                  style: { height: places.top(shown.length) } as CSSProperties,
                 },
                 drawn,
               ),

@@ -5,7 +5,7 @@ import { createElement as h, Fragment, type CSSProperties, type ReactElement, ty
 import { Button } from '../../src/react/button.ts';
 import { ICON_PATHS, iconMarkup, ShapeGlyph, type IconName, type ShapeGlyphId } from '../../src/icons/index.ts';
 import type { Foundation, FoundationBlock, FoundationSection, How, PartTokens, ShownBlock, TokenBlock, TokenRow } from './foundations.ts';
-import { copies, drawBlock, Find, Shell, Jump, prose } from './part-page.ts';
+import { byPress, copies, drawBlock, Find, Shell, Jump, prose } from './part-page.ts';
 import { Samples } from './samples.ts';
 import { PACKAGE } from './sections.ts';
 
@@ -103,13 +103,13 @@ const draw = (block: FoundationBlock): ReactElement => (block.kind === 'tokens' 
 
 const drawSection = (one: FoundationSection): ReactElement =>
   h('section', { key: one.id, className: 'doc-section doc-section--wide', 'aria-labelledby': one.id },
-    h('div', null, h('h2', { id: one.id }, one.title), h('p', { className: 'doc-section__says' }, prose(one.says)), one.more ? h('p', { className: 'doc-section__more' }, 'In full: ', h('a', { href: `/components/${one.more.slug}` }, one.more.name)) : null),
+    h('div', null, h('h2', { id: one.id }, one.title), h('p', { className: 'doc-section__says' }, prose(one.says), one.press ? byPress(one.press) : null), one.more ? h('p', { className: 'doc-section__more' }, 'In full: ', h('a', { href: `/components/${one.more.slug}` }, one.more.name)) : null),
     h('div', { className: 'doc-section__body' }, one.blocks.map((block, i) => h(Fragment, { key: i }, draw(block)))));
 
 export function FoundationsPage({ page }: { page: Foundation }): ReactElement {
   return h(Shell, { address: 'foundations' },
     h('main', null,
-      h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
+      h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead, byPress(page.press))),
       h(Jump, { to: [...page.sections.map((one) => ({ id: one.id, name: one.title })), { id: 'parts', name: 'The parts’ own' }] }),
       page.sections.map(drawSection),
       h('section', { className: 'doc-section', 'aria-labelledby': 'parts' }, h('h2', { id: 'parts' }, 'The parts’ own'), h('div', { className: 'doc-section__body' }, h('p', null, 'Each part has variables of its own as well, set from these. ', h('a', { href: '/foundations/tokens' }, 'All of them, by part'), '.')))));

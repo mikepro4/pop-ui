@@ -1,6 +1,6 @@
 /*
  * The first page, after the sheet every page has (pages.css) and the parts it is made of. One column of 1,120: a sentence, one
- * press in the inverse fill, the editor in its frame, three cards. Nothing on it moves by itself.
+ * press in the inverse fill, the editor in its frame, three cards. Nothing on it moves by itself but the light in the mark.
  */
 @layer site {
   .home {

@@ -321,8 +321,9 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
 export const RowView = memo(function RowView(props: {
   row: TimelineRow;
   index: number;
-  top: number;
-  height: number;
+  /** Where it stands and how tall it is, as the stylesheet writes it. */
+  top: string;
+  height: string;
   begins: boolean;
   open: boolean;
   below: Below | null;
@@ -357,7 +358,7 @@ export const RowView = memo(function RowView(props: {
       'data-kind': row.kind,
       'data-begins': begins || undefined,
       'data-dim': hidden || undefined,
-      style: { top: `${top}px`, height: `${height}px` } as CSSProperties,
+      style: { top, height } as CSSProperties,
     },
     h(NameCell, { row, tl, open, hasBelow: below !== null, count: gathered?.count, marks: open || custom !== null ? 0 : (gathered ?? below)?.times.length ?? 0, titleId }),
     h('div', { className: 'pu-timeline__lane', role: 'presentation', 'data-pu-lane': row.id, 'data-pu-kind-hue': hue }, lane),

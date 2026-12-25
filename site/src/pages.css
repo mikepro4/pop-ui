@@ -132,10 +132,37 @@
     word-spacing: 0.06em;
   }
 
-  .doc-head__home svg {
-    width: 14px;
-    height: 14px;
-    fill: currentColor;
+  /*
+   * The mark: a pill at a slant whose edges fall on whole pixels, the favicon's shape (build.mjs). Its light runs from violet to
+   * pink along it and passes slowly through, always up the slant. It is one mark on both grounds, so it keeps the dark theme's
+   * two roles. At rest, and where less motion is asked for, it is the favicon.
+   */
+  .doc-mark {
+    position: relative;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    clip-path: path("M2.025 9.025 9.025 2.025A3.5 3.5 0 0 1 13.975 6.975L6.975 13.975A3.5 3.5 0 0 1 2.025 9.025Z");
+  }
+
+  .doc-mark::before {
+    position: absolute;
+    inset: 0 0 -200% -200%;
+    background: linear-gradient(45deg, var(--pu-accent), var(--pu-kind-3) 33.3333%, var(--pu-accent) 66.6667%, var(--pu-kind-3));
+    animation: doc-light 14s linear infinite;
+    content: "";
+  }
+
+  @keyframes doc-light {
+    to {
+      translate: 66.6667% -66.6667%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .doc-mark::before {
+      animation: none;
+    }
   }
 
   .doc-head :is(.doc-head__home, a[aria-current], summary[data-current], a:hover, summary:hover, .doc-drop[open] > summary, .doc-search:hover) {
@@ -864,10 +891,12 @@
     user-select: none;
   }
 
-  /* With no script nothing is copied by a press: the words are there to be chosen by hand. */
+  /* With no script nothing is copied by a press, and no page says that it is: the words are there to be chosen by hand. */
   @media (scripting: none) {
     .doc-prompt__copy,
-    .doc-copied > .doc-copy {
+    .doc-copied > .doc-copy,
+    .doc-with__keep,
+    .doc-by-press {
       display: none;
     }
   }
@@ -922,6 +951,58 @@
   .doc-links li {
     break-inside: avoid;
     padding: 3px 0;
+  }
+
+  /*
+   * Under a finger a number stands as plain words at the end of its name's line, and a tap opens its dial. A row knows of the
+   * finger only once the page is live: until then it is laid out here as it will stand, and nothing under it moves.
+   */
+  @media (pointer: coarse) {
+    .doc-stage__panel .pu-value-row:has(> .pu-value-row__grid > .pu-value-row__control > .pu-value) {
+      & .pu-value-row__grid {
+        grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+        grid-template-areas: "head control key";
+      }
+
+      & .pu-value__well {
+        gap: 4px;
+        align-items: baseline;
+        justify-content: flex-end;
+        box-sizing: border-box;
+        min-width: 44px;
+        height: 44px;
+        padding: 0 4px;
+        background: none;
+        line-height: 44px;
+      }
+
+      & .pu-value__fill {
+        display: none;
+      }
+
+      & :is(.pu-value__number, .pu-value__input, .pu-value__unit) {
+        padding: 0;
+        line-height: inherit;
+      }
+
+      & .pu-value__input {
+        field-sizing: content;
+        max-width: 72px;
+        font-size: var(--pu-type);
+        text-align: right;
+      }
+
+      @media (width < 760px) {
+        & .pu-value-row__control {
+          margin-right: calc(-1 * var(--pu-row-gap));
+        }
+
+        & .pu-value__well {
+          margin-block: -11px;
+          padding-right: 0;
+        }
+      }
+    }
   }
 
   @media (width < 760px) {
