@@ -95,6 +95,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'A hidden shadow stays in the list with `off: true`: it is not drawn, not written by lookCss and not counted by readable. Shown again, it does not say so.',
     'The first is chosen until another is. The choice goes with its shadow as the order changes; when that shadow is taken away, what stands in its place is chosen. A new one goes on top, a double under its own, and is chosen.',
     'With `em`, the words’ size in px, lengths are shown and typed in px and kept in ems; without it they are in ems. A glow has no offset: its row is dimmed.',
+    'Reset, in the menu of a value’s row or by a double-click on its name, puts back what `fresh` has: on the offset’s row both of its numbers, in one commit.',
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
     'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger.',
@@ -124,7 +125,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
   ],
   pointer: [
     'Press an item: choose it. Drag its grip: move it. Press the eye: hide or show it.',
-    'Drag the name of a value, or type in its field: that value.',
+    'Drag the name of a value, or type in its field: that value. Double-click its name: its default.',
     'Right click an item, or press ⋯: Duplicate and Remove.',
   ],
   touch: [

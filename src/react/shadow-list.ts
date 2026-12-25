@@ -18,6 +18,7 @@ import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
 import { colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
+import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
@@ -118,6 +119,7 @@ export function ShadowList<S extends ListedShadow>(props: ShadowListProps<S>): J
 export function ShadowList(props: ShadowListProps): JSX.Element;
 export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowListProps<S>): JSX.Element {
   const words = useLooksMessages();
+  const messages = useMessages();
   const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false, eye = true } = props;
   const fresh = props.fresh ?? (NEW as ListedShadow as S);
   const off = Boolean(disabled);
@@ -330,6 +332,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
             em,
             disabled,
             words,
+            resetLabel: messages.reset(words.offset),
             slots: props.row !== undefined,
             says: (row) => props.row?.(row, shadow, at),
             change: (row, says, put) => change(chosen, row, says, put),
@@ -351,6 +354,8 @@ type Rows = {
   em: number | undefined;
   disabled: boolean | string;
   words: LooksMessages;
+  /** What the commit of the offset's reset is called. */
+  resetLabel: string;
   slots: boolean;
   says(row: ShadowRow): LookRowSays | undefined;
   change<V>(row: ShadowRow, says: LookRowSays | undefined, put: (value: V) => ListedShadow): Required<ValueEvents<V>>;
@@ -358,7 +363,7 @@ type Rows = {
 };
 
 /** The chosen shadow's own values: those it has. */
-function rowsOf({ shadow, fresh, em, disabled, words, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
+function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
   const { unit, step, out, back } = lengths(em);
   const length = (which: 'x' | 'y' | 'blur' | 'spread') => {
     const [least, most] = LOOK_RANGES[which === 'x' || which === 'y' ? 'offset' : which];
@@ -393,11 +398,16 @@ function rowsOf({ shadow, fresh, em, disabled, words, slots, says, change, colou
       ? number('offset', 'y', words.down)
       : y === undefined
         ? number('offset', 'x', words.across)
-        : row('offset', (said, mixed, off) =>
-            h(ValueRow.Custom, {
+        : row('offset', (said, mixed, off) => {
+            const first = { x: fresh.x ?? NEW.x, y: fresh.y ?? NEW.y };
+            return h(ValueRow.Custom, {
               key: 'offset',
               label: words.offset,
               disabled: off || kind === 'glow',
+              // Both numbers at once, as they are kept and not as they are shown; where they are already, there is nothing to put back.
+              ...(mixed || !sameData(first, { x, y })
+                ? { onReset: () => change<typeof first>('offset', said, (to) => to).onCommit({ value: first, from: { x, y }, gesture: nextGesture('reset'), label: resetLabel }) }
+                : {}),
               children: h(Pair, {
                 label: words.offset,
                 sides: [
@@ -408,8 +418,8 @@ function rowsOf({ shadow, fresh, em, disabled, words, slots, says, change, colou
                 mixed: [mixed, mixed],
                 ...change<readonly [number, number]>('offset', said, ([across, down]) => ({ x: back(across), y: back(down) })),
               }),
-            }),
-          ),
+            });
+          }),
     number('blur', 'blur', words.blur),
     number('spread', 'spread', words.spread),
     painted === undefined

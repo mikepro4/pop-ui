@@ -91,6 +91,28 @@ test('its kind, its offset and its colour’s strength: each one commit; a glow 
   assert.deepEqual(names(t), ['Glow', 'Outer', 'Inner']);
 });
 
+test('Reset on the offset’s row: both numbers back to those of a new shadow, by its menu and by a double-click, one commit each', () => {
+  const { t, probe } = shown([{ ...FAR, x: 0.4 }]);
+  const reset = (): HTMLElement => {
+    const name = row(t, 'Offset').querySelector('.pu-value-row__name')!;
+    act(() => void name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }) as never));
+    return Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((one) => one.textContent!.startsWith('Reset'))!;
+  };
+  click(reset());
+  assert.deepEqual([probe.value(), probe.commits.length, probe.inputs.length], [[{ ...FAR, x: 0, y: 0.25 }], 1, 0]);
+  assert.deepEqual([probe.commits[0]!.from, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [[{ ...FAR, x: 0.4 }], 'Offset reset', 'reset']);
+  assert.ok(reset().matches('[aria-disabled="true"], :disabled'), 'there already');
+  cleanup();
+  // `fresh` says where to, exactly: what 0.333 em is in whole hundredths of a pixel is another number.
+  const mine = shown([FAR], { em: 15, fresh: { ...NEAR, x: 0.333, y: -0.1 } });
+  act(() => void row(mine.t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual([mine.probe.value(), mine.probe.commits.length], [[{ ...FAR, x: 0.333, y: -0.1 }], 1]);
+  cleanup();
+  const glow = shown([{ ...FAR, kind: 'glow' }]);
+  act(() => void row(glow.t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.equal(glow.probe.commits.length, 0, 'a glow has none');
+});
+
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
   const { t, probe } = shown([FAR], { most: 3 });
   click(button('Add a shadow'));
