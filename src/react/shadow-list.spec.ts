@@ -36,6 +36,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
   em?: number;
   /** The most there can be. Default 8, which is the most a look holds. */
   most?: number;
+  /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. Default 100, which is
+   *  the most a look keeps and \`lookCss\` draws. */
+  opacityMost?: number;
   /** The chosen shadow, by its place; null for none. Left out, the list keeps it, the first to begin with. */
   chosen?: number | null;
   /** Another shadow is chosen, or an act on the list has put the chosen one in another place: after the commit of that act. */
@@ -101,6 +104,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'Reset, in the menu of a value’s row or by a double-click on its name, puts back what `fresh` has: on the offset’s row both of its numbers, in one commit.',
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
+    'A strength goes to 100%. `opacityMost` lets it go above, for a shadow or a glow you draw more than whole: it is kept as the share it is (1.5 for 150%). A look has no such thing: readLook brings it back to 1, and lookCss draws it so.',
     'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger.',
     'Two of a kind are told apart by their number, from the top: “Outer 2”.',
     'The choice can be yours: `chosen`, a place in the list or null for none, and `onChosen`, told at a press and, after an act on the list has been committed, where the chosen shadow is now.',

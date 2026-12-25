@@ -113,6 +113,21 @@ test('Reset on the offset’s row: both numbers back to those of a new shadow, b
   assert.equal(glow.probe.commits.length, 0, 'a glow has none');
 });
 
+test('a strength goes to 100 %, and above it where the application lets it', async () => {
+  const strength = (t: Tree): HTMLInputElement => items(t)[0]!.querySelector('input')!;
+  const plain = shown();
+  assert.equal(strength(plain.t).getAttribute('aria-valuemax'), '100');
+  await enter(strength(plain.t), '180');
+  assert.equal(plain.probe.value()[0]!.opacity, 1);
+  cleanup();
+  const { t, probe } = shown([{ ...NEAR, kind: 'glow', opacity: 1.5 }, FAR], { opacityMost: 200 });
+  assert.deepEqual([strength(t).value, strength(t).getAttribute('aria-valuemax')], ['150', '200']);
+  await enter(strength(t), '180');
+  assert.equal(probe.value()[0]!.opacity, 1.8);
+  await enter(strength(t), '300');
+  assert.deepEqual([probe.value()[0]!.opacity, probe.commits.length], [2, 2]);
+});
+
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
   const { t, probe } = shown([FAR], { most: 3 });
   click(button('Add a shadow'));

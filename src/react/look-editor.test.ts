@@ -245,6 +245,13 @@ test('the sentence of a row, by its name; of a group’s first choice on the gro
   assert.deepEqual([group(without, 'fill').getAttribute('aria-describedby'), without.host.querySelector('[class*="__about"]')], [null, null]);
 });
 
+test('a shadow of a look may be more than whole where the application says so; the look’s own fill may not', async () => {
+  const { t, probe } = shown({ rest: REST }, { shadows: { opacityMost: 200 } });
+  await enter(group(t, 'shadows').querySelector<HTMLInputElement>('.pu-listitem__control input')!, '160');
+  assert.equal(probe.value().rest.shadows[0]!.opacity, 1.6);
+  assert.equal(row(group(t, 'fill'), 'Opacity').querySelector('input')!.getAttribute('aria-valuemax'), '100');
+});
+
 test('one’s own colour control has every colour’s row, by its name, the shadows’ too; and the list of the shadows is given what is its', async () => {
   const given = new Map<string, Parameters<NonNullable<LookEditorProps['colour']>>[0]>();
   const chosen: (number | null)[] = [];

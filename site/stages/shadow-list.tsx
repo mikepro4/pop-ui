@@ -67,7 +67,7 @@ export default function Shadows() {
 export const stage: StageOf = {
   start: { em: 16, chosen: 0 },
   first: ['chosen', 'em', 'row', 'rowsAfter', 'colour', 'mayMove', 'fresh', 'eye', 'disabled'],
-  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] } },
+  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, opacityMost: { min: 100, max: 400, step: 50, unit: '%' }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] } },
   inCode: { value: 'The shadows, the top one first: the part changes them.' },
   width: 300,
 };

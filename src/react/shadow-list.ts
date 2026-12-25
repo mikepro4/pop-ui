@@ -45,6 +45,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     em?: number;
     /** The most there can be. Default 8, which is the most a look holds. */
     most?: number;
+    /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. Default 100, which is
+     *  the most a look keeps and `lookCss` draws. */
+    opacityMost?: number;
     /** The chosen shadow, by its place; null for none. Left out, the list keeps it, the first to begin with. */
     chosen?: number | null;
     /** Another shadow is chosen, or an act on the list has put the chosen one in another place: after the commit of that act. */
@@ -308,7 +311,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
                       label: `${name}, ${words.opacity}`,
                       value: share(one.opacity),
                       min: 0,
-                      max: 100,
+                      max: Math.max(100, props.opacityMost ?? 100),
                       step: 1,
                       unit: '%',
                       resetValue: share(fresh.opacity ?? NEW.opacity),

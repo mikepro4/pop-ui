@@ -74,8 +74,8 @@ export type LookEditorProps = Controlled<LookStates> &
     colour?(row: LookColourRow<LookRow | 'shadows.colour'>): ReactNode;
     /** Which row a gesture is made in, once, before anything else is told of it. */
     onRow?(row: LookRow, gesture: string, state: LookState): void;
-    /** What the list of the shadows is given besides: its choice, its rows, whether one may move. */
-    shadows?: Pick<ShadowListProps, 'most' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
+    /** What the list of the shadows is given besides: its choice, its rows, how strong one may be, whether one may move. */
+    shadows?: Pick<ShadowListProps, 'most' | 'opacityMost' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
     /** true, or the reason as words. */
     disabled?: boolean | string;
     ref?: Ref<HTMLDivElement>;
