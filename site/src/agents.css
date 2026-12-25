@@ -1,0 +1,43 @@
+/* The code to copy of the page for agents, after pages.css. */
+@layer site {
+  /* The press stands in the code's own corner; the code goes under it sideways, never beneath its words. */
+  .doc-copied {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .doc-copied .doc-code {
+    background: none;
+    box-shadow: none;
+  }
+
+  .doc-copied > .doc-copy {
+    min-width: 52px;
+    margin: 0 18px 0 8px;
+    font-size: 14px;
+    font-weight: 500;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  @media (scripting: none) {
+    .doc-copied > .doc-copy {
+      display: none;
+    }
+  }
+
+  @media (width < 760px) {
+    .doc-copied > .doc-copy {
+      padding-block: 12px;
+    }
+
+    .doc-copied > .doc-copy[data-said]::after {
+      top: 12px;
+    }
+  }
+}

@@ -135,33 +135,32 @@
   /*
    * The mark: a pill at a slant whose edges fall on whole pixels, the favicon's shape (build.mjs). Its light runs from violet to
    * pink along it and passes slowly through, always up the slant. It is one mark on both grounds, so it keeps the dark theme's
-   * two roles. At rest, and where less motion is asked for, it is the favicon.
+   * two roles. Where less motion is asked for it stands still, as the favicon does.
    */
   .doc-mark {
     position: relative;
     flex: none;
     width: 16px;
     height: 16px;
-    clip-path: path("M2.025 9.025 9.025 2.025A3.5 3.5 0 0 1 13.975 6.975L6.975 13.975A3.5 3.5 0 0 1 2.025 9.025Z");
+    clip-path: path("M2 9 9 2a3.5 3.5 0 0 1 5 5L7 14a3.5 3.5 0 0 1-5-5Z");
   }
 
   .doc-mark::before {
     position: absolute;
-    inset: 0 0 -200% -200%;
-    background: linear-gradient(45deg, var(--pu-accent), var(--pu-kind-3) 33.3333%, var(--pu-accent) 66.6667%, var(--pu-kind-3));
-    animation: doc-light 14s linear infinite;
+    inset: 0 0 -300% -300%;
+    background: repeating-linear-gradient(45deg, var(--pu-kind-3), var(--pu-accent) 25%, var(--pu-kind-3) 50%);
     content: "";
   }
 
   @keyframes doc-light {
     to {
-      translate: 66.6667% -66.6667%;
+      translate: 50% -50%;
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @media (prefers-reduced-motion: no-preference) {
     .doc-mark::before {
-      animation: none;
+      animation: doc-light 14s linear infinite;
     }
   }
 
@@ -768,10 +767,6 @@
     overflow-wrap: break-word;
   }
 
-  .doc-rows--parts dd {
-    color: var(--pu-ink-2);
-  }
-
   .doc-note {
     display: block;
   }
@@ -866,35 +861,9 @@
     font-size: 14px;
   }
 
-  /* The press stands in the code's own corner; the code goes under it sideways, never beneath its words. */
-  .doc-copied {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    border-radius: var(--doc-corner);
-    corner-shape: var(--pu-corner-shape);
-    background: var(--pu-ground-panel);
-    box-shadow: inset 0 0 0 1px var(--pu-line);
-  }
-
-  .doc-copied .doc-code {
-    background: none;
-    box-shadow: none;
-  }
-
-  .doc-copied > .doc-copy {
-    min-width: 52px;
-    margin: 0 18px 0 8px;
-    font-size: 14px;
-    font-weight: 500;
-    -webkit-user-select: none;
-    user-select: none;
-  }
-
   /* With no script nothing is copied by a press, and no page says that it is: the words are there to be chosen by hand. */
   @media (scripting: none) {
     .doc-prompt__copy,
-    .doc-copied > .doc-copy,
     .doc-with__keep,
     .doc-by-press {
       display: none;
@@ -958,20 +927,17 @@
    * finger only once the page is live: until then it is laid out here as it will stand, and nothing under it moves.
    */
   @media (pointer: coarse) {
-    .doc-stage__panel .pu-value-row:has(> .pu-value-row__grid > .pu-value-row__control > .pu-value) {
-      & .pu-value-row__grid {
-        grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
-        grid-template-areas: "head control key";
-      }
+    .doc-stage__panel .pu-value-row:has(.pu-value-row__control > .pu-value) .pu-value-row__grid {
+      grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+      grid-template-areas: "head control key";
+    }
 
+    .doc-stage__panel .pu-value-row__control > .pu-value {
       & .pu-value__well {
         gap: 4px;
         align-items: baseline;
-        justify-content: flex-end;
-        box-sizing: border-box;
         min-width: 44px;
         height: 44px;
-        padding: 0 4px;
         background: none;
         line-height: 44px;
       }
@@ -980,7 +946,7 @@
         display: none;
       }
 
-      & :is(.pu-value__number, .pu-value__input, .pu-value__unit) {
+      & .pu-value__well > * {
         padding: 0;
         line-height: inherit;
       }
@@ -988,19 +954,11 @@
       & .pu-value__input {
         field-sizing: content;
         max-width: 72px;
-        font-size: var(--pu-type);
         text-align: right;
       }
 
       @media (width < 760px) {
-        & .pu-value-row__control {
-          margin-right: calc(-1 * var(--pu-row-gap));
-        }
-
-        & .pu-value__well {
-          margin-block: -11px;
-          padding-right: 0;
-        }
+        margin: -11px calc(-1 * var(--pu-row-gap)) -11px 0;
       }
     }
   }
@@ -1122,14 +1080,9 @@
       padding: 0;
     }
 
-    .doc-links a,
-    .doc-rows--parts dt a {
+    .doc-links a {
       display: inline-block;
       padding: 10px 0;
-    }
-
-    .doc-rows--parts > div {
-      padding: 4px 0 12px;
     }
 
     .doc-head__in {
@@ -1178,13 +1131,11 @@
       gap: 0 24px;
     }
 
-    .doc-agents .doc-copy,
-    .doc-copied > .doc-copy {
+    .doc-agents .doc-copy {
       padding-block: 12px;
     }
 
-    .doc-agents .doc-copy[data-said]::after,
-    .doc-copied > .doc-copy[data-said]::after {
+    .doc-agents .doc-copy[data-said]::after {
       top: 12px;
     }
 

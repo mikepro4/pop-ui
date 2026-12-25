@@ -150,5 +150,5 @@ test('the mark: one pill in the bar and in the tab, in the same two colours, and
   const dark = context(loadSheets(), 'dark', 'compact');
   assert.deepEqual([...icon.matchAll(/stop-color="([^"]+)"/g)].map(([, colour]) => colour), ['--pu-accent', '--pu-kind-3'].map((role) => resolve(dark, `var(${role})`)));
   assert.doesNotMatch(icon, /<animate|<style/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.doc-mark::before \{\s*animation: none;/);
+  assert.deepEqual([css.match(/doc-light \d/g)?.length, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.doc-mark::before \{\s*animation: doc-light \d/.test(css)], [1, true]);
 });

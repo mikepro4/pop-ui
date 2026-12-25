@@ -86,7 +86,7 @@ for (const [address, text] of files) {
 // The tab's icon: the mark of the pages' bar (pages.css), its light at rest, in the same two colours.
 writeFileSync(
   path.join(out, 'favicon.svg'),
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="16" y2="0"><stop stop-color="#8f7dff"/><stop offset="1" stop-color="#f47ac0"/></linearGradient><path d="M2.025 9.025 9.025 2.025A3.5 3.5 0 0 1 13.975 6.975L6.975 13.975A3.5 3.5 0 0 1 2.025 9.025Z" fill="url(#light)"/></svg>\n',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><linearGradient id="a" y1="1" y2="0"><stop stop-color="#8f7dff"/><stop offset="1" stop-color="#f47ac0"/></linearGradient><path d="M2 9 9 2a3.5 3.5 0 0 1 5 5L7 14a3.5 3.5 0 0 1-5-5Z" fill="url(#a)"/></svg>\n',
 );
 
 writeFileSync(path.join(out, '404.html'), readFileSync(path.join(here, 'public', '404.html'), 'utf8').replace('</head>', () => `${type?.head ?? ''}</head>`));
