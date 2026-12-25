@@ -169,7 +169,7 @@ export type LooksMessages = {
     '`fillKinds` names the fills you have (none, one colour, and each shape of a gradient), and the others are not offered. A fill that is of another already is shown among them and kept until it is given one of yours. With no more than one to choose there is no choice. A gradient begins as the first of its shapes you have. The border keeps all of its own.',
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
-    '`row` says of a row, by its name (“fill.opacity”) and the state, that it is `mixed`, or `disabled` and why. A disabled value is not lost by another act: a choice that would take it away (no border, a pill) is off for the same reason, and its group is not given back to rest. It still follows rest. `onRow` tells which row was set: a mixed one may change nothing.',
+    '`row` says of a row, by its name (“fill.opacity”) and the state, that it is `mixed`, or `disabled` and why. A disabled value is not lost by another act: a choice that would take it away (no border, a pill) is off for the same reason, and its group is not given back to rest, also where its row is not drawn (the shape of a gradient, with one shape to choose). It still follows rest. `onRow` tells which row was set: a mixed one may change nothing.',
     '`about`, in what `row` says, is a row’s sentence, shown as any ValueRow shows its own. A group’s first choice shows no name: its sentence (“fill.kind”) is on the group’s name, under it for a finger, and describes the group. That of a gradient’s colours (“fill.stops”) is written under them.',
   ],
   states: [

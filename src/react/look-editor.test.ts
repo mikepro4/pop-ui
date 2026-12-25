@@ -363,6 +363,22 @@ test('a value that is not to be changed is not lost by another row’s choice: w
   assert.deepEqual(isOff(turned.t, 'fill', 'None', 'Radial', 'Conic'), [true, true, false], 'a radial gradient has no angle');
 });
 
+test('a value that is not to be changed is not given back with its group either where its choice is not drawn', () => {
+  const linear = { kind: 'linear', angle: 90, stops: [[0, '#000000'], [1, '#ffffff']] } as const;
+  const line = { width: 0.1, paint: { kind: 'solid', colour: '#ffffff' }, opacity: 1, style: 'dashed' } as const;
+  const hover = { fills: [{ paint: linear, opacity: 1 }], border: line };
+  const cases: [LookRow, LookEditorProps['fillKinds'], string][] = [['fill.gradient', ['none', 'solid', 'linear'], 'fill'], ['fill.kind', ['linear'], 'fill'], ['fill.gradient', ['linear'], 'fill'], ['border.paint', undefined, 'border']];
+  for (const [held, fillKinds, name] of cases) {
+    const { t, probe } = shown({ rest: REST, hover }, { state: 'hover', ...(fillKinds ? { fillKinds } : {}), row: (one) => (one === held ? { disabled: 'Set by the theme' } : undefined) });
+    const back = (of: string): HTMLElement => group(t, of).querySelector('.pu-lookeditor__head button')!;
+    click(back(name));
+    assert.deepEqual([probe.commits.length, probe.value().hover, back(name).getAttribute('aria-disabled')], [0, hover, 'true'], held);
+    click(back(name === 'fill' ? 'border' : 'fill'));
+    assert.equal(probe.commits.length, 1, 'the other group is');
+    cleanup();
+  }
+});
+
 test('with a shadow’s row that is not to be changed the shadows are not given back to rest', () => {
   const own = { rest: REST, hover: { shadows: [REST.shadows[0]!, { ...REST.shadows[0]!, blur: 1 }] } };
   const back = (t: Tree): HTMLElement => group(t, 'shadows').querySelector<HTMLElement>('.pu-lookeditor__head button')!;

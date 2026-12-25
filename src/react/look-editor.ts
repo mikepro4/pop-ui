@@ -209,6 +209,12 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
 
   /** The groups with a row that is not to be changed, and why: nor is the group then given back as a whole. */
   const locked: Partial<Record<LookGroup, boolean | string>> = {};
+  /** A row that is not drawn is asked of all the same: its value is there, and may not be one's to give back. */
+  const unseen = (name: LookRow): null => {
+    const why = props.row?.(name, state)?.disabled;
+    if (why) locked[groupOf(name)] ??= why;
+    return null;
+  };
   /** The sentence of a group's first choice, which the group's name says. */
   const abouts: Partial<Record<LookGroup, string>> = {};
   const aboutId = useId();
@@ -328,7 +334,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
     const shapes = name === 'fill' ? GRADIENTS.filter((kind) => fillKinds.includes(kind)) : GRADIENTS;
     if (paint.kind === 'solid') return [colour(`${name}.colour`, paint.colour, told<string>((_, to) => ({ kind: 'solid', colour: to })))];
     return [
-      ...(shapes.length < 2 ? [] : [choice(`${name}.gradient`, words.gradient, shapes.map((kind) => [kind, words.gradients[kind]] as const), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind)), name === 'fill' ? firstShape : GRADIENTS[0])]),
+      ...(shapes.length < 2 ? [unseen(`${name}.gradient`)] : [choice(`${name}.gradient`, words.gradient, shapes.map((kind) => [kind, words.gradients[kind]] as const), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind)), name === 'fill' ? firstShape : GRADIENTS[0])]),
       ...('angle' in paint ? [number(`${name}.angle`, words.angle, { value: paint.angle, min: 0, max: 360, step: 1, unit: '°', resetValue: paint.kind === 'linear' ? 180 : 0 }, told((was, angle) => ('angle' in was ? { ...was, angle } : was)))] : []),
       ...('x' in paint
         ? [
@@ -363,7 +369,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
   const fillChoices = (['none', 'solid', 'gradient'] as const).filter((one) => (one === 'gradient' ? GRADIENTS : [one]).some((kind) => fillKinds.includes(kind)));
   const fill = group(
     'fill',
-    fillChoices.length < 2 ? null : first(
+    fillChoices.length < 2 ? unseen('fill.kind') : first(
       'fill.kind',
       words.paint,
       fillChoices.map((one) => [one, one === 'none' ? words.none : words.paints[one]] as const),
@@ -406,7 +412,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       ? [
           number('border.width', words.width, { value: out(line.width), ...lengthOf(LOOK_RANGES.width, 0.08), step: 0.5 }, events('border', 'border', (from, to: number) => ({ ...lined(from), width: back(to) }))),
           ...(line.style === 'dashed'
-            ? []
+            ? [unseen('border.paint')]
             : [
                 choice(
                   'border.paint',
