@@ -273,6 +273,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.12`, its package attached 
 ### Changed
 
 - After `v0.2.0-rc.12`: what the `Inspector`'s subject is ("Text" beside "Headline") has its size and weight on itself, 11 px and regular at a desk, as its name has. On a page with a look of its own for `h2` it took that page's size.
+- After `v0.2.0-rc.12`: names that are cut at their end keep what hangs under their line (g, p, y): the kinds of a `LibraryBrowser`, the names of `Lights`, of a scene in `ScenesView` and of a face in a `FontPicker`. The first two lost up to a pixel of it, most under a finger.
 - After `v0.2.0-rc.12`: a folded row of a `Timeline` tells a screen reader how many keyframes its marks show, "4 keyframes", as its name's description. They were only drawn.
 - After `v0.2.0-rc.12`: under a finger "Pressed" is whole in `LookEditor`'s (draft) choice of a state at 264 px. It was cut by a pixel.
 - After `v0.2.0-rc.12`: `ShadowList` (draft) has room at 264 px and up in every density, and at a desk from 240, inside a panel of 264. The word "Outer" was cut there in the choice of a shadow's kind, and under a finger a line ended 4 px past the list.
