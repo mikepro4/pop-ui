@@ -14,9 +14,10 @@ export type TokenBlock = { kind: 'tokens'; how: How; title?: string; heads: read
 /** What is only seen: the page draws it, and the twin says it in words. */
 export type ShownBlock = { kind: 'shown'; what: 'icons' | 'shapes' | 'densities' | 'yours'; names: readonly string[]; text: string; styles?: readonly Readonly<Record<string, string>>[] };
 export type FoundationBlock = Block | TokenBlock | ShownBlock;
-/** `more` is the part whose page holds the rules of it. */
-export type FoundationSection = { id: string; title: string; says: string; more?: { slug: string; name: string }; blocks: readonly FoundationBlock[] };
-export type Foundation = { address: string; name: string; lead: string; sections: readonly FoundationSection[] };
+/** `press` is what a press does there: the page says it where a script runs, and the twin never. `more` is the part whose page
+ *  holds the rules of it. */
+export type FoundationSection = { id: string; title: string; says: string; press?: string; more?: { slug: string; name: string }; blocks: readonly FoundationBlock[] };
+export type Foundation = { address: string; name: string; lead: string; press: string; sections: readonly FoundationSection[] };
 
 const NOTES: Readonly<Record<string, string>> = {
   ground: 'The window', 'ground-sunken': 'A place sunk into it', 'ground-panel': 'A panel, one step up', 'ground-sheet': 'A sheet on a phone', 'ground-raised': 'What floats: a menu, a popover',
@@ -113,7 +114,8 @@ function build(): Foundation {
   return {
     address: '/foundations',
     name: 'Foundations',
-    lead: 'Every value of the look is a variable. Set one, and every part follows. Press a name to copy it.',
+    lead: 'Every value of the look is a variable. Set one, and every part follows.',
+    press: 'Press a name to copy it.',
     sections: [
       {
         id: 'colour', more: { slug: 'colour', name: 'Colour roles' }, title: 'Colour, dark and light',
@@ -159,7 +161,8 @@ function build(): Foundation {
       },
       {
         id: 'icons', more: { slug: 'icons', name: 'Icons' }, title: 'Icons',
-        says: `${ICON_NAMES.length} marks an editor needs, on a grid of ${inWords('--pu-icon-grid')} with a line of ${inWords('--pu-icon-stroke')}. Press one to copy its import.`,
+        says: `${ICON_NAMES.length} marks an editor needs, on a grid of ${inWords('--pu-icon-grid')} with a line of ${inWords('--pu-icon-stroke')}.`,
+        press: 'Press one to copy its import.',
         blocks: [
           { kind: 'shown', what: 'icons', names: ICON_NAMES, text: `Each is a component named after it, from \`${PACKAGE}/icons\`: \`align-left\` is \`AlignLeftIcon\`.` },
           table('sizes', 'density', take(/^icon-(?:sm|md|lg)$/, inEachDensity), 'Sizes'),

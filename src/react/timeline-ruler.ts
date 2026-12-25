@@ -61,6 +61,8 @@ export function Ruler(props: RulerProps): JSX.Element | null {
   useEffect(() => setLivePps(null), [tl?.pps]);
   // What stands at the moment is in its value, as it is now: the parts that say it are drawn after the ruler.
   const here = useSyncExternalStore(tl?.listenResaid ?? alone, () => tl?.says(tl.time).join(', ') ?? '', () => '');
+  // Nobody has measured the lanes of a server's page: how near they are drawn is not known there.
+  const live = useSyncExternalStore(alone, () => true, () => false);
   if (!tl) return null;
   const format = props.format ?? tl.rulerFormat;
   const { fps, length, words } = tl;
@@ -96,8 +98,10 @@ export function Ruler(props: RulerProps): JSX.Element | null {
       measures.push(h('span', { key: n, className: 'pu-timeline__measure', 'data-before': before || undefined, style: { left: at(t) } as CSSProperties }, words.beatBar(n + 1)));
     }
   }
+  /** So far along the lanes, and `more`: in pixels, and on a server's page as the stylesheet scales the lanes. */
+  const along = (px: number, more = 0): string => (live ? `${px + more}px` : `calc(var(--pu-timeline-pps) * ${px / pps} + ${more}px)`);
   /** A tick every `px`, the first of them at `from`, in a colour. */
-  const ticks = (colour: string, px: number, from = 0): string => `repeating-linear-gradient(to right, var(${colour}) ${from ? `${from}px ${from + 1}px` : '0 1px'}, transparent ${from + 1}px ${from + px}px)`;
+  const ticks = (colour: string, px: number, from = 0): string => `repeating-linear-gradient(to right, var(${colour}) ${from ? `${along(from)} ${along(from, 1)}` : '0 1px'}, transparent ${along(from, 1)} ${along(from + px)})`;
   const layers: [image: string, tall: number][] = [[ticks('--pu-ink-off', minorPx), 4]];
   if (set && beatsOn) {
     const lines = beatLines(beat, set.perBar);

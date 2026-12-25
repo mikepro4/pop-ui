@@ -9,21 +9,23 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { rememberOpener, returnFocus } from './focus.ts';
-import { besideIn, layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
+import { besideIn, coveredIn, layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
 
 afterEach(cleanup);
 
-function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean; beside?: string; onOutside?: () => void }) {
+function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean; beside?: string; stays?: boolean; onOutside?: () => void }) {
   const surface = useRef<HTMLDivElement | null>(null);
   const handlers: LayerHandlers = {
     holds: (node) => Boolean(surface.current?.contains(node) || props.holds?.(node)),
     surface: () => surface.current,
     modal: props.modal ?? false,
     passive: props.passive ?? false,
-    outside: () => {
-      props.heard.push(`${props.id}:outside`);
-      props.onOutside?.();
-    },
+    ...(props.stays ? {} : {
+      outside: () => {
+        props.heard.push(`${props.id}:outside`);
+        props.onOutside?.();
+      },
+    }),
     ...(props.beside === undefined ? {} : { beside: () => dom.document.getElementById(props.beside!) }),
     ...(props.escape === false ? {} : { escape: () => props.heard.push(`${props.id}:esc`) }),
   };
@@ -162,6 +164,27 @@ test('the open layers are read from the lowest, tooltips aside, and who watches 
   m.unmount();
   assert.equal(changes, 4);
   assert.deepEqual(layersIn(dom.document), []);
+});
+
+test('who watches the layers hears an open one turn modal or not, and begin to stay or not, and nothing of a closed one', () => {
+  const view = (open: boolean, modal: boolean, stays: boolean, id = 'one') => h(Layer, { id, open, modal, stays, heard: [] });
+  const m = mount(h('div', null, view(false, false, false), h('i', { id: 'under' })));
+  const told: boolean[] = [];
+  const stop = watchLayers(dom.document, () => told.push(coveredIn(dom.document.getElementById('under')!)));
+  const at = (...how: Parameters<typeof view>): boolean[] => {
+    m.render(h('div', null, view(...how), h('i', { id: 'under' })));
+    return told.splice(0);
+  };
+  assert.deepEqual(at(false, true, false), [], 'closed');
+  assert.deepEqual(at(false, false, true), []);
+  assert.deepEqual(at(true, false, true), [false], 'opened, it is said once');
+  assert.deepEqual(at(true, false, false), [true], 'a press outside closes it from now on');
+  assert.deepEqual(at(true, true, false), [true], 'modal');
+  assert.deepEqual(at(true, true, false), [], 'drawn again as it was');
+  assert.deepEqual(at(true, false, true), [false], 'it stays, and is not modal');
+  assert.deepEqual(at(true, true, true), [true]);
+  stop();
+  m.unmount();
 });
 
 test('what scrolls by itself can ask whether something open stands beside a thing inside it, and closes without that', () => {

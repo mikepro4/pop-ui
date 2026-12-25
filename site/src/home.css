@@ -1,6 +1,6 @@
 /*
  * The first page, after the sheet every page has (pages.css) and the parts it is made of. One column of 1,120: a sentence, one
- * press in the inverse fill, the editor in its frame, three cards. Nothing on it moves by itself.
+ * press in the inverse fill, the editor in its frame, three cards. Nothing on it moves by itself but the light in the mark.
  */
 @layer site {
   .home {
@@ -415,6 +415,13 @@
   .home-key {
     display: grid;
     gap: 20px;
+  }
+
+  /* The names have the room its `names` asks for once it runs, but under a finger. */
+  @media not (pointer: coarse) {
+    .doc-waits:not([data-live]) .home-key .pu-timeline {
+      --pu-timeline-names: 160px;
+    }
   }
 
   /* A short track says where it begins and ends, before it runs as after. */

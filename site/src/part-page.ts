@@ -68,7 +68,7 @@ function Head({ address }: { address: string }): ReactElement {
   const guides = GUIDES.map((one) => link(one.to, one.name, h('span', null, one.says)));
   const github = h('a', { href: REPOSITORY }, 'GitHub');
   return h('header', { className: 'doc-head' }, h('div', { className: 'doc-head__in' },
-    h('a', { className: 'doc-head__home', href: '/', 'aria-current': address === '' ? 'page' : undefined }, h('svg', { viewBox: '0 0 16 16', 'aria-hidden': true }, h('path', { d: 'M8 1.5 14.5 8 8 14.5 1.5 8Z' })), 'POP UI'),
+    h('a', { className: 'doc-head__home', href: '/', 'aria-current': address === '' ? 'page' : undefined }, h('span', { className: 'doc-mark', 'data-theme': 'dark', 'aria-hidden': true }), 'POP UI'),
     h('nav', { 'aria-label': 'POP UI' },
       link('components', 'Components'),
       h('details', { className: 'doc-drop' }, h('summary', { 'data-current': GUIDES.some((one) => one.to === book) || undefined }, 'Guides', chevron), h('div', { className: 'doc-drop__list' }, guides)),
@@ -92,6 +92,9 @@ export function Shell({ address, text = `/${address}.md`, className = '', childr
  * the page that is kept for it (`data-told`). `name` is for a press whose own words do not say what it copies.
  */
 export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
+
+/** What a press on the page does, said after other words. It is a script's to do, and a page without one does not say it (pages.css). */
+export const byPress = (words: string): ReactElement => h('span', { className: 'doc-by-press' }, ` ${words}`);
 
 /** Finds in what is on the page as a person types. It works by a script, and is not there without one. */
 export function Find({ label, within, one, many }: { label: string; within: string; one: string; many: string }): ReactElement {

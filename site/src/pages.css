@@ -132,10 +132,36 @@
     word-spacing: 0.06em;
   }
 
-  .doc-head__home svg {
-    width: 14px;
-    height: 14px;
-    fill: currentColor;
+  /*
+   * The mark: a pill at a slant whose edges fall on whole pixels, the favicon's shape (build.mjs). Its light runs from violet to
+   * pink along it and passes slowly through, always up the slant. It is one mark on both grounds, so it keeps the dark theme's
+   * two roles. Where less motion is asked for it stands still, as the favicon does.
+   */
+  .doc-mark {
+    position: relative;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    clip-path: path("M2 9 9 2a3.5 3.5 0 0 1 5 5L7 14a3.5 3.5 0 0 1-5-5Z");
+  }
+
+  .doc-mark::before {
+    position: absolute;
+    inset: 0 0 -300% -300%;
+    background: repeating-linear-gradient(45deg, var(--pu-kind-3), var(--pu-accent) 25%, var(--pu-kind-3) 50%);
+    content: "";
+  }
+
+  @keyframes doc-light {
+    to {
+      translate: 50% -50%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .doc-mark::before {
+      animation: doc-light 14s linear infinite;
+    }
   }
 
   .doc-head :is(.doc-head__home, a[aria-current], summary[data-current], a:hover, summary:hover, .doc-drop[open] > summary, .doc-search:hover) {
@@ -284,23 +310,12 @@
   }
 
   /*
-   * A timeline that is drawn on the page and not yet live. It measures its place only once it runs, so until then its place is
-   * measured here: the lanes as wide as they are, the moment where it is (`settled`, live.mjs). Nothing moves when it wakes.
+   * A part that is drawn on the page and not yet live. A timeline lays its lanes out by itself until it is measured; what it
+   * cannot know is written here. Nothing moves when it wakes.
    */
   .doc-waits:not([data-live]) {
     overflow: clip;
     overflow-clip-margin: 20px;
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__body {
-    container-type: inline-size;
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__sheet {
-    --still-lanes: calc(100cqw - var(--pu-timeline-names) - var(--pu-timeline-dock));
-    --pu-timeline-pps: calc((var(--still-lanes) - 24px) / var(--still-length)) !important;
-    --pu-timeline-at: calc(12px + var(--pu-timeline-pps) * var(--still-at));
-    width: 100% !important;
   }
 
   /* Where there is room, the curves have their easings docked beside the names, as wide as the library of them is. */
@@ -308,10 +323,6 @@
     .doc-waits:not([data-live]) .pu-timeline:has([data-parted]) {
       --pu-timeline-dock: 236px;
     }
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__ruler {
-    background-image: repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px calc(var(--pu-timeline-pps) * var(--still-tick))) !important;
   }
 
   .doc-waits .pu-timeline__value:empty::before {
@@ -741,10 +752,6 @@
     overflow-wrap: break-word;
   }
 
-  .doc-rows--parts dd {
-    color: var(--pu-ink-2);
-  }
-
   .doc-note {
     display: block;
   }
@@ -839,35 +846,11 @@
     font-size: 14px;
   }
 
-  /* The press stands in the code's own corner; the code goes under it sideways, never beneath its words. */
-  .doc-copied {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    border-radius: var(--doc-corner);
-    corner-shape: var(--pu-corner-shape);
-    background: var(--pu-ground-panel);
-    box-shadow: inset 0 0 0 1px var(--pu-line);
-  }
-
-  .doc-copied .doc-code {
-    background: none;
-    box-shadow: none;
-  }
-
-  .doc-copied > .doc-copy {
-    min-width: 52px;
-    margin: 0 18px 0 8px;
-    font-size: 14px;
-    font-weight: 500;
-    -webkit-user-select: none;
-    user-select: none;
-  }
-
-  /* With no script nothing is copied by a press: the words are there to be chosen by hand. */
+  /* With no script nothing is copied by a press, and no page says that it is: the words are there to be chosen by hand. */
   @media (scripting: none) {
     .doc-prompt__copy,
-    .doc-copied > .doc-copy {
+    .doc-with__keep,
+    .doc-by-press {
       display: none;
     }
   }
@@ -922,6 +905,47 @@
   .doc-links li {
     break-inside: avoid;
     padding: 3px 0;
+  }
+
+  /*
+   * Under a finger a number stands as plain words at the end of its name's line, and a tap opens its dial. A row knows of the
+   * finger only once the page is live: until then it is laid out here as it will stand, and nothing under it moves.
+   */
+  @media (pointer: coarse) {
+    .doc-stage__panel .pu-value-row:has(.pu-value-row__control > .pu-value) .pu-value-row__grid {
+      grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+      grid-template-areas: "head control key";
+    }
+
+    .doc-stage__panel .pu-value-row__control > .pu-value {
+      & .pu-value__well {
+        gap: 4px;
+        align-items: baseline;
+        min-width: 44px;
+        height: 44px;
+        background: none;
+        line-height: 44px;
+      }
+
+      & .pu-value__fill {
+        display: none;
+      }
+
+      & .pu-value__well > * {
+        padding: 0;
+        line-height: inherit;
+      }
+
+      & .pu-value__input {
+        field-sizing: content;
+        max-width: 72px;
+        text-align: right;
+      }
+
+      @media (width < 760px) {
+        margin: -11px calc(-1 * var(--pu-row-gap)) -11px 0;
+      }
+    }
   }
 
   @media (width < 760px) {
@@ -1041,14 +1065,9 @@
       padding: 0;
     }
 
-    .doc-links a,
-    .doc-rows--parts dt a {
+    .doc-links a {
       display: inline-block;
       padding: 10px 0;
-    }
-
-    .doc-rows--parts > div {
-      padding: 4px 0 12px;
     }
 
     .doc-head__in {
@@ -1097,13 +1116,11 @@
       gap: 0 24px;
     }
 
-    .doc-agents .doc-copy,
-    .doc-copied > .doc-copy {
+    .doc-agents .doc-copy {
       padding-block: 12px;
     }
 
-    .doc-agents .doc-copy[data-said]::after,
-    .doc-copied > .doc-copy[data-said]::after {
+    .doc-agents .doc-copy[data-said]::after {
       top: 12px;
     }
 

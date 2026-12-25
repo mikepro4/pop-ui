@@ -120,6 +120,20 @@ test('under a menu or a popover that is open over the page no card begins; the o
   assert.ok(!live('Two'), 'left meanwhile, it asks for nothing');
 });
 
+test('a popover that comes to stay while it is open lets a card under it begin, and holds the next one back as it no longer does', () => {
+  const at = (stays: boolean) =>
+    h(LiveLimit, null, h('div', { 'data-name': 'Under' }, h(Card, { name: 'Under', picture: picture('Under') })),
+      h(Popover, { label: 'Palette', open: true, stays, onOpenChange: () => undefined, trigger: h('button', null, 'Palette'), children: 'Inks' }));
+  told.clear();
+  const { render } = mount(at(false));
+  hoverCard('Under', true);
+  assert.ok(!told.get('Under')?.live, 'it is under it');
+  render(at(true));
+  assert.ok(told.get('Under')?.live, 'now it is beside it');
+  hoverCard('Under', false);
+  cleanup();
+});
+
 test('a popover that a press outside leaves open stands beside the cards: they play as ever', () => {
   mount(h(LiveLimit, null, h('div', { 'data-name': 'Beside' }, h(Card, { name: 'Beside', picture: picture('Beside') })), h(Popover, { label: 'Palette', open: true, stays: true, onOpenChange: () => undefined, trigger: h('button', null, 'Palette'), children: 'Colours' })));
   hoverCard('Beside', true);

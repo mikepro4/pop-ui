@@ -133,17 +133,10 @@ export async function buildLive(names, packs = []) {
 }
 
 /**
- * A timeline as it is drawn here has lanes of the width it takes before it has measured any. This writes on its sheet what does
- * not depend on a width (its length, its moment, the seconds between two ticks), by which the page's own sheet lays it out until
- * it runs (`doc-waits`, pages.css). `values` are what its rows read at that moment, which only a live one writes.
+ * A timeline as it is drawn here, with what its rows read at that moment (`values`, by the row's name) written beside them:
+ * only a live one writes it, so the page's own sheet shows it until then (`doc-waits`, pages.css).
  * @param {string} html @param {Readonly<Record<string, string>>} [values]
  */
 export function settled(html, values = {}) {
-  return html
-    .replace(/(class="pu-timeline__sheet"[^>]*? style="[^"]*--pu-timeline-pps:([\d.]+)px[^"]*)("[\s\S]*?)(?=class="pu-timeline__sheet"|$)/g, (_, head, pps, rest) => {
-      const [, length = '1', at = '0'] = /class="pu-timeline__ruler"[^>]*aria-valuemax="([\d.]+)"[^>]*aria-valuenow="([\d.]+)"/.exec(rest) ?? [];
-      const tick = /transparent 1px ([\d.]+)px\)/.exec(rest)?.[1];
-      return `${head};--still-length:${length};--still-at:${at};--still-tick:${tick ? Number(tick) / Number(pps) : 1}${rest}`;
-    })
-    .replace(/data-pu-name="([^"]*)"[^>]*? style="/g, (whole, name) => (values[name] ? `${whole}--still-value:'${values[name]}';` : whole));
+  return html.replace(/data-pu-name="([^"]*)"[^>]*? style="/g, (whole, name) => (values[name] ? `${whole}--still-value:'${values[name]}';` : whole));
 }
