@@ -27,7 +27,7 @@ test('the parts hang by job, each once, a live one with what it begins with and 
   const drawn: Record<string, Drawn> = { value: { html: '<i>a</i>', with: { start: { value: 1 }, taken: [] }, pack: 4 }, spinner: { html: '<i>b</i>', with: { start: {}, taken: [] } } };
   const seen = Object.fromEntries(Object.keys(SEEN).map((slug) => [slug, ['Seen on ', { slug: 'sheet', name: 'Sheet' }, '.']]));
   const html = renderToString(createElement(WallPage, { parts, drawn, seen }));
-  for (const { slug, spec } of parts) assert.equal(html.split(`<h3 id="tile-${slug}"><a href="/components/${slug}">`).length, 2, `${slug}, ${jobOf(spec)}`);
+  for (const { slug, spec } of parts) assert.equal(html.split(`<h3 id="tile-${slug}"><a href="/components/${slug}" data-opens="">`).length, 2, `${slug}, ${jobOf(spec)}`);
   assert.deepEqual(hung(parts).map(({ job }) => job.id), JOBS.map((job) => job.id));
   assert.equal(hung(parts).reduce((sum, { tiles }) => sum + tiles.length, 0), parts.length);
   assert.match(html, /data-stands="value" data-pack="4" data-with="[^"]+"/);

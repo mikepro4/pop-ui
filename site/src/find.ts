@@ -1,6 +1,6 @@
 // Finding in what is on a page as a person types (Find, part-page.ts). What is found says so of itself (`data-find`), and what
-// holds it goes when nothing in it is left (`data-finds`). Both are the page's own: a part that is live inside one of them may
-// draw anything, and none of that is looked at.
+// holds it goes when nothing in it is left (`data-finds`). ↵ opens the first by its own link (`data-opens`). They are
+// the page's own: a part that is live inside one of them may draw anything, and none of that is looked at.
 
 /** The words a person types, each of which must be in what is found. */
 export function matches(text: string, typed: string): boolean {
@@ -30,7 +30,8 @@ export function findIn(place: HTMLElement): void {
   input.addEventListener('input', find);
   input.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || !input.value.trim()) return;
-    items.find((one) => !one.hidden && one.querySelector('a[href]'))?.querySelector<HTMLElement>('a[href]')?.click();
+    const first = items.find((one) => !one.hidden && one.querySelector('a[href]'));
+    (first?.querySelector<HTMLElement>('a[data-opens]') ?? first?.querySelector<HTMLElement>('a[href]'))?.click();
   });
   // A browser that comes back to the page gives the field its words again.
   if (input.value) find();

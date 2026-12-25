@@ -24,7 +24,7 @@ function drawTile(part: Part, tile: Tile, drawn: Drawn | undefined, seen: Seen |
       mini ? h('div', { className: 'wall-tile__mini', inert: true, style: { '--w': mini.width, '--h': mini.shown } as object }, island)
         : island ?? (seen ? h('p', { className: 'wall-tile__seen' }, seen.map((one, i) => h(Fragment, { key: i }, typeof one === 'string' ? one : h('a', { href: `/components/${one.slug}` }, one.name)))) : null)),
     h('div', { className: 'wall-tile__says' },
-      h('h3', { id }, h('a', { href: address }, spec.name)), h('p', null, tile.says),
+      h('h3', { id }, h('a', { href: address, 'data-opens': '' }, spec.name)), h('p', null, tile.says),
       mini ? h('p', { className: 'wall-tile__open' }, h('a', { href: address, 'aria-label': `Open ${spec.name} at full size` }, 'Open at full size')) : null));
 }
 
