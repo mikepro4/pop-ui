@@ -252,6 +252,32 @@ test('a shadow of a look may be more than whole where the application says so; t
   assert.equal(row(group(t, 'fill'), 'Opacity').querySelector('input')!.getAttribute('aria-valuemax'), '100');
 });
 
+test('the fills the application has: the others are not offered, one that is there is shown and kept, and a gradient begins as one of its own', () => {
+  const words = (t: Tree, i = 0): string[] => Array.from(group(t, 'fill').querySelectorAll('[role="radiogroup"]')[i]?.querySelectorAll('[role="radio"]') ?? [], (one) => one.textContent!);
+  const plain = shown({ rest: REST }, { fillKinds: ['none', 'solid'] });
+  assert.deepEqual(words(plain.t), ['None', 'Colour']);
+  pick(group(plain.t, 'border'), 'Line');
+  assert.ok(Array.from(group(plain.t, 'border').querySelectorAll('[role="radio"]')).some((one) => one.textContent === 'Gradient'), 'of the fill alone');
+  cleanup();
+  const radial = shown({ rest: REST }, { fillKinds: ['solid', 'radial'] });
+  pick(group(radial.t, 'fill'), 'Gradient');
+  assert.equal(radial.probe.value().rest.fills[0]!.paint.kind, 'radial');
+  assert.deepEqual([words(radial.t), words(radial.t, 1)], [['Colour', 'Gradient'], []], 'one shape is no choice');
+  cleanup();
+  const conic = { kind: 'conic', angle: 30, x: 0.5, y: 0.5, stops: [[0, '#000000'], [1, '#ffffff']] } as const;
+  const { t, probe } = shown({ rest: { ...REST, fills: [{ paint: conic, opacity: 1 }] } }, { fillKinds: ['none', 'solid', 'linear'] });
+  assert.deepEqual([words(t), words(t, 1)], [['None', 'Colour', 'Gradient'], ['Linear', 'Conic']]);
+  assert.equal(probe.commits.length, 0);
+  pick(group(t, 'fill'), 'Linear');
+  assert.deepEqual([probe.value().rest.fills[0]!.paint, words(t, 1)], [{ kind: 'linear', angle: 30, stops: conic.stops }, []]);
+  cleanup();
+  const none = shown({ rest: { ...REST, fills: [] } }, { fillKinds: ['solid'] });
+  assert.deepEqual(words(none.t), ['None', 'Colour']);
+  pick(group(none.t, 'fill'), 'Colour');
+  assert.deepEqual([words(none.t), none.probe.value().rest.fills.length], [[], 1]);
+  assert.ok(row(group(none.t, 'fill'), 'Colour'));
+});
+
 test('one’s own colour control has every colour’s row, by its name, the shadows’ too; and the list of the shadows is given what is its', async () => {
   const given = new Map<string, Parameters<NonNullable<LookEditorProps['colour']>>[0]>();
   const chosen: (number | null)[] = [];

@@ -3,7 +3,9 @@
 // several values at once or not one's to change, and a colour's own control. Where nothing is said a row is drawn as it is.
 import { createElement as h, useMemo, useRef, type JSX, type Key, type ReactNode } from 'react';
 import { ColourValue } from './colour-value.ts';
+import { focusables } from './focus.ts';
 import type { LinkedColour } from './palette-context.ts';
+import { useBrowserLayoutEffect } from './parts.ts';
 import type { ValueEvents } from './types.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -78,6 +80,28 @@ export const withSlots = (slots: boolean, says: LookRowSays | undefined, key: Ke
 
 /** A row's sentence, for a part that takes it as `about`. */
 export const aboutOf = (about: string | undefined): { about?: string } => (about ? { about } : {});
+
+/** What is offered of `all`, in its order: `some` of them (left out, every one), and the one the value is. */
+export const offered = <T extends string>(all: readonly T[], some: readonly T[] | undefined, now: T | undefined): T[] => all.filter((one) => !some || some.includes(one) || one === now);
+
+/** A choice of kinds goes once there is no more than one to choose. The keyboard, where it was in it, goes on to the first
+ *  control at `at`. `on`: the application offers some kinds and not all; else none of them ever goes. */
+export function useKeyboardStays(on: boolean, root: { readonly current: HTMLElement | null }, at: string) {
+  const held = useRef<Element | null>(null);
+  useBrowserLayoutEffect(() => {
+    if (!held.current || held.current.isConnected) return;
+    held.current = null;
+    const place = root.current?.querySelector(at);
+    if (place) focusables(place)[0]?.focus();
+  });
+  // (What is taken out of the page tells nobody that it lost the focus.)
+  return on
+    ? {
+        onFocus: (event: { target: Element }) => void (held.current = event.target.closest('.pu-segmented') && event.target),
+        onBlur: () => void (held.current = null),
+      }
+    : {};
+}
 
 export const isThere = (node: ReactNode): boolean => node !== undefined && node !== null && typeof node !== 'boolean';
 

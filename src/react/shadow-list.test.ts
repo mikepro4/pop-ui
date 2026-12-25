@@ -128,6 +128,30 @@ test('a strength goes to 100 %, and above it where the application lets it', asy
   assert.deepEqual([probe.value()[0]!.opacity, probe.commits.length], [2, 2]);
 });
 
+test('the kinds the application has: the others are not offered, a shadow that is of one keeps and shows it, and Add puts in one of its own', async () => {
+  const kinds = (t: Tree): string[] => Array.from(row(t, 'Kind')?.querySelectorAll('[role="radio"]') ?? [], (one) => one.textContent!);
+  const pickKind = (t: Tree, word: string): void => click(Array.from(row(t, 'Kind').querySelectorAll<HTMLElement>('[role="radio"]')).find((one) => one.textContent === word)!);
+  const GLOW: LookShadow = { ...FAR, kind: 'glow' };
+  const { t, probe } = shown([GLOW, EDGE], { kinds: ['inner'] });
+  assert.deepEqual([names(t), kinds(t)], [['Glow', 'Inner'], ['Inner', 'Glow']]);
+  assert.equal(row(t, 'Kind').querySelector('[aria-checked="true"]')!.textContent, 'Glow');
+  await enter(field(t, 'Blur'), '10');
+  assert.deepEqual(probe.value()[0], { ...GLOW, blur: 0.5 }, 'nothing but what was set');
+  // The last of another kind given one's own: there is nothing more to choose, and the keyboard goes on.
+  await act(async () => row(t, 'Kind').querySelector<HTMLElement>('[aria-checked="true"]')!.focus());
+  await act(async () => Array.from(row(t, 'Kind').querySelectorAll<HTMLElement>('[role="radio"]'))[0]!.focus());
+  pickKind(t, 'Inner');
+  assert.deepEqual([probe.value()[0]!.kind, row(t, 'Kind')], ['inner', undefined]);
+  assert.equal(dom.document.activeElement, field(t, 'Offset') as never);
+  click(button('Add a shadow'));
+  assert.equal(probe.value()[0]!.kind, 'inner');
+  cleanup();
+  const two = shown([NEAR], { kinds: ['drop', 'inner'] });
+  assert.deepEqual(kinds(two.t), ['Outer', 'Inner']);
+  pickKind(two.t, 'Inner');
+  assert.deepEqual([two.probe.value()[0]!.kind, kinds(two.t)], ['inner', ['Outer', 'Inner']]);
+});
+
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
   const { t, probe } = shown([FAR], { most: 3 });
   click(button('Add a shadow'));

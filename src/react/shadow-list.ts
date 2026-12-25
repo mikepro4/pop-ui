@@ -16,7 +16,7 @@ import { sameData } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
-import { aboutOf, colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, offered, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
@@ -43,6 +43,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     /** The size of the words they are cast from, in px: offsets, blurs and spreads are then shown and typed in px. Left out,
      *  they are in ems, as a look keeps them. */
     em?: number;
+    /** The kinds you have, of 'drop', 'inner' and 'glow': the others are not offered. One that is of another kind already shows
+     *  it, and keeps it until it is given one of yours. Default all three. */
+    kinds?: readonly LookShadow['kind'][];
     /** The most there can be. Default 8, which is the most a look holds. */
     most?: number;
     /** The most a strength may be, in %, where yours can be more than whole: 200 for one drawn twice over. Default 100, which is
@@ -126,7 +129,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
   const words = useLooksMessages();
   const messages = useMessages();
   const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false, eye = true } = props;
-  const fresh = props.fresh ?? (NEW as ListedShadow as S);
+  const fresh = props.fresh ?? ({ ...NEW, kind: offered(KINDS, props.kinds, undefined)[0] ?? NEW.kind } as ListedShadow as S);
   const off = Boolean(disabled);
   const root = useRef<HTMLDivElement | null>(null);
   const own = useId();
@@ -246,6 +249,8 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
     return { onInput: speak(told.onInput), onCommit: speak(told.onCommit), onCancel: told.onCancel };
   };
 
+  const stays = useKeyboardStays(props.kinds !== undefined, root, '.pu-shadowlist__rows');
+
   const names = list.map(({ kind }, i) => {
     const name = kind === undefined ? words.shadow : words.shadowKinds[kind];
     const alike = list.filter((one) => one.kind === kind).length > 1;
@@ -256,7 +261,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
 
   return h(
     'div',
-    { ref: joinRefs<HTMLDivElement | null>(root, props.ref), className: 'pu-shadowlist', role: 'group', 'aria-label': label, 'data-disabled': off || undefined },
+    { ref: joinRefs<HTMLDivElement | null>(root, props.ref), className: 'pu-shadowlist', role: 'group', 'aria-label': label, 'data-disabled': off || undefined, ...stays },
     list.length
       ? h(
           ListItems,
@@ -337,6 +342,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
             shadow,
             fresh,
             em,
+            kinds: props.kinds,
             disabled,
             words,
             resetLabel: messages.reset(words.offset),
@@ -372,6 +378,7 @@ type Rows = {
   shadow: ListedShadow;
   fresh: ListedShadow;
   em: number | undefined;
+  kinds: readonly LookShadow['kind'][] | undefined;
   disabled: boolean | string;
   words: LooksMessages;
   /** What the commit of the offset's reset is called. */
@@ -383,7 +390,7 @@ type Rows = {
 };
 
 /** The chosen shadow's own values: those it has. */
-function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
+function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
   const { unit, step, out, back } = lengths(em);
   const length = (which: 'x' | 'y' | 'blur' | 'spread') => {
     const [least, most] = LOOK_RANGES[which === 'x' || which === 'y' ? 'offset' : which];
@@ -402,8 +409,9 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
     );
   };
   const { kind, x, y, colour: painted } = shadow;
+  const choices = offered(KINDS, kinds, kind);
   return [
-    kind === undefined
+    kind === undefined || choices.length < 2
       ? null
       : row('kind', (said, mixed, off) =>
           h(ValueRow.Custom, {
@@ -411,7 +419,7 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
             label: words.shadowKind,
             ...aboutOf(said?.about),
             disabled: off,
-            children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: KINDS.map((one) => ({ value: one, label: words.shadowKinds[one] })), value: kind, mixed, ...change<LookShadow['kind']>('kind', said, (to) => ({ kind: to })) }),
+            children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: choices.map((one) => ({ value: one, label: words.shadowKinds[one] })), value: kind, mixed, ...change<LookShadow['kind']>('kind', said, (to) => ({ kind: to })) }),
           }),
         ),
     // A glow falls nowhere. A shadow that falls one way alone has one number.

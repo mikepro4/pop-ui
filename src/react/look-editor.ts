@@ -23,7 +23,7 @@ import { focusables } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Label } from './label.ts';
-import { aboutOf, colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, offered, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -65,6 +65,9 @@ export type LookEditorProps = Controlled<LookStates> &
     /** Your own picture of the look, drawn again as a gesture goes on, in the middle of the whole frame; nothing in it is
      *  pressed. Where it answers nothing, the words on the look. */
     picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
+    /** The fills you have, of 'none', 'solid' and the shapes of a gradient, 'linear', 'radial' and 'conic': the others are not
+     *  offered. A fill of another kind is shown as it is, and kept until it is given one of yours. Default all of them. */
+    fillKinds?: readonly ('none' | LookPaint['kind'])[];
     /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
      *  The sentence of a group's first choice (`fill.kind`) is on the group's name, that of a gradient's colours under them. */
     row?(row: LookRow, state: LookState): LookRowSays | undefined;
@@ -74,8 +77,8 @@ export type LookEditorProps = Controlled<LookStates> &
     colour?(row: LookColourRow<LookRow | 'shadows.colour'>): ReactNode;
     /** Which row a gesture is made in, once, before anything else is told of it. */
     onRow?(row: LookRow, gesture: string, state: LookState): void;
-    /** What the list of the shadows is given besides: its choice, its rows, how strong one may be, whether one may move. */
-    shadows?: Pick<ShadowListProps, 'most' | 'opacityMost' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
+    /** What the list of the shadows is given besides: its choice, its rows, the kinds you have, how strong one may be, whether one may move. */
+    shadows?: Pick<ShadowListProps, 'kinds' | 'most' | 'opacityMost' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
     /** true, or the reason as words. */
     disabled?: boolean | string;
     ref?: Ref<HTMLDivElement>;
@@ -85,6 +88,9 @@ const FIELD = { fill: 'fills', border: 'border', corners: 'corners', words: 'ink
 /** What is done to a shadow is called by its own words, not after its group. */
 const ACTS = ['addShadow', 'removeShadow', 'duplicateShadow', 'hideShadow', 'showShadow'] as const;
 const STATES = ['rest', 'hover', 'press', 'off'] as const;
+/** The kinds of fill, and those of them that are a gradient. */
+const FILLS = ['none', 'solid', 'linear', 'radial', 'conic'] as const;
+const GRADIENTS = ['linear', 'radial', 'conic'] as const;
 const GROUNDS = { dark: '#0c0c0e', light: '#ffffff', both: undefined } as const;
 /** A fill where there was none, and corners that were neither. */
 const PLAIN = '#4a4a52';
@@ -180,6 +186,8 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
     left.current = null;
     if (from && !from.querySelector('.pu-lookeditor__head button')) focusables(from)[0]?.focus();
   });
+
+  const stays = useKeyboardStays(props.fillKinds !== undefined, root, '[data-group="fill"]');
 
   const look = lookIn(value, state);
   const own = state === 'rest' ? null : (value[state] ?? {});
@@ -280,12 +288,15 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
   const turn = (at: LookRow, name: string, now: boolean, told: Required<ValueEvents<boolean>>): JSX.Element =>
     row(at, ({ says, mixed, disabled }) => h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, children: h(Switch, { label: name, showLabel: false, value: now, mixed, onCommit: heard(at, says, told).onCommit }) }));
 
+  const top = look.fills[0];
+  const fillKinds = offered(FILLS, props.fillKinds, top ? top.paint.kind : 'none');
   /** One paint: a colour, or a gradient with its shape, its angle, its middle and its colours. */
   const paintRows = <K extends 'fills' | 'border'>(name: 'fill' | 'border', field: K, paint: LookPaint, made: (look: Look, change: (was: LookPaint) => LookPaint) => Exclude<LookChange[K], undefined>): ReactNode[] => {
     const told = <V,>(change: (was: LookPaint, to: V) => LookPaint) => events<K, V>(name, field, (from, to) => made(from, (was) => change(was, to)));
+    const shapes = name === 'fill' ? GRADIENTS.filter((kind) => fillKinds.includes(kind)) : GRADIENTS;
     if (paint.kind === 'solid') return [colour(`${name}.colour`, paint.colour, told<string>((_, to) => ({ kind: 'solid', colour: to })))];
     return [
-      choice(`${name}.gradient`, words.gradient, (['linear', 'radial', 'conic'] as const).map((kind) => [kind, words.gradients[kind]]), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind))),
+      ...(shapes.length < 2 ? [] : [choice(`${name}.gradient`, words.gradient, shapes.map((kind) => [kind, words.gradients[kind]] as const), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind)))]),
       ...('angle' in paint ? [number(`${name}.angle`, words.angle, { value: paint.angle, min: 0, max: 360, step: 1, unit: '°', resetValue: paint.kind === 'linear' ? 180 : 0 }, told((was, angle) => ('angle' in was ? { ...was, angle } : was)))] : []),
       ...('x' in paint
         ? [
@@ -314,20 +325,21 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------------------------- the groups
-  const top = look.fills[0];
   const fillTop = (from: Look, change: (was: LookFill) => LookFill): readonly LookFill[] => from.fills.map((one, i) => (i ? one : change(one)));
+  /** Its first choice: every gradient is one there. With no more than one to choose there is none, here and among the shapes. */
+  const fillChoices = (['none', 'solid', 'gradient'] as const).filter((one) => (one === 'gradient' ? GRADIENTS : [one]).some((kind) => fillKinds.includes(kind)));
   const fill = group(
     'fill',
-    first(
+    fillChoices.length < 2 ? null : first(
       'fill.kind',
       words.paint,
-      [['none', words.none], ['solid', words.paints.solid], ['gradient', words.paints.gradient]],
+      fillChoices.map((one) => [one, one === 'none' ? words.none : words.paints[one]] as const),
       top ? (top.paint.kind === 'solid' ? 'solid' : 'gradient') : 'none',
       'fills',
       (from, kind) => {
         if (kind === 'none') return from.fills.slice(1);
         const paint = from.fills[0]?.paint;
-        const next = kind === 'solid' ? painted(paint, 'solid') : paint && paint.kind !== 'solid' ? paint : painted(paint, 'linear');
+        const next = kind === 'solid' ? painted(paint, 'solid') : paint && paint.kind !== 'solid' ? paint : painted(paint, GRADIENTS.find((one) => fillKinds.includes(one))!);
         return from.fills.length ? fillTop(from, (was) => ({ ...was, paint: next })) : [{ paint: next, opacity: 1 }];
       },
     ),
@@ -458,7 +470,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
 
   return h(
     'div',
-    { ref: joinRefs<HTMLDivElement | null>(root, props.ref), className: 'pu-lookeditor', role: 'group', 'aria-label': label, 'data-disabled': off || undefined },
+    { ref: joinRefs<HTMLDivElement | null>(root, props.ref), className: 'pu-lookeditor', role: 'group', 'aria-label': label, 'data-disabled': off || undefined, ...stays },
     // Held at the top of what scrolls: a value far down is still set in sight of what it does.
     preview ? h('div', { className: 'pu-lookeditor__held' }, h(Picture, { hears: picture, value, state, draw: props.picture, words, label, sample: sample?.trim() ? sample : words.sample, ground, iconFor })) : null,
     h(

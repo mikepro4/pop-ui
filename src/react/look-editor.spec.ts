@@ -52,6 +52,9 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
   /** Your own picture of the look, drawn again as a gesture goes on, in the middle of the whole frame; nothing in it is
    *  pressed. Where it answers nothing, the words on the look. */
   picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
+  /** The fills you have, of 'none', 'solid' and the shapes of a gradient, 'linear', 'radial' and 'conic': the others are not
+   *  offered. A fill of another kind is shown as it is, and kept until it is given one of yours. Default all of them. */
+  fillKinds?: readonly ('none' | LookPaint['kind'])[];
   /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
    *  The sentence of a group's first choice (\`fill.kind\`) is on the group's name, that of a gradient's colours under them. */
   row?(row: LookRow, state: LookState): LookRowSays | undefined;
@@ -61,8 +64,8 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
   colour?(row: LookColourRow<LookRow | 'shadows.colour'>): ReactNode;
   /** Which row a gesture is made in, once, before anything else is told of it. */
   onRow?(row: LookRow, gesture: string, state: LookState): void;
-  /** What the list of the shadows is given besides: its choice, its rows, how strong one may be, whether one may move. */
-  shadows?: Pick<ShadowListProps, 'most' | 'opacityMost' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
+  /** What the list of the shadows is given besides: its choice, its rows, the kinds you have, how strong one may be, whether one may move. */
+  shadows?: Pick<ShadowListProps, 'kinds' | 'most' | 'opacityMost' | 'chosen' | 'onChosen' | 'fresh' | 'mayMove' | 'row' | 'rowsAfter' | 'onRow'>;
   /** true, or the reason as words. */
   disabled?: boolean | string;
   ref?: Ref<HTMLDivElement>;
@@ -161,6 +164,7 @@ export type LooksMessages = {
     'The state chosen is the one drawn. Until a state has a fill of its own it lifts, deepens or dims by itself, as every plate does; the line under the choice says so.',
     'What would move the words is set at rest alone: their size, weight, tracking and capitals, the room round them, and how the corners are drawn.',
     'Lengths are shown and typed in px at the words’ size, and kept in ems.',
+    '`fillKinds` names the fills you have (none, one colour, and each shape of a gradient), and the others are not offered. A fill that is of another already is shown among them and kept until it is given one of yours. With no more than one to choose there is no choice. A gradient begins as the first of its shapes you have. The border keeps all of its own.',
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
     '`row` says of a row, by its name (“fill.opacity”) and the state, that it is `mixed`, or `disabled` and why. A disabled value is not lost by another act: a choice that would take it away (no border, a pill) is off for the same reason, and its group is not given back to rest. It still follows rest. `onRow` tells which row was set: a mixed one may change nothing.',
