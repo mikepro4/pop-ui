@@ -34,6 +34,21 @@ test('the names’ column: 64 px under 252 px of the inspector’s own width, th
   for (const b of of('inspector')) for (const p of b.path) if (p.startsWith('@media')) assert.match(p, /pointer: coarse|forced-colors/);
 });
 
+test('a found name is not cut: the results’ names share a column as wide as the longest, up to 62% of the row and never under the row’s own', () => {
+  const rows = '.pu-inspector__rows:where(:has(> .pu-value-row))';
+  assert.match(decl('inspector', rows, 'grid-template-columns') ?? '', /^fit-content\(calc\(62% \+/);
+  assert.equal(decl('inspector', '.pu-inspector__rows > .pu-value-row', 'grid-template-columns'), 'subgrid');
+  const own = ':where(.pu-inspector__rows .pu-value-row:not([data-dial])) > .pu-value-row__grid';
+  assert.equal(decl('inspector', own, 'grid-template-columns'), 'fit-content(62cqi) minmax(0, 1fr) var(--pu-row-key)');
+  assert.equal(decl('inspector', ':where(.pu-inspector__rows .pu-value-row:not([data-dial]) > .pu-value-row__grid) > .pu-value-row__head', 'min-width'), 'var(--pu-row-name)');
+});
+
+test('what was looked for is marked in a name by ink alone: ink 1 in ink 3, with no fill', () => {
+  assert.equal(decl('value-row', '.pu-value-row .pu-value-row__name[data-found]', 'color'), 'var(--pu-ink-3)');
+  assert.equal(decl('value-row', '.pu-value-row__found', 'color'), 'var(--pu-ink-1)');
+  for (const prop of ['background', 'box-shadow', 'padding', 'border-radius']) assert.equal(decl('value-row', '.pu-value-row__found', prop), undefined);
+});
+
 test('its tabs are 2 px apart, and the touch scope’s own room still wins', () => {
   // No heavier than .pu-tabs, whose touch rule is (0,2,0).
   assert.equal(decl('inspector', ':where(.pu-inspector) .pu-tabs', 'gap'), '2px');

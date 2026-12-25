@@ -609,6 +609,20 @@ test('Add… off: with a reason it is dimmed, keeps the keyboard and says why, b
   assert.equal(pressed.length, 1);
 });
 
+test('Add…’s `more` is said in the place of its label while the word is in the button; without the word the label is; a reason goes before both', () => {
+  for (const [width, more, disabled, words] of [
+    [1440, 'Add words, a picture or a shape', false, 'Add words, a picture or a shapeA'],
+    [1440, undefined, false, 'AddA'],
+    [690, 'Add words, a picture or a shape', false, 'AddA'],
+    [1440, 'Add words, a picture or a shape', 'Unlock the frame first', 'Unlock the frame first'],
+  ] as const) {
+    bar(width, { add: { onAdd: () => {}, keys: 'A', disabled, ...(more ? { more } : {}) } });
+    focusByKeys(dom.document.querySelector<HTMLElement>('.pu-topbar__add')!);
+    assert.equal(dom.document.querySelector('[role="tooltip"]')?.textContent, words, `${width}`);
+    cleanup();
+  }
+});
+
 test('the tooltip of an Add… that is off says why, in the place of its name and its key', () => {
   for (const [disabled, words] of [['Unlock the frame first', 'Unlock the frame first'], [false, 'AddA']] as const) {
     bar(1440, { add: { onAdd: () => {}, keys: 'A', disabled } });

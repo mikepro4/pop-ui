@@ -75,12 +75,15 @@ export type TopBarProps = {
     onSave(): void;
   };
   /** Add…, the middle's one filled button. Left out: no middle. \`onAdd\` is given the button itself, to open a library
-   *  or a menu at it. \`disabled\`: true, or the reason (a frame that takes nothing), said in its tooltip. */
+   *  or a menu at it. \`disabled\`: true, or the reason (a frame that takes nothing), said in its tooltip. \`more\`: what it
+   *  adds, said in the tooltip in the place of its label while the word itself is in the button; once the word has left
+   *  the bar, the tooltip is the label again. */
   add?: {
     onAdd(button: HTMLElement): void;
     open?: boolean;
     keys?: string;
     label?: string;
+    more?: string;
     disabled?: boolean | string;
   };
   adds?: readonly TopBarAdd[];

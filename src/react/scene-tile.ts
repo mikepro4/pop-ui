@@ -64,16 +64,18 @@ export type SceneTileProps = {
 export const SceneTile = memo(function SceneTile(props: SceneTileProps): JSX.Element {
   const { stage, places, scene, i, count, open, chosen, near, ready, picture, words } = props;
   const [over, setOver] = useState(false);
-  const { live } = useLive(open || over, { near });
+  const { live, ref: liveRef } = useLive(open || over, { near });
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       if (!el) return;
       stage.tiles.set(i, el);
+      liveRef(el);
       return () => {
+        liveRef(null);
         if (stage.tiles.get(i) === el) stage.tiles.delete(i);
       };
     },
-    [stage, i],
+    [stage, i, liveRef],
   );
   const at = tileAt(places, i, props.holds, stage.seam);
   const { state, share } = readinessOf(ready);

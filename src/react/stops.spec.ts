@@ -211,5 +211,5 @@ export function resolveStops(stops: readonly ColourStop[], palette: readonly {
     { do: 'Pass sample when your renderer reads sequences otherwise, so the bar shows what renders.', dont: 'Let the bar show one gradient and the picture another.' },
     { do: 'Fill Lights’ renderSequence with Stops and record its commits as commits of the lights.', dont: 'Keep the sequence’s history apart from the lights’.' },
   ],
-  size: 82193,
+  size: 85048,
 };

@@ -72,7 +72,8 @@ export type CardProps = {
   }>;
 };
 
-/** The budget of live pictures for everything inside: at most \`most\` (default 3) play at once; the rest are stills. */
+/** The budget of live pictures for everything inside: at most \`most\` (default 3) play at once; the rest are stills.
+ *  While a menu, a list or a popover of POP UI's is open over the page, none under it begins. */
 export function LiveLimit(props: {
   most?: number;
   children?: ReactNode;
@@ -82,7 +83,9 @@ export function LiveLimit(props: {
  * For a picture of the consumer's own: whether it may play now, and whether it is near the view. \`wanted\` asks to be
  * live while true (a person is on it); once asked it stays among the recently asked until it is no longer near.
  * With \`alone\` (under a finger) its ask takes every other picture out of the budget; with \`near\`, the part says how
- * near it is rather than having it watched; with \`keep: false\` it leaves the budget as soon as it is no longer wanted. Outside a LiveLimit, and under reduced motion, \`live\` is always false.
+ * near it is rather than having it watched; with \`keep: false\` it leaves the budget as soon as it is no longer wanted.
+ * Give \`ref\` to the picture's element either way: under a layer of POP UI's (a menu, a select's list, a popover) that is
+ * open over it, it does not begin, and what still wants to play then asks as the layer closes. Outside a LiveLimit, and under reduced motion, \`live\` is always false.
  */
 export function useLive(wanted: boolean, options?: {
   alone?: boolean;
@@ -113,7 +116,7 @@ export type BeforeAfterProps = {
   ref?: Ref<HTMLDivElement>;
 };`,
   contract: [
-    'The picture is the consumer’s. A function picture is told { live, near }: live is true for at most `most` cards at once inside a LiveLimit (3 by default; the card under the pointer or with focus first, then the most recently asked), near for a card within 240 px of the view. Outside a LiveLimit nothing is live.',
+    'The picture is the consumer’s. A function picture is told { live, near }: live is true for at most `most` cards at once inside a LiveLimit (3 by default; the card under the pointer or with focus first, then the most recently asked), near for a card within 240 px of the view. Outside a LiveLimit nothing is live. While a menu, a select’s list or a popover of POP UI’s is open over the cards none under it begins to play; one that still wants to does as it closes.',
     'A press, ↵ or Space calls onOpen; the second click of a double-click does nothing more. onDetails is a line of its menu; F2 calls onRename.',
     'Its menu, on a right click, ⇧ F10 or the ⋯, holds Open, Details and Rename, each where you give its handler, then the lines of `menu`; with menu={false} it has none of its own.',
     'The picture lies flat in its well: no shadow under it in any state. Shadows are for what floats.',

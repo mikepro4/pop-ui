@@ -29,6 +29,7 @@ import { Button } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
 import { cutName } from './cut-name.ts';
 import { PANEL_MENU } from './dock-slot.ts';
+import { FoundContext } from './found-words.ts';
 import { IconButton } from './icon-button.ts';
 import { useInspectorMessages, type InspectorMessages } from './inspector-messages.ts';
 import { InspectorRail, type InspectorRailProps } from './inspector-rail.ts';
@@ -541,15 +542,32 @@ function useScrollOf(shown: string | null, query: string): { view(el: HTMLElemen
 
 // -------------------------------------------------------------------------------------------------------- the results
 
+export type InspectorFoundProps = {
+  /** Where they are: "Design · Colour". */
+  where: string;
+  /** The words that were looked for: each is shown in ink 1 where it stands in a row's name, the rest of that name in ink 3.
+   *  A name that holds none of them (it was found by another word) looks as it does anywhere. */
+  found?: readonly string[];
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+};
+
 /** The results of one place of the inspector, under its head: "Design · Colour". */
-export function InspectorFound(props: { where: string; children: ReactNode; ref?: Ref<HTMLDivElement> }): JSX.Element {
+export function InspectorFound(props: InspectorFoundProps): JSX.Element {
   const id = useId();
-  return h('div', { ref: props.ref, role: 'group', 'aria-labelledby': id, className: 'pu-inspector__found' }, h('h3', { id, className: 'pu-inspector__where' }, h('span', { dir: 'auto' }, props.where)), h('div', { className: 'pu-inspector__rows' }, props.children));
+  return h(
+    'div',
+    { ref: props.ref, role: 'group', 'aria-labelledby': id, className: 'pu-inspector__found' },
+    h('h3', { id, className: 'pu-inspector__where' }, h('span', { dir: 'auto' }, props.where)),
+    h('div', { className: 'pu-inspector__rows' }, h(FoundContext.Provider, { value: props.found ?? NOTHING }, props.children)),
+  );
 }
+
+const NOTHING: readonly string[] = [];
 
 /** The housing, its rail and a search's results (each also a named export: a server component reaches a client
  *  component's parts only by their own names). */
 export const Inspector: (<T extends string = string>(props: InspectorProps<T>) => JSX.Element) & {
   Rail: <T extends string = string>(props: InspectorRailProps<T>) => JSX.Element;
-  Found: (props: { where: string; children: ReactNode; ref?: Ref<HTMLDivElement> }) => JSX.Element;
+  Found: (props: InspectorFoundProps) => JSX.Element;
 } = Object.assign(InspectorHousing, { Rail: InspectorRail, Found: InspectorFound, [PANEL_MENU]: 'panelMenu' });

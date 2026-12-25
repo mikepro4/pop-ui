@@ -15,8 +15,11 @@ import { MessagesProvider } from './messages-provider.ts';
 import { PanelGroup } from './panel-group.ts';
 import { Popover } from './popover.ts';
 import { Section } from './section.ts';
+import { Segmented } from './segmented.ts';
+import { Select } from './select.ts';
 import type { Tab } from './tabs.ts';
 import { TextField } from './text-field.ts';
+import { ValueRow } from './value-row.ts';
 
 afterEach(() => {
   cleanup();
@@ -560,6 +563,45 @@ test('Inspector.Found: a group named by where it is; results and rows are the co
   const group = doc.querySelector('[role="group"]')!;
   assert.equal(doc.getElementById(group.getAttribute('aria-labelledby')!)!.textContent, 'Design · Colour');
   assert.ok(group.querySelector('h3') && group.querySelector('#r'));
+});
+
+/** The names of the rows drawn, as they are seen: what is marked in brackets. */
+const seen = (): string[] =>
+  Array.from(doc.querySelectorAll('.pu-value-row__word')).map((word) =>
+    [...(word.querySelector('[aria-hidden]') ?? word).childNodes].map((piece) => ((piece as Element).className === 'pu-value-row__found' ? `[${piece.textContent}]` : piece.textContent)).join(''),
+  );
+
+test('Inspector.Found: the words looked for are marked in the name of every kind of row, and a name none of them stands in is as ever', () => {
+  const row = (label: string, more = {}) => h(ValueRow, { key: label, label, value: 1, min: 0, max: 9, step: 1, resetValue: 0, onCommit: () => undefined, ...more });
+  const rows = [
+    row('Corner radius'),
+    row('Radius of its CORNERS', { keyed: 'here' }),
+    row('Opacity'),
+    h(ValueRow.Custom, { key: 'c', label: 'Corners cut', children: h(Segmented, { label: 'Corners cut', value: 'a', options: ['a', 'b'], onCommit: () => undefined }) }),
+    h(ValueRow.Custom, { key: 'd', label: 'Corner of the eye', children: h(Select, { label: 'Corner of the eye', value: 'a', options: [{ value: 'a', label: 'Corner' }], onCommit: () => undefined }) }),
+  ];
+  mount(h(Inspector.Found, { where: 'Design', found: [' Corner', 'corner radius', 'cut', ''], children: rows }));
+  assert.deepEqual(seen(), ['[Corner radius]', 'Radius of its [CORNER]S', 'Opacity', '[Corner]s [cut]', '[Corner] of the eye']);
+  assert.equal(doc.querySelectorAll('mark').length, 0);
+  cleanup();
+  mount(h(Inspector.Found, { where: 'Design', children: rows }));
+  assert.equal(doc.querySelectorAll('.pu-value-row__found').length, 0, 'told of no words, nothing is marked');
+});
+
+test('a marked name is one name to a reader, and names its row and its control', () => {
+  mount(h(Inspector.Found, { where: 'Design', found: ['rad'], children: h(ValueRow, { label: 'Corner radius', value: 1, min: 0, max: 9, step: 1, resetValue: 0, onCommit: () => undefined }) }));
+  const name = doc.querySelector('.pu-value-row__name')!;
+  const heard = name.cloneNode(true) as Element;
+  for (const quiet of heard.querySelectorAll('[aria-hidden="true"]')) quiet.remove();
+  assert.equal(heard.textContent, 'Corner radius');
+  assert.equal(heard.querySelector('.pu-value-row__whole')!.childNodes.length, 1, 'in one piece');
+  assert.equal(doc.querySelector('.pu-value-row')!.getAttribute('aria-labelledby'), name.id);
+});
+
+test('a row inside a found row’s control is no result: its name is not marked', () => {
+  const inner = h(ValueRow, { label: 'Radius inside', value: 1, min: 0, max: 9, step: 1, resetValue: 0, onCommit: () => undefined });
+  mount(h(Inspector.Found, { where: 'Design', found: ['radius'], children: h(ValueRow.Custom, { label: 'Radius', children: inner }) }));
+  assert.deepEqual(seen(), ['[Radius]', 'Radius inside']);
 });
 
 // ---------------------------------------------------------------------------------------------------- the scroll
