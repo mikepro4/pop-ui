@@ -272,6 +272,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.12`, its package attached 
 
 ### Changed
 
+- After `v0.2.0-rc.12`: what the `Inspector`'s subject is ("Text" beside "Headline") has its size and weight on itself, 11 px and regular at a desk, as its name has. On a page with a look of its own for `h2` it took that page's size.
 - After `v0.2.0-rc.12`: `ShadowList` (draft) has room at 264 px and up in every density, and at a desk from 240, inside a panel of 264. The word "Outer" was cut there in the choice of a shadow's kind, and under a finger a line ended 4 px past the list.
 - After `v0.2.0-rc.12`: in `ShadowList` (draft) Reset on the offset's row, and a double-click on its name, put both numbers back to those of `fresh`, or of a new shadow, in one commit. The line was there and did nothing.
 - After `v0.2.0-rc.9`: `Layers` no longer scrolls sideways by the 4 px a lifted row moves, nor shows a bar for it while a finger drags.
