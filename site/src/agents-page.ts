@@ -2,7 +2,7 @@
 import { createElement as h, type ReactElement, type ReactNode } from 'react';
 import { AGENTS, AGENTS_PAGE, BRING, BRING_TAILWIND, KEEP_CODE, keepLine, labelOf, LINE, promptFor, TEXTS } from './agents.ts';
 import { drawCode } from './code.ts';
-import { copies, Head, prose } from './part-page.ts';
+import { copies, Shell, prose } from './part-page.ts';
 import { KEEP_OPTIONS, WITH_TAILWIND } from './sections.ts';
 
 /** The agents by name: a press copies the line that keeps the text where that one looks for it. */
@@ -30,7 +30,7 @@ const section = (id: string, title: string, says: string, ...body: ReactNode[]):
 
 export function AgentsPage({ install }: { install: string }): ReactElement {
   const page = AGENTS_PAGE;
-  return h('div', { className: 'doc' }, h(Head, { address: 'agents' }),
+  return h(Shell, { address: 'agents' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
       drawPrompt(promptFor()),

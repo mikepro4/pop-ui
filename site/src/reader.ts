@@ -1,8 +1,9 @@
 // What a page that is read does for its reader: a press copies, words typed find, a curve plays. No page needs it to be
 // read, and it draws nothing of its own: it writes an attribute, and the sheet shows it. Bundled into one file (pages.mjs).
 
-/** How long "Copied" stands in the place of what was copied. */
+/** How long "Copied" stands in the place of what was copied, and a whole sentence on the line kept for one. */
 const SAID = 1200;
+const TOLD = 6000;
 
 let last: { element: HTMLElement; timer: number } | null = null;
 /** One line that a screen reader is told by, made at the first press. */
@@ -23,7 +24,27 @@ function tell(words: string): void {
   setTimeout(() => (line.textContent = words), 50);
 }
 
+/** The line kept for what a press did, with what stands on it between presses. */
+let line: { element: HTMLElement; rests: string; timer: number } | null = null;
+
+function sayOnLine(says: string): boolean {
+  const element = document.querySelector<HTMLElement>('[data-told]');
+  if (!element) return false;
+  if (line) clearTimeout(line.timer);
+  const rests = line?.rests ?? element.textContent ?? '';
+  element.textContent = says;
+  element.setAttribute('data-said', '');
+  line = { element, rests, timer: window.setTimeout(() => {
+    element.textContent = rests;
+    element.removeAttribute('data-said');
+    line = null;
+  }, TOLD) };
+  return true;
+}
+
 function say(element: HTMLElement, how: 'copied' | 'refused'): void {
+  const { says } = element.dataset;
+  if (says && sayOnLine(how === 'copied' ? says : 'Not copied: the browser refused. Choose the words by hand.')) return;
   if (last) {
     clearTimeout(last.timer);
     last.element.removeAttribute('data-said');
@@ -49,8 +70,45 @@ function play(from: HTMLElement): void {
   part.setAttribute('data-playing', '');
 }
 
+/** Where the search and its sheet stand, by the build. */
+declare const SEARCH: string;
+declare const SEARCH_SHEET: string;
+let searching = false;
+function search(): void {
+  for (const one of document.querySelectorAll<HTMLDetailsElement>('.doc-drop[open]')) one.open = false;
+  if (searching) return void dispatchEvent(new Event('site-search'));
+  searching = true;
+  const sheet = document.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = SEARCH_SHEET;
+  const styled = new Promise((done) => (sheet.onload = sheet.onerror = done));
+  document.head.append(sheet);
+  // One that did not come is asked for again at the next press.
+  Promise.all([import(SEARCH) as Promise<typeof import('./search.ts')>, styled]).then(([one]) => one.begin(), () => (searching = false));
+}
+
+addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+  event.preventDefault();
+  if (!event.repeat) search();
+});
+
+/** The lists that open under the bar: one at a time, closed by Esc and by a press anywhere else. */
+const drops = (): NodeListOf<HTMLDetailsElement> => document.querySelectorAll('.doc-drop[open]');
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  for (const one of drops()) {
+    one.open = false;
+    one.querySelector('summary')?.focus();
+  }
+});
+addEventListener('pointerdown', (event) => {
+  for (const one of drops()) if (!one.contains(event.target as Node)) one.open = false;
+});
+
 addEventListener('click', (event) => {
   const from = event.target instanceof Element ? event.target : null;
+  if (from?.closest('[data-search]')) search();
   const copied = from?.closest<HTMLElement>('[data-copy], [data-copy-of]');
   // What a person has chosen by hand is theirs to copy: a drag over the words is not a press.
   if (copied && !getSelection()?.toString()) copy(copied);

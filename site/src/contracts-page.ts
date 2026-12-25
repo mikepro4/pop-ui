@@ -2,7 +2,7 @@
 // pages.mjs makes), so that it is there before any script; the script takes it over when a reader comes near.
 import { createElement as h, Fragment, type ReactElement } from 'react';
 import type { Contracts, ContractSection, LiveBlock } from './contracts.ts';
-import { drawBlock, Head, Jump, prose } from './part-page.ts';
+import { drawBlock, Shell, Jump, prose } from './part-page.ts';
 
 type Drawn = Readonly<Record<LiveBlock['id'], string>>;
 
@@ -17,7 +17,7 @@ const drawSection = (one: ContractSection, drawn: Drawn): ReactElement =>
     h('div', { className: 'doc-section__body' }, one.blocks.map((block, i) => h(Fragment, { key: i }, block.kind === 'live' ? drawLive(block, drawn) : drawBlock(block)))));
 
 export function ContractsPage({ page, drawn }: { page: Contracts; drawn: Drawn }): ReactElement {
-  return h('div', { className: 'doc' }, h(Head, { address: 'contracts' }),
+  return h(Shell, { address: 'contracts' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
       h(Jump, { to: page.sections.map((one) => ({ id: one.id, name: one.title })) }),

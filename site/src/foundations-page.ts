@@ -5,7 +5,7 @@ import { createElement as h, Fragment, type CSSProperties, type ReactElement, ty
 import { Button } from '../../src/react/button.ts';
 import { ICON_PATHS, iconMarkup, ShapeGlyph, type IconName, type ShapeGlyphId } from '../../src/icons/index.ts';
 import type { Foundation, FoundationBlock, FoundationSection, How, PartTokens, ShownBlock, TokenBlock, TokenRow } from './foundations.ts';
-import { copies, drawBlock, Find, Head, Jump, prose } from './part-page.ts';
+import { copies, drawBlock, Find, Shell, Jump, prose } from './part-page.ts';
 import { Samples } from './samples.ts';
 import { PACKAGE } from './sections.ts';
 
@@ -107,7 +107,7 @@ const drawSection = (one: FoundationSection): ReactElement =>
     h('div', { className: 'doc-section__body' }, one.blocks.map((block, i) => h(Fragment, { key: i }, draw(block)))));
 
 export function FoundationsPage({ page }: { page: Foundation }): ReactElement {
-  return h('div', { className: 'doc' }, h(Head, { address: 'foundations' }),
+  return h(Shell, { address: 'foundations' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, page.lead)),
       h(Jump, { to: [...page.sections.map((one) => ({ id: one.id, name: one.title })), { id: 'parts', name: 'The parts’ own' }] }),
@@ -119,7 +119,7 @@ export type TokenList = { name: string; lead: string; parts: readonly PartTokens
 
 export function TokensPage({ page: { name, lead, parts } }: { page: TokenList }): ReactElement {
   const all = parts.reduce((sum, one) => sum + one.tables.reduce((rows, table) => rows + table.rows.length, 0), 0);
-  return h('div', { className: 'doc' }, h(Head, { address: 'foundations/tokens' }),
+  return h(Shell, { address: 'foundations/tokens' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, name), h('p', { className: 'doc-lead' }, prose(lead)), h(Find, { label: `Find in ${all} tokens`, within: 'tokens-all', one: 'token', many: 'tokens' })),
       h('div', { id: 'tokens-all' }, parts.map((one) => h('section', { key: one.name, className: 'doc-section doc-section--wide', 'aria-labelledby': `of-${one.slug ?? 'none'}` },
