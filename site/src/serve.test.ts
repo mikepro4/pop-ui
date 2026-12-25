@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cacheFor, createSite } from '../serve.mjs';
@@ -124,6 +124,51 @@ test('the policy lets a page draw a picture made in it, and nothing else from ou
     await answer.arrayBuffer();
     const said = Object.fromEntries((answer.headers.get('content-security-policy') ?? '').split('; ').map((one) => [one.split(' ')[0], one.split(' ').slice(1).join(' ')]));
     assert.deepEqual(said, { 'default-src': "'self'", 'style-src': "'self' 'unsafe-inline'", 'img-src': "'self' data: blob:", 'base-uri': "'none'", 'form-action': "'none'", 'frame-ancestors': "'none'" });
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a request that cannot be read is answered, one that breaks off is let go, and the server goes on', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pop-ui-site-'));
+  writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>Page</title>');
+  writeFileSync(path.join(root, 'large.txt'), Buffer.alloc(8_000_000, 97));
+  // A copy that cannot be opened as a file: it fails once the answer has begun.
+  writeFileSync(path.join(root, 'broken.txt'), 'plain');
+  mkdirSync(path.join(root, 'broken.txt.br'));
+  const server = createSite(root);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as AddressInfo;
+  /** What comes back for bytes sent as they are written; `leave` breaks off at the first of the answer. */
+  const send = (bytes: string, leave = false) =>
+    new Promise<string>((done) => {
+      let back = '';
+      const socket = connect(port, '127.0.0.1', () => void socket.write(bytes, 'latin1'));
+      socket.setEncoding('latin1').on('data', (more: string) => {
+        back += more;
+        if (leave) socket.destroy();
+      });
+      // One that is never answered fails the test, and does not hold it.
+      socket.setTimeout(3000, () => void socket.destroy());
+      socket.on('error', () => {}).on('close', () => done(back));
+    });
+  const status = async (line: string, headers = '') => Number((await send(`${line} HTTP/1.1\r\nhost: site\r\n${headers}connection: close\r\n\r\n`)).split(' ')[1]);
+  try {
+    for (const address of ['//', '///', '//:', '//[', '//%', '/\\', 'http://', 'http://[/'])
+      assert.equal(await status(`GET ${address}`), 400, address);
+    assert.equal(await status('HEAD //'), 400);
+    assert.equal(await status('GET //', 'x-forwarded-proto: http\r\n'), 400);
+    for (const address of ['/%', '/%zz', '/%E0%A4%A', '/%00', '/index.html%00', `/${'a'.repeat(5000)}`, '/?%', '/__proto__', '/.', '/..'])
+      assert.ok([200, 404].includes(await status(`GET ${address}`)), address);
+    assert.equal(await status('POST //'), 400);
+    assert.equal(await status('OPTIONS *'), 405);
+    assert.equal(await status('GET /', 'accept-encoding: ;;,=,\xff\r\n'), 200);
+    assert.equal(await status('GET /', 'x-forwarded-proto: \xff\r\n'), 200);
+    assert.equal(await status('nothing at all'), 400);
+    await send('GET /broken.txt HTTP/1.1\r\nhost: site\r\naccept-encoding: br\r\nconnection: close\r\n\r\n');
+    for (let i = 0; i < 5; i += 1) await send('GET /large.txt HTTP/1.1\r\nhost: site\r\n\r\n', true);
+    assert.equal(await status('GET /'), 200, 'it still answers');
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
     rmSync(root, { recursive: true, force: true });
