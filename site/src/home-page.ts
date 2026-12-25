@@ -46,6 +46,8 @@ export function HomePage({ parts, version, install, drawn }: HomeProps): ReactEl
         h('h1', null, HOME.name),
         h('p', { className: 'home-says' }, HOME.says(parts)),
         copies(promptFor(), 'Copy prompt', 'home-prompt', { says: HOME.prompted }),
+        // Where nothing can be pressed the prompt is there to be read, and to be chosen by hand.
+        h('noscript', null, h('p', { className: 'home-words' }, promptFor())),
         h('p', { className: 'home-agents' }, `For ${NAMES.slice(0, -1).join(', ')} and ${NAMES.at(-1)}`),
         h(Line, { install }),
         h('p', { className: 'home-told', role: 'status', 'data-told': '' }, HOME.rests(version))),

@@ -122,6 +122,10 @@ test('the page has one sentence, one filled action, and a line that says what a 
   assert.doesNotMatch(page, /<img|<video|<picture|<dialog/);
 });
 
+test('with no script the prompt is there to be read', () => {
+  assert.match(page, /<noscript><p[^>]*>Use POP UI for the editor in this project\.[^<]*<\/p><\/noscript>/);
+});
+
 test('the page leads only to pages there are', () => {
   const own = [...page.matchAll(/href="(\/[^"#]*)"/g)].map(([, to]) => to!);
   assert.ok(own.includes('/components'));

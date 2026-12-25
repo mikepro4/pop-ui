@@ -124,6 +124,30 @@
     color: var(--pu-ink-1);
   }
 
+  /* With no script there is no press that copies: the prompt and the whole of the line are there to be chosen. */
+  .home-words {
+    max-width: 34em;
+    margin-top: 32px;
+    text-wrap: balance;
+  }
+
+  @media (scripting: none) {
+    .home-head :is(.home-prompt, .home-install__copy) {
+      display: none;
+    }
+
+    .home-install {
+      height: auto;
+      padding: 9px 14px;
+    }
+
+    .home-install code {
+      display: block;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
   /*
    * The editor: a bar, the layers, the picture and the values side by side, the timeline under them, parted by hairlines. Its
    * parts bring no ground of their own; the frame has one.
