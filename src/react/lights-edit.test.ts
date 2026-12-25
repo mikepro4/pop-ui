@@ -3,8 +3,8 @@
 // reach).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameToLights, lightAt, lightsToFrame, type Light, type LightsValue } from '../lights/field.ts';
-import { addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, moveLights, reorderLight, sameValue, shiftSpan, spreadLights, stageOf, toStage, wholeInLimits, wrapDegrees } from './lights-edit.ts';
+import { frameToLights, lightAt, lightsToFrame, outlineOf, type Light, type LightsValue } from '../lights/field.ts';
+import { addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, moveLights, OUTLINE_POINTS, outlinePoints, reorderLight, sameValue, shiftSpan, spreadLights, stageOf, toStage, wholeInLimits, wrapDegrees } from './lights-edit.ts';
 
 const value = (more: Partial<LightsValue> = {}): LightsValue => ({
   zoom: 1,
@@ -33,6 +33,42 @@ test('mirror: the mirror image of each light, so the field at a place is the fie
     assert.ok(Math.abs(before - after) < 1e-3, `${before} ${after}`);
   }
   assert.equal(mirrorLights(v, []).lights[0]!.angle, 30, 'none named: none changed (the control names the free lights)');
+});
+
+/** The furthest a chord of the outline lies from its curve, in pixels: read at seven places over each chord. */
+function sagOf(light: Light, radii: number, unit: number, points: number): number {
+  const ends = outlineOf(light, radii, points);
+  const fine = outlineOf(light, radii, points * 8);
+  let far = 0;
+  fine.forEach((p, i) => {
+    const a = ends[Math.floor(i / 8)]!;
+    const b = ends[(Math.floor(i / 8) + 1) % points]!;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    far = Math.max(far, Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t));
+  });
+  return far * unit;
+}
+
+test('an outline has as many points as its size on the page asks for: no chord a quarter of a pixel from its curve, bent or not', () => {
+  const plain: Light = { id: 'a', x: 0.8, y: 0.5, rx: 0.5, ry: 0.5, angle: 0, strength: 1 };
+  const shapes: Light[] = [plain, { ...plain, rx: 0.9, ry: 0.1, angle: 30 }, { ...plain, rx: 0.1, ry: 0.4, bend: 1.5 }, { ...plain, rx: 0.2, ry: 0.4, bend: -1, sBend: 3 }];
+  for (const unit of [100, 400, 1080, 2160])
+    for (const radii of [1, 2])
+      for (const light of shapes) {
+        const points = outlinePoints(light, radii, unit);
+        const said = `${points} points, ${radii} radii, ${unit} px a unit, ${JSON.stringify(light)}`;
+        assert.ok(points < OUTLINE_POINTS.most, said);
+        // Its ends are written to a tenth of a pixel: up to 0.07 more.
+        assert.ok(sagOf(light, radii, unit, points) < 0.25 - 0.07, `${sagOf(light, radii, unit, points).toFixed(3)} px, ${said}`);
+      }
+  assert.ok(sagOf(plain, 2, 1080, 64) > 1, 'with 64 whatever its size, the corners of a large one were seen');
+  assert.ok(outlinePoints(plain, 1, 1080) > outlinePoints(plain, 1, 300));
+});
+
+test('an outline’s points are never fewer than the least nor more than the most, whatever a light holds', () => {
+  const light: Light = { id: 'a', x: 0, y: 0, rx: 4, ry: 4, angle: 0, strength: 1, bend: 10, sBend: 30 };
+  assert.deepEqual([outlinePoints({ ...light, rx: 0.01, ry: 0.01 }, 1, 200), outlinePoints(light, 2, 4000), outlinePoints({ ...light, rx: Number.NaN }, 1, 400)], [OUTLINE_POINTS.least, OUTLINE_POINTS.most, OUTLINE_POINTS.least]);
 });
 
 test('tools: add, duplicate (0.06 down and across, new ids), delete never the last, spread, reorder by id', () => {

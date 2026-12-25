@@ -78,8 +78,9 @@ function countDraws(log: { draws: number }): void {
   undo.push(() => void (proto.getContext = before));
 }
 
-function setup(more: Partial<LightsProps> & { echo?: boolean; start?: LightsValue; density?: string } = {}) {
-  undo.push(sizeAll('pu-frame__picture', 400, 225));
+function setup(more: Partial<LightsProps> & { echo?: boolean; start?: LightsValue; density?: string; wide?: number } = {}) {
+  const wide = more.wide ?? 400;
+  undo.push(sizeAll('pu-frame__picture', wide, (wide * 9) / 16));
   const log: Log = { inputs: [], commits: [], cancels: [], renders: 0, draws: 0, chosen: [], locks: [] };
   countDraws(log);
   let current = more.start ?? START;
@@ -203,6 +204,29 @@ test('a body dragged 40 px: inputs and one commit labelled Move, its from the va
   assert.equal(c.from, START, 'from is the value before: it restores it');
   assert.ok(byId(c.value, 'a').x > 0.6 && byId(c.value, 'a').y === 0.33);
   assert.equal(byId(c.value, 'b'), byId(START, 'b'), 'the others untouched');
+});
+
+test('the ring of a light over a picture as wide as a screen has more points than over a small one; dragged, only the lines of that light are written', async () => {
+  const pointsOf = (d: string): number => d.split('L').length;
+  const small = setup({ defaultSelected: ['a'] });
+  const few = pointsOf(small.q('.pu-lights__outline').getAttribute('d')!);
+  cleanup();
+  const t = setup({ defaultSelected: ['a'], wide: 1920 });
+  const rings = [...t.host.querySelectorAll('.pu-lights__outline')];
+  assert.ok(pointsOf(rings[0]!.getAttribute('d')!) > Math.max(64, few), 'the ring');
+  assert.ok(pointsOf(t.q('.pu-lights__feather').getAttribute('d')!) > pointsOf(rings[0]!.getAttribute('d')!), 'and the one at two radii, more');
+  const written: Element[] = [];
+  for (const el of t.host.querySelectorAll('.pu-lights__outline, .pu-lights__under, .pu-lights__feather')) {
+    const set = el.setAttribute.bind(el);
+    el.setAttribute = (name: string, value: string) => {
+      if (name === 'd') written.push(el);
+      set(name, value);
+    };
+  }
+  await drag(t.body('a'), { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 50 }, { x: 130, y: 50 }], { release: false });
+  assert.ok(written.includes(rings[0]!), 'the light in the hand');
+  assert.ok(!written.includes(rings[1]!) && !written.includes(rings[2]!), 'the others stand');
+  await act(async () => pointer(t.body('a'), 'pointerup', 130, { y: 50 }));
 });
 
 test('a consumer that renders on input renders at most once a frame', async () => {

@@ -122,7 +122,7 @@
   }
 
   [data-state="done"] > .pu-stepscard__number {
-    background: color-mix(in srgb, var(--pu-success) 22%, transparent);
+    background: var(--pu-success-soft);
     color: var(--pu-success);
   }
 

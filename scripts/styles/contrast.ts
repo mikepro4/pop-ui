@@ -183,12 +183,13 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
       push('--pu-on-accent', '--pu-accent-fill-hover', col('--pu-on-accent'), col('--pu-accent-fill-hover'), 4.5, 'words');
       push('--pu-on-accent', '--pu-accent', col('--pu-on-accent'), col('--pu-accent'), 0, 'never used for words');
 
-      // Keyed words and status words: on every ground and in a well, and on their own soft fill over each (a Badge).
+      // Keyed words and status words: on every ground and in a well, and on their own soft fill over each (a Badge; the tick or
+      // the number of a finished step in a StepsCard).
       const well = over(col('--pu-well'), panel);
       for (const ink of TONES) {
         for (const [g, ground] of [...GROUNDS.map((g) => [g, col(g)] as const), ['--pu-well over --pu-ground-panel', well] as const]) {
           push(ink, g, col(ink), ground, 4.5, 'words');
-          push(ink, `${ink}-soft over ${g}`, col(ink), over(col(`${ink}-soft`), ground), 4.5, 'words, a badge');
+          push(ink, `${ink}-soft over ${g}`, col(ink), over(col(`${ink}-soft`), ground), 4.5, 'words on their own fill');
         }
       }
 

@@ -168,7 +168,6 @@ export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 
     '--pu-key-soft',
     '--pu-ink-1',
     '--pu-ink-3',
-    '--pu-ink-off',
     '--pu-type',
     '--pu-type-sm',
     '--pu-focus-ring',
