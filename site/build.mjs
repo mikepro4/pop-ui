@@ -32,7 +32,7 @@ import { renderToString } from 'react-dom/server';
 import { endOf } from './ending.mjs';
 import { buildLive, bundled, hash, homeSheet, LIVE, settled, sheetWith } from './live.mjs';
 import { addPages, readParts } from './pages.mjs';
-import { sheetsFor } from './stages.mjs';
+import { SEEN, sheetsFor } from './stages.mjs';
 import { readTypeface } from './typeface.mjs';
 import { firstScript } from './src/first-script.ts';
 import { Curve } from './src/home-curve.ts';
@@ -70,7 +70,7 @@ const first = `/first-${hash(firstScript)}.js`;
 /** What the editor's keyed values read at the moment it opens at, as its timeline writes them. */
 const reads = Object.fromEntries(editor.now().doc.layers.flatMap((one) => [[`${one.id}:y`, `${valueOf(one.y, editor.now().rest).toFixed(2)}px`], [`${one.id}:opacity`, `${Math.round(valueOf(one.opacity, editor.now().rest))}%`]]));
 const drawn = /** @type {import('./src/home-page.ts').HomeProps['drawn']} */ (/** @type {unknown} */ (Object.fromEntries(Object.entries({ picture: EditorPicture, layers: EditorLayers, values: EditorValues, time: EditorTime, scrub: Scrub, curve: Curve, key: KeyIt }).map(([name, part]) => [name, settled(renderToString(createElement(/** @type {import('react').ComponentType} */ (part)), { identifierPrefix: `${name}-` }), name === 'time' ? reads : {})]))));
-const page = renderToString(createElement(HomePage, { parts: parts.length, version: setup.version, install: install(setup.version), drawn }));
+const page = renderToString(createElement(HomePage, { parts: parts.length, tried: parts.length - Object.keys(SEEN).length, version: setup.version, install: install(setup.version), drawn }));
 let html = readFileSync(path.join(here, 'src', 'index.html'), 'utf8');
 for (const [from, to] of [['<!--title-->', HOME.title], ['<!--says-->', HOME.says(parts.length)], ['<!--type-->', type?.head ?? ''], ['href="/home.css" />', `href="${css.address}" />\n    ${live.preload('home-client').join('\n    ')}`], ['src="/first.js"', `src="${first}"`], ['src="/home.js"', `src="${live.asked('home-client')}"`], ['src="/reader.js"', `src="${reader.address}"`], ['<!--page-->', page]]) {
   if (!html.includes(/** @type {string} */ (from))) throw new Error(`index.html has no ${from}`);

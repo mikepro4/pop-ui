@@ -30,6 +30,7 @@ test('the parts hang by job, each once, a live one with what it begins with and 
   for (const { slug, spec } of parts) assert.equal(html.split(`<h3 id="tile-${slug}"><a href="/components/${slug}" data-opens="">`).length, 2, `${slug}, ${jobOf(spec)}`);
   assert.deepEqual(hung(parts).map(({ job }) => job.id), JOBS.map((job) => job.id));
   assert.equal(hung(parts).reduce((sum, { tiles }) => sum + tiles.length, 0), parts.length);
+  assert.match(html, /\d+ parts of an editor, 2 of them live\. [^<]*LookEditor is drawn small here, and used on its page\./);
   assert.match(html, /data-stands="value" data-pack="4" data-with="[^"]+"/);
   assert.equal(html.split('data-stands=').length, 2, 'the still one asks for nothing');
   for (const slug of Object.keys(SEEN)) assert.ok(html.includes('Seen on '), slug);

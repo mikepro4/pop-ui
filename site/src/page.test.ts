@@ -111,7 +111,7 @@ test('a value over time: set between keys it gets one, set at a key it moves it,
   assert.equal(setAt(alone, 3, 20).still, 20);
 });
 
-const page = renderToString(createElement(HomePage, { parts: 126, version: '1.0.0-rc.1', install: 'npm install https://example.test/a/pop-ui.tgz', drawn: Object.fromEntries(Object.keys(ISLANDS).map((name) => [name, ''])) as Record<Island, string> }));
+const page = renderToString(createElement(HomePage, { parts: 126, tried: 123, version: '1.0.0-rc.1', install: 'npm install https://example.test/a/pop-ui.tgz', drawn: Object.fromEntries(Object.keys(ISLANDS).map((name) => [name, ''])) as Record<Island, string> }));
 
 test('the page has one sentence, one filled action, and a line that says what a press did', () => {
   assert.equal(page.match(/<h1/g)?.length, 1);

@@ -1,4 +1,5 @@
-// The wall of parts: every part of the package at rest and at work where it stands, under what it does in an editor. The page
+// The wall of parts: every part of the package under what it does in an editor, at rest and at work where it stands. One that
+// shows nothing by itself says where it is seen, and one drawn small is used on its page. The page
 // is written out with all of them drawn; each runs once a reader is near it (wall-client.ts).
 import { createElement as h, Fragment, type ReactElement } from 'react';
 import { Find, Shell } from './part-page.ts';
@@ -43,11 +44,12 @@ export function hung(parts: readonly Part[]): { job: (typeof JOBS)[number]; tile
 
 export function WallPage({ parts, drawn, seen }: { parts: readonly Part[]; drawn: Readonly<Record<string, Drawn>>; seen: Readonly<Record<string, Seen>> }): ReactElement {
   const jobs = hung(parts);
+  const small = parts.filter((one) => TILES[one.slug]?.mini).map((one) => one.spec.name);
   return h(Shell, { address: 'components', text: '/llms.txt', className: 'wall' },
     h('main', null,
       h('div', { className: 'wall-head' },
         h('h1', null, 'Components'),
-        h('p', { className: 'doc-lead' }, `${parts.length} parts of an editor. Each one here is the part itself: use it where it stands, or press its name for its page.`)),
+        h('p', { className: 'doc-lead' }, `${parts.length} parts of an editor, ${Object.keys(drawn).length} of them live. Use one where it stands, or press its name for its page.${small.length ? ` ${new Intl.ListFormat('en').format(small)} ${small.length > 1 ? 'are' : 'is'} drawn small here, and used on its page.` : ''}`)),
       h('div', { className: 'wall-bar' },
         h('nav', { className: 'wall-jobs', 'aria-label': 'By job' }, jobs.map(({ job, tiles }) => h('a', { key: job.id, href: `#${job.id}` }, job.name, ' ', h('span', null, tiles.length)))),
         h(Find, { label: 'Find a part', within: 'parts-all', one: 'part', many: 'parts' })),

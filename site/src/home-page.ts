@@ -36,9 +36,9 @@ function Line({ install }: { install: string }): ReactElement {
     copies(install, 'Copy', 'home-install__copy', { says: HOME.installed, name: 'Copy the install line' }));
 }
 
-export type HomeProps = { parts: number; version: string; install: string; /** Each island as it stands before it runs. */ drawn: Readonly<Record<Island, string>> };
+export type HomeProps = { parts: number; /** How many of them can be tried: the others show nothing by themselves. */ tried: number; version: string; install: string; /** Each island as it stands before it runs. */ drawn: Readonly<Record<Island, string>> };
 
-export function HomePage({ parts, version, install, drawn }: HomeProps): ReactElement {
+export function HomePage({ parts, tried, version, install, drawn }: HomeProps): ReactElement {
   const island = (live: Island, className = ''): ReactElement => h('div', { className: `doc-waits ${className}`.trim(), 'data-island': live, dangerouslySetInnerHTML: { __html: drawn[live] } });
   return h(Shell, { address: '', text: '/llms.txt', className: 'home' },
     h('main', null,
@@ -56,5 +56,5 @@ export function HomePage({ parts, version, install, drawn }: HomeProps): ReactEl
         h('section', { key: one.live, className: `home-card home-card--${one.live}`, 'aria-labelledby': `card-${one.live}` },
           h('div', { className: 'home-card__stage' }, island(one.live)),
           h('h2', { id: `card-${one.live}` }, one.name), h('p', null, one.says)))),
-      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, live`))));
+      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, ${tried} of them live`))));
 }
