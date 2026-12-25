@@ -139,8 +139,7 @@
     flex: none;
     height: var(--pu-control-sm);
     padding: 0 12px;
-    border-radius: var(--pu-radius-round);
-    corner-shape: round;
+    border-radius: var(--pu-radius-control);
     background: var(--pu-well);
   }
 

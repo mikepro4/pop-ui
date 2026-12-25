@@ -301,9 +301,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* It has no edge, as the timeline's keys have none, so it takes their colour: the key colour, darker in the light theme. */
   .pu-layerrow__keyed {
     display: grid;
-    color: var(--pu-key-mark);
+    color: var(--pu-timeline-key-mark);
   }
 
   .pu-layerrow__moves {
@@ -814,7 +815,7 @@
     block-size: var(--pu-layersrail-mark);
 
     &[data-mark="keyed"] {
-      background: var(--pu-key-mark);
+      background: var(--pu-timeline-key-mark);
       clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
     }
 

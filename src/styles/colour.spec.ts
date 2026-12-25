@@ -19,7 +19,7 @@ export const SPEC: Spec = {
     { part: 'Light grounds', measure: 'Ground (the window, the canvas’s surround) #f0f0f2; panel #fbfbfc; sheet and raised #ffffff; sunken #f5f5f7', note: 'Deepest first, as in dark: the brightest white is what floats, never what stands round the work' },
     { part: 'Light wells, fills and inks', measure: 'Well ink 5% (hover 8%); fill 1 · 2 · 3 at 4 · 6.5 · 9%; chosen 11%; pressed 13%; ink 1 #0e0f11, ink 2 72%, ink 3 63%, disabled 40%' },
     { part: 'Lines and depth in the light theme', measure: 'Line ink 10% and a strong line ink 16%, at the hairline; float: a ring of ink 12%, 0 2px 6px ink 5%, 0 8px 28px ink 8%; scrim ink 24%' },
-    { part: 'Light accent, key and status', measure: 'Accent #5b45e0 (soft 12%, the fill is the accent itself); key words #865700, the diamond #e0a400 with an edge of ink 50%; danger #b42d24, warning #9a6400, success #1d7f45, info #3e74d6' },
+    { part: 'Light accent, key and status', measure: 'Accent #5b45e0 (soft 12%, the fill is the accent itself); key words #865700, the diamond #e0a400 with an edge of ink 50%; danger #b42d24, warning #8c5a00, success #18703c, info #2a5cc0' },
     { part: 'Canvas selection', measure: '#6e5cff, white handles, a 0.5 px halo of black at 35%: the same in both themes', note: 'It stands on the work, not on the chrome, so it does not follow the theme' },
     { part: 'Canvas guides', measure: '#4fd1c5 with the same halo, in both themes', note: 'A line of the person’s own across the work: not the selection’s colour, so that the two are told apart' },
   ],
@@ -43,11 +43,11 @@ export const SPEC: Spec = {
     --pu-raw-red: #ff6f61;
     --pu-raw-red-deep: #b42d24;
     --pu-raw-amber: #ffb938;
-    --pu-raw-amber-deep: #9a6400;
+    --pu-raw-amber-deep: #8c5a00;
     --pu-raw-green: #4fcf85;
-    --pu-raw-green-deep: #1d7f45;
+    --pu-raw-green-deep: #18703c;
     --pu-raw-blue: #6ea8ff;
-    --pu-raw-blue-deep: #3e74d6;
+    --pu-raw-blue-deep: #2a5cc0;
     --pu-raw-select: #6e5cff;
   }
   :root, [data-theme="dark"] {
@@ -198,8 +198,8 @@ export const SPEC: Spec = {
     name: 'None.',
     says: 'Nothing.',
     notes: [
-      'In both themes and all three scopes inks 1, 2 and 3 keep at least 4.5 : 1 on every ground and fill, but for ink 3 on the chosen and the keyed fill of what floats (a menu’s line): use ink 2 there. The key colour and danger keep 4.5 : 1 as words on the panel and on what floats; the ink over a picture keeps it on a white and on a black one.',
-      'Marks keep at least 3 : 1 on the panel: the accent, its fill as a shape, the kinds, warning, success and info. Disabled words are exempt.',
+      'In both themes and all three scopes inks 1, 2 and 3 keep at least 4.5 : 1 on every ground and fill, but for ink 3 on the chosen and the keyed fill of what floats (a menu’s line): use ink 2 there. The key colour and the four statuses keep 4.5 : 1 as words on every ground, and on their own soft fill over each of them and over a well on the panel (a Badge’s words); the ink over a picture keeps it on a white and on a black one.',
+      'Marks keep at least 3 : 1 on the panel: the accent, its fill as a shape and the kinds. The light theme’s diamond does not by itself: it is held by its edge, and drawn darker where it has none (--pu-timeline-key-mark). Disabled words are exempt.',
       'Never colour alone: keyed is also the diamond’s shape, error also the reason in words, a kind also its icon.',
       'Forced colours: the roles stay as they are; each part gives its own system colours, and the focus ring is Highlight.',
     ],

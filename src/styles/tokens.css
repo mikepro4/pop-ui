@@ -74,11 +74,11 @@
     --pu-raw-red: #ff6f61;
     --pu-raw-red-deep: #b42d24;
     --pu-raw-amber: #ffb938;
-    --pu-raw-amber-deep: #9a6400;
+    --pu-raw-amber-deep: #8c5a00;
     --pu-raw-green: #4fcf85;
-    --pu-raw-green-deep: #1d7f45;
+    --pu-raw-green-deep: #18703c;
     --pu-raw-blue: #6ea8ff;
-    --pu-raw-blue-deep: #3e74d6;
+    --pu-raw-blue-deep: #2a5cc0;
 
     /* Seven hues for kinds of things, bright and deep: 1 blue, 2 violet, 3 pink, 4 green, 5 teal, 6 white (in light a
        neutral grey), 7 orange. */
@@ -661,7 +661,8 @@
     /* How much darker a timeline's key mark is drawn than the key colour, so it holds 3 : 1 on the tinted lanes. */
     --pu-timeline-key-shade-share: 0%;
 
-    /* Status. A failure is always danger, never the warning's amber. */
+    /* Status. A failure is always danger, never the warning's amber. Each holds 4.5 : 1 as words on every ground, and on
+       its own soft fill over every ground and over a well on a panel (a Badge's words). */
     --pu-danger: var(--pu-raw-red);
     --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 14%, transparent);
     --pu-danger-soft-hover: color-mix(in srgb, var(--pu-danger) 22%, transparent);

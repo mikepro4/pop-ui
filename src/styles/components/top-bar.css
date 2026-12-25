@@ -165,9 +165,10 @@
     }
   }
 
+  /* Quieter than the names it parts, and still seen: 3 : 1 or more. */
   .pu-topbar__slash {
     flex: none;
-    color: var(--pu-ink-off);
+    color: color-mix(in srgb, var(--pu-ink-3) 80%, transparent);
   }
 
   /* The title is cut first when room runs out. */

@@ -3,8 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, selectors, type Block } from '../../scripts/styles/css.ts';
+import { SCOPES, THEMES, colourOf, context } from '../../scripts/styles/contrast.ts';
+import { contrast, over } from '../../scripts/styles/colour.ts';
 
-const blocks = loadSheets().filter((s) => /components\/(shell|tabs|top-bar)\.css$/.test(s.file)).flatMap((s) => s.blocks);
+const sheets = loadSheets();
+const blocks = sheets.filter((s) => /components\/(shell|tabs|top-bar)\.css$/.test(s.file)).flatMap((s) => s.blocks);
 const decl = (selector: string, prop: string, under?: RegExp): string | undefined => {
   for (const b of blocks)
     if (selectors(b.prelude).includes(selector) && (!under || b.path.some((p) => under.test(p)))) {
@@ -48,6 +51,16 @@ test('the phone bar’s title and its state are one 44 px target', () => {
 test('the bar’s title leaves 2 px to what is pressed beside it: its margins take back less than the gap of 6', () => {
   assert.equal(decl('.pu-topbar__start', 'gap'), '6px');
   assert.equal(decl('.pu-topbar__title', 'margin-inline'), '-4px');
+});
+
+test('the slash of the bar’s path is seen, 3 to 1 or more, and is quieter than the place before it and the title after it', () => {
+  for (const theme of THEMES)
+    for (const scope of SCOPES) {
+      const map = context(sheets, theme, scope).set('--slash', decl('.pu-topbar__slash', 'color')!);
+      const on = colourOf(map, '--pu-ground-panel');
+      const [slash, place, title] = ['--slash', '--pu-ink-3', '--pu-ink-1'].map((ink) => contrast(over(colourOf(map, ink), on), on)) as [number, number, number];
+      assert.ok(slash >= 3 && slash < place && place < title, `${theme} ${scope}: ${[slash, place, title].map((n) => n.toFixed(2))}`);
+    }
 });
 
 test('with no main menu, what stands first in the bar begins where the mark in its button does', () => {

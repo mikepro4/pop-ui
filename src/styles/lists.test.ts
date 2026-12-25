@@ -63,6 +63,10 @@ test('an item is square, its line a real top border at every state, unseen on th
   assert.match(decl('.pu-listitem__control', '--pu-value-height') ?? '', /var\(--pu-listitem-h\) - max\(var\(--pu-space-1\)/, 'two values under each other never touch');
 });
 
+test('the sign of an item that has keys has no edge, so it takes the darker key colour, as a layer’s does', () => {
+  assert.equal(decl('.pu-listitem__keyed', 'color'), 'var(--pu-timeline-key-mark)');
+});
+
 test('the grip and the actions keep their room: hidden by opacity, shown on hover and focus, an action that is on always', () => {
   assert.equal(decl('.pu-listitem__grip', 'opacity'), 'var(--pu-listitem-acts)');
   assert.equal(decl('.pu-listitem__row .pu-listitem__acts > *', 'opacity'), 'var(--pu-listitem-acts)');
