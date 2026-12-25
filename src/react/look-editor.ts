@@ -30,7 +30,7 @@ import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
 import { lengths, lockOf, ShadowList, type ShadowListProps } from './shadow-list.ts';
-import { Stops } from './stops.ts';
+import { StopsBase } from './stops.ts';
 import { Switch } from './toggle.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents, ValueSpec } from './types.ts';
@@ -218,12 +218,13 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
   /** The sentence of a group's first choice, which the group's name says. */
   const abouts: Partial<Record<LookGroup, string>> = {};
   const aboutId = useId();
-  type Said = { says: LookRowSays | undefined; mixed: boolean; disabled: boolean | string };
+  type Said = { says: LookRowSays | undefined; mixed: boolean; disabled: boolean | string; written: { id: string; words: string } | undefined };
   /** One row, with what is said of it. `nameless`: it shows no name, and its sentence is written under it. */
   const row = (name: LookRow, draw: (said: Said) => JSX.Element, nameless = false): JSX.Element => {
     const says = props.row?.(name, state);
     if (says?.disabled) locked[groupOf(name)] ??= says.disabled;
-    return withSlots(props.row !== undefined, says, name, draw({ says, mixed: says?.mixed === true, disabled: disabled || says?.disabled || false }), nameless ? says?.about : undefined);
+    const written = nameless && says?.about ? { id: `${aboutId}-${name}`, words: says.about } : undefined;
+    return withSlots(props.row !== undefined, says, name, draw({ says, mixed: says?.mixed === true, disabled: disabled || says?.disabled || false, written }), written);
   };
 
   const group = (name: LookGroup, ...rows: ReactNode[]): JSX.Element => {
@@ -346,8 +347,9 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
             ),
           ]
         : []),
-      row(`${name}.stops`, ({ says, mixed, disabled }) =>
-        h(Stops, {
+      row(`${name}.stops`, ({ says, mixed, disabled, written }) =>
+        h(StopsBase, {
+          about: written,
           key: 'stops',
           label: words.paints.gradient,
           max: LOOK_MOST.stops,

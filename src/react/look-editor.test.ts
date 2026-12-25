@@ -285,6 +285,10 @@ test('the sentence of a row, by its name; of a group’s first choice on the gro
   assert.equal(fill.querySelector('.pu-lookeditor__about')!.textContent, 'Of fill.kind');
   assert.equal(dom.document.getElementById(fill.getAttribute('aria-describedby')!)!.textContent, 'Of fill.kind');
   assert.equal(fill.querySelector('.pu-lookrow__about')!.textContent, 'Of fill.stops');
+  assert.equal(dom.document.getElementById(fill.querySelector('.pu-stops')!.getAttribute('aria-describedby')!)!.textContent, 'Of fill.stops');
+  cleanup();
+  const mixed = shown({ rest: gradient }, { row: (name) => (name === 'fill.stops' ? { about: 'Of all.', mixed: true } : undefined) }).t;
+  assert.equal(mixed.q('.pu-stops').getAttribute('aria-description'), 'Mixed. Of all.');
   cleanup();
   const without = shown({ rest: gradient }).t;
   assert.deepEqual([group(without, 'fill').getAttribute('aria-describedby'), without.host.querySelector('[class*="__about"]')], [null, null]);

@@ -284,6 +284,11 @@ type Paint = { css: string; clear: boolean };
  * colour's row then have its whole width, under the name.
  */
 export function Stops(props: StopsProps): JSX.Element {
+  return h(StopsBase, props);
+}
+
+/** Stops as a part that writes a sentence about them holds them: the sentence, and the id of the element it stands in. */
+export function StopsBase(props: StopsProps & { about?: { id: string; words: string } | undefined }): JSX.Element {
   const { label, max = 128, closes = false, alpha = true, ticks, mixed = false, loading = false } = props;
   const words = useColourMessages();
   const messages = useMessages();
@@ -1055,7 +1060,8 @@ export function Stops(props: StopsProps): JSX.Element {
         className: 'pu-stops',
         role: 'group',
         ...named,
-        'aria-description': empty ? messages.mixed : undefined,
+        'aria-describedby': empty ? undefined : props.about?.id,
+        'aria-description': empty ? [messages.mixed, props.about?.words].filter(Boolean).join('. ') : undefined,
         'data-state': loading ? 'loading' : barred ? 'disabled' : dragging ? 'dragging' : empty ? 'mixed' : 'rest',
         'data-dense': total > DENSE || undefined,
         'data-closes': closes || undefined,

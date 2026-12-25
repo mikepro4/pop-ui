@@ -68,15 +68,15 @@ export function useRowsHeard<Row extends string>(onRow: ((row: Row, gesture: str
 
 /** A row with what is said of it. `slots`: the application says something of rows; then every one has its place for it, so
  *  that a button that comes and goes takes no control away with it. `written`: the sentence of a row that shows no name to
- *  rest on, under it. */
-export const withSlots = (slots: boolean, says: LookRowSays | undefined, key: Key, row: JSX.Element, written?: string): JSX.Element =>
+ *  rest on, under it, and the id by which its control is described by it. */
+export const withSlots = (slots: boolean, says: LookRowSays | undefined, key: Key, row: JSX.Element, written?: { id: string; words: string }): JSX.Element =>
   slots
     ? h(
         'div',
         { key, className: 'pu-lookrow' },
         row,
         isThere(says?.after) ? h('div', { key: 'after', className: 'pu-lookrow__after' }, says!.after) : null,
-        written ? h('p', { key: 'about', className: 'pu-lookrow__about' }, written) : null,
+        written ? h('p', { key: 'about', id: written.id, className: 'pu-lookrow__about' }, written.words) : null,
         isThere(says?.below) ? h('div', { key: 'below', className: 'pu-lookrow__below' }, says!.below) : null,
       )
     : row;
