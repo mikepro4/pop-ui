@@ -12,6 +12,7 @@
  *   between     keys elsewhere: the diamond with a dot, the name in the key colour, the well tinted
  *   overridden  not at its reset value: the name in ink 1
  *   linked      a chain after the name in the accent
+ *   found       a search's words in the name in ink 1, the rest of it in ink 3 (Inspector.Found)
  *
  * Under a finger the row takes the stacked form, by the scope's --pu-row-areas: the name (15 px) with its sentence
  * under it (13 px) and the key slot (a 44 px target of its own, at the far end) on the first line, the control alone
@@ -117,6 +118,17 @@
     white-space: nowrap;
   }
 
+  /* Found by its name (Inspector.Found): the words looked for in ink 1, the rest of the name in ink 3, by ink alone. The
+     name whole is there for a reader; the pieces are for the eye. */
+  .pu-value-row__whole {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .pu-value-row__about {
     flex-basis: 100%;
     display: var(--pu-touch-only);
@@ -184,6 +196,23 @@
 
   .pu-value-row[data-keyed] .pu-value-row__name {
     color: var(--pu-key);
+  }
+
+  /* Which letters were found is what is read here: a changed or a keyed value says so by its control and its key. */
+  .pu-value-row .pu-value-row__name[data-found] {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-value-row__found {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-value-row[data-state="scrubbing"] .pu-value-row__found {
+    color: inherit;
+  }
+
+  .pu-value-row[data-disabled] .pu-value-row__found {
+    color: var(--pu-ink-3);
   }
 
   .pu-value-row[data-state="scrubbing"] .pu-value-row__name {

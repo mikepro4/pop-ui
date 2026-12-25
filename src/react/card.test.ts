@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { Card } from './card.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { LiveLimit, liveBudget, type PictureState } from './live-limit.ts';
+import { Menu } from './menu.ts';
+import { Popover } from './popover.ts';
 
 afterEach(() => cleanup());
 
@@ -62,6 +64,66 @@ test('the budget: those a person is on first, then the most recently asked, at m
   budget.rest(keys[1]!);
   assert.equal(heard, 0, 'no change of who is live: nobody is told');
   stop();
+});
+
+test('the budget under a layer: what plays goes on, nothing begins, and what still wants to asks as it is let go', () => {
+  const budget = liveBudget(2);
+  const [a, b, c, d] = [{}, {}, {}, {}];
+  for (const key of [a, b, c]) {
+    budget.ask(key, true);
+    budget.rest(key);
+  }
+  const now = () => [a, b, c, d].map((key) => budget.isLive(key));
+  for (const key of [a, b, c, d]) budget.hold(key, true);
+  assert.deepEqual(now(), [false, true, true, false]);
+  budget.ask(d, true);
+  budget.ask(a, true);
+  budget.rest(a);
+  budget.drop(c);
+  assert.deepEqual(now(), [false, true, false, false], 'a place come free is not taken');
+  budget.ask({}, true);
+  assert.deepEqual(now(), [false, true, false, false], 'what stands in the layer itself asks as ever');
+  for (const key of [a, b, c, d]) budget.hold(key, false);
+  assert.deepEqual(now(), [false, false, false, true], 'the one still wanted, and not the one left meanwhile');
+});
+
+test('under a menu or a popover that is open over the page no card begins; the one still under the pointer does as it closes, and a card in the popover plays', () => {
+  const cards = ['One', 'Two', 'In it'].map((n) => h('div', { key: n, 'data-name': n }, h(Card, { name: n, picture: picture(n) })));
+  const at = (open: 'menu' | 'popover' | null) =>
+    h(LiveLimit, null, cards.slice(0, 2),
+      h(Menu, { label: 'Lines', items: [{ id: 'a', label: 'A line', onSelect: () => undefined }], open: open === 'menu', onOpenChange: () => undefined, trigger: h('button', null, 'Lines') }),
+      h(Popover, { label: 'More', open: open === 'popover', onOpenChange: () => undefined, trigger: h('button', null, 'More'), children: cards[2] }));
+  const live = (n: string) => Boolean(told.get(n)?.live);
+  for (const open of ['menu', 'popover'] as const) {
+    told.clear();
+    const { render } = mount(at(null));
+    hoverCard('One', true);
+    hoverCard('One', false);
+    render(at(open));
+    assert.ok(live('One'), 'what played goes on');
+    hoverCard('Two', true);
+    assert.ok(!live('Two'), `${open}: it does not begin under it`);
+    if (open === 'popover') {
+      hoverCard('In it', true);
+      assert.ok(live('In it'));
+      hoverCard('In it', false);
+    }
+    render(at(null));
+    assert.ok(live('Two'), `${open}: it asks again as it closes`);
+    cleanup();
+  }
+  told.clear();
+  const { render } = mount(at('menu'));
+  hoverCard('Two', true);
+  hoverCard('Two', false);
+  render(at(null));
+  assert.ok(!live('Two'), 'left meanwhile, it asks for nothing');
+});
+
+test('a popover that a press outside leaves open stands beside the cards: they play as ever', () => {
+  mount(h(LiveLimit, null, h('div', { 'data-name': 'Beside' }, h(Card, { name: 'Beside', picture: picture('Beside') })), h(Popover, { label: 'Palette', open: true, stays: true, onOpenChange: () => undefined, trigger: h('button', null, 'Palette'), children: 'Colours' })));
+  hoverCard('Beside', true);
+  assert.ok(told.get('Beside')?.live);
 });
 
 test('inside a LiveLimit of 3, hovering five cards in turn leaves the latest three live; outside one, none', () => {

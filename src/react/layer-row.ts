@@ -10,6 +10,7 @@
 // `extend` lines; with none, the registry's menu answers (data-menu="layer", its name as data-menu-name).
 import { createElement as h, Fragment, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { CheckIcon, ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
+import { marked } from './found-words.ts';
 import { findWords, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
@@ -98,29 +99,6 @@ export function marksSaid(node: LayerNode, words: LayersMessages, hiddenByGroup 
   return said.join(', ');
 }
 
-/** The words of a find marked in a name, each at its first place. */
-function marked(name: string, query: string | undefined): ReactNode {
-  const words = findWords(query ?? '');
-  if (!words.length) return name;
-  const lowered = name.toLowerCase();
-  const spans: [number, number][] = [];
-  for (const w of words) {
-    const at = lowered.indexOf(w);
-    if (at >= 0) spans.push([at, at + w.length]);
-  }
-  spans.sort((a, b) => a[0] - b[0]);
-  const out: ReactNode[] = [];
-  let from = 0;
-  spans.forEach(([a, b], i) => {
-    if (a < from) return;
-    if (a > from) out.push(name.slice(from, a));
-    out.push(h('mark', { key: i, className: 'pu-layerrow__found' }, name.slice(a, b)));
-    from = b;
-  });
-  if (from < name.length) out.push(name.slice(from));
-  return out;
-}
-
 export function LayerRow(props: LayerRowProps): JSX.Element {
   const {
     node,
@@ -175,7 +153,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
 
   const m = node.marks ?? {};
   const said = marksSaid(node, words, hiddenByGroup, lockedByGroup);
-  const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
+  const words$ = findWords(query ?? '');
+  const cut = nameCut === 'middle' && !words$.length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
     ? h(RenameField, { key: 'field', className: 'pu-layerrow__field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name, held) => latest.current.onRenameEnd?.(name, held) })
@@ -183,7 +162,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
         'span',
         // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.
         { key: 'name', className: 'pu-layerrow__name', dir: 'auto', 'data-cut': nameCut === 'end' ? 'end' : undefined },
-        cut ? [h('span', { key: 'a', className: 'pu-layerrow__head' }, cut.head), h('span', { key: 'b', className: 'pu-layerrow__tail' }, cut.tail)] : marked(node.name, query),
+        cut ? [h('span', { key: 'a', className: 'pu-layerrow__head' }, cut.head), h('span', { key: 'b', className: 'pu-layerrow__tail' }, cut.tail)] : marked(node.name, words$, 'mark', 'pu-layerrow__found'),
       );
   const name = !renaming && long ? h(Tooltip, { key: 'name', label: node.name, kind: 'label', side: 'top', children: nameEl }) : nameEl;
 

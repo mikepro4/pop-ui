@@ -242,5 +242,5 @@ export type TransitionsMessages = {
     { do: 'Set ScenesView’s overlap where your film plays shorter by its transitions, so the strip and its ruler are that film’s.', dont: 'Add the transitions up yourself to say how long the film is.' },
     { do: 'Name your kinds, and draw them by renderKind if a picture says more than an easing.', dont: 'Offer a kind your player cannot play.' },
   ],
-  size: 88705,
+  size: 91539,
 };

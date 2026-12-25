@@ -252,6 +252,41 @@
     min-width: 0;
   }
 
+  /* A name that was looked for is read whole: the names' column is as wide as the longest of them, up to 62% of the row
+     and never under the column a row has anywhere. The rows lie on the results' own three columns, so their controls
+     stay in line; one that stands in an element of yours measures its own name. The forms that give the name a line, or
+     the row, of its own are as they were. */
+  .pu-inspector__rows:where(:has(> .pu-value-row)) {
+    display: grid;
+    grid-template-columns: fit-content(calc(62% + var(--pu-row-inset))) minmax(0, 1fr) calc(var(--pu-row-key) + var(--pu-row-inset));
+    column-gap: var(--pu-row-gap);
+  }
+
+  .pu-inspector__rows > *,
+  .pu-inspector__rows > .pu-value-row > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .pu-inspector__rows > .pu-value-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    container-type: normal;
+
+    &:where(:not([data-dial])) > .pu-value-row__grid {
+      grid-template-columns: subgrid;
+    }
+  }
+
+  /* No heavier than the row's own, so that a part that lays its rows out itself keeps its way. */
+  :where(.pu-inspector__rows .pu-value-row:not([data-dial])) > .pu-value-row__grid {
+    grid-template-columns: fit-content(62cqi) minmax(0, 1fr) var(--pu-row-key);
+  }
+
+  :where(.pu-inspector__rows .pu-value-row:not([data-dial]) > .pu-value-row__grid) > .pu-value-row__head {
+    min-width: var(--pu-row-name);
+  }
+
   /* ---------------------------------------------------------------------------------------------------- the rail */
 
   .pu-inspectorrail {

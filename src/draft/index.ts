@@ -52,7 +52,7 @@ export type { FrameMessages } from '../react/frame-messages.ts';
 // being done, and a key as the platform writes it (its spoken names are KEYS_MESSAGES, through `keys`).
 export { Inspector, InspectorFound } from '../react/inspector.ts';
 export { InspectorRail } from '../react/inspector-rail.ts';
-export type { InspectorProps, InspectorRailProps, InspectorSearch, InspectorStatus, InspectorSubject } from '../react/inspector.ts';
+export type { InspectorFoundProps, InspectorProps, InspectorRailProps, InspectorSearch, InspectorStatus, InspectorSubject } from '../react/inspector.ts';
 export { INSPECTOR_MESSAGES } from '../react/inspector-messages.ts';
 export type { InspectorMessages } from '../react/inspector-messages.ts';
 export { Skeleton, SkeletonRows } from '../react/skeleton.ts';
