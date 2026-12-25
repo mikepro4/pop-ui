@@ -20,7 +20,7 @@ export default function Bar() {
           { type: 'separator' },
           { id: 'keys', label: 'Keys', keys: '?' },
         ]}
-        add={{ onAdd: say('add'), keys: 'A' }}
+        add={{ onAdd: say('add'), keys: 'A', more: 'Add words, a picture or a shape' }}
         adds={[
           { id: 'text', label: 'Text', icon: TextIcon, keys: 'T', onAdd: say('text') },
           { id: 'picture', label: 'Picture', icon: ImageIcon, onAdd: say('picture') },

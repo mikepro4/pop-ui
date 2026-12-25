@@ -500,5 +500,5 @@ type Closed = 'escape' | 'button' | 'outside';`,
     { do: 'Let details carry the large live look.', dont: 'Play every tile of the grid.' },
     { do: 'Close it in onAdd unless keepOpen is true.', dont: 'Leave it open after every add: the person adds one thing most often.' },
   ],
-  size: 62101,
+  size: 64159,
 };

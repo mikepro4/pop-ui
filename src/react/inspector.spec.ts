@@ -12,6 +12,7 @@ export const SPEC: Spec = {
     'InspectorProps',
     'InspectorRailProps',
     'InspectorFound',
+    'InspectorFoundProps',
     'InspectorRail',
     'InspectorStatus',
     'INSPECTOR_MESSAGES',
@@ -24,7 +25,7 @@ export const SPEC: Spec = {
     { part: 'Search', measure: 'Find puts a field in the place of the tile and the name, its button now Stop finding; the body shows your results, each place under its Inspector.Found head (“Design · Colour”), the count first (“12 of 142 values”), or “No value matches “glow””' },
     { part: 'Status', measure: 'One line under the subject: a 12 px ring filled by the share, “Loading its picture…” and “62%” (no share: a Spinner and the words), or a 6 px dot of the danger colour, “Could not load: ” and the reason, then Try again and Replace… where they are handled' },
     { part: 'Arrange', measure: 'Several chosen: your buttons that align them, at the top of the body, 8 px in; not drawn while finding' },
-    { part: 'Rows', measure: 'Your Sections of ValueRows; under 252 px of the inspector’s own width the row’s name column is 64 px (a container query setting --pu-row-name), 76 to 319, 96 from 320' },
+    { part: 'Rows', measure: 'Your Sections of ValueRows; under 252 px of the inspector’s own width the row’s name column is 64 px (a container query setting --pu-row-name), 76 to 319, 96 from 320. Under Inspector.Found it is as wide as its longest name, up to 62% of the row and never under that' },
     { part: 'Rail', measure: 'Inspector.Rail, 40 px (touch 52): the open button and a rule (in a docked panel’s rail the dock draws that button), the subject’s tile, a rule, the tabs as 28 px IconButtons (touch 44; each opens its tab in a popover 280 px wide, 8 px from the rail, toward the picture), a rule, your quick controls' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
@@ -37,11 +38,7 @@ export const SPEC: Spec = {
  *  component's parts only by their own names). */
 export const Inspector: (<T extends string = string>(props: InspectorProps<T>) => JSX.Element) & {
   Rail: <T extends string = string>(props: InspectorRailProps<T>) => JSX.Element;
-  Found: (props: {
-    where: string;
-    children: ReactNode;
-    ref?: Ref<HTMLDivElement>;
-  }) => JSX.Element;
+  Found: (props: InspectorFoundProps) => JSX.Element;
 };
 
 /** What the inspector is about: one thing, several, or nothing chosen (the frame, the piece). */
@@ -122,11 +119,17 @@ export type InspectorRailProps<T extends string = string> = {
 };
 
 /** The results of one place of the inspector, under its head: "Design · Colour". */
-export function InspectorFound(props: {
+export function InspectorFound(props: InspectorFoundProps): JSX.Element;
+
+export type InspectorFoundProps = {
+  /** Where they are: "Design · Colour". */
   where: string;
+  /** The words that were looked for: each is shown in ink 1 where it stands in a row's name, the rest of that name in ink 3.
+   *  A name that holds none of them (it was found by another word) looks as it does anywhere. */
+  found?: readonly string[];
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
-}): JSX.Element;
+};
 
 export function InspectorRail<T extends string = string>(props: InspectorRailProps<T>): JSX.Element;
 
@@ -172,7 +175,7 @@ export type InspectorMessages = {
     'A housing: POP UI draws the tabs, the subject’s line, the search field, the status line and the rail; you fill the body with Sections of ValueRows for the tab and decide what each subject shows. Nothing of an editor’s content is built in.',
     'The tabs are one set in one order for every subject; a tab that applies(tab) gives a reason for (Motion with nothing chosen) is dimmed in place with the reason in its tooltip, its count and dot taken off, never removed, so no tab moves. Show a tab that applies: the inspector does not change `tab` by itself.',
     'One thing: its kind tile, name and what it is. Several: the count (messages.inspector.severalChosen) and what they are; arrange first. The rows are yours: give them mixed where values differ, and set every chosen thing in their onCommit. Nothing chosen: the frame or the piece as the subject, by its name.',
-    'Find (/ while the inspector has the keyboard): the field replaces the name; onQuery as each letter is typed; pass the results as children under Inspector.Found heads, with found and total for the count. Esc or Stop finding sends an empty query and closes the field; choosing a tab does too, and shows its view. A query given from outside opens the field.',
+    'Find (/ while the inspector has the keyboard): the field replaces the name; onQuery as each letter is typed; pass the results as children under Inspector.Found heads, with found and total for the count, and to each Inspector.Found the words that were looked for (`found`): they stand in ink 1 in the names of its ValueRows, the rest of the name in ink 3. Esc or Stop finding sends an empty query and closes the field; choosing a tab does too, and shows its view. A query given from outside opens the field.',
     'The status line is for the subject’s own loading or failure (what it waits for, Try again, Replace…), never a spinner over the panel; a node of your own may stand in its place.',
     'Folded (PanelGroup’s rail): Inspector.Rail, given as dock.rail, keeps every tab one press away, each opening as a flyout toward the picture without unfolding the panel; a press outside or Esc closes the flyout.',
     'Under the touch scope and not docked, it is the panel’s Sheet: the tabs fill its first line, the subject’s line holds to its top as the rest scrolls. `foot` is not drawn there.',
@@ -208,7 +211,7 @@ export type InspectorMessages = {
     'A long press on the subject’s line, but not on its buttons: its ⋯ menu.',
   ],
   a11y: {
-    role: 'A region (the Panel’s) holding a tablist (the APG Tabs pattern) and its tabpanel; the subject’s name a heading (h2); Find a search field (type search); each Inspector.Found a group named by its head.',
+    role: 'A region (the Panel’s) holding a tablist (the APG Tabs pattern) and its tabpanel; the subject’s name a heading (h2); Find a search field (type search); each Inspector.Found a group named by its head; a name with marked words is still one name.',
     name: '`label`, default messages.inspector.inspector; the tablist “Inspector views”; the tabpanel by its tab.',
     says: 'The subject’s heading “Title, Text”. In a polite live region: once the typing has rested 700 ms, “12 of 142 values” or “No value matches “glow””; the status as it appears, “Loading its picture…”, “Could not load: …”, not each step of its share.',
     notes: [

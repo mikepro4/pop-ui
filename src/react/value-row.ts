@@ -23,6 +23,7 @@ import { flushSync } from 'react-dom';
 import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
+import { FoundContext, marked, useFoundIn } from './found-words.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
 import { HeldValues, heldInOrder, type HeldValue } from './held-values.ts';
 import { useLanguage } from './language.ts';
@@ -187,12 +188,16 @@ function isRowKey(event: ReactKeyboardEvent<HTMLElement>): boolean {
   return !event.repeat && target.localName !== 'select' && !typedFieldAt(target) && askKeys(event.nativeEvent, target.ownerDocument)('K');
 }
 
+/** Looked for inside a row's control: what stands there is no result. */
+const NOTHING: readonly string[] = [];
+
 function drawRow(shell: Shell): JSX.Element {
   const { parts, state, changed, messages, nameId, aboutId, said, name, control, own, field } = shell;
   const press = own.handlers;
   const keyed = parts.keyed ?? 'none';
   const off = !!parts.disabled;
   const hover = useKeyUnderPointer(parts.onKey, off);
+  const found = useFoundIn(parts.label);
   const slot =
     parts.onKey || keyed !== 'none'
       ? h(
@@ -285,7 +290,10 @@ function drawRow(shell: Shell): JSX.Element {
             fallback: 'bottom',
             align: 'start',
             disabled: busy,
-            children: h('span', { className: 'pu-value-row__name', id: nameId, ...name }, h('span', { className: 'pu-value-row__word' }, parts.label)),
+            children: h('span', { className: 'pu-value-row__name', id: nameId, 'data-found': found.length ? '' : undefined, ...name }, found.length
+              ? // In pieces for the eye alone: for a reader the name is still one name.
+                h('span', { className: 'pu-value-row__word' }, h('span', { className: 'pu-value-row__whole' }, parts.label), h('span', { 'aria-hidden': true }, marked(parts.label, found, 'span', 'pu-value-row__found')))
+              : h('span', { className: 'pu-value-row__word' }, parts.label)),
           }),
           parts.linked
             ? h(Tooltip, { label: messages.linkedTo(parts.linked), kind: 'label', children: h('span', { className: 'pu-value-row__link', 'aria-hidden': true }, chain()) })
@@ -293,7 +301,7 @@ function drawRow(shell: Shell): JSX.Element {
           parts.about ? h('span', { className: 'pu-value-row__about', 'aria-hidden': true }, parts.about) : null,
           shell.why ? h('span', { className: 'pu-value-row__why', 'aria-hidden': true }, shell.why) : null,
         ),
-        h('span', { className: 'pu-value-row__control' }, control),
+        h('span', { className: 'pu-value-row__control' }, h(FoundContext.Provider, { value: NOTHING }, control)),
         h('span', { className: 'pu-value-row__key' }, slot),
       ),
       shell.held ?? null,

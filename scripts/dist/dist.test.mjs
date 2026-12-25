@@ -327,8 +327,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // commit or one cancel a gesture, a cancel's value decided as its gesture begins, and the ends of a run of keys: 66331 measured.
     // What its numbers hold is kept by a press elsewhere (typing.ts, 1.0 kB for a part with a typed field, 0.2 for one with
     // none) and a refusal carries nothing on: 71393 measured, 70154 before.
-    // With the values that several things hold (`held`) in a ValueRow: 78989.
-    Lights: 80000,
+    // With the values that several things hold (`held`) in a ValueRow: 78989. With the words of a find marked in its name: 80184.
+    Lights: 82000,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
     // matcher's own names: 7044 measured. A ref let go of as it asks to be: 7573.
@@ -599,8 +599,8 @@ test('looks, from dist: they are read, checked and written with no page and no R
   // what a Label has over a Plate. 3985, 3207, 6308, 5921, 12291, 7535 and 1034 measured, in this order.
   // Looks made by hand, the last five: 4601, 6493, 54794, 85983 and 107119 measured. LookTiles is StyleTiles and Label;
   // ShadowList is ListItem's list, the colour's picker, Pair and ValueRow (3.7 kB its own); LookEditor is that, Stops and
-  // Label (3.2 kB its own).
-  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 89000, LookEditor: 111500 };
+  // Label (3.2 kB its own). With the words of a find marked in a row's name: 88775 and 111540.
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 89000, LookEditor: 113500 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -642,16 +642,18 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     Tiles: 10600,
     // 46107 measured: Tiles, TextField, Chips and Button, which carry nearly all of it.
     StyleTiles: 50700,
-    // The budget of live pictures alone: 522 measured.
-    LiveLimit: 600,
+    // The budget of live pictures alone: 522 measured. With what is held under an open layer: 625.
+    LiveLimit: 690,
     // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured. They have grown since, to
     // 28070; with what a scroll is to a menu and a tooltip: 28593.
-    // With one answer to a finger held still, and keys that end at a button: 29691.
-    Card: 31400,
+    // With one answer to a finger held still, and keys that end at a button: 29691. With pictures that wait under an open
+    // layer: 31368.
+    Card: 32500,
     // Each option's menu, and the quiet buttons of its foot: 26475 measured; 29008 since. With that of the menus too, a
     // rest that is the pointer's own, a second press that is none, and a finger's words: 29989.
-    // With one answer to a finger held still, and keys that end at a button: 31181.
-    RestOptions: 32850,
+    // With one answer to a finger held still, and keys that end at a button: 31181. With pictures that wait under an open
+    // layer: 32744.
+    RestOptions: 33900,
     // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets

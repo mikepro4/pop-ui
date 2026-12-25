@@ -249,6 +249,17 @@ export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean;
   });
 }
 
+/**
+ * Whether a layer is open over what `el` stands on: one above the layer that holds `el` (or above the page, when none
+ * does), shut away from it (modal) or closed by a press outside it (a menu, a list, a popover). One that a press outside
+ * leaves open (a palette beside a grid, a sheet that lies at the foot) stands beside the page, and covers nothing.
+ */
+export function coveredIn(el: Element): boolean {
+  const all = (stacks.get(el.ownerDocument)?.entries ?? []).map((entry) => entry.read());
+  const own = all.findLastIndex((layer) => layer.surface()?.contains(el));
+  return all.slice(own + 1).some((layer) => !layer.passive && Boolean(layer.modal || layer.outside));
+}
+
 /** What a menu or a list is open beside, if that is inside `el`: it closes as that is scrolled from under it. */
 export function besideIn(el: Element): Element | undefined {
   const all = (stacks.get(el.ownerDocument)?.entries ?? []).map((entry) => entry.read().beside?.());

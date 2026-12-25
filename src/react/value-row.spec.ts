@@ -121,6 +121,7 @@ export type CustomRowProps<T = unknown> = RowParts & {
     { state: 'keyed', shows: 'A key here: the diamond filled in the key colour; the name in the key colour.' },
     { state: 'between', shows: 'Keys elsewhere: a diamond with a dot in the key colour, the name in the key colour, the control’s well tinted 16% with the key colour.' },
     { state: 'overridden', shows: 'Not its reset value: the name in ink 1 (keyed, the key colour stays); a double-click on it returns it.' },
+    { state: 'found', shows: 'Under Inspector.Found with its `found`: the words looked for in ink 1, the rest of the name in ink 3, whatever the value is; no fill.' },
     { state: 'linked', shows: 'A chain after the name in the accent; its tooltip says messages.linkedTo(name).' },
     { state: 'error', shows: 'An even 1 px danger ring round the control; the reason on rest and in the description. Under a finger, where a tap opens the Dial, no ring: the reason in the danger colour under the name.' },
     { state: 'loading', shows: 'The control as an empty well of its own size; the name stays.' },

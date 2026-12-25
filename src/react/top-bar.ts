@@ -92,8 +92,10 @@ export type TopBarProps = {
   /** Opened from somebody's link: Not saved instead of status, and Save to my project at the end. */
   visiting?: { from?: string; onSave(): void };
   /** Add…, the middle's one filled button. Left out: no middle. `onAdd` is given the button itself, to open a library
-   *  or a menu at it. `disabled`: true, or the reason (a frame that takes nothing), said in its tooltip. */
-  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string; disabled?: boolean | string };
+   *  or a menu at it. `disabled`: true, or the reason (a frame that takes nothing), said in its tooltip. `more`: what it
+   *  adds, said in the tooltip in the place of its label while the word itself is in the button; once the word has left
+   *  the bar, the tooltip is the label again. */
+  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string; more?: string; disabled?: boolean | string };
   adds?: readonly TopBarAdd[];
   /** The consumer's choice of mode (a Segmented): it stands at the end and never moves. */
   mode?: ReactNode;
@@ -552,7 +554,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const said = describe(`${id}-add`, undefined, why);
   const addButton = add
     ? h(Tooltip, {
-        label: why ?? add.label ?? words.add,
+        label: why ?? (addWord ? add.more : undefined) ?? add.label ?? words.add,
         ...(add.keys && !why ? { keys: add.keys } : {}),
         side: 'bottom',
         kind: addWord && !why ? 'description' : 'label',
