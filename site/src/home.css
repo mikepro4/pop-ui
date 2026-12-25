@@ -193,6 +193,7 @@
     position: relative;
     container-type: size;
     min-width: 0;
+    background: var(--pu-ground);
   }
 
   .home-editor__picture > .pu-canvas {
@@ -205,15 +206,25 @@
     inset: 0;
     display: grid;
     place-items: center;
-    background: var(--pu-ground);
   }
 
-  /* As large as the view fits the frame: with 28 px of air. */
+  /* It stands in for the view until that runs. */
+  .home-editor__rest[data-live] .home-editor__still {
+    display: none;
+  }
+
+  /* As large as the view fits the frame: with 24 px of air. */
   .home-editor__still > div {
-    --share: min((100cqw - 56px) / 1280, (100cqh - 56px) / 720);
+    --share: min((100cqw - 48px) / 1280, (100cqh - 48px) / 720);
     width: calc(1280 * var(--share));
     height: calc(720 * var(--share));
     overflow: clip;
+  }
+
+  /* The picture is in its own units: a length by a pixel is how many times. */
+  .home-editor__still .home-picture {
+    transform-origin: 0 0;
+    scale: tan(atan2(var(--share), 1px));
   }
 
   .home-editor__time {
