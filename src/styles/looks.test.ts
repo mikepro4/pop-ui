@@ -35,3 +35,11 @@ test('the mark of a key stands in the name’s own room, and under the circle wh
   assert.deepEqual(under.map((b) => b.path.some((p) => p.includes('pointer: coarse'))), [false, true]);
   for (const b of under) assert.equal(b.decls.find((d) => d.prop === 'position')?.value, 'absolute');
 });
+
+test('the four states of a look have their words whole in 264 px under a finger', () => {
+  const pad = blocks.filter((b) => b.path.includes('.pu-lookeditor__states > .pu-segmented[data-fill]')).flatMap((b) => b.decls).find((d) => d.prop === '--pu-segmented-pad')?.value;
+  assert.equal(pad, '1px');
+  // The track has 2 px at each end and 2 between two; the longest word, "Pressed", was measured at 56.7 in the touch scope's type.
+  const room = (264 - 2 * 2 - 3 * 2) / 4 - 2 * parseFloat(pad);
+  assert.ok(room >= 57, `${room} px`);
+});

@@ -301,6 +301,11 @@
     min-width: 0;
   }
 
+  /* Four words in one row: in 264 px under a finger the longest needs the room beside it. Where there is more they stand as they did. */
+  .pu-lookeditor__states > .pu-segmented[data-fill] {
+    --pu-segmented-pad: 1px;
+  }
+
   .pu-lookeditor__group,
   .pu-lookeditor__between {
     position: relative;

@@ -16,7 +16,7 @@ export const SPEC: Spec = {
   purpose: 'One look made by hand in its states: at rest, under the pointer, pressed and off. The person’s own words stand on it at the top in the state that is chosen; under them its fill, border, corners, words and shadows. What a state has not of its own follows rest, and says so.',
   anatomy: [
     { part: 'Picture', measure: 'The words on the look, 120 px tall, scaled down as a whole to fit and never up; on `ground`, else on the ground the look was made for, else on the theme’s; held at the top of what scrolls' },
-    { part: 'State', measure: 'Segmented across the whole width: At rest, Hover, Pressed, Off; under it a line of which the room is kept' },
+    { part: 'State', measure: 'Segmented across the whole width: At rest, Hover, Pressed, Off, each word whole from 264 px up, under a finger too; under it a line of which the room is kept' },
     { part: 'Group', measure: 'Fill, Border, Corners, Words, Shadows, parted by hairlines; the head has the name, “As at rest” or “Its own”, and with something of its own the button that gives it back' },
     { part: 'Rows', measure: 'Each group’s first choice across the whole width, then its values: ColourValue, Stops, ValueRow, Pair, Switch, ShadowList' },
   ],
