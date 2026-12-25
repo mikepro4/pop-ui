@@ -75,7 +75,7 @@ function drawTokens(block: TokenBlock): ReactElement {
         h('tbody', null, block.rows.map((row) => h('tr', { key: row.name, 'data-find': row.name },
           h('th', { scope: 'row' }, nameOf(row)),
           row.cells.map((cell, i) => h('td', { key: i, ...scopeOf(block.heads[i] ?? '') }, seen(block.how, row, cell, i), h('span', { className: 'doc-value' }, cell)))))));
-  return h('div', { className: 'doc-part' },
+  return h('div', { className: 'doc-part', 'data-finds': '' },
     block.title ? h('h3', null, block.title) : null,
     block.how === 'durations' ? h('div', { className: 'doc-play' }, h('span', { 'data-play': '' }, h(Button, { children: 'Play' })), h('span', { 'data-slow': '' }, h(Button, { pressed: false, tone: 'quiet', children: 'Ten times slower' }))) : null,
     block.how === 'stack' ? stack(block) : null,
@@ -122,7 +122,7 @@ export function TokensPage({ page: { name, lead, parts } }: { page: TokenList })
   return h(Shell, { address: 'foundations/tokens' },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, name), h('p', { className: 'doc-lead' }, prose(lead)), h(Find, { label: `Find in ${all} tokens`, within: 'tokens-all', one: 'token', many: 'tokens' })),
-      h('div', { id: 'tokens-all' }, parts.map((one) => h('section', { key: one.name, className: 'doc-section doc-section--wide', 'aria-labelledby': `of-${one.slug ?? 'none'}` },
+      h('div', { id: 'tokens-all' }, parts.map((one) => h('section', { key: one.name, className: 'doc-section doc-section--wide', 'aria-labelledby': `of-${one.slug ?? 'none'}`, 'data-finds': '' },
         h('h2', { id: `of-${one.slug ?? 'none'}` }, one.slug ? h('a', { href: `/components/${one.slug}` }, one.name) : one.name),
         h('div', { className: 'doc-section__body' }, one.tables.map((table, i) => h(Fragment, { key: i }, drawTokens(table)))))))));
 }

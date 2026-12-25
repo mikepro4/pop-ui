@@ -52,7 +52,7 @@ export function WallPage({ parts, drawn, seen }: { parts: readonly Part[]; drawn
         h('nav', { className: 'wall-jobs', 'aria-label': 'By job' }, jobs.map(({ job, tiles }) => h('a', { key: job.id, href: `#${job.id}` }, job.name, ' ', h('span', null, tiles.length)))),
         h(Find, { label: 'Find a part', within: 'parts-all', one: 'part', many: 'parts' })),
       h('div', { id: 'parts-all' }, jobs.map(({ job, tiles }) =>
-        h('section', { key: job.id, className: 'wall-job', 'aria-labelledby': job.id },
+        h('section', { key: job.id, className: 'wall-job', 'aria-labelledby': job.id, 'data-finds': '' },
           h('div', { className: 'wall-job__head' }, h('h2', { id: job.id }, job.name), h('p', null, job.says)),
           h('div', { className: 'wall-grid' }, tiles.map(({ part, tile }) => drawTile(part, tile, drawn[part.slug], seen[part.slug]))))))));
 }

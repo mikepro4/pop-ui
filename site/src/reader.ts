@@ -1,6 +1,8 @@
 // What a page that is read does for its reader: a press copies, words typed find, a curve plays. No page needs it to be
 // read, and it draws nothing of its own: it writes an attribute, and the sheet shows it. Bundled into one file (pages.mjs).
 
+import { findIn } from './find.ts';
+
 /** How long "Copied" stands in the place of what was copied, and a whole sentence on the line kept for one. */
 const SAID = 1200;
 const TOLD = 6000;
@@ -123,36 +125,4 @@ addEventListener('click', (event) => {
   }
 });
 
-/** The words a person types, each of which must be in what is found. */
-export function matches(text: string, typed: string): boolean {
-  const all = text.toLowerCase();
-  return typed.toLowerCase().split(/\s+/).every((word) => all.includes(word));
-}
-
-for (const place of document.querySelectorAll<HTMLElement>('.doc-find')) {
-  const input = place.querySelector('input');
-  const said = place.querySelector('[role=status]');
-  const within = document.getElementById(place.dataset.within ?? '');
-  if (!input || !said || !within) continue;
-  const items = [...within.querySelectorAll<HTMLElement>('[data-find]')];
-  const groups = [...within.querySelectorAll<HTMLElement>('section, table, .doc-part')];
-  const find = (): void => {
-    const typed = input.value.trim();
-    let count = 0;
-    for (const one of items) {
-      const found = !typed || matches(one.dataset.find || (one.textContent ?? ''), typed);
-      one.hidden = !found;
-      if (found) count += 1;
-    }
-    for (const one of groups) one.hidden = Boolean(typed) && !one.querySelector('[data-find]:not([hidden])');
-    said.textContent = !typed ? '' : count ? `${count} ${count === 1 ? place.dataset.one : place.dataset.many}` : 'None';
-  };
-  input.addEventListener('input', find);
-  input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing || !input.value.trim()) return;
-    const first = within.querySelector<HTMLElement>('[data-find]:not([hidden]) a[href]');
-    if (first) first.click();
-  });
-  // A browser that comes back to the page gives the field its words again.
-  if (input.value) find();
-}
+for (const place of document.querySelectorAll<HTMLElement>('.doc-find')) findIn(place);

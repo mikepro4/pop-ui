@@ -59,5 +59,5 @@ export function ReleasePage({ release, pages }: { release: Release; pages: Pages
       h('div', { className: 'doc-title' }, h('h1', null, release.name), h('p', { className: 'doc-lead' }, dated(release)), h(Find, { label: `Find in ${all} changes`, within: 'changes', one: 'change', many: 'changes' })),
       h(Jump, { to: release.groups.map((one) => ({ id: one.id, name: `${one.title} ${one.count}` })) }),
       release.says ? h('div', { className: 'doc-release__says' }, release.says.split('\n').filter(Boolean).map((text, i) => h('p', { key: i }, inline(text, pages, new Set())))) : null,
-      h('div', { id: 'changes' }, release.groups.map((group) => h('section', { key: group.id, className: 'doc-section doc-section--wide', 'aria-labelledby': group.id }, h('div', null, h('h2', { id: group.id }, group.title)), h('div', { className: 'doc-section__body' }, group.blocks.map((block, i) => h(Fragment, { key: i }, drawBlock(block, pages)))))))));
+      h('div', { id: 'changes' }, release.groups.map((group) => h('section', { key: group.id, className: 'doc-section doc-section--wide', 'aria-labelledby': group.id, 'data-finds': '' }, h('div', null, h('h2', { id: group.id }, group.title)), h('div', { className: 'doc-section__body' }, group.blocks.map((block, i) => h(Fragment, { key: i }, drawBlock(block, pages)))))))));
 }
