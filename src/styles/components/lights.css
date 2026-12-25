@@ -332,9 +332,10 @@
     color: var(--pu-ink-off);
   }
 
+  /* Cut at its end alone: its line is as low as its letters, and what hangs under it (g, p, y) is whole. */
   .pu-lights__word {
     min-width: 0;
-    overflow: hidden;
+    overflow-x: clip;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

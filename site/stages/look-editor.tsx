@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Label, LookEditor, Segmented, ValueRow } from '@mikepro4/pop-ui/draft';
 import type { LabelLook, LookState, LookStates } from '@mikepro4/pop-ui/draft';
-import type { LookColourRow, LookGroup, LookRow } from '@mikepro4/pop-ui/draft';
+import type { LookColourRow, LookEditorProps, LookGroup, LookRow } from '@mikepro4/pop-ui/draft';
 import { ResetIcon } from '@mikepro4/pop-ui/icons';
 import { IconButton } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
@@ -31,9 +31,12 @@ const paints = [
   { value: '#ffffff', label: 'Paper' },
 ];
 
+const plain: NonNullable<LookEditorProps['fillKinds']> = ['none', 'solid', 'linear'];
+
 const said = (row: LookRow) => {
   if (row === 'fill.opacity') return { after: <IconButton icon={ResetIcon} label="As in the theme" /> };
   if (row === 'corners.radius') return { mixed: true };
+  if (row === 'fill.kind') return { about: 'What the button is painted with.' };
   return row === 'words.weight' ? { disabled: 'The theme keeps this one' } : undefined;
 };
 
@@ -54,7 +57,7 @@ const texture = (group: LookGroup) =>
   ) : null;
 
 export default function ButtonLook() {
-  const knobs = useKnobs({ said, paint, card, texture });
+  const knobs = useKnobs({ said, paint, card, texture, plain });
   const [value, setValue] = useState(button);
   return (
     <LookEditor
@@ -70,7 +73,7 @@ export default function ButtonLook() {
 export const stage: StageOf = {
   start: { sample: 'Save' },
   first: ['sample', 'picture', 'row', 'rowsAfter', 'colour', 'preview', 'disabled'],
-  knobs: { picture: { named: ['card'] }, row: { named: ['said'] }, rowsAfter: { named: ['texture'] }, colour: { named: ['paint'] } },
+  knobs: { picture: { named: ['card'] }, row: { named: ['said'] }, rowsAfter: { named: ['texture'] }, colour: { named: ['paint'] }, fillKinds: { named: ['plain'] } },
   inCode: { shadows: 'For its ShadowList.', value: 'The part changes it.', ground: 'The colour it sits on.', iconFor: 'Draws the icon a look names.', state: 'The state that is shown.' },
   width: 300,
 };

@@ -40,6 +40,11 @@ test('its tabs are 2 px apart, and the touch scope’s own room still wins', () 
   assert.equal(decl('tabs', '[data-density="touch"] .pu-tabs', 'gap'), '8px');
 });
 
+test('the subject’s name and what it is have each its role on itself, so that no page’s own look for a heading reaches them', () => {
+  assert.equal(decl('inspector', '.pu-inspector__word', 'font'), 'var(--pu-weight-title) var(--pu-type) / 1.35 var(--pu-font-sans)');
+  assert.equal(decl('inspector', '.pu-inspector__what', 'font'), 'var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans)');
+});
+
 test('the subject’s line holds a long press: no selection, no callout; what is under the head keeps to the sheet’s top', () => {
   assert.equal(decl('inspector', '.pu-inspector__subject', 'user-select'), 'none');
   assert.equal(decl('inspector', '.pu-inspector__subject', '-webkit-touch-callout'), 'none');

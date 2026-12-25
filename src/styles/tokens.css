@@ -566,6 +566,13 @@
     --pu-turn-stalk: 24px;
   }
 
+  /* A screen of one pixel to a pixel has no half of one: some browsers leave a line of 0.5px out there. It is a whole one. */
+  @media (max-resolution: 1.4dppx) {
+    :root {
+      --pu-hairline: 1px;
+    }
+  }
+
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
      corner that looks closest to the superellipse. It is a look of its own, not a mistake to hide. */
   @supports not (corner-shape: superellipse(2)) {

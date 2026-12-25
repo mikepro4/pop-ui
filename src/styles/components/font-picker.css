@@ -193,11 +193,12 @@
     white-space: nowrap;
   }
 
+  /* Cut at its end alone: how far a letter hangs under the line is each face's own. */
   .pu-fontpicker__own {
     display: block;
     width: fit-content;
     max-width: 100%;
-    overflow: hidden;
+    overflow-x: clip;
     line-height: normal;
     text-overflow: ellipsis;
   }

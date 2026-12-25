@@ -44,7 +44,8 @@
   @container pu-shadowlist (max-width: 19em) {
     .pu-shadowlist .pu-listitems {
       --pu-listitem-name: 53px;
-      --pu-listitem-control-least: calc(var(--pu-type-field) * 3.5);
+      /* Three figures, and a finger's target. */
+      --pu-listitem-control-least: max(var(--pu-target), calc(var(--pu-type-field) * 2.75));
     }
 
     .pu-shadowlist .pu-listitem__control {
@@ -53,6 +54,55 @@
 
     .pu-shadowlist .pu-listitem .pu-value__unit {
       display: none;
+    }
+  }
+
+  /* The mark of a key stands in the name's own room, so that the strengths of every line stay under one another. */
+  .pu-shadowlist .pu-listitem__name:has(+ .pu-listitem__keyed) {
+    padding-inline-end: calc(var(--pu-icon-sm) + var(--pu-space-1-5));
+  }
+
+  .pu-shadowlist .pu-listitem__keyed {
+    margin-inline-start: calc(-1 * var(--pu-icon-sm));
+  }
+
+  /* Where a finger's targets leave a name its bare room, the mark hangs under the circle, in the line's own height. */
+  @container pu-shadowlist (max-width: 324px) {
+    [data-density="touch"] .pu-shadowlist {
+      & .pu-listitem__name:has(+ .pu-listitem__keyed) {
+        padding-inline-end: 0;
+      }
+
+      & .pu-listitem__keyed {
+        position: absolute;
+        inset-block-end: 3px;
+        inset-inline-start: calc(35px - var(--pu-icon-sm) / 2);
+        margin: 0;
+      }
+    }
+  }
+
+  @media (pointer: coarse) {
+    @container pu-shadowlist (max-width: 324px) {
+      :root:not([data-density]) .pu-shadowlist {
+        & .pu-listitem__name:has(+ .pu-listitem__keyed) {
+          padding-inline-end: 0;
+        }
+
+        & .pu-listitem__keyed {
+          position: absolute;
+          inset-block-end: 3px;
+          inset-inline-start: calc(35px - var(--pu-icon-sm) / 2);
+          margin: 0;
+        }
+      }
+    }
+  }
+
+  /* In a panel of 264 px, or what is left inside one: the three kinds stand as near one another as they are whole. */
+  @container pu-shadowlist (max-width: 264px) {
+    .pu-shadowlist .pu-shadowlist__rows .pu-segmented[data-fill] {
+      --pu-segmented-pad: 1px;
     }
   }
 
@@ -151,6 +201,24 @@
     }
   }
 
+  /* The sentence of a row with no name to rest on. */
+  .pu-lookrow__about,
+  .pu-lookeditor__about {
+    margin: 0;
+    padding: 0 var(--pu-row-inset) var(--pu-space-1);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-lookrow__about {
+    grid-column: 1 / -1;
+  }
+
+  /* On a rest on the group's name at a desk, as a row's; written under it for a finger. */
+  .pu-lookeditor__about {
+    display: var(--pu-touch-only);
+  }
+
   .pu-lookrow__below {
     grid-column: 1 / -1;
     min-width: 0;
@@ -231,6 +299,11 @@
 
   .pu-lookeditor__states {
     min-width: 0;
+  }
+
+  /* Four words in one row: in 264 px under a finger the longest needs the room beside it. Where there is more they stand as they did. */
+  .pu-lookeditor__states > .pu-segmented[data-fill] {
+    --pu-segmented-pad: 1px;
   }
 
   .pu-lookeditor__group,

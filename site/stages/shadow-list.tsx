@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Segmented, ShadowList, ValueRow } from '@mikepro4/pop-ui/draft';
-import type { ListedShadow, LookColourRow, ShadowRow } from '@mikepro4/pop-ui/draft';
+import type { ListedShadow, LookColourRow, LookShadow, ShadowRow } from '@mikepro4/pop-ui/draft';
 import { ChainIcon } from '@mikepro4/pop-ui/icons';
 import { IconButton } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
@@ -14,6 +14,8 @@ const shadows: ListedShadow[] = [
 // It holds three of a look's values: added, it has the rows of those three.
 const fewer: ListedShadow = { y: 0.1, blur: 0.2, colour: '#1f3a5f' };
 
+const noGlow: LookShadow['kind'][] = ['drop', 'inner'];
+
 const blends = [{ value: 'normal', label: 'Normal' }, { value: 'multiply', label: 'Multiply' }];
 
 const paints = [
@@ -25,8 +27,11 @@ const paints = [
 const said = (row: ShadowRow) => {
   if (row === 'blur') return { after: <IconButton icon={ChainIcon} label="Follow the words" /> };
   if (row === 'spread') return { mixed: true };
+  if (row === 'offset') return { about: 'How far it falls from the words.' };
   return row === 'kind' ? { disabled: 'The theme keeps this one' } : undefined;
 };
+
+const moves = (shadow: ListedShadow) => (shadow.kind === 'inner' ? 'some' : 'none');
 
 const keepsFirst = (from: number, to: number) =>
   (from !== 0 && to !== 0) || 'The first shadow stays on top';
@@ -47,7 +52,7 @@ export default function Shadows() {
       />
     </ValueRow.Custom>
   );
-  const knobs = useKnobs({ said, keepsFirst, paint, blending, fewer });
+  const knobs = useKnobs({ said, keepsFirst, paint, blending, fewer, noGlow, moves });
   const [chosen, setChosen] = useKnob<number | null>('chosen');
   const [value, setValue] = useState<readonly ListedShadow[]>(shadows);
   return (
@@ -66,7 +71,7 @@ export default function Shadows() {
 export const stage: StageOf = {
   start: { em: 16, chosen: 0 },
   first: ['chosen', 'em', 'row', 'rowsAfter', 'colour', 'mayMove', 'fresh', 'eye', 'disabled'],
-  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] } },
+  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, opacityMost: { min: 100, max: 400, step: 50, unit: '%' }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] }, kinds: { named: ['noGlow'] }, keyed: { named: ['moves'] } },
   inCode: { value: 'The shadows, the top one first: the part changes them.' },
   width: 300,
 };

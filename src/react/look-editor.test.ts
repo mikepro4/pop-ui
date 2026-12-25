@@ -51,6 +51,7 @@ const pick = (at: Element, word: string): void => {
 const toState = (t: Tree, word: string): void => pick(t.q('.pu-lookeditor__states'), word);
 const plate = (t: Tree): HTMLElement => t.q('.pu-lookeditor__sample .pu-plate');
 const drawn = (t: Tree, name: string): string => plate(t).style.getPropertyValue(name);
+const announced = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const across = Array.from({ length: 6 }, (_, i): [number, number] => [100 + i * 8, 10]);
 async function enter(input: HTMLInputElement, text: string): Promise<void> {
   await act(async () => input.focus());
@@ -206,6 +207,50 @@ test('the picture can be the application’s: of the state chosen, drawn again a
   assert.ok(plate(shown({ rest: REST }, { picture: () => undefined }).t));
 });
 
+test('Reset on every row that says it: the two of a centre and of the room at once, a choice’s first, a switch’s; one commit each, and off where it is there', () => {
+  const twice = (at: Element, name: string): void => act(() => void row(at, name).querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  const reset = (at: Element, name: string): HTMLElement => {
+    act(() => void row(at, name).querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }) as never));
+    return Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((one) => one.textContent!.startsWith('Reset'))!;
+  };
+  const stops = [[0, '#000000'], [1, '#ffffff']] as const;
+  const conic = { kind: 'conic', angle: 30, x: 0.2, y: 0.7, stops } as const;
+  const start: Look = { ...REST, shape: { corners: 0.6, smooth: false, padX: 1, padY: 0.5 }, fills: [{ paint: conic, opacity: 1 }], border: { width: 0.1, paint: conic, opacity: 1, style: 'solid' }, words: { ...REST.words, caps: true } };
+  const { t, probe } = shown({ rest: start });
+  const rest = (): Look => probe.value().rest;
+  click(reset(group(t, 'fill'), 'Centre'));
+  assert.deepEqual([rest().fills[0]!.paint, probe.commits.length, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [{ ...conic, x: 0.5, y: 0.5 }, 1, 'Fill, centre reset', 'reset']);
+  assert.ok(reset(group(t, 'fill'), 'Centre').matches('[aria-disabled="true"], :disabled'), 'there already');
+  assert.equal(announced(), 'Centre reset');
+  twice(group(t, 'fill'), 'Centre');
+  assert.equal(probe.commits.length, 1);
+  twice(group(t, 'fill'), 'Shape');
+  assert.deepEqual(rest().fills[0]!.paint, { kind: 'linear', angle: 30, stops });
+  twice(group(t, 'border'), 'Centre');
+  assert.deepEqual(rest().border!.paint, { ...conic, x: 0.5, y: 0.5 });
+  twice(group(t, 'border'), 'Paint');
+  assert.deepEqual(rest().border!.paint, { kind: 'solid', colour: '#000000' });
+  twice(group(t, 'words'), 'Room');
+  assert.equal(announced(), 'Room reset');
+  twice(group(t, 'corners'), 'Smooth');
+  twice(group(t, 'words'), 'Capitals');
+  assert.deepEqual([rest().shape, rest().words.caps], [{ corners: 0.6, smooth: true, padX: 1.1, padY: 0.6 }, false]);
+  assert.deepEqual([probe.commits.length, probe.inputs.length], [7, 0]);
+  cleanup();
+  // In a state it is that state's own; the shape is the first the application has; and nothing that is held is lost.
+  const mine = shown({ rest: start }, { state: 'hover', fillKinds: ['solid', 'radial', 'conic'] });
+  twice(group(mine.t, 'fill'), 'Shape');
+  assert.deepEqual([mine.probe.value().rest, mine.probe.value().hover!.fills![0]!.paint], [start, { kind: 'radial', x: 0.2, y: 0.7, stops }]);
+  cleanup();
+  const held = shown({ rest: start }, { row: (name) => (name === 'border.stops' || name === 'words.room' ? { disabled: 'Set by the theme' } : name === 'words.caps' ? { mixed: true } : undefined) });
+  twice(group(held.t, 'border'), 'Paint');
+  twice(group(held.t, 'words'), 'Room');
+  assert.equal(held.probe.commits.length, 0);
+  twice(group(held.t, 'words'), 'Capitals');
+  twice(group(held.t, 'words'), 'Capitals');
+  assert.equal(held.probe.commits.length, 2, 'mixed, it is told where it is that already');
+});
+
 test('what is said of a row, by its name and the state; rows of one’s own between the groups; and which row a gesture is in', async () => {
   const says: Partial<Record<LookRow, LookRowSays>> = { 'corners.radius': { after: h('i', null, 'after'), mixed: true }, 'fill.colour': { disabled: 'Set by the theme' }, 'words.size': { below: h('p', null, 'below') } };
   const heard: string[] = [];
@@ -227,6 +272,59 @@ test('what is said of a row, by its name and the state; rows of one’s own betw
   assert.equal(probe.commits.length, 1);
   toState(t, 'Pressed');
   assert.equal(row(group(t, 'fill'), 'Colour').hasAttribute('data-disabled'), false);
+});
+
+test('the sentence of a row, by its name; of a group’s first choice on the group’s, and of a gradient’s colours under them', () => {
+  const gradient = { ...REST, fills: [{ paint: { kind: 'linear', angle: 90, stops: [[0, '#000000'], [1, '#ffffff']] }, opacity: 1 }] } as Look;
+  const { t } = shown({ rest: gradient }, { row: (name) => ({ about: `Of ${name}` }), shadows: { row: (name) => ({ about: `Of ${name}` }) } });
+  const about = (at: Element, name: string): string => row(at, name).querySelector('.pu-value-row__about')!.textContent!;
+  const fill = group(t, 'fill');
+  assert.deepEqual([about(fill, 'Shape'), about(fill, 'Angle'), about(fill, 'Opacity')], ['Of fill.gradient', 'Of fill.angle', 'Of fill.opacity']);
+  assert.deepEqual([about(group(t, 'words'), 'Colour'), about(group(t, 'words'), 'Capitals'), about(group(t, 'words'), 'Room')], ['Of words.colour', 'Of words.caps', 'Of words.room']);
+  assert.equal(about(group(t, 'shadows'), 'Blur'), 'Of blur');
+  assert.equal(fill.querySelector('.pu-lookeditor__about')!.textContent, 'Of fill.kind');
+  assert.equal(dom.document.getElementById(fill.getAttribute('aria-describedby')!)!.textContent, 'Of fill.kind');
+  assert.equal(fill.querySelector('.pu-lookrow__about')!.textContent, 'Of fill.stops');
+  assert.equal(dom.document.getElementById(fill.querySelector('.pu-stops')!.getAttribute('aria-describedby')!)!.textContent, 'Of fill.stops');
+  cleanup();
+  const mixed = shown({ rest: gradient }, { row: (name) => (name === 'fill.stops' ? { about: 'Of all.', mixed: true } : undefined) }).t;
+  assert.equal(mixed.q('.pu-stops').getAttribute('aria-description'), 'Mixed. Of all.');
+  cleanup();
+  const without = shown({ rest: gradient }).t;
+  assert.deepEqual([group(without, 'fill').getAttribute('aria-describedby'), without.host.querySelector('[class*="__about"]')], [null, null]);
+});
+
+test('a shadow of a look may be more than whole where the application says so; the look’s own fill may not', async () => {
+  const { t, probe } = shown({ rest: REST }, { shadows: { opacityMost: 200 } });
+  await enter(group(t, 'shadows').querySelector<HTMLInputElement>('.pu-listitem__control input')!, '160');
+  assert.equal(probe.value().rest.shadows[0]!.opacity, 1.6);
+  assert.equal(row(group(t, 'fill'), 'Opacity').querySelector('input')!.getAttribute('aria-valuemax'), '100');
+});
+
+test('the fills the application has: the others are not offered, one that is there is shown and kept, and a gradient begins as one of its own', () => {
+  const words = (t: Tree, i = 0): string[] => Array.from(group(t, 'fill').querySelectorAll('[role="radiogroup"]')[i]?.querySelectorAll('[role="radio"]') ?? [], (one) => one.textContent!);
+  const plain = shown({ rest: REST }, { fillKinds: ['none', 'solid'] });
+  assert.deepEqual(words(plain.t), ['None', 'Colour']);
+  pick(group(plain.t, 'border'), 'Line');
+  assert.ok(Array.from(group(plain.t, 'border').querySelectorAll('[role="radio"]')).some((one) => one.textContent === 'Gradient'), 'of the fill alone');
+  cleanup();
+  const radial = shown({ rest: REST }, { fillKinds: ['solid', 'radial'] });
+  pick(group(radial.t, 'fill'), 'Gradient');
+  assert.equal(radial.probe.value().rest.fills[0]!.paint.kind, 'radial');
+  assert.deepEqual([words(radial.t), words(radial.t, 1)], [['Colour', 'Gradient'], []], 'one shape is no choice');
+  cleanup();
+  const conic = { kind: 'conic', angle: 30, x: 0.5, y: 0.5, stops: [[0, '#000000'], [1, '#ffffff']] } as const;
+  const { t, probe } = shown({ rest: { ...REST, fills: [{ paint: conic, opacity: 1 }] } }, { fillKinds: ['none', 'solid', 'linear'] });
+  assert.deepEqual([words(t), words(t, 1)], [['None', 'Colour', 'Gradient'], ['Linear', 'Conic']]);
+  assert.equal(probe.commits.length, 0);
+  pick(group(t, 'fill'), 'Linear');
+  assert.deepEqual([probe.value().rest.fills[0]!.paint, words(t, 1)], [{ kind: 'linear', angle: 30, stops: conic.stops }, []]);
+  cleanup();
+  const none = shown({ rest: { ...REST, fills: [] } }, { fillKinds: ['solid'] });
+  assert.deepEqual(words(none.t), ['None', 'Colour']);
+  pick(group(none.t, 'fill'), 'Colour');
+  assert.deepEqual([words(none.t), none.probe.value().rest.fills.length], [[], 1]);
+  assert.ok(row(group(none.t, 'fill'), 'Colour'));
 });
 
 test('one’s own colour control has every colour’s row, by its name, the shadows’ too; and the list of the shadows is given what is its', async () => {
@@ -270,6 +368,22 @@ test('a value that is not to be changed is not lost by another row’s choice: w
   locks.add('fill.angle');
   const turned = shown({ rest: { ...REST, fills: [{ paint: { kind: 'linear', angle: 90, stops }, opacity: 1 }] } }, { row });
   assert.deepEqual(isOff(turned.t, 'fill', 'None', 'Radial', 'Conic'), [true, true, false], 'a radial gradient has no angle');
+});
+
+test('a value that is not to be changed is not given back with its group either where its choice is not drawn', () => {
+  const linear = { kind: 'linear', angle: 90, stops: [[0, '#000000'], [1, '#ffffff']] } as const;
+  const line = { width: 0.1, paint: { kind: 'solid', colour: '#ffffff' }, opacity: 1, style: 'dashed' } as const;
+  const hover = { fills: [{ paint: linear, opacity: 1 }], border: line };
+  const cases: [LookRow, LookEditorProps['fillKinds'], string][] = [['fill.gradient', ['none', 'solid', 'linear'], 'fill'], ['fill.kind', ['linear'], 'fill'], ['fill.gradient', ['linear'], 'fill'], ['border.paint', undefined, 'border']];
+  for (const [held, fillKinds, name] of cases) {
+    const { t, probe } = shown({ rest: REST, hover }, { state: 'hover', ...(fillKinds ? { fillKinds } : {}), row: (one) => (one === held ? { disabled: 'Set by the theme' } : undefined) });
+    const back = (of: string): HTMLElement => group(t, of).querySelector('.pu-lookeditor__head button')!;
+    click(back(name));
+    assert.deepEqual([probe.commits.length, probe.value().hover, back(name).getAttribute('aria-disabled')], [0, hover, 'true'], held);
+    click(back(name === 'fill' ? 'border' : 'fill'));
+    assert.equal(probe.commits.length, 1, 'the other group is');
+    cleanup();
+  }
 });
 
 test('with a shadow’s row that is not to be changed the shadows are not given back to rest', () => {

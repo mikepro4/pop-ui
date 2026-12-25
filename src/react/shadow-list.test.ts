@@ -3,7 +3,7 @@
 // going with their shadow.
 import { dom } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
-import { cleanup, press as click } from './render.test-helper.ts';
+import { cleanup, mount, press as click } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
@@ -11,7 +11,7 @@ import { typeInto } from './consumers.test-helper.ts';
 import { drag, escape, mountPart, press, type Tree } from './numbers.test-helper.ts';
 import type { LookRowSays } from './look-rows.ts';
 import { ShadowList, type ShadowListProps, type ShadowRow } from './shadow-list.ts';
-import type { LookShadow } from '../looks/look.ts';
+import { LOOK_RANGES, type LookShadow } from '../looks/look.ts';
 
 useTestClock();
 afterEach(() => {
@@ -26,6 +26,7 @@ const EDGE: LookShadow = { kind: 'inner', x: 0, y: 0.05, blur: 0, spread: 0, col
 const three: List = [NEAR, FAR, EDGE];
 const shown = (start: List = three, props: Partial<ShadowListProps> = {}, consumer: 'E' | 'C' = 'E') => mountPart<List, ShadowListProps>(ShadowList, consumer, start, { em: 20, ...props });
 
+const announced = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const items = (t: Tree): HTMLElement[] => Array.from(t.host.querySelectorAll<HTMLElement>('.pu-listitem__row'));
 const names = (t: Tree): (string | null)[] => items(t).map((one) => one.querySelector('.pu-listitem__name')!.textContent);
 const chosen = (t: Tree): number => items(t).findIndex((one) => one.hasAttribute('data-chosen'));
@@ -89,6 +90,123 @@ test('its kind, its offset and its colour’s strength: each one commit; a glow 
   assert.equal(probe.commits.length, 3);
   assert.ok(row(t, 'Offset').hasAttribute('data-disabled'));
   assert.deepEqual(names(t), ['Glow', 'Outer', 'Inner']);
+});
+
+test('Reset on the offset’s row: both numbers back to those of a new shadow, by its menu and by a double-click, one commit each', () => {
+  const { t, probe } = shown([{ ...FAR, x: 0.4 }]);
+  const reset = (): HTMLElement => {
+    const name = row(t, 'Offset').querySelector('.pu-value-row__name')!;
+    act(() => void name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }) as never));
+    return Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((one) => one.textContent!.startsWith('Reset'))!;
+  };
+  click(reset());
+  assert.deepEqual([probe.value(), probe.commits.length, probe.inputs.length], [[{ ...FAR, x: 0, y: 0.25 }], 1, 0]);
+  assert.equal(announced(), 'Offset reset');
+  assert.deepEqual([probe.commits[0]!.from, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [[{ ...FAR, x: 0.4 }], 'Offset reset', 'reset']);
+  assert.ok(reset().matches('[aria-disabled="true"], :disabled'), 'there already');
+  cleanup();
+  // `fresh` says where to, exactly: what 0.333 em is in whole hundredths of a pixel is another number.
+  const mine = shown([FAR], { em: 15, fresh: { ...NEAR, x: 0.333, y: -0.1 } });
+  act(() => void row(mine.t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual([mine.probe.value(), mine.probe.commits.length], [[{ ...FAR, x: 0.333, y: -0.1 }], 1]);
+  cleanup();
+  const glow = shown([{ ...FAR, kind: 'glow' }]);
+  act(() => void row(glow.t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.equal(glow.probe.commits.length, 0, 'a glow has none');
+});
+
+test('a strength goes to 100 %, and above it where the application lets it', async () => {
+  const strength = (t: Tree): HTMLInputElement => items(t)[0]!.querySelector('input')!;
+  const plain = shown();
+  assert.equal(strength(plain.t).getAttribute('aria-valuemax'), '100');
+  await enter(strength(plain.t), '180');
+  assert.equal(plain.probe.value()[0]!.opacity, 1);
+  cleanup();
+  const { t, probe } = shown([{ ...NEAR, kind: 'glow', opacity: 1.5 }, FAR], { opacityMost: 200 });
+  assert.deepEqual([strength(t).value, strength(t).getAttribute('aria-valuemax')], ['150', '200']);
+  await enter(strength(t), '180');
+  assert.equal(probe.value()[0]!.opacity, 1.8);
+  await enter(strength(t), '300');
+  assert.deepEqual([probe.value()[0]!.opacity, probe.commits.length], [2, 2]);
+});
+
+test('the kinds the application has: the others are not offered, a shadow that is of one keeps and shows it, and Add puts in one of its own', async () => {
+  const kinds = (t: Tree): string[] => Array.from(row(t, 'Kind')?.querySelectorAll('[role="radio"]') ?? [], (one) => one.textContent!);
+  const pickKind = (t: Tree, word: string): void => click(Array.from(row(t, 'Kind').querySelectorAll<HTMLElement>('[role="radio"]')).find((one) => one.textContent === word)!);
+  const GLOW: LookShadow = { ...FAR, kind: 'glow' };
+  const { t, probe } = shown([GLOW, EDGE], { kinds: ['inner'] });
+  assert.deepEqual([names(t), kinds(t)], [['Glow', 'Inner'], ['Inner', 'Glow']]);
+  assert.equal(row(t, 'Kind').querySelector('[aria-checked="true"]')!.textContent, 'Glow');
+  await enter(field(t, 'Blur'), '10');
+  assert.deepEqual(probe.value()[0], { ...GLOW, blur: 0.5 }, 'nothing but what was set');
+  // The last of another kind given one's own: there is nothing more to choose, and the keyboard goes on.
+  await act(async () => row(t, 'Kind').querySelector<HTMLElement>('[aria-checked="true"]')!.focus());
+  await act(async () => Array.from(row(t, 'Kind').querySelectorAll<HTMLElement>('[role="radio"]'))[0]!.focus());
+  pickKind(t, 'Inner');
+  assert.deepEqual([probe.value()[0]!.kind, row(t, 'Kind')], ['inner', undefined]);
+  assert.equal(dom.document.activeElement, field(t, 'Offset') as never);
+  click(button('Add a shadow'));
+  assert.equal(probe.value()[0]!.kind, 'inner');
+  cleanup();
+  const two = shown([NEAR], { kinds: ['drop', 'inner'] });
+  assert.deepEqual(kinds(two.t), ['Outer', 'Inner']);
+  pickKind(two.t, 'Inner');
+  assert.deepEqual([two.probe.value()[0]!.kind, kinds(two.t)], ['inner', ['Outer', 'Inner']]);
+});
+
+test('a shadow with a value that moves in time has a key’s mark on its line, open or not, and says so', async () => {
+  const { t } = shown([NEAR, FAR, EDGE], { keyed: (_, i) => (['here', 'some', 'none'] as const)[i]! });
+  const marks = (): (string | null)[] => items(t).map((one) => one.querySelector('.pu-listitem__keyed')?.getAttribute('data-state') ?? null);
+  const says = (i: number): string => dom.document.getElementById(items(t)[i]!.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+  assert.deepEqual([marks(), says(0), says(1), says(2)], [['here', 'some', null], 'chosen, keyed', 'Keyframes at other moments', '']);
+  click(items(t)[2]!.querySelector('.pu-listitem__name')!);
+  assert.deepEqual([marks(), says(0)], [['here', 'some', null], 'keyed']);
+  cleanup();
+  assert.equal(shown().t.host.querySelector('.pu-listitem__keyed'), null);
+});
+
+test('what `fresh` has outside its bounds is held to them, by Reset and by Add, and nothing of it is rounded', () => {
+  const wild = { ...NEAR, x: 20, y: -20, blur: 99, spread: -99, opacity: 3, mine: 'kept' };
+  const { t, probe } = shown([FAR], { fresh: wild });
+  act(() => void row(t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual(probe.value(), [{ ...FAR, x: 8, y: -8 }]);
+  click(button('Add a shadow'));
+  const { blur, spread } = LOOK_RANGES;
+  assert.deepEqual(probe.value()[0], { ...wild, x: 8, y: -8, blur: blur[1], spread: spread[0], opacity: 1 });
+  cleanup();
+  // Of a shadow with less than a look's, what it has not is not put in; and what is no number is a new shadow's.
+  const less = shown([], { fresh: { y: 0.123456789, blur: NaN } as never });
+  click(button('Add a shadow'));
+  assert.deepEqual(less.probe.value(), [{ y: 0.123456789, blur: 0.75 }]);
+});
+
+test('the most a strength may be is never under 100, and 100 where what is given is no finite number', () => {
+  for (const [given, most] of [[undefined, '100'], [50, '100'], [NaN, '100'], [Infinity, '100'], [-Infinity, '100'], [200, '200']] as const) {
+    const { t } = shown([FAR], given === undefined ? {} : { opacityMost: given });
+    assert.equal(t.q('.pu-listitem__control input').getAttribute('aria-valuemax'), most, String(given));
+    cleanup();
+  }
+});
+
+test('a reset the application refuses is not said', () => {
+  let asked = 0;
+  const { host } = mount(h(ShadowList, { value: [FAR], onCommit: () => ((asked += 1), false as unknown as void) }));
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  const name = Array.from(host.querySelectorAll('.pu-value-row__name')).find((one) => one.textContent === 'Offset')!;
+  act(() => void name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual([asked, announced()], [1, '']);
+});
+
+test('Reset on the choice of a kind: the kind of a new shadow, where it is offered', () => {
+  const twice = (t: Tree): void => act(() => void row(t, 'Kind').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  const { t, probe } = shown([{ ...FAR, kind: 'glow' }]);
+  twice(t);
+  twice(t);
+  assert.deepEqual([probe.value(), probe.commits.map(({ label }) => label)], [[{ ...FAR, kind: 'drop' }], ['Kind reset']]);
+  cleanup();
+  const mine = shown([{ ...FAR, kind: 'glow' }], { kinds: ['inner', 'glow'] });
+  twice(mine.t);
+  assert.equal(mine.probe.value()[0]!.kind, 'inner');
 });
 
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
@@ -229,6 +347,22 @@ test('what is said of a row: after its value, under it, mixed, not to be changed
   await drag(spread, Array.from({ length: 6 }, (_, i): [number, number] => [100 + i * 8, 10]));
   assert.equal(probe.commits.length, 2);
   assert.deepEqual(heard.map((one) => one.replace(/ \w+$/, '')), ['spread 0', 'blur 0'], 'once a gesture');
+});
+
+test('the sentence of a row: on its name as any row’s, in its control’s description, and on the strength’s own field', async () => {
+  const about: Record<ShadowRow, string> = { kind: 'Where it falls', offset: 'How far it falls', blur: 'How soft it is', spread: 'How much larger', colour: 'Of its light', opacity: 'How strong' };
+  const { t } = shown(three, { row: (name) => ({ about: about[name] }) });
+  for (const [name, says] of [['Kind', about.kind], ['Offset', about.offset], ['Blur', about.blur], ['Spread', about.spread], ['Colour', about.colour]] as const) assert.equal(row(t, name).querySelector('.pu-value-row__about')!.textContent, says);
+  const heard = (el: Element): string => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => dom.document.getElementById(id)?.textContent ?? '').join(' ');
+  assert.match(heard(field(t, 'Blur')), /How soft it is\./);
+  const strength = items(t)[1]!.querySelector('input')!;
+  assert.match(heard(strength), /How strong/);
+  await act(async () => strength.focus());
+  strength.matches = ((what: string) => what === ':focus-visible' || dom.Element.prototype.matches.call(strength, what)) as typeof strength.matches;
+  await act(async () => void strength.dispatchEvent(new dom.FocusEvent('focusin', { bubbles: true }) as never));
+  assert.match(dom.document.querySelector('[role="tooltip"]')!.textContent!, /How strong/);
+  cleanup();
+  assert.equal(shown(three).t.host.querySelector('.pu-value-row__about'), null);
 });
 
 test('the application’s own colour control stands in the row: many inputs and one commit; undefined leaves the picker’s field', async () => {
