@@ -47,8 +47,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
   /** Whether the shadow at one place may go to another: true, or why not in words. Then it stays, and the words are shown
    *  where it would have gone and said. */
   mayMove?(from: number, to: number): true | string;
-  /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. \`opacity\` has
-   *  nothing under it: it stands on the shadow's own line, and what is after it stands before the eye. */
+  /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
+   *  \`opacity\` stands on the shadow's own line: it has nothing under it, what is after it stands before the eye, and its
+   *  sentence shows on a rest on its field, and under a finger is only heard. */
   row?(row: ShadowRow, shadow: S, index: number): LookRowSays | undefined;
   /** Rows of your own, after the chosen shadow's. */
   rowsAfter?(shadow: S, index: number): ReactNode;
@@ -70,6 +71,8 @@ export type ListedShadow = {
 export type ShadowRow = 'kind' | 'offset' | 'blur' | 'spread' | 'colour' | 'opacity';
 
 export type LookRowSays = {
+  /** Its sentence, as any row's: on a rest on the name at a desk, under the name under a finger, and in the control's description. */
+  about?: string;
   /** After the value, at the end of its line: a small button, a mark. */
   after?: ReactNode;
   /** Under the row, as wide as it: rows of your own. */
@@ -104,6 +107,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'A shadow may hold less than a look’s, and more. A row whose value it has not is not drawn, and that value is never written; what the list does not know is kept. Give `fresh`, what Add puts in, and `eye: false` where yours cannot be hidden.',
     '`mayMove(from, to)` refuses a move in words, for a carry and for ⌥ ↑ ↓ alike: there is no line where it may not go, the words stand there, and nothing is committed.',
     '`row` says of a row what stands after its value and under it, that it is `mixed` (what is set is then told also where it is the value given: `onRow` tells which row that was), or `disabled`, with its reason. A shadow with a value that is not to be changed is not taken away either: the reason is shown on it and said.',
+    '`about`, in what `row` says, is a row’s sentence, shown as any ValueRow shows its own: on a rest on the name at a desk, under the name under a finger, and in the control’s description. A strength has no name of its own to rest on: its sentence shows on its field, and under a finger is heard and not seen.',
     '`rowsAfter` puts your own rows after the chosen shadow’s, and `colour` your own control in the colour’s row: it is given the colour, and tells inputs and one commit.',
   ],
   states: [

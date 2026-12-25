@@ -10,7 +10,7 @@
 //
 // An application puts its own in: what it says of a row (look-rows.ts), rows after a group, the control of a colour, and
 // the picture.
-import { createElement as h, Fragment, useRef, useState, type CSSProperties, type JSX, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useId, useRef, useState, type CSSProperties, type JSX, type ReactNode, type Ref } from 'react';
 import { parseColour, toHex } from '../colour/colour.ts';
 import type { ColourStop } from '../colour/stops.ts';
 import { lookIn, withChange, type LookChange, type LookState, type LookStates } from '../looks/look-states.ts';
@@ -23,7 +23,7 @@ import { focusables } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Label } from './label.ts';
-import { colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -31,6 +31,7 @@ import { Segmented } from './segmented.ts';
 import { lengths, lockOf, ShadowList, type ShadowListProps } from './shadow-list.ts';
 import { Stops } from './stops.ts';
 import { Switch } from './toggle.ts';
+import { Tooltip } from './tooltip.ts';
 import type { ValueEvents, ValueSpec } from './types.ts';
 import type { Controlled } from './value.ts';
 import { ValueRow } from './value-row.ts';
@@ -64,7 +65,8 @@ export type LookEditorProps = Controlled<LookStates> &
     /** Your own picture of the look, drawn again as a gesture goes on, in the middle of the whole frame; nothing in it is
      *  pressed. Where it answers nothing, the words on the look. */
     picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
-    /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. */
+    /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
+     *  The sentence of a group's first choice (`fill.kind`) is on the group's name, that of a gradient's colours under them. */
     row?(row: LookRow, state: LookState): LookRowSays | undefined;
     /** Rows of your own between the groups: after the one named. */
     rowsAfter?(group: LookGroup, state: LookState): ReactNode;
@@ -193,24 +195,29 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
 
   /** The groups with a row that is not to be changed, and why: nor is the group then given back as a whole. */
   const locked: Partial<Record<LookGroup, boolean | string>> = {};
+  /** The sentence of a group's first choice, which the group's name says. */
+  const abouts: Partial<Record<LookGroup, string>> = {};
+  const aboutId = useId();
   type Said = { says: LookRowSays | undefined; mixed: boolean; disabled: boolean | string };
-  /** One row, with what is said of it. */
-  const row = (name: LookRow, draw: (said: Said) => JSX.Element): JSX.Element => {
+  /** One row, with what is said of it. `nameless`: it shows no name, and its sentence is written under it. */
+  const row = (name: LookRow, draw: (said: Said) => JSX.Element, nameless = false): JSX.Element => {
     const says = props.row?.(name, state);
     if (says?.disabled) locked[groupOf(name)] ??= says.disabled;
-    return withSlots(props.row !== undefined, says, name, draw({ says, mixed: says?.mixed === true, disabled: disabled || says?.disabled || false }));
+    return withSlots(props.row !== undefined, says, name, draw({ says, mixed: says?.mixed === true, disabled: disabled || says?.disabled || false }), nameless ? says?.about : undefined);
   };
 
   const group = (name: LookGroup, ...rows: ReactNode[]): JSX.Element => {
     const has = own !== null && own[FIELD[name]] !== undefined;
     const says = own === null ? null : has ? words.itsOwn : words.asAtRest;
+    const about = abouts[name];
+    const called = h('span', { className: 'pu-lookeditor__name' }, words.groups[name]);
     return h(
       'div',
-      { key: name, className: 'pu-lookeditor__group', role: 'group', 'aria-label': [words.groups[name], ...(says === null ? [] : [says])].join(', '), 'data-group': name, 'data-follows': own !== null && !has ? '' : undefined },
+      { key: name, className: 'pu-lookeditor__group', role: 'group', 'aria-label': [words.groups[name], ...(says === null ? [] : [says])].join(', '), 'aria-describedby': about ? `${aboutId}-${name}` : undefined, 'data-group': name, 'data-follows': own !== null && !has ? '' : undefined },
       h(
         'div',
         { className: 'pu-lookeditor__head' },
-        h('span', { className: 'pu-lookeditor__name' }, words.groups[name]),
+        about ? h(Tooltip, { label: words.groups[name], more: about, kind: 'label', side: 'start', fallback: 'bottom', align: 'start', children: called }) : called,
         says === null ? null : h('span', { className: 'pu-lookeditor__says' }, says),
         has && state !== 'rest'
           ? h(IconButton, {
@@ -224,6 +231,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
             })
           : null,
       ),
+      about ? h('p', { key: 'about', id: `${aboutId}-${name}`, className: 'pu-lookeditor__about' }, about) : null,
       ...rows,
     );
   };
@@ -237,26 +245,28 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
     });
   const choice = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>): JSX.Element =>
     row(at, ({ says, mixed, disabled }) =>
-      h(ValueRow.Custom, { key: name, label: name, disabled, children: h(Segmented<V>, { label: name, options: kinds(options, field, make), value: now, mixed, ...heard(at, says, events(groupOf(at), field, make)) }) }),
+      h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, children: h(Segmented<V>, { label: name, options: kinds(options, field, make), value: now, mixed, ...heard(at, says, events(groupOf(at), field, make)) }) }),
     );
   /** The first choice of a group, which the group's own name says: across its whole width. */
   const first = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) =>
-      h(
+    row(at, ({ says, mixed, disabled }) => {
+      if (says?.about) abouts[groupOf(at)] = says.about;
+      return h(
         'div',
         { key: 'first', className: 'pu-lookeditor__first' },
         h(Segmented<V>, { label: name, fill: true, options: kinds(options, field, make), value: now, mixed, disabled, ...heard(at, says, events(groupOf(at), field, make)) }),
-      ),
-    );
+      );
+    });
   const number = (at: LookRow, name: string, spec: Omit<ValueSpec, 'label'>, told: Required<ValueEvents<number>>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) => h(ValueRow, { key: name, label: name, mixed, disabled, ...spec, ...heard(at, says, told) }));
+    row(at, ({ says, mixed, disabled }) => h(ValueRow, { key: name, label: name, ...aboutOf(says?.about), mixed, disabled, ...spec, ...heard(at, says, told) }));
   const colour = (at: LookRow, of: LookColour, told: Required<ValueEvents<string>>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) => colourRow<LookRow>(props.colour, { row: at, label: words.colour, value: of, alpha: true, mixed, disabled, ...heard(at, says, told) }));
+    row(at, ({ says, mixed, disabled }) => colourRow<LookRow>(props.colour, { row: at, label: words.colour, value: of, alpha: true, mixed, disabled, ...heard(at, says, told) }, says?.about));
   const pair = (at: LookRow, name: string, spec: (way: 0 | 1) => Omit<ValueSpec, 'label' | 'value'>, now: readonly [number, number], told: Required<ValueEvents<readonly [number, number]>>): JSX.Element =>
     row(at, ({ says, mixed, disabled }) =>
       h(ValueRow.Custom, {
         key: name,
         label: name,
+        ...aboutOf(says?.about),
         disabled,
         children: h(Pair, {
           label: name,
@@ -268,7 +278,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       }),
     );
   const turn = (at: LookRow, name: string, now: boolean, told: Required<ValueEvents<boolean>>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) => h(ValueRow.Custom, { key: name, label: name, disabled, children: h(Switch, { label: name, showLabel: false, value: now, mixed, onCommit: heard(at, says, told).onCommit }) }));
+    row(at, ({ says, mixed, disabled }) => h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, children: h(Switch, { label: name, showLabel: false, value: now, mixed, onCommit: heard(at, says, told).onCommit }) }));
 
   /** One paint: a colour, or a gradient with its shape, its angle, its middle and its colours. */
   const paintRows = <K extends 'fills' | 'border'>(name: 'fill' | 'border', field: K, paint: LookPaint, made: (look: Look, change: (was: LookPaint) => LookPaint) => Exclude<LookChange[K], undefined>): ReactNode[] => {
@@ -298,6 +308,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
           disabled,
           ...heard(`${name}.stops`, says, told<readonly ColourStop[]>((was, stops) => (was.kind === 'solid' ? was : { ...was, stops: stops.map(([at, colour]) => [at, colour]) }))),
         }),
+        true,
       ),
     ];
   };

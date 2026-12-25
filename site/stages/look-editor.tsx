@@ -34,6 +34,7 @@ const paints = [
 const said = (row: LookRow) => {
   if (row === 'fill.opacity') return { after: <IconButton icon={ResetIcon} label="As in the theme" /> };
   if (row === 'corners.radius') return { mixed: true };
+  if (row === 'fill.kind') return { about: 'What the button is painted with.' };
   return row === 'words.weight' ? { disabled: 'The theme keeps this one' } : undefined;
 };
 

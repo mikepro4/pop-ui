@@ -25,6 +25,7 @@ const paints = [
 const said = (row: ShadowRow) => {
   if (row === 'blur') return { after: <IconButton icon={ChainIcon} label="Follow the words" /> };
   if (row === 'spread') return { mixed: true };
+  if (row === 'offset') return { about: 'How far it falls from the words.' };
   return row === 'kind' ? { disabled: 'The theme keeps this one' } : undefined;
 };
 

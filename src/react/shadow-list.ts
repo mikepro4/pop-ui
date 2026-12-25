@@ -16,14 +16,15 @@ import { sameData } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
-import { colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
+import { Tooltip } from './tooltip.ts';
 import type { Commit, ValueEvents } from './types.ts';
-import { Value, type Controlled } from './value.ts';
+import { drawValue, useValueControl, useValueMenu, type Controlled, type ValueProps } from './value.ts';
 import { ValueRow } from './value-row.ts';
 import { eventsOf } from './whole-parts.ts';
 import { useWhole } from './whole-value.ts';
@@ -55,8 +56,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     /** Whether the shadow at one place may go to another: true, or why not in words. Then it stays, and the words are shown
      *  where it would have gone and said. */
     mayMove?(from: number, to: number): true | string;
-    /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. `opacity` has
-     *  nothing under it: it stands on the shadow's own line, and what is after it stands before the eye. */
+    /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
+     *  `opacity` stands on the shadow's own line: it has nothing under it, what is after it stands before the eye, and its
+     *  sentence shows on a rest on its field, and under a finger is only heard. */
     row?(row: ShadowRow, shadow: S, index: number): LookRowSays | undefined;
     /** Rows of your own, after the chosen shadow's. */
     rowsAfter?(shadow: S, index: number): ReactNode;
@@ -300,7 +302,9 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
               ...(one.opacity === undefined
                 ? {}
                 : {
-                    children: h(Value, {
+                    children: h(Strength, {
+                      slots: props.row !== undefined,
+                      about: says?.about,
                       label: `${name}, ${words.opacity}`,
                       value: share(one.opacity),
                       min: 0,
@@ -344,6 +348,19 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
   );
 }
 
+/** A shadow's strength, on its own line: a Value, with its sentence, for which there is no name to rest on. `slots`: as a row's. */
+function Strength({ slots, about, ...props }: ValueProps & { slots: boolean; about: string | undefined }): JSX.Element {
+  const control = useValueControl(props);
+  const reason = useId();
+  const said = useId();
+  const menu = useValueMenu(props, control, undefined);
+  const drawn = drawValue(props, control, { onMenuKey: menu.onMenuKey, root: menu.root, ...(about ? { describedBy: said } : {}) }, { reason });
+  if (!slots) return h(Fragment, null, drawn, menu.menu);
+  // Why it is not to be changed has a tooltip of its own there.
+  const tip = about && typeof props.disabled !== 'string' ? { more: about } : { open: false };
+  return h(Fragment, null, h(Tooltip, { label: props.label, kind: 'label', ...tip, children: h('div', null, drawn, about ? h('span', { id: said, hidden: true }, about) : null) }), menu.menu);
+}
+
 const share = (opacity: number): number => Number((opacity * 100).toFixed(1));
 /** Drawn, or kept without being drawn: one that is drawn does not say so. */
 const turned = <S extends ListedShadow>({ off, ...shadow }: S): S => (off ? shadow : { ...shadow, off: true }) as S;
@@ -378,7 +395,7 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
     const value = shadow[which];
     if (value === undefined) return null;
     return row(name, (said, mixed, off) =>
-      h(ValueRow, { key: name, label, value: out(value), mixed, disabled: off || (name === 'offset' && shadow.kind === 'glow'), ...length(which), ...change<number>(name, said, (n) => ({ [which]: back(n) })) }),
+      h(ValueRow, { key: name, label, ...aboutOf(said?.about), value: out(value), mixed, disabled: off || (name === 'offset' && shadow.kind === 'glow'), ...length(which), ...change<number>(name, said, (n) => ({ [which]: back(n) })) }),
     );
   };
   const { kind, x, y, colour: painted } = shadow;
@@ -389,6 +406,7 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
           h(ValueRow.Custom, {
             key: 'kind',
             label: words.shadowKind,
+            ...aboutOf(said?.about),
             disabled: off,
             children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: KINDS.map((one) => ({ value: one, label: words.shadowKinds[one] })), value: kind, mixed, ...change<LookShadow['kind']>('kind', said, (to) => ({ kind: to })) }),
           }),
@@ -403,6 +421,7 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
             return h(ValueRow.Custom, {
               key: 'offset',
               label: words.offset,
+              ...aboutOf(said?.about),
               disabled: off || kind === 'glow',
               // Both numbers at once, as they are kept and not as they are shown; where they are already, there is nothing to put back.
               ...(mixed || !sameData(first, { x, y })
@@ -424,6 +443,6 @@ function rowsOf({ shadow, fresh, em, disabled, words, resetLabel, slots, says, c
     number('spread', 'spread', words.spread),
     painted === undefined
       ? null
-      : row('colour', (said, mixed, off) => colourRow(colour, { row: 'colour', label: words.colour, value: painted, alpha: false, mixed, disabled: off, ...change<string>('colour', said, (to) => ({ colour: to })) })),
+      : row('colour', (said, mixed, off) => colourRow(colour, { row: 'colour', label: words.colour, value: painted, alpha: false, mixed, disabled: off, ...change<string>('colour', said, (to) => ({ colour: to })) }, said?.about)),
   ];
 }

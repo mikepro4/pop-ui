@@ -52,7 +52,8 @@ export type LookEditorProps = Controlled<LookStates> & ValueEvents<LookStates> &
   /** Your own picture of the look, drawn again as a gesture goes on, in the middle of the whole frame; nothing in it is
    *  pressed. Where it answers nothing, the words on the look. */
   picture?(look: LabelLook, state: LookState, sample: string): ReactNode;
-  /** What you say of a row: what stands after its value or under it, that it is mixed, or not to be changed. */
+  /** What you say of a row: its sentence, what stands after its value or under it, that it is mixed, or not to be changed.
+   *  The sentence of a group's first choice (\`fill.kind\`) is on the group's name, that of a gradient's colours under them. */
   row?(row: LookRow, state: LookState): LookRowSays | undefined;
   /** Rows of your own between the groups: after the one named. */
   rowsAfter?(group: LookGroup, state: LookState): ReactNode;
@@ -163,6 +164,7 @@ export type LooksMessages = {
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
     '`row` says of a row, by its name (“fill.opacity”) and the state, that it is `mixed`, or `disabled` and why. A disabled value is not lost by another act: a choice that would take it away (no border, a pill) is off for the same reason, and its group is not given back to rest. It still follows rest. `onRow` tells which row was set: a mixed one may change nothing.',
+    '`about`, in what `row` says, is a row’s sentence, shown as any ValueRow shows its own. A group’s first choice shows no name: its sentence (“fill.kind”) is on the group’s name, under it for a finger, and describes the group. That of a gradient’s colours (“fill.stops”) is written under them.',
   ],
   states: [
     { state: 'rest', shows: 'The look at rest; its groups say nothing of what follows.' },
@@ -211,5 +213,5 @@ export type LooksMessages = {
     { do: 'Change in a state the one thing that tells it apart.', dont: 'Set every group of every state.' },
     { do: 'Write the commits into your own history, one step each.', dont: 'Keep the inputs: they are drawn, not kept.' },
   ],
-  size: 107283,
+  size: 110850,
 };

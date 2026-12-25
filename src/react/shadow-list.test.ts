@@ -253,6 +253,22 @@ test('what is said of a row: after its value, under it, mixed, not to be changed
   assert.deepEqual(heard.map((one) => one.replace(/ \w+$/, '')), ['spread 0', 'blur 0'], 'once a gesture');
 });
 
+test('the sentence of a row: on its name as any row’s, in its control’s description, and on the strength’s own field', async () => {
+  const about: Record<ShadowRow, string> = { kind: 'Where it falls', offset: 'How far it falls', blur: 'How soft it is', spread: 'How much larger', colour: 'Of its light', opacity: 'How strong' };
+  const { t } = shown(three, { row: (name) => ({ about: about[name] }) });
+  for (const [name, says] of [['Kind', about.kind], ['Offset', about.offset], ['Blur', about.blur], ['Spread', about.spread], ['Colour', about.colour]] as const) assert.equal(row(t, name).querySelector('.pu-value-row__about')!.textContent, says);
+  const heard = (el: Element): string => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => dom.document.getElementById(id)?.textContent ?? '').join(' ');
+  assert.match(heard(field(t, 'Blur')), /How soft it is\./);
+  const strength = items(t)[1]!.querySelector('input')!;
+  assert.match(heard(strength), /How strong/);
+  await act(async () => strength.focus());
+  strength.matches = ((what: string) => what === ':focus-visible' || dom.Element.prototype.matches.call(strength, what)) as typeof strength.matches;
+  await act(async () => void strength.dispatchEvent(new dom.FocusEvent('focusin', { bubbles: true }) as never));
+  assert.match(dom.document.querySelector('[role="tooltip"]')!.textContent!, /How strong/);
+  cleanup();
+  assert.equal(shown(three).t.host.querySelector('.pu-value-row__about'), null);
+});
+
 test('the application’s own colour control stands in the row: many inputs and one commit; undefined leaves the picker’s field', async () => {
   let given: Parameters<NonNullable<ShadowListProps['colour']>>[0] | undefined;
   const { t, probe } = shown(three, { colour: (row) => ((given = row), h('button', { type: 'button', className: 'swatches' }, row.value)) });

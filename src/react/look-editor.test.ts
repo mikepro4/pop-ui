@@ -229,6 +229,22 @@ test('what is said of a row, by its name and the state; rows of one’s own betw
   assert.equal(row(group(t, 'fill'), 'Colour').hasAttribute('data-disabled'), false);
 });
 
+test('the sentence of a row, by its name; of a group’s first choice on the group’s, and of a gradient’s colours under them', () => {
+  const gradient = { ...REST, fills: [{ paint: { kind: 'linear', angle: 90, stops: [[0, '#000000'], [1, '#ffffff']] }, opacity: 1 }] } as Look;
+  const { t } = shown({ rest: gradient }, { row: (name) => ({ about: `Of ${name}` }), shadows: { row: (name) => ({ about: `Of ${name}` }) } });
+  const about = (at: Element, name: string): string => row(at, name).querySelector('.pu-value-row__about')!.textContent!;
+  const fill = group(t, 'fill');
+  assert.deepEqual([about(fill, 'Shape'), about(fill, 'Angle'), about(fill, 'Opacity')], ['Of fill.gradient', 'Of fill.angle', 'Of fill.opacity']);
+  assert.deepEqual([about(group(t, 'words'), 'Colour'), about(group(t, 'words'), 'Capitals'), about(group(t, 'words'), 'Room')], ['Of words.colour', 'Of words.caps', 'Of words.room']);
+  assert.equal(about(group(t, 'shadows'), 'Blur'), 'Of blur');
+  assert.equal(fill.querySelector('.pu-lookeditor__about')!.textContent, 'Of fill.kind');
+  assert.equal(dom.document.getElementById(fill.getAttribute('aria-describedby')!)!.textContent, 'Of fill.kind');
+  assert.equal(fill.querySelector('.pu-lookrow__about')!.textContent, 'Of fill.stops');
+  cleanup();
+  const without = shown({ rest: gradient }).t;
+  assert.deepEqual([group(without, 'fill').getAttribute('aria-describedby'), without.host.querySelector('[class*="__about"]')], [null, null]);
+});
+
 test('one’s own colour control has every colour’s row, by its name, the shadows’ too; and the list of the shadows is given what is its', async () => {
   const given = new Map<string, Parameters<NonNullable<LookEditorProps['colour']>>[0]>();
   const chosen: (number | null)[] = [];

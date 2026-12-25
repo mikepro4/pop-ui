@@ -151,6 +151,24 @@
     }
   }
 
+  /* The sentence of a row with no name to rest on. */
+  .pu-lookrow__about,
+  .pu-lookeditor__about {
+    margin: 0;
+    padding: 0 var(--pu-row-inset) var(--pu-space-1);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-lookrow__about {
+    grid-column: 1 / -1;
+  }
+
+  /* On a rest on the group's name at a desk, as a row's; written under it for a finger. */
+  .pu-lookeditor__about {
+    display: var(--pu-touch-only);
+  }
+
   .pu-lookrow__below {
     grid-column: 1 / -1;
     min-width: 0;
