@@ -49,7 +49,8 @@ const exported = path.join(here, '.pages');
 
 /**
  * What a page may cost on its first load, compressed as the server sends it: one that is only read (a foundation), a
- * part's own, which has room left for the part itself, and the list of them all.
+ * part's own, which has room left for the part itself, and the list of them all. The typeface is held to a weight of its own
+ * (typeface.mjs): it is one file for the whole site, kept a year.
  */
 export const BUDGETS = {
   reading: { bytes: 150_000, requests: 20 },
@@ -112,8 +113,8 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   const files = asked(html);
   for (const file of files) {
     const body = file.startsWith('/') && !file.startsWith('//') ? read(file) : null;
-    if (body) bytes += weight(body);
-    else out.push(`it asks for ${file}, which the site does not have`);
+    if (!body) out.push(`it asks for ${file}, which the site does not have`);
+    else if (!file.endsWith('.woff2')) bytes += weight(body);
   }
   // What comes once a reader is near the stage counts as well: it comes before anything is pressed.
   const later = askedLater(html);
@@ -208,7 +209,7 @@ export async function readParts(parts) {
  * Makes the pages and puts them into `out`, but for those that cannot be made, which it gives back with why; or throws and
  * leaves `out` as it was.
  */
-export async function addPages(/** @type {string} */ out, /** @type {Awaited<ReturnType<typeof readParts>>} */ { parts, left, stages, Stage, Standing, drawn: standing, packs }, /** @type {{ address: string, text: string }} */ reader) {
+export async function addPages(/** @type {string} */ out, /** @type {Awaited<ReturnType<typeof readParts>>} */ { parts, left, stages, Stage, Standing, drawn: standing, packs }, /** @type {{ address: string, text: string }} */ reader, type = '') {
   const next = path.join(here, 'node_modules', 'next', 'dist', 'bin', 'next');
   if (!existsSync(next)) throw new Error('the pages need the site’s own packages: npm ci --prefix site');
   const setup = readSetup();
@@ -322,7 +323,7 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
       const twin = twins.get(name);
       if (twin !== undefined) files.set(`/${name}.md`, unlinked(twin, left.keys()));
       const html = unlinked(page.html, left.keys());
-      const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${more}</head>`));
+      const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${type}${more}</head>`));
       // The examples of the contracts are live, but by one small file: they are not Next's.
       if (name === 'components') head(`<link rel="stylesheet" href="${wallSheet.address}"/>${live.preload('wall-client').join('')}<script type="module" src="${live.asked('wall-client')}"></script>`);
       else if (!page.css) head(name === 'contracts' ? `<meta name="later" content="${lives.address}"/>` : '');

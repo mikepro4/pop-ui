@@ -17,9 +17,9 @@
 
   .home-head h1 {
     max-width: 24em;
-    font-size: 44px;
-    line-height: 1.08;
-    letter-spacing: -0.032em;
+    font-size: 42px;
+    line-height: 1.1;
+    letter-spacing: -0.034em;
   }
 
   .home-says {
@@ -117,6 +117,7 @@
     color: var(--pu-ink-2);
     font-size: 13px;
     line-height: 1.5;
+    text-wrap: balance;
   }
 
   .home-told[data-said] {
@@ -314,10 +315,11 @@
     padding-left: 4px;
   }
 
+  /* Each count over its word, which stands still however wide the count grows. */
   .home-counts > div {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
+    display: grid;
+    justify-items: start;
+    gap: 2px;
   }
 
   .home-counts dd {
@@ -325,7 +327,6 @@
     font-weight: 600;
     line-height: 1.1;
     letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
   }
 
   .home-counts dt {
@@ -344,6 +345,11 @@
     align-items: center;
     gap: 24px;
     padding-right: 24px;
+  }
+
+  /* One flat colour: its triangle is a fill and a line, which would show where they lie over each other. */
+  .home-curve__lane > button:not(:hover) {
+    color: color-mix(in oklab, var(--pu-ink-1) 66%, var(--pu-ground-panel));
   }
 
   .home-curve__track {
@@ -387,6 +393,11 @@
   }
 
   @media (width < 1080px) {
+    /* Two lines, well inside the column, whichever face they are set in. */
+    .home-says {
+      max-width: 34em;
+    }
+
     .home-editor {
       grid-template: "bar bar" 44px "layers picture" 160px "values picture" auto "time time" auto / 208px minmax(0, 1fr);
     }
@@ -426,8 +437,9 @@
     }
 
     .home-head h1 {
-      font-size: 30px;
-      letter-spacing: -0.028em;
+      /* Two lines, from the narrowest phone up. */
+      font-size: min(7.4vw, 40px);
+      line-height: 1.14;
     }
 
     .home-says {
@@ -454,7 +466,7 @@
     }
 
     .home-card__stage {
-      height: 304px;
+      height: 340px;
       padding: 16px;
     }
 
@@ -464,7 +476,6 @@
 
     .home-card--key .home-card__stage {
       align-items: start;
-      height: 340px;
     }
 
     /* The pad's own shape (200 by 132), and what stands over and under it. */

@@ -14,6 +14,7 @@ const YEAR = 'public, max-age=31536000, immutable';
 test('cacheFor: a hashed script or sheet is kept a year, immutable; anything else is asked for again', () => {
   assert.equal(cacheFor('/out/page-7KQ2M4XA.js'), YEAR);
   assert.equal(cacheFor('/out/page-7KQ2M4XA.css'), YEAR);
+  assert.equal(cacheFor('/out/type/face-7KQ2M4XA.woff2'), YEAR);
   for (const file of ['/out/index.html', '/out/404.html', '/out/page.js', '/out/page.css', '/out/favicon.svg', '/out/page-7KQ2.js'])
     assert.equal(cacheFor(file), 'no-cache', file);
 });

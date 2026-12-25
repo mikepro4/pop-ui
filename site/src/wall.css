@@ -14,9 +14,9 @@
   }
 
   .wall-head h1 {
-    font-size: 44px;
-    line-height: 1.08;
-    letter-spacing: -0.032em;
+    font-size: 42px;
+    line-height: 1.1;
+    letter-spacing: -0.034em;
   }
 
   .wall-head .doc-lead {
@@ -87,7 +87,6 @@
     margin-left: 2px;
     color: var(--pu-ink-3);
     font-weight: 400;
-    font-variant-numeric: tabular-nums;
   }
 
   .wall-bar .doc-find {

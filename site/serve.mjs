@@ -50,8 +50,8 @@ const ALWAYS = {
   'x-robots-tag': 'noindex',
 };
 
-/** A script or a stylesheet whose name carries the build's hash of its content. */
-const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css)$/;
+/** A script, a stylesheet or a typeface whose name carries the build's hash of its content. */
+const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2)$/;
 
 /** Next's own, whose every name is made from what it holds. */
 const EXPORTED = /[\\/]_next[\\/]static[\\/]/;

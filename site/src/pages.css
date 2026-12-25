@@ -32,6 +32,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Letters stand each by itself, in the parts as in the words round them: the typeface would join some (ti, tt). */
+  * {
+    font-variant-ligatures: no-common-ligatures;
+  }
+
   a {
     color: inherit;
     text-decoration-color: var(--pu-ink-3);
@@ -49,20 +54,13 @@
     outline-offset: 2px;
   }
 
-  h1,
-  h2,
-  h3,
-  p,
-  dl,
-  dd,
-  ul,
-  ol,
-  pre {
+  /* What a part of the kit draws keeps the part's own rules: the page's are for the page's own words. */
+  :where(h1, h2, h3, p, dl, dd, ul, ol, pre):not([class*="pu-"]) {
     margin: 0;
     padding: 0;
   }
 
-  ul {
+  ul:where(:not([class*="pu-"])) {
     list-style: none;
   }
 
@@ -131,6 +129,7 @@
     padding: 10px 0;
     font-weight: 600;
     letter-spacing: -0.01em;
+    word-spacing: 0.06em;
   }
 
   .doc-head__home svg {
@@ -265,7 +264,7 @@
     padding: 72px 0 40px;
   }
 
-  h1 {
+  h1:where(:not([class*="pu-"])) {
     font-size: clamp(38px, 6vw, 72px);
     font-weight: 600;
     line-height: 1;
@@ -382,7 +381,7 @@
   .doc-jump {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 20px;
+    gap: 0 22px;
     padding-bottom: 8px;
     font-size: 14px;
   }
@@ -646,7 +645,7 @@
     }
   }
 
-  h2 {
+  h2:where(:not([class*="pu-"])) {
     font-size: 15px;
     font-weight: 600;
     line-height: 1.55;
@@ -664,13 +663,13 @@
     font-size: 14px;
   }
 
-  h3 {
+  h3:where(:not([class*="pu-"])) {
     font-size: 14px;
     font-weight: 500;
     line-height: 1.45;
   }
 
-  code {
+  code:where(:not([class*="pu-"])) {
     font-family: var(--pu-font-mono);
     font-size: 0.92em;
   }
@@ -1006,7 +1005,7 @@
       padding-top: 12px;
     }
 
-    h2 {
+    h2:where(:not([class*="pu-"])) {
       font-size: 17px;
     }
 

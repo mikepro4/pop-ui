@@ -5,8 +5,9 @@
 //   home-<hash>.css   POP UI's styles and the page's own, bundled into one sheet
 //   js/…              what is live on the first page and on the wall of parts, in pieces that share what they can, minified
 //                     (live.mjs; esbuild is used for the site only, never for the package, which TypeScript builds file by file)
+//   type/…            the site's typeface, with its licence (typeface.mjs)
 //   favicon.svg       the keyframe diamond, filled, drawn here
-//   404.html          the holding page's, kept
+//   404.html          the holding page's, in the site's type
 //   components/…      the pages of the parts and what is beside them (pages.mjs)
 //   *.br, *.gz        each text again, compressed: the server sends these to a browser that takes them
 //
@@ -23,7 +24,7 @@
 //   node site/build.mjs --first    the first page alone, which needs nothing of the site's own
 //   node site/build.mjs --host     as Heroku runs it, after installing (heroku-postbuild)
 import './production.mjs';
-import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { createElement } from 'react';
@@ -32,6 +33,7 @@ import { endOf } from './ending.mjs';
 import { buildLive, bundled, hash, homeSheet, LIVE, settled, sheetWith } from './live.mjs';
 import { addPages, readParts } from './pages.mjs';
 import { sheetsFor } from './stages.mjs';
+import { readTypeface } from './typeface.mjs';
 import { firstScript } from './src/first-script.ts';
 import { Curve } from './src/home-curve.ts';
 import { EditorPicture } from './src/home-editor.ts';
@@ -61,6 +63,7 @@ const live = await buildLive(['home-client', 'search']);
 const searchSheet = await sheetWith(await sheetsFor(`export { begin } from './src/search.ts';`), 'search');
 const reader = await bundled('reader.ts', { SEARCH: live.asked('search'), SEARCH_SHEET: searchSheet.address });
 const css = await homeSheet();
+const type = readTypeface();
 const first = `/first-${hash(firstScript)}.js`;
 
 // The page written out here, with its islands as React draws them first in the browser.
@@ -69,12 +72,12 @@ const reads = Object.fromEntries(editor.now().doc.layers.flatMap((one) => [[`${o
 const drawn = /** @type {import('./src/home-page.ts').HomeProps['drawn']} */ (/** @type {unknown} */ (Object.fromEntries(Object.entries({ picture: EditorPicture, layers: EditorLayers, values: EditorValues, time: EditorTime, scrub: Scrub, curve: Curve, key: KeyIt }).map(([name, part]) => [name, settled(renderToString(createElement(/** @type {import('react').ComponentType} */ (part)), { identifierPrefix: `${name}-` }), name === 'time' ? reads : {})]))));
 const page = renderToString(createElement(HomePage, { parts: parts.length, version: setup.version, install: install(setup.version), drawn }));
 let html = readFileSync(path.join(here, 'src', 'index.html'), 'utf8');
-for (const [from, to] of [['<!--title-->', HOME.title], ['<!--says-->', HOME.says(parts.length)], ['href="/home.css" />', `href="${css.address}" />\n    ${live.preload('home-client').join('\n    ')}`], ['src="/first.js"', `src="${first}"`], ['src="/home.js"', `src="${live.asked('home-client')}"`], ['src="/reader.js"', `src="${reader.address}"`], ['<!--page-->', page]]) {
+for (const [from, to] of [['<!--title-->', HOME.title], ['<!--says-->', HOME.says(parts.length)], ['<!--type-->', type?.head ?? ''], ['href="/home.css" />', `href="${css.address}" />\n    ${live.preload('home-client').join('\n    ')}`], ['src="/first.js"', `src="${first}"`], ['src="/home.js"', `src="${live.asked('home-client')}"`], ['src="/reader.js"', `src="${reader.address}"`], ['<!--page-->', page]]) {
   if (!html.includes(/** @type {string} */ (from))) throw new Error(`index.html has no ${from}`);
   html = html.replace(/** @type {string} */ (from), () => /** @type {string} */ (to));
 }
-/** @type {[string, string][]} */
-const files = [['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], ...live.files];
+/** @type {[string, string | Buffer][]} */
+const files = [...(type?.files ?? []), ['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], ...live.files];
 for (const [address, text] of files) {
   mkdirSync(path.dirname(path.join(out, address)), { recursive: true });
   writeFileSync(path.join(out, address), text);
@@ -86,18 +89,18 @@ writeFileSync(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" fill="#ffd24a"/></svg>\n',
 );
 
-cpSync(path.join(here, 'public', '404.html'), path.join(out, '404.html'));
+writeFileSync(path.join(out, '404.html'), readFileSync(path.join(here, 'public', '404.html'), 'utf8').replace('</head>', () => `${type?.head ?? ''}</head>`));
 const kB = (/** @type {{ own: number, react: number }} */ one) => `${(one.own / 1000).toFixed(1)} kB`;
 const home = (/** @type {string[]} */ ...pieces) => live.weigh('src/home-client.ts', ...pieces.map((one) => `src/home-${one}.ts`));
 if (home('editor').own > LIVE.home) throw new Error(`the first page opens with ${home('editor').own} bytes of scripts, over ${LIVE.home}`);
-console.log(`Built site/out: the first page. Its scripts, gzipped, beside React's ${(home().react / 1000).toFixed(1)}: ${kB(home('editor'))} as it opens; ${kB(home('editor', 'layers', 'values', 'timeline'))} once a hand is there; ${kB(home('editor', 'layers', 'values', 'timeline', 'scrub', 'curve', 'key'))} with the cards; ${kB(home('curve'))} on a phone as it opens. The search: ${kB(live.weigh('src/search.ts'))}, when it is asked for.`);
+console.log(`Built site/out: the first page. Its scripts, gzipped, beside React's ${(home().react / 1000).toFixed(1)}: ${kB(home('editor'))} as it opens; ${kB(home('editor', 'layers', 'values', 'timeline'))} once a hand is there; ${kB(home('editor', 'layers', 'values', 'timeline', 'scrub', 'curve', 'key'))} with the cards; ${kB(home('curve'))} on a phone as it opens. The search: ${kB(live.weigh('src/search.ts'))}, when it is asked for. ${type ? `The typeface: ${(type.bytes / 1000).toFixed(1)} kB, once for the whole site.` : 'No typeface: the site’s packages are not installed (npm ci --prefix site), so the system’s stands in.'}`);
 
 if (!process.argv.includes('--first')) {
   /** @type {Parameters<typeof endOf>[0]} */
   let came;
   try {
     if (!tried.read) throw tried.error;
-    const { says, left } = await addPages(out, tried.read, reader);
+    const { says, left } = await addPages(out, tried.read, reader, type?.head);
     console.log(`And ${says}.`);
     came = { left };
   } catch (error) {
