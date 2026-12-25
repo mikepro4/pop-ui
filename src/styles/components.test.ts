@@ -372,6 +372,13 @@ test('a popover held to its room scrolls its body and keeps its head, with a rin
   assert.equal(decl('.pu-popover__body', 'padding'), 'var(--pu-focus-width)');
 });
 
+test('a chip of the library’s groups is wider than tall: its corner is the control’s beside it, never a share of its box', () => {
+  const chip = blocks.filter((b) => b.file === 'components/ease-library.css' && selectors(b.prelude).includes('.pu-easelibrary__chip'));
+  const last = (prop: string): string | undefined => chip.flatMap((b) => b.decls).findLast((d) => d.prop === prop)?.value;
+  assert.deepEqual([last('border-radius'), last('corner-shape')], [decl('.pu-easelibrary__keep', 'border-radius'), decl('.pu-easelibrary__keep', 'corner-shape')]);
+  assert.equal(last('border-radius'), 'var(--pu-radius-control)');
+});
+
 test('the easing parts: a sheet of tiles is no scroller of its own, numbers read left to right, the switch a finger’s target', () => {
   const sheetBody = blocks.find((b) => b.prelude === '.pu-easelibrary[data-layout="sheet"] .pu-easelibrary__body');
   assert.ok(sheetBody?.decls.some((d) => d.prop === 'overflow' && d.value === 'visible'), 'the sheet scrolls, not the library’s body');

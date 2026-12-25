@@ -100,6 +100,11 @@ test('a contrast theme: the chosen row and tile, the row a drop goes into or tha
   assert.equal(decl('.pu-layersrail__drop', 'background', forced), 'Highlight');
 });
 
+test('the sign of a layer that has keys has no edge, so on its row and on the folded rail it takes the darker key colour, measured with the tokens', () => {
+  assert.equal(decl('.pu-layerrow__keyed', 'color'), 'var(--pu-timeline-key-mark)');
+  assert.equal(decl('&[data-mark="keyed"]', 'background'), 'var(--pu-timeline-key-mark)');
+});
+
 test('a layer’s share: the ring in the ink of the spinner it follows; round a tile’s picture, 2 px clear of it', () => {
   assert.equal(decl('.pu-layerrow__waiting', 'color'), 'var(--pu-ink-2)');
   assert.equal(decl('.pu-layersrail__waiting', 'color'), 'var(--pu-ink-2)');

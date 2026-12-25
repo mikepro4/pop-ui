@@ -371,7 +371,8 @@
     display: grid;
     flex: none;
     margin-inline-start: var(--pu-space-1-5);
-    color: var(--pu-key-mark);
+    /* It has no edge: the darker of the key's two, as a layer's row and the timeline have it. */
+    color: var(--pu-timeline-key-mark);
 
     &[data-state="here"] .pu-keyframe__shape {
       fill: currentColor;

@@ -152,6 +152,9 @@ export const INK_3_NOT_ON_RAISED: readonly string[] = ['--pu-fill-chosen', '--pu
 /** The inks that carry words, held to 4.5 : 1 on every ground and fill. */
 export const TEXT_INKS = ['--pu-ink-1', '--pu-ink-2', '--pu-ink-3'] as const;
 
+/** The colours that carry words of their own: what is keyed, and the four statuses. Each has a soft fill, `<name>-soft`. */
+export const TONES = ['--pu-key', '--pu-info', '--pu-success', '--pu-warning', '--pu-danger'] as const;
+
 export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
   const out: Check[] = [];
   for (const theme of THEMES)
@@ -180,12 +183,14 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
       push('--pu-on-accent', '--pu-accent-fill-hover', col('--pu-on-accent'), col('--pu-accent-fill-hover'), 4.5, 'words');
       push('--pu-on-accent', '--pu-accent', col('--pu-on-accent'), col('--pu-accent'), 0, 'never used for words');
 
-      // Keyed words, and status words, on the grounds they stand on.
-      for (const g of ['--pu-ground-panel', '--pu-ground-raised'])
-        for (const ink of ['--pu-key', '--pu-danger']) push(ink, g, col(ink), col(g), 4.5, 'words');
-      push('--pu-key', '--pu-key-soft over --pu-ground-panel', col('--pu-key'), over(col('--pu-key-soft'), panel), 4.5, 'words');
-      push('--pu-danger', '--pu-well over --pu-ground-panel', col('--pu-danger'), over(col('--pu-well'), panel), 4.5, 'words');
-      push('--pu-danger', '--pu-danger-soft over --pu-ground-panel', col('--pu-danger'), over(col('--pu-danger-soft'), panel), 4.5, 'words');
+      // Keyed words and status words: on every ground and in a well, and on their own soft fill over each (a Badge).
+      const well = over(col('--pu-well'), panel);
+      for (const ink of TONES) {
+        for (const [g, ground] of [...GROUNDS.map((g) => [g, col(g)] as const), ['--pu-well over --pu-ground-panel', well] as const]) {
+          push(ink, g, col(ink), ground, 4.5, 'words');
+          push(ink, `${ink}-soft over ${g}`, col(ink), over(col(`${ink}-soft`), ground), 4.5, 'words, a badge');
+        }
+      }
 
       // Over a picture: the worst pictures are white and black.
       for (const pic of ['#ffffff', '#000000'])
@@ -203,9 +208,13 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
       const keyHolds = contrast(keyMark, panel) >= 3;
       push('--pu-key-mark', '--pu-ground-panel', keyMark, panel, keyHolds ? 3 : 0, keyHolds ? 'the diamond' : 'the diamond, held by its edge');
       if (!keyHolds) push('--pu-key-edge', '--pu-ground-panel', keyEdge, panel, 3, "the diamond's edge");
+      // The sign of keys on a row, which has no edge: at rest, under the pointer, chosen, pressed and carried.
+      const sign = col('--pu-timeline-key-mark');
+      for (const g of ['--pu-ground-panel', '--pu-ground-raised']) push('--pu-timeline-key-mark', g, sign, col(g), 3, 'the sign of keys on a row');
+      for (const f of ['--pu-well', '--pu-accent-soft', '--pu-press'])
+        push('--pu-timeline-key-mark', `${f} over --pu-ground-panel`, sign, over(col(f), panel), 3, 'the sign of keys on a row');
       for (const g of ['--pu-ground', '--pu-ground-panel'])
         for (const k of [1, 2, 3, 4, 5, 6, 7].map((n) => `--pu-kind-${n}`).concat('--pu-kind-group')) push(k, g, col(k), col(g), 3, 'a mark');
-      for (const s of ['--pu-warning', '--pu-success', '--pu-info']) push(s, '--pu-ground-panel', col(s), panel, 3, 'a mark (its words take ink)');
 
       // The scrollbar's thumb: findable at rest, a control's 3 : 1 under the pointer and held.
       for (const g of GROUNDS) {
