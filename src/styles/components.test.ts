@@ -428,3 +428,11 @@ test('a line that would delete and cannot now is in the disabled ink, as every l
   const [red, off] = [row.findIndex((p) => p.startsWith('&[data-danger]')), row.findIndex((p) => p.startsWith('&[aria-disabled]'))];
   assert.ok(red >= 0 && off > red);
 });
+
+test('a name whose line is as low as its letters is cut at its end alone, so that what hangs under the line (g, p, y) is whole', () => {
+  for (const s of ['.pu-librarybrowser__label', '.pu-lights__word', '.pu-scenes__name', '.pu-fontpicker__own']) {
+    assert.deepEqual([decl(s, 'overflow'), decl(s, 'overflow-x'), decl(s, 'text-overflow')], [undefined, 'clip', 'ellipsis'], s);
+    // What is clipped and not hidden asks for the room of all its words, unless it is told that it may be less.
+    assert.ok(decl(s, 'min-width') === '0' || decl(s, 'max-width') === '100%', s);
+  }
+});

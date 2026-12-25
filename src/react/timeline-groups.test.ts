@@ -154,6 +154,24 @@ test('130 layers stand in five rows, each saying how many it holds; one unfolds 
   assert.deepEqual(log.open.at(-1), ['g1', false]);
 });
 
+test('a folded row says how many moments under it have keys, as its marks show it; open, or with none, it says nothing of them', async () => {
+  const rows = [bar('title', 0, 2), track('fade', [0, 1], { depth: 1 }), track('size', [1, 1.5], { depth: 1 }), bar('one', 2, 3), track('turn', [2], { depth: 1 }), bar('bare', 2, 3)];
+  const tells = (m: M, id: string): string | null => {
+    const by = m.find(`[data-pu-name="${id}"]`)!.getAttribute('aria-describedby');
+    return by && dom.document.getElementById(by)!.textContent;
+  };
+  const marks = (m: M, id: string): number => m.all(`[data-row="${id}"] .pu-timeline__dot`).length;
+  const { m, log } = scene({ rowsBy: 'layer' }, rows);
+  assert.deepEqual(['title', 'fade', 'one'].map((id) => tells(m, id)), [null, null, null]);
+  log.set((now) => now.map((row) => (row.kind === 'bar' ? { ...row, open: false } : row)));
+  assert.deepEqual(['title', 'one', 'bare'].map((id) => [tells(m, id), marks(m, id)]), [['3 keyframes', 3], ['1 keyframe', 1], [null, 0]]);
+  cleanup();
+  const by = scene({ groups: [group('g', 0, ['title', 'one'])] }, rows).m;
+  assert.deepEqual([names(by)[0], tells(by, 'g'), marks(by, 'g')], ['g, 2 layers', '4 keyframes', 4]);
+  await act(async () => twist(by, 'g').click());
+  assert.equal(tells(by, 'g'), null);
+});
+
 test('its `open` given, a group shows its layers by it alone; the rows by layer are as they were', async () => {
   const { m, log } = scene({ groups: [{ ...FIVE[0]!, open: false }] });
   await act(async () => twist(m, 'g0').click());

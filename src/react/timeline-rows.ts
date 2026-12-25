@@ -227,7 +227,7 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineSha
   );
 }
 
-/** A folded row's keys, a mark for each moment that has any, small at its foot and not pressable: a folded row still says where its keys are. */
+/** A folded row's keys, a mark for each moment that has any, small at its foot and not pressable: a folded row still says where its keys are. To a reader the row's name says how many. */
 function Summary(props: { times: readonly number[] }): JSX.Element | null {
   if (!props.times.length) return null;
   return h(
@@ -240,9 +240,11 @@ function Summary(props: { times: readonly number[] }): JSX.Element | null {
 /** What a row holds beneath it while it is folded: the moments its tracks have keys at, each once, and its bars' spans. */
 export type Below = { times: readonly number[]; from: number; to: number };
 
-/** The name cell: the twist, the icon in its well, the name, and for a track its value at the playhead and its diamond. */
-function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; hasBelow: boolean; count: number | undefined; titleId: string }): JSX.Element {
-  const { row, tl, open, hasBelow, count, titleId } = props;
+/** The name cell: the twist, the icon in its well, the name, and for a track its value at the playhead and its diamond.
+ *  `marks`: how many keys are drawn small in its lane while it is folded. */
+function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; hasBelow: boolean; count: number | undefined; marks: number; titleId: string }): JSX.Element {
+  const { row, tl, open, hasBelow, count, marks, titleId } = props;
+  const marksId = useId();
   const valueRef = useRef<HTMLSpanElement | null>(null);
   const track = row.kind === 'track' ? row : null;
   const near = track ? keysNear(track, tl.time) : null;
@@ -291,6 +293,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
       role: 'rowheader',
       // Named by its name alone: the twist and the diamond inside it carry names of their own.
       'aria-labelledby': titleId,
+      'aria-describedby': marks ? marksId : undefined,
       tabIndex: tl.focusId === `name:${row.id}` ? 0 : -1,
       'data-pu-name': row.id,
       'data-keyed': keyed,
@@ -302,6 +305,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
     h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': count === undefined ? row.name : `${row.name}, ${tl.words.layersIn(count)}`, dir: 'auto', 'data-kind': row.kind }, count === undefined ? cutName(row.name) : h('span', { className: 'pu-cut__head' }, row.name)),
     track ? h('span', { className: 'pu-timeline__value', ref: valueRef, 'aria-hidden': true }) : null,
     count === undefined ? null : h('span', { className: 'pu-timeline__many', 'aria-hidden': true }, count),
+    marks ? h('span', { id: marksId, hidden: true }, tl.words.keyframes(marks)) : null,
     row.kind === 'bar' && row.actions ? h('span', { className: 'pu-timeline__actions' }, row.actions) : null,
     track
       ? h(
@@ -355,7 +359,7 @@ export const RowView = memo(function RowView(props: {
       'data-dim': hidden || undefined,
       style: { top: `${top}px`, height: `${height}px` } as CSSProperties,
     },
-    h(NameCell, { row, tl, open, hasBelow: below !== null, count: gathered?.count, titleId }),
+    h(NameCell, { row, tl, open, hasBelow: below !== null, count: gathered?.count, marks: open || custom !== null ? 0 : (gathered ?? below)?.times.length ?? 0, titleId }),
     h('div', { className: 'pu-timeline__lane', role: 'presentation', 'data-pu-lane': row.id, 'data-pu-kind-hue': hue }, lane),
   );
 });

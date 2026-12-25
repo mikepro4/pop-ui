@@ -100,6 +100,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--pu-ink-3);
+    /* Its role is its own, as the name's is: a page that sets its headings sets the line, not the words in it. */
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
   .pu-inspector__acts {

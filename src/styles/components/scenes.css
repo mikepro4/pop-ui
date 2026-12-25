@@ -638,9 +638,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Cut at its end alone: what hangs under its line (g, p, y) is whole. */
   .pu-scenes__name {
     min-width: 0;
-    overflow: hidden;
+    overflow-x: clip;
     color: var(--pu-scenes-name);
     font-weight: 550;
     text-overflow: ellipsis;

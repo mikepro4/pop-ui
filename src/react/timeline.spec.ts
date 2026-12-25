@@ -492,6 +492,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     notes: [
       'The names, the keys and the bars share one tab stop (a roving tabindex): ↑ ↓ move between rows, , and . between keys, moving the playhead. A track’s diamond is a button with a tab stop of its own.',
       'A group’s row is a row as any other: a level, whether it is open, a name said with how many layers it holds (messages.timeline.layersIn), and its bar a gridcell described by its count and its span.',
+      'A folded row with keys under it says how many marks its lane shows, one for each moment that has any, as its name’s description: “Title, 4 keyframes” (messages.timeline.keyframes). The marks themselves are not read one by one.',
       'The keys move, add, delete, ease and copy keys, move bars, zoom and size the edges. Stretching keys and trimming a bar’s ends are the pointer’s alone: build a field for a bar’s start and end if your users need one.',
       'Reduced motion: the chrome’s transitions take no time; the playhead still follows play.',
       'Forced colours: keys in CanvasText with Highlight for chosen; the playhead in Highlight.',

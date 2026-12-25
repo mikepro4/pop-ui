@@ -176,3 +176,10 @@ test('icons: drawn on a 16 px grid with a 1.5 px line, shown at 16 px or at the 
   }
   assert.deepEqual(selectors(icon.prelude), ['.pu-icon']);
 });
+
+test('a hairline is half a pixel, and a whole one on a screen that has no half', () => {
+  assert.equal(props(blockOf(sheets, PRELUDE.raw)).get('--pu-hairline'), '0.5px');
+  const coarse = '@media (max-resolution: 1.4dppx)';
+  assert.deepEqual([...props(blockOf(sheets, PRELUDE.raw, [coarse]))], [['--pu-hairline', '1px']]);
+  assert.equal(sheets.flatMap((s) => s.blocks).filter((b) => b.decls.some((d) => d.prop === '--pu-hairline')).length, 2);
+});
