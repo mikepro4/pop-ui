@@ -6,7 +6,7 @@
 //   js/…              what is live on the first page and on the wall of parts, in pieces that share what they can, minified
 //                     (live.mjs; esbuild is used for the site only, never for the package, which TypeScript builds file by file)
 //   type/…            the site's typeface, with its licence (typeface.mjs)
-//   favicon.svg       the keyframe diamond, filled, drawn here
+//   favicon.svg       the site's mark, a pill at a slant, still, drawn here
 //   404.html          the holding page's, in the site's type
 //   components/…      the pages of the parts and what is beside them (pages.mjs)
 //   *.br, *.gz        each text again, compressed: the server sends these to a browser that takes them
@@ -83,10 +83,10 @@ for (const [address, text] of files) {
   writeFileSync(path.join(out, address), text);
 }
 
-// The tab's icon: the diamond of a key here, in the key colour, on the same 16 px grid as the part.
+// The tab's icon: the mark of the pages' bar (pages.css), its light at rest, in the same two colours.
 writeFileSync(
   path.join(out, 'favicon.svg'),
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" fill="#ffd24a"/></svg>\n',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><linearGradient id="a" y1="1" y2="0"><stop stop-color="#8f7dff"/><stop offset="1" stop-color="#f47ac0"/></linearGradient><path d="M2 9 9 2a3.5 3.5 0 0 1 5 5L7 14a3.5 3.5 0 0 1-5-5Z" fill="url(#a)"/></svg>\n',
 );
 
 writeFileSync(path.join(out, '404.html'), readFileSync(path.join(here, 'public', '404.html'), 'utf8').replace('</head>', () => `${type?.head ?? ''}</head>`));

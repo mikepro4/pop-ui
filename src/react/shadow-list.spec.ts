@@ -173,5 +173,5 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     { do: 'Put one small button after a value.', dont: 'Put one after the opacity in a list under 390 px: beside the eye and ⋯ it takes the room of the name.' },
     { do: 'Hide a shadow to compare.', dont: 'Set its opacity to 0, and lose what it was.' },
   ],
-  size: 85810,
+  size: 88550,
 };

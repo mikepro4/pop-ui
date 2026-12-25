@@ -46,7 +46,8 @@ export type LiveBudget = {
 export function liveBudget(most: number): LiveBudget {
   const asked = new Map<object, { at: number; on: boolean }>();
   const held = new Set<object>();
-  /** What was asked under a layer, in the order it was. */
+  /** What was asked under a layer, as each last asked it. Each asks again as it is let go itself: the last one let go is the
+   *  latest to have asked, whichever asked last under the layer. */
   const waiting = new Map<object, { on: boolean; alone: boolean }>();
   let count = 0;
   let live = new Set<object>();
@@ -60,7 +61,6 @@ export function liveBudget(most: number): LiveBudget {
   };
   const ask = (key: object, on: boolean, alone = false): void => {
     if (held.has(key)) {
-      waiting.delete(key);
       waiting.set(key, { on, alone });
       return;
     }

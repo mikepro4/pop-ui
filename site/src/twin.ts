@@ -70,9 +70,8 @@ const tokenTable = (block: TokenBlock): string => {
 export function foundationTwin(page: Foundation): string {
   return [
     `# ${page.name}`,
-    // A program presses nothing.
-    page.lead.replace(/ Press a name.*$/, ''),
-    ...page.sections.flatMap((one) => [`## ${one.title}`, one.says.replace(/ Press one.*$/, ''), ...one.blocks.map((block) => (block.kind === 'tokens' ? tokenTable(block) : block.kind === 'shown' ? (block.what === 'densities' || block.what === 'yours' ? block.text.replace(/:$/, '.') : `${block.text}\n\n${block.names.join(', ')}`) : written(block)))]),
+    page.lead,
+    ...page.sections.flatMap((one) => [`## ${one.title}`, one.says, ...one.blocks.map((block) => (block.kind === 'tokens' ? tokenTable(block) : block.kind === 'shown' ? (block.what === 'densities' || block.what === 'yours' ? block.text.replace(/:$/, '.') : `${block.text}\n\n${block.names.join(', ')}`) : written(block)))]),
     `Each part’s own: ${SITE}/foundations/tokens.md`,
   ].join('\n\n') + '\n';
 }

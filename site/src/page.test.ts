@@ -4,6 +4,8 @@ import { dom, drawAt, frame, pointer } from '../../src/react/dom.test-helper.ts'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { context, resolve } from '../../scripts/styles/contrast.ts';
+import { loadSheets } from '../../scripts/styles/css.ts';
 import { act, createElement, type ComponentType } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -138,4 +140,15 @@ test('its frame keeps the noindex, loads nothing from elsewhere and holds no scr
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'the server allows scripts from the site itself only');
   assert.match(html, /<link rel="icon" href="\/favicon.svg" type="image\/svg\+xml" \/>/, 'an icon of its own, so the tab asks for no missing one');
+});
+
+test('the mark: one pill in the bar and in the tab, in the same two colours, and still where less motion is asked for', () => {
+  const css = readFileSync(new URL('./pages.css', import.meta.url), 'utf8');
+  const icon = /'(<svg [^']*<\/svg>)/.exec(readFileSync(new URL('../build.mjs', import.meta.url), 'utf8'))![1]!;
+  assert.equal(page.match(/class="doc-mark"/g)?.length, 1);
+  assert.equal(/ d="([^"]+)"/.exec(icon)![1], /\.doc-mark \{[^}]*clip-path: path\("([^"]+)"\)/.exec(css)![1]);
+  const dark = context(loadSheets(), 'dark', 'compact');
+  assert.deepEqual([...icon.matchAll(/stop-color="([^"]+)"/g)].map(([, colour]) => colour), ['--pu-accent', '--pu-kind-3'].map((role) => resolve(dark, `var(${role})`)));
+  assert.doesNotMatch(icon, /<animate|<style/);
+  assert.deepEqual([css.match(/doc-light \d/g)?.length, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.doc-mark::before \{\s*animation: doc-light \d/.test(css)], [1, true]);
 });

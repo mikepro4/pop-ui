@@ -1,12 +1,14 @@
 // The wall of parts: every part hangs on it once, under its job, with one sentence of what a hand does; its scripts come in
-// packs; and what a timeline cannot know before it runs is written beside it.
+// packs; and a timeline that waits for its script stands as it will.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { settled } from '../live.mjs';
 import { packed } from '../pages.mjs';
 import { SEEN } from '../stages.mjs';
+import { EditorTime } from './home-timeline.ts';
 import { jobOf, JOBS } from './sections.ts';
 import { findParts } from './specs.ts';
 import { hung, WallPage, type Drawn } from './wall-page.ts';
@@ -41,10 +43,21 @@ test('a wide tile comes alone, small ones up to three together', () => {
   assert.deepEqual(packed([small('a'), small('b'), small('c'), small('d'), { slug: 'wide', span: 3 }, small('e'), { slug: 'half', span: 2 }]), [['a', 'b', 'c'], ['d'], ['wide'], ['e', 'half']]);
 });
 
-test('a timeline is written with its length, its moment and its ticks, and what its rows read', () => {
-  const html = '<i data-pu-name="a:y" class="v" style="x:1"></i><div class="pu-timeline__sheet" style="--pu-timeline-pps:200px;width:9px"><div class="pu-timeline__ruler" aria-valuemax="4" aria-valuenow="1.5" style="background-image:repeating-linear-gradient(to right, red 0 1px, transparent 1px 50px)"></div></div>';
-  const made = settled(html, { 'a:y': '12px' });
-  assert.match(made, /width:9px;--still-length:4;--still-at:1.5;--still-tick:0.25"/);
-  assert.match(made, /style="--still-value:'12px';x:1"/);
-  assert.equal(settled('<p>No timeline</p>'), '<p>No timeline</p>');
+test('a timeline drawn here lays its own lanes out, and is written only what its rows read', () => {
+  const html = renderToString(createElement(EditorTime, {}));
+  const row = /data-pu-name="([^"]*:y)"/.exec(html)![1]!;
+  const made = settled(html, { [row]: '12px' });
+  assert.match(made, new RegExp(`data-pu-name="${row}"[^>]* style="--still-value:'12px';`));
+  assert.equal(made.replace("--still-value:'12px';", ''), html, 'and nothing else');
+  // Its lanes are as wide as they are, by the sheet it wears: no key and no tick waits for a script.
+  const sheet = /class="pu-timeline__sheet"[^>]* style="([^"]*)"/.exec(made)![1]!;
+  assert.match(sheet, /--pu-timeline-pps:calc\(.*100cqi/);
+  assert.match(sheet, /--pu-timeline-at:calc\(/);
+  assert.match(/class="pu-timeline__ruler"[^>]*/.exec(made)![0], /var\(--pu-timeline-pps\)/);
+});
+
+test('the pages lay out no timeline themselves, and read nothing that is not written', () => {
+  const css = ['pages.css', 'wall.css', 'home.css'].map((one) => readFileSync(new URL(one, import.meta.url), 'utf8')).join('');
+  assert.doesNotMatch(css, /--pu-timeline-(?:pps|at)\s*:/);
+  assert.deepEqual([...new Set(css.match(/--still-[a-z]+/g))], ['--still-value']);
 });

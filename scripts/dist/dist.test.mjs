@@ -513,7 +513,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // With one answer to a finger held still, and keys that end at a button: 33472 for the rail.
     // The tree is 41737 now; its room is for a few mends in what it carries, as EaseLibrary's is.
     // With several rows chosen by a finger, and the bar for them (1.0 kB): 46215.
-    'draft/index.js': { LayerRow: 33600, Layers: 46700, LayersRail: 35200 },
+    // With layers that tell of one that turns modal or comes to stay, and words of a find that share letters: 33600 for a row.
+    'draft/index.js': { LayerRow: 34000, Layers: 46700, LayersRail: 35200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {

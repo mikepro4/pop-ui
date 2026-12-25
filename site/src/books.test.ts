@@ -158,3 +158,27 @@ test('what an agent is given: a skill as it stands, the lines and addresses it n
   // The way in is the one that works today: its release, and no other.
   for (const text of [start, agentsTwin(setup), page]) assert.doesNotMatch(text, /\bMCP\b|marketplace|\bregistry\b|npx /i);
 });
+
+test('what a press copies is said where a script runs, and nowhere else', () => {
+  const css = readFileSync(new URL('./pages.css', import.meta.url), 'utf8');
+  const hidden = [...css.matchAll(/@media \(scripting: none\) \{\n([\s\S]*?)\{\s*display: none;/g)].map(([, who = '']) => who).join();
+  const says = /\bpress\b[^.]*\bcop(?:y|ies)\b|\bcopy the\b/i;
+  const one = parts[0]!;
+  for (const [html, apart, times] of [
+    [renderToString(h(AgentsPage, { install: 'npm install' })), 'doc-by-press', 1],
+    [renderToString(h(FoundationsPage, { page: FOUNDATIONS })), 'doc-by-press', 2],
+    [renderToString(h(UseWithAgent, { part: { name: one.spec.name, slug: one.slug } })), 'doc-with__keep', 1],
+  ] as const) {
+    const told = dom.document.createElement('div');
+    told.innerHTML = html;
+    const places = [...told.querySelectorAll(`.${apart}`)];
+    assert.equal(places.length, times);
+    for (const place of places) {
+      assert.match(place.textContent!, says);
+      place.remove();
+    }
+    assert.doesNotMatch(told.textContent!, says);
+    assert.ok(hidden.includes(`.${apart}`), `.${apart} is not there without a script`);
+  }
+  assert.doesNotMatch(foundationTwin(FOUNDATIONS) + agentsTwin(setup), says, 'and a program presses nothing');
+});
