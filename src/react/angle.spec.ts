@@ -122,5 +122,5 @@ export type AngleProps = Omit<ValueSpec, 'value' | 'unit' | 'min' | 'max' | 'ste
     { do: 'Let range free count turns for a thing that can turn more than once.', dont: 'Wrap a layer’s turn of 450° to 90°: the animation between keys would turn the short way.' },
     { do: 'Keep the dial a true circle of even ring.', dont: 'Let the superellipse corners draw the dial as a squircle.' },
   ],
-  size: 45766,
+  size: 47186,
 };

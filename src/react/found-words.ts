@@ -14,7 +14,7 @@ export function useFoundIn(name: string): readonly string[] {
   return words.map((word) => word.trim().toLowerCase()).filter((word) => word !== '' && lowered.includes(word));
 }
 
-/** The name in pieces, each word (in small letters) marked at its first place. Of two that begin at one letter, the longer. */
+/** The name in pieces, each word (in small letters) marked at its first place. Two that share letters are one mark. */
 export function marked(name: string, words: readonly string[], piece: 'mark' | 'span', className: string): ReactNode {
   const lowered = name.toLowerCase();
   const spans: [number, number][] = [];
@@ -23,11 +23,13 @@ export function marked(name: string, words: readonly string[], piece: 'mark' | '
     if (at >= 0) spans.push([at, at + word.length]);
   }
   if (!spans.length) return name;
-  spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  spans.sort((a, b) => a[0] - b[0]);
   const out: ReactNode[] = [];
   let from = 0;
   spans.forEach(([a, b], i) => {
-    if (a < from) return;
+    // What the next one shares letters with is part of it.
+    const next = spans[i + 1];
+    if (next && next[0] < b) return void (spans[i + 1] = [a, Math.max(b, next[1])]);
     if (a > from) out.push(name.slice(from, a));
     out.push(h(piece, { key: i, className }, name.slice(a, b)));
     from = b;

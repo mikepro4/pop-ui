@@ -577,11 +577,12 @@ test('Inspector.Found: the words looked for are marked in the name of every kind
     row('Corner radius'),
     row('Radius of its CORNERS', { keyed: 'here' }),
     row('Opacity'),
+    row('A corner'),
     h(ValueRow.Custom, { key: 'c', label: 'Corners cut', children: h(Segmented, { label: 'Corners cut', value: 'a', options: ['a', 'b'], onCommit: () => undefined }) }),
     h(ValueRow.Custom, { key: 'd', label: 'Corner of the eye', children: h(Select, { label: 'Corner of the eye', value: 'a', options: [{ value: 'a', label: 'Corner' }], onCommit: () => undefined }) }),
   ];
-  mount(h(Inspector.Found, { where: 'Design', found: [' Corner', 'corner radius', 'cut', ''], children: rows }));
-  assert.deepEqual(seen(), ['[Corner radius]', 'Radius of its [CORNER]S', 'Opacity', '[Corner]s [cut]', '[Corner] of the eye']);
+  mount(h(Inspector.Found, { where: 'Design', found: [' Corner', 'corner radius', 'a cor', 'cut', ''], children: rows }));
+  assert.deepEqual(seen(), ['[Corner radius]', 'Radius of its [CORNER]S', 'Opacity', '[A corner]', '[Corner]s [cut]', '[Corner] of the eye']);
   assert.equal(doc.querySelectorAll('mark').length, 0);
   cleanup();
   mount(h(Inspector.Found, { where: 'Design', children: rows }));

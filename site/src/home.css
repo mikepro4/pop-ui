@@ -417,6 +417,13 @@
     gap: 20px;
   }
 
+  /* The names have the room its `names` asks for once it runs, but under a finger. */
+  @media not (pointer: coarse) {
+    .doc-waits:not([data-live]) .home-key .pu-timeline {
+      --pu-timeline-names: 160px;
+    }
+  }
+
   /* A short track says where it begins and ends, before it runs as after. */
   .doc-waits:not([data-live]) .home-key .pu-timeline__count:not(:first-child, :last-child) {
     display: none;

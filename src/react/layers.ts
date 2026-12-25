@@ -230,10 +230,15 @@ function order(stack: Stack): void {
     const el = layer.stack?.() ?? layer.surface();
     if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
   });
+  tell(stack);
+}
+
+function tell(stack: Stack): void {
   for (const changed of stack.heard) changed();
 }
 
-/** Calls `changed` whenever a layer opens or closes in `doc`. Returns the way to stop. */
+/** Calls `changed` whenever a layer opens or closes in `doc`, and when an open one turns modal, or a press outside comes to
+ *  close it, or either ends. Returns the way to stop. */
 export function watchLayers(doc: Document, changed: () => void): () => void {
   const { heard } = stackFor(doc);
   heard.add(changed);
@@ -300,20 +305,27 @@ export function useLayer(active: boolean, handlers: LayerHandlers, doc?: () => D
   latest.current = handlers;
   const where = useRef(doc);
   where.current = doc;
+  /** What it is to the things under it: modal, closed by a press outside, or only beside them (coveredIn). */
+  const over = handlers.modal ? 2 : handlers.outside ? 1 : 0;
+  const told = useRef(over);
   useBrowserLayoutEffect(() => {
     if (!active) return;
+    told.current = over;
     const home = where.current?.() ?? latest.current.surface()?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
     if (!home) return;
     return join(home, { read: () => latest.current, since: nextTurn() });
   }, [active]);
-  // A layer that turns modal, or stops being modal, while open keeps its place; only the inert parts change.
-  const modal = handlers.modal === true;
+  // A layer that turns modal, or stops being modal, while open keeps its place; only the inert parts change. Who watches the
+  // layers is told of it, and of a press outside that comes to close it or no longer does.
   useBrowserLayoutEffect(() => {
     if (!active) return;
     const home = where.current?.() ?? latest.current.surface()?.ownerDocument;
     const stack = home ? stacks.get(home) : undefined;
-    if (home && stack) settle(home, stack);
-  }, [active, modal]);
+    if (!home || !stack) return;
+    settle(home, stack);
+    if (told.current !== over) tell(stack);
+    told.current = over;
+  }, [active, over]);
 }
 
 /**
