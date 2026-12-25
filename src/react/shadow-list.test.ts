@@ -163,6 +163,18 @@ test('a shadow with a value that moves in time has a key’s mark on its line, o
   assert.equal(shown().t.host.querySelector('.pu-listitem__keyed'), null);
 });
 
+test('Reset on the choice of a kind: the kind of a new shadow, where it is offered', () => {
+  const twice = (t: Tree): void => act(() => void row(t, 'Kind').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  const { t, probe } = shown([{ ...FAR, kind: 'glow' }]);
+  twice(t);
+  twice(t);
+  assert.deepEqual([probe.value(), probe.commits.map(({ label }) => label)], [[{ ...FAR, kind: 'drop' }], ['Kind reset']]);
+  cleanup();
+  const mine = shown([{ ...FAR, kind: 'glow' }], { kinds: ['inner', 'glow'] });
+  twice(mine.t);
+  assert.equal(mine.probe.value()[0]!.kind, 'inner');
+});
+
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
   const { t, probe } = shown([FAR], { most: 3 });
   click(button('Add a shadow'));

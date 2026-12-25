@@ -165,6 +165,7 @@ export type LooksMessages = {
     'The state chosen is the one drawn. Until a state has a fill of its own it lifts, deepens or dims by itself, as every plate does; the line under the choice says so.',
     'What would move the words is set at rest alone: their size, weight, tracking and capitals, the room round them, and how the corners are drawn.',
     'Lengths are shown and typed in px at the words’ size, and kept in ems.',
+    'Reset, in the menu of a value’s row or by a double-click on its name, is one commit in the state that is shown: the middle for a gradient’s centre (50% and 50%), 1.1 by 0.6 em for the words’ room, the first shape you have for a gradient, one colour for a border’s paint, smooth corners, and no capitals. It is off where the value is there already, and where it would take away one that is not to be changed. A group’s first choice has none: in a state its group is given back to rest.',
     '`fillKinds` names the fills you have (none, one colour, and each shape of a gradient), and the others are not offered. A fill that is of another already is shown among them and kept until it is given one of yours. With no more than one to choose there is no choice. A gradient begins as the first of its shapes you have. The border keeps all of its own.',
     'What a look has that is not set here is kept as it is: a ring, glass, light, an icon, and the fills under the top one, of which it says how many there are.',
     'During a gesture the picture alone is drawn again by the part itself.',
@@ -185,7 +186,7 @@ export type LooksMessages = {
     { keys: 'Esc', does: 'During a gesture: put the look back as it was before it.' },
   ],
   pointer: [
-    'Drag the name of a value, or type in its field: that value. Press a colour: its picker.',
+    'Drag the name of a value, or type in its field: that value. Double-click its name: its default. Press a colour: its picker.',
     'The picture does not answer the pointer: the state it shows is the one chosen.',
   ],
   touch: [

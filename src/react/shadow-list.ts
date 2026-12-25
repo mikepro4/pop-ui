@@ -349,7 +349,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
             kinds: props.kinds,
             disabled,
             words,
-            resetLabel: messages.reset(words.offset),
+            resetLabel: messages.reset,
             slots: props.row !== undefined,
             says: (row) => props.row?.(row, shadow, at),
             change: (row, says, put) => change(chosen, row, says, put),
@@ -385,8 +385,8 @@ type Rows = {
   kinds: readonly LookShadow['kind'][] | undefined;
   disabled: boolean | string;
   words: LooksMessages;
-  /** What the commit of the offset's reset is called. */
-  resetLabel: string;
+  /** What the commit of a row's reset is called. */
+  resetLabel(name: string): string;
   slots: boolean;
   says(row: ShadowRow): LookRowSays | undefined;
   change<V>(row: ShadowRow, says: LookRowSays | undefined, put: (value: V) => ListedShadow): Required<ValueEvents<V>>;
@@ -412,8 +412,12 @@ function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, 
       h(ValueRow, { key: name, label, ...aboutOf(said?.about), value: out(value), mixed, disabled: off || (name === 'offset' && shadow.kind === 'glow'), ...length(which), ...change<number>(name, said, (n) => ({ [which]: back(n) })) }),
     );
   };
+  /** The reset of a row round a control that is no number: what it writes is what is kept, not what is shown; where that is there already, there is none. */
+  const resets = <V extends ListedShadow>(name: ShadowRow, label: string, said: LookRowSays | undefined, mixed: boolean, home: V, now: V): { onReset?: () => void } =>
+    mixed || !sameData(home, now) ? { onReset: () => change<V>(name, said, (to) => to).onCommit({ value: home, from: now, gesture: nextGesture('reset'), label: resetLabel(label) }) } : {};
   const { kind, x, y, colour: painted } = shadow;
   const choices = offered(KINDS, kinds, kind);
+  const home = fresh.kind ?? NEW.kind;
   return [
     kind === undefined || choices.length < 2
       ? null
@@ -423,6 +427,7 @@ function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, 
             label: words.shadowKind,
             ...aboutOf(said?.about),
             disabled: off,
+            ...(choices.includes(home) ? resets<{ kind: LookShadow['kind'] }>('kind', words.shadowKind, said, mixed, { kind: home }, { kind }) : {}),
             children: h(Segmented<LookShadow['kind']>, { label: words.shadowKind, options: choices.map((one) => ({ value: one, label: words.shadowKinds[one] })), value: kind, mixed, ...change<LookShadow['kind']>('kind', said, (to) => ({ kind: to })) }),
           }),
         ),
@@ -431,17 +436,14 @@ function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, 
       ? number('offset', 'y', words.down)
       : y === undefined
         ? number('offset', 'x', words.across)
-        : row('offset', (said, mixed, off) => {
-            const first = { x: fresh.x ?? NEW.x, y: fresh.y ?? NEW.y };
-            return h(ValueRow.Custom, {
+        : row('offset', (said, mixed, off) =>
+            h(ValueRow.Custom, {
               key: 'offset',
               label: words.offset,
               ...aboutOf(said?.about),
               disabled: off || kind === 'glow',
-              // Both numbers at once, as they are kept and not as they are shown; where they are already, there is nothing to put back.
-              ...(mixed || !sameData(first, { x, y })
-                ? { onReset: () => change<typeof first>('offset', said, (to) => to).onCommit({ value: first, from: { x, y }, gesture: nextGesture('reset'), label: resetLabel }) }
-                : {}),
+              // Both numbers at once.
+              ...resets('offset', words.offset, said, mixed, { x: fresh.x ?? NEW.x, y: fresh.y ?? NEW.y }, { x, y }),
               children: h(Pair, {
                 label: words.offset,
                 sides: [
@@ -452,8 +454,8 @@ function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, 
                 mixed: [mixed, mixed],
                 ...change<readonly [number, number]>('offset', said, ([across, down]) => ({ x: back(across), y: back(down) })),
               }),
-            });
-          }),
+            }),
+          ),
     number('blur', 'blur', words.blur),
     number('spread', 'spread', words.spread),
     painted === undefined

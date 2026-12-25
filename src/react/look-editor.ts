@@ -25,6 +25,7 @@ import { IconButton } from './icon-button.ts';
 import { Label } from './label.ts';
 import { aboutOf, colourRow, isThere, offered, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
+import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
@@ -96,6 +97,9 @@ const GROUNDS = { dark: '#0c0c0e', light: '#ffffff', both: undefined } as const;
 /** A fill where there was none, and corners that were neither. */
 const PLAIN = '#4a4a52';
 const ROUND = 0.6;
+/** Where a row of two numbers goes back to: the middle, in shares, and the room round the words, across and down, in ems. */
+const MIDDLE = [0.5, 0.5] as const;
+const ROOM = [1.1, 0.6] as const;
 
 const groupOf = (row: LookRow): LookGroup => row.split('.')[0] as LookGroup;
 
@@ -146,6 +150,7 @@ const PERCENT = { step: 1, unit: '%' } as const;
 
 export function LookEditor(props: LookEditorProps): JSX.Element {
   const words = useLooksMessages();
+  const messages = useMessages();
   const { label = words.look, sample, ground, iconFor, preview = true, disabled = false } = props;
   const off = Boolean(disabled);
   const root = useRef<HTMLDivElement | null>(null);
@@ -252,10 +257,26 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       const lost = next && valuesOf(look).map(([at, now], i) => now !== undefined && !sameData(now, next[i]![1]) && props.row!(at as LookRow, state)?.disabled);
       return { value: one, label: word, disabled: lost?.find(Boolean) ?? false };
     });
-  const choice = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) =>
-      h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, children: h(Segmented<V>, { label: name, options: kinds(options, field, make), value: now, mixed, ...heard(at, says, events(groupOf(at), field, make)) }) }),
-    );
+  /** The reset of a row round a control that is no number: one commit, as the value is kept and not as it is shown. None where
+   *  it is there already. */
+  const resets = <V,>(at: LookRow, name: string, { says, mixed }: Said, home: V, now: V, told: Required<ValueEvents<V>>): { onReset?: () => void } =>
+    mixed || !sameData(home, now) ? { onReset: () => heard(at, says, told).onCommit({ value: home, from: now, gesture: nextGesture('reset'), label: messages.reset(name) }) } : {};
+  /** `home`: the one its reset goes back to, where it is offered and takes away nothing that is not to be changed. */
+  const choice = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>, home: V | undefined): JSX.Element =>
+    row(at, (said) => {
+      const { says, mixed, disabled } = said;
+      const told = events(groupOf(at), field, make);
+      const offers = kinds(options, field, make);
+      const back = offers.find((one) => one.value === home && !one.disabled)?.value;
+      return h(ValueRow.Custom, {
+        key: name,
+        label: name,
+        ...aboutOf(says?.about),
+        disabled,
+        ...(back === undefined ? {} : resets(at, name, said, back, now, told)),
+        children: h(Segmented<V>, { label: name, options: offers, value: now, mixed, ...heard(at, says, told) }),
+      });
+    });
   /** The first choice of a group, which the group's own name says: across its whole width. */
   const first = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>): JSX.Element =>
     row(at, ({ says, mixed, disabled }) => {
@@ -270,13 +291,17 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
     row(at, ({ says, mixed, disabled }) => h(ValueRow, { key: name, label: name, ...aboutOf(says?.about), mixed, disabled, ...spec, ...heard(at, says, told) }));
   const colour = (at: LookRow, of: LookColour, told: Required<ValueEvents<string>>): JSX.Element =>
     row(at, ({ says, mixed, disabled }) => colourRow<LookRow>(props.colour, { row: at, label: words.colour, value: of, alpha: true, mixed, disabled, ...heard(at, says, told) }, says?.about));
-  const pair = (at: LookRow, name: string, spec: (way: 0 | 1) => Omit<ValueSpec, 'label' | 'value'>, now: readonly [number, number], told: Required<ValueEvents<readonly [number, number]>>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) =>
-      h(ValueRow.Custom, {
+  type Two = readonly [number, number];
+  /** Two numbers. `kept`: where its reset goes, and where it is, as the look keeps them. */
+  const pair = (at: LookRow, name: string, spec: (way: 0 | 1) => Omit<ValueSpec, 'label' | 'value'>, now: Two, told: Required<ValueEvents<Two>>, kept: readonly [home: Two, now: Two, told: Required<ValueEvents<Two>>]): JSX.Element =>
+    row(at, (said) => {
+      const { says, mixed, disabled } = said;
+      return h(ValueRow.Custom, {
         key: name,
         label: name,
         ...aboutOf(says?.about),
         disabled,
+        ...resets(at, name, said, ...kept),
         children: h(Pair, {
           label: name,
           sides: (['across', 'down'] as const).map((way, i) => ({ label: `${name}, ${words.letters[way]}`, prefix: words.letters[way], ...spec(i as 0 | 1) })) as never,
@@ -284,29 +309,36 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
           mixed: [mixed, mixed],
           ...heard(at, says, told),
         }),
-      }),
-    );
-  const turn = (at: LookRow, name: string, now: boolean, told: Required<ValueEvents<boolean>>): JSX.Element =>
-    row(at, ({ says, mixed, disabled }) => h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, children: h(Switch, { label: name, showLabel: false, value: now, mixed, onCommit: heard(at, says, told).onCommit }) }));
+      });
+    });
+  const turn = (at: LookRow, name: string, now: boolean, home: boolean, told: Required<ValueEvents<boolean>>): JSX.Element =>
+    row(at, (said) => {
+      const { says, mixed, disabled } = said;
+      return h(ValueRow.Custom, { key: name, label: name, ...aboutOf(says?.about), disabled, ...resets(at, name, said, home, now, told), children: h(Switch, { label: name, showLabel: false, value: now, mixed, onCommit: heard(at, says, told).onCommit }) });
+    });
 
   const top = look.fills[0];
   const fillKinds = offered(FILLS, props.fillKinds, top ? top.paint.kind : 'none');
+  /** The shape a gradient of the fill begins as, of those the application has. */
+  const firstShape = GRADIENTS.find((kind) => props.fillKinds?.includes(kind) ?? true);
   /** One paint: a colour, or a gradient with its shape, its angle, its middle and its colours. */
   const paintRows = <K extends 'fills' | 'border'>(name: 'fill' | 'border', field: K, paint: LookPaint, made: (look: Look, change: (was: LookPaint) => LookPaint) => Exclude<LookChange[K], undefined>): ReactNode[] => {
     const told = <V,>(change: (was: LookPaint, to: V) => LookPaint) => events<K, V>(name, field, (from, to) => made(from, (was) => change(was, to)));
+    const centred = told<Two>((was, [x, y]) => ('x' in was ? { ...was, x, y } : was));
     const shapes = name === 'fill' ? GRADIENTS.filter((kind) => fillKinds.includes(kind)) : GRADIENTS;
     if (paint.kind === 'solid') return [colour(`${name}.colour`, paint.colour, told<string>((_, to) => ({ kind: 'solid', colour: to })))];
     return [
-      ...(shapes.length < 2 ? [] : [choice(`${name}.gradient`, words.gradient, shapes.map((kind) => [kind, words.gradients[kind]] as const), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind)))]),
+      ...(shapes.length < 2 ? [] : [choice(`${name}.gradient`, words.gradient, shapes.map((kind) => [kind, words.gradients[kind]] as const), paint.kind, field, (from, kind) => made(from, (was) => painted(was, kind)), name === 'fill' ? firstShape : GRADIENTS[0])]),
       ...('angle' in paint ? [number(`${name}.angle`, words.angle, { value: paint.angle, min: 0, max: 360, step: 1, unit: '°', resetValue: paint.kind === 'linear' ? 180 : 0 }, told((was, angle) => ('angle' in was ? { ...was, angle } : was)))] : []),
       ...('x' in paint
         ? [
             pair(
               `${name}.centre`,
               words.centre,
-              () => ({ min: 0, max: 100, resetValue: 50, ...PERCENT }),
+              (way) => ({ min: 0, max: 100, resetValue: share(MIDDLE[way]), ...PERCENT }),
               [share(paint.x), share(paint.y)],
-              told<readonly [number, number]>((was, [x, y]) => ('x' in was ? { ...was, x: x / 100, y: y / 100 } : was)),
+              told<Two>((was, [x, y]) => ('x' in was ? { ...was, x: x / 100, y: y / 100 } : was)),
+              [MIDDLE, [paint.x, paint.y], centred],
             ),
           ]
         : []),
@@ -386,6 +418,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
                     const was = lined(from);
                     return { ...was, paint: kind === 'solid' || was.paint.kind === 'solid' ? painted(was.paint, kind === 'solid' ? kind : 'linear') : was.paint };
                   },
+                  'solid',
                 ),
               ]),
           ...paintRows('border', 'border', line.paint, (from, change) => {
@@ -415,7 +448,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
           ),
           ...(isRound ? [number('corners.radius', words.radius, { value: out(shape.corners as number), ...lengthOf(LOOK_RANGES.corners, ROUND) }, events('corners', 'corners', (_, to: number) => back(to)))] : []),
           ...(isRound && state === 'rest'
-            ? [turn('corners.smooth', words.smooth, shape.smooth, always<boolean>('corners', (rest, smooth) => ({ ...rest, shape: { ...rest.shape, smooth } })))]
+            ? [turn('corners.smooth', words.smooth, shape.smooth, true, always<boolean>('corners', (rest, smooth) => ({ ...rest, shape: { ...rest.shape, smooth } })))]
             : []),
         ]),
   );
@@ -430,13 +463,14 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
           ofWords(words.size, 'size', { value: look.words.size, min: LOOK_RANGES.size[0], max: LOOK_RANGES.size[1], step: 1, unit: 'px', resetValue: 15 }),
           ofWords(words.weight, 'weight', { value: look.words.weight, min: LOOK_RANGES.weight[0], max: LOOK_RANGES.weight[1], step: 10, resetValue: 550 }),
           ofWords(words.tracking, 'tracking', { value: share(look.words.tracking), min: share(LOOK_RANGES.tracking[0]), max: share(LOOK_RANGES.tracking[1]), step: 0.5, unit: '%', resetValue: 0 }, 100),
-          turn('words.caps', words.caps, look.words.caps, always<boolean>('words', (rest, caps) => ({ ...rest, words: { ...rest.words, caps } }))),
+          turn('words.caps', words.caps, look.words.caps, false, always<boolean>('words', (rest, caps) => ({ ...rest, words: { ...rest.words, caps } }))),
           pair(
             'words.room',
             words.room,
-            (way) => lengthOf(LOOK_RANGES.pad, way ? 0.6 : 1.1),
+            (way) => lengthOf(LOOK_RANGES.pad, ROOM[way]),
             [out(shape.padX), out(shape.padY)],
-            always<readonly [number, number]>('words', (rest, [x, y]) => ({ ...rest, shape: { ...rest.shape, padX: back(x), padY: back(y) } })),
+            always<Two>('words', (rest, [x, y]) => ({ ...rest, shape: { ...rest.shape, padX: back(x), padY: back(y) } })),
+            [ROOM, [shape.padX, shape.padY], always<Two>('words', (rest, [padX, padY]) => ({ ...rest, shape: { ...rest.shape, padX, padY } }))],
           ),
         ]
       : [h('p', { key: 'same', className: 'pu-lookeditor__note' }, words.sameWords)]),

@@ -206,6 +206,48 @@ test('the picture can be the application’s: of the state chosen, drawn again a
   assert.ok(plate(shown({ rest: REST }, { picture: () => undefined }).t));
 });
 
+test('Reset on every row that says it: the two of a centre and of the room at once, a choice’s first, a switch’s; one commit each, and off where it is there', () => {
+  const twice = (at: Element, name: string): void => act(() => void row(at, name).querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  const reset = (at: Element, name: string): HTMLElement => {
+    act(() => void row(at, name).querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }) as never));
+    return Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((one) => one.textContent!.startsWith('Reset'))!;
+  };
+  const stops = [[0, '#000000'], [1, '#ffffff']] as const;
+  const conic = { kind: 'conic', angle: 30, x: 0.2, y: 0.7, stops } as const;
+  const start: Look = { ...REST, shape: { corners: 0.6, smooth: false, padX: 1, padY: 0.5 }, fills: [{ paint: conic, opacity: 1 }], border: { width: 0.1, paint: conic, opacity: 1, style: 'solid' }, words: { ...REST.words, caps: true } };
+  const { t, probe } = shown({ rest: start });
+  const rest = (): Look => probe.value().rest;
+  click(reset(group(t, 'fill'), 'Centre'));
+  assert.deepEqual([rest().fills[0]!.paint, probe.commits.length, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [{ ...conic, x: 0.5, y: 0.5 }, 1, 'Fill, centre reset', 'reset']);
+  assert.ok(reset(group(t, 'fill'), 'Centre').matches('[aria-disabled="true"], :disabled'), 'there already');
+  twice(group(t, 'fill'), 'Centre');
+  assert.equal(probe.commits.length, 1);
+  twice(group(t, 'fill'), 'Shape');
+  assert.deepEqual(rest().fills[0]!.paint, { kind: 'linear', angle: 30, stops });
+  twice(group(t, 'border'), 'Centre');
+  assert.deepEqual(rest().border!.paint, { ...conic, x: 0.5, y: 0.5 });
+  twice(group(t, 'border'), 'Paint');
+  assert.deepEqual(rest().border!.paint, { kind: 'solid', colour: '#000000' });
+  twice(group(t, 'words'), 'Room');
+  twice(group(t, 'corners'), 'Smooth');
+  twice(group(t, 'words'), 'Capitals');
+  assert.deepEqual([rest().shape, rest().words.caps], [{ corners: 0.6, smooth: true, padX: 1.1, padY: 0.6 }, false]);
+  assert.deepEqual([probe.commits.length, probe.inputs.length], [7, 0]);
+  cleanup();
+  // In a state it is that state's own; the shape is the first the application has; and nothing that is held is lost.
+  const mine = shown({ rest: start }, { state: 'hover', fillKinds: ['solid', 'radial', 'conic'] });
+  twice(group(mine.t, 'fill'), 'Shape');
+  assert.deepEqual([mine.probe.value().rest, mine.probe.value().hover!.fills![0]!.paint], [start, { kind: 'radial', x: 0.2, y: 0.7, stops }]);
+  cleanup();
+  const held = shown({ rest: start }, { row: (name) => (name === 'border.stops' || name === 'words.room' ? { disabled: 'Set by the theme' } : name === 'words.caps' ? { mixed: true } : undefined) });
+  twice(group(held.t, 'border'), 'Paint');
+  twice(group(held.t, 'words'), 'Room');
+  assert.equal(held.probe.commits.length, 0);
+  twice(group(held.t, 'words'), 'Capitals');
+  twice(group(held.t, 'words'), 'Capitals');
+  assert.equal(held.probe.commits.length, 2, 'mixed, it is told where it is that already');
+});
+
 test('what is said of a row, by its name and the state; rows of one’s own between the groups; and which row a gesture is in', async () => {
   const says: Partial<Record<LookRow, LookRowSays>> = { 'corners.radius': { after: h('i', null, 'after'), mixed: true }, 'fill.colour': { disabled: 'Set by the theme' }, 'words.size': { below: h('p', null, 'below') } };
   const heard: string[] = [];
