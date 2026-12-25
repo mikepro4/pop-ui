@@ -16,12 +16,13 @@ export const SPEC: Spec = {
   purpose: 'A look’s shadows as a list, the top one first: each outside, inside or a glow, shown or hidden, with its strength in its row. The chosen one’s offset, blur, spread and colour are set under the list. Add, double, take away, and put in order by hand or by keys.',
   anatomy: [
     { part: 'Item', measure: 'ListItem: the grip, a true circle of 14 px in the shadow’s colour (whole for one outside, a ring for one inside, fading for a glow), its name, its opacity, the eye and ⋯' },
+    { part: 'Key mark', measure: 'With `keyed`: ListItem’s, a 12 px diamond after the name', note: 'Under a finger, in a list up to 324 px wide, it hangs under the circle' },
     { part: 'Foot', measure: 'A quiet Button, “Add a shadow”' },
     { part: 'Rows', measure: 'For the chosen shadow: its kind (Segmented), its offset (Pair), blur and spread (ValueRow) and its colour (ColourValue)' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // LookShadow: see Look.
-// Controlled: see Value.
+// Controlled, Keyed: see Value.
 // ValueEvents: see useValue.
 
 export function ShadowList(props: ShadowListProps): JSX.Element;
@@ -50,6 +51,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
   fresh?: S;
   /** The eye, which keeps a shadow without drawing it (\`off\`). false where yours cannot be hidden. Default true. */
   eye?: boolean;
+  /** Whether a value of this shadow moves in time: 'here', with a key at the playhead, 'some', with keys at other moments. Its
+   *  line then has the mark of a key after its name, as a ListItem's, and says so to a reader, though its rows are not open. */
+  keyed?(shadow: S, index: number): Keyed;
   /** Whether the shadow at one place may go to another: true, or why not in words. Then it stays, and the words are shown
    *  where it would have gone and said. */
   mayMove?(from: number, to: number): true | string;
@@ -115,6 +119,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'A shadow may hold less than a look’s, and more. A row whose value it has not is not drawn, and that value is never written; what the list does not know is kept. Give `fresh`, what Add puts in, and `eye: false` where yours cannot be hidden.',
     '`mayMove(from, to)` refuses a move in words, for a carry and for ⌥ ↑ ↓ alike: there is no line where it may not go, the words stand there, and nothing is committed.',
     '`row` says of a row what stands after its value and under it, that it is `mixed` (what is set is then told also where it is the value given: `onRow` tells which row that was), or `disabled`, with its reason. A shadow with a value that is not to be changed is not taken away either: the reason is shown on it and said.',
+    '`keyed` says of a shadow that a value of it moves in time. The mark is on its line whether its rows are open or not: with one shadow open at a time, it is how the others say it. What a key at a row looks like stays yours, in that row’s `after`.',
     '`about`, in what `row` says, is a row’s sentence, shown as any ValueRow shows its own: on a rest on the name at a desk, under the name under a finger, and in the control’s description. A strength has no name of its own to rest on: its sentence shows on its field, and under a finger is heard and not seen.',
     '`rowsAfter` puts your own rows after the chosen shadow’s, and `colour` your own control in the colour’s row: it is given the colour, and tells inputs and one commit.',
   ],
@@ -122,6 +127,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     { state: 'rest', shows: 'The items, the first chosen, and its values under the list.' },
     { state: 'hover', shows: 'The item on the well, its grip shown.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the item.' },
+    { state: 'keyed', shows: 'A key’s diamond after the name: filled with a key at the playhead, an outline with a dot with keys at other moments.' },
     { state: 'dragging', shows: 'The item lifted, a line where it will go.' },
     { state: 'empty', shows: '“No shadows”, and the button that adds one.' },
     { state: 'disabled', shows: 'At 40%, every value readable and none to be changed; a reason given as words in the tooltips.' },
@@ -148,7 +154,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
   a11y: {
     role: 'A group named by `label` holding the list (ListItems’ groups, one tab stop) and, for the chosen shadow, a group named after it.',
     name: 'An item its kind and number, “Inner”; its opacity “Inner, Opacity”; the eye “Hide Inner”, “Show Inner”.',
-    says: 'ListItems’ own: a move says the place it reached, one that is refused why.',
+    says: 'ListItems’ own: with `keyed`, “keyed” or “Keyframes at other moments” after a shadow’s name; a move says the place it reached, one that is refused why.',
     notes: [
       'The circle in the shadow’s colour is decoration.',
       'The words are LOOKS_MESSAGES, replaced through MessagesProvider’s `looks`.',

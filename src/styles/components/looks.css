@@ -57,6 +57,48 @@
     }
   }
 
+  /* The mark of a key stands in the name's own room, so that the strengths of every line stay under one another. */
+  .pu-shadowlist .pu-listitem__name:has(+ .pu-listitem__keyed) {
+    padding-inline-end: calc(var(--pu-icon-sm) + var(--pu-space-1-5));
+  }
+
+  .pu-shadowlist .pu-listitem__keyed {
+    margin-inline-start: calc(-1 * var(--pu-icon-sm));
+  }
+
+  /* Where a finger's targets leave a name its bare room, the mark hangs under the circle, in the line's own height. */
+  @container pu-shadowlist (max-width: 324px) {
+    [data-density="touch"] .pu-shadowlist {
+      & .pu-listitem__name:has(+ .pu-listitem__keyed) {
+        padding-inline-end: 0;
+      }
+
+      & .pu-listitem__keyed {
+        position: absolute;
+        inset-block-end: 3px;
+        inset-inline-start: calc(35px - var(--pu-icon-sm) / 2);
+        margin: 0;
+      }
+    }
+  }
+
+  @media (pointer: coarse) {
+    @container pu-shadowlist (max-width: 324px) {
+      :root:not([data-density]) .pu-shadowlist {
+        & .pu-listitem__name:has(+ .pu-listitem__keyed) {
+          padding-inline-end: 0;
+        }
+
+        & .pu-listitem__keyed {
+          position: absolute;
+          inset-block-end: 3px;
+          inset-inline-start: calc(35px - var(--pu-icon-sm) / 2);
+          margin: 0;
+        }
+      }
+    }
+  }
+
   /* In a panel of 264 px, or what is left inside one: the three kinds stand as near one another as they are whole. */
   @container pu-shadowlist (max-width: 264px) {
     .pu-shadowlist .pu-shadowlist__rows .pu-segmented[data-fill] {

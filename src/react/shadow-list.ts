@@ -24,7 +24,7 @@ import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit, ValueEvents } from './types.ts';
-import { drawValue, useValueControl, useValueMenu, type Controlled, type ValueProps } from './value.ts';
+import { drawValue, useValueControl, useValueMenu, type Controlled, type Keyed, type ValueProps } from './value.ts';
 import { ValueRow } from './value-row.ts';
 import { eventsOf } from './whole-parts.ts';
 import { useWhole } from './whole-value.ts';
@@ -59,6 +59,9 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     fresh?: S;
     /** The eye, which keeps a shadow without drawing it (`off`). false where yours cannot be hidden. Default true. */
     eye?: boolean;
+    /** Whether a value of this shadow moves in time: 'here', with a key at the playhead, 'some', with keys at other moments. Its
+     *  line then has the mark of a key after its name, as a ListItem's, and says so to a reader, though its rows are not open. */
+    keyed?(shadow: S, index: number): Keyed;
     /** Whether the shadow at one place may go to another: true, or why not in words. Then it stays, and the words are shown
      *  where it would have gone and said. */
     mayMove?(from: number, to: number): true | string;
@@ -303,6 +306,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
               id,
               label: name,
               off: hidden,
+              keyed: props.keyed?.(one, i) ?? 'none',
               disabled,
               lead: h('span', { className: 'pu-shadowlist__colour', 'data-kind': one.kind, 'aria-hidden': true }),
               actions: isThere(says?.after) ? h(Fragment, null, says!.after, toggle) : toggle,

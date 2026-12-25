@@ -24,3 +24,14 @@ test('under a finger a shadow’s line fits in 264 px: its grip, circle, name, s
   const all = 24 + 4 + 14 + 8 + name + 8 + control + px('--pu-listitem-act-gap') * 2 + px('--pu-listitem-act') * 2 + 4;
   assert.ok(all <= 264, `${all} px`);
 });
+
+test('the mark of a key stands in the name’s own room, and under the circle where a finger’s targets leave the name none', () => {
+  const plain = (where: string, prop: string): string | undefined =>
+    blocks.filter((b) => b.path.includes(where) && !b.path.some((p) => p.startsWith('@container') || p.startsWith('@media'))).flatMap((b) => b.decls).findLast((d) => d.prop === prop)?.value;
+  assert.equal(plain('.pu-shadowlist .pu-listitem__name:has(+ .pu-listitem__keyed)', 'padding-inline-end'), 'calc(var(--pu-icon-sm) + var(--pu-space-1-5))');
+  assert.equal(plain('.pu-shadowlist .pu-listitem__keyed', 'margin-inline-start'), 'calc(-1 * var(--pu-icon-sm))');
+  // Once for the scope that is named, once for a coarse pointer with none.
+  const under = blocks.filter((b) => b.path.includes('& .pu-listitem__keyed') && b.path.some((p) => p.includes('(max-width: 324px)')));
+  assert.deepEqual(under.map((b) => b.path.some((p) => p.includes('pointer: coarse'))), [false, true]);
+  for (const b of under) assert.equal(b.decls.find((d) => d.prop === 'position')?.value, 'absolute');
+});

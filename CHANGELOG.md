@@ -268,6 +268,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.12`, its package attached 
 - After `v0.2.0-rc.12`: a row of `ShadowList` and `LookEditor` (drafts) takes its sentence, `about`, in what you say of it by `row`. It shows as `ValueRow`'s own does: on a rest on the name, under the name under a finger, and in the control's description. A group's first choice in `LookEditor` has it on the group's name, a gradient's colours under them, and a shadow's strength on its field.
 - After `v0.2.0-rc.12`: `opacityMost` of `ShadowList` (draft), also in `LookEditor`'s `shadows`, lets a strength go above 100%, for an application that draws a shadow or a glow more than whole. Left out, it is 100, as before. A look keeps 100% at the most: `readLook` and `lookCss` are as they were.
 - After `v0.2.0-rc.12`: an application can leave out what it has not: `kinds` of `ShadowList` (draft), also in `LookEditor`'s `shadows`, names the kinds of shadow that are offered, and `fillKinds` of `LookEditor` (draft) the fills. A value that is of another kind already is shown as it is and kept until it is given one of those. Left out, everything is offered, as before.
+- After `v0.2.0-rc.12`: `keyed` of `ShadowList` (draft), also in `LookEditor`'s `shadows`, says which shadows have a value that moves in time. Such a shadow has the key's diamond on its own line, as any `ListItem` with keys, and a screen reader hears it, so it is known without opening its rows.
 
 ### Changed
 

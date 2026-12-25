@@ -152,6 +152,17 @@ test('the kinds the application has: the others are not offered, a shadow that i
   assert.deepEqual([two.probe.value()[0]!.kind, kinds(two.t)], ['inner', ['Outer', 'Inner']]);
 });
 
+test('a shadow with a value that moves in time has a key’s mark on its line, open or not, and says so', async () => {
+  const { t } = shown([NEAR, FAR, EDGE], { keyed: (_, i) => (['here', 'some', 'none'] as const)[i]! });
+  const marks = (): (string | null)[] => items(t).map((one) => one.querySelector('.pu-listitem__keyed')?.getAttribute('data-state') ?? null);
+  const says = (i: number): string => dom.document.getElementById(items(t)[i]!.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+  assert.deepEqual([marks(), says(0), says(1), says(2)], [['here', 'some', null], 'chosen, keyed', 'Keyframes at other moments', '']);
+  click(items(t)[2]!.querySelector('.pu-listitem__name')!);
+  assert.deepEqual([marks(), says(0)], [['here', 'some', null], 'keyed']);
+  cleanup();
+  assert.equal(shown().t.host.querySelector('.pu-listitem__keyed'), null);
+});
+
 test('added on top and chosen; hidden, it is kept; doubled under itself; and no more than there may be', () => {
   const { t, probe } = shown([FAR], { most: 3 });
   click(button('Add a shadow'));

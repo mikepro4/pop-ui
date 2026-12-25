@@ -31,6 +31,8 @@ const said = (row: ShadowRow) => {
   return row === 'kind' ? { disabled: 'The theme keeps this one' } : undefined;
 };
 
+const moves = (shadow: ListedShadow) => (shadow.kind === 'inner' ? 'some' : 'none');
+
 const keepsFirst = (from: number, to: number) =>
   (from !== 0 && to !== 0) || 'The first shadow stays on top';
 
@@ -50,7 +52,7 @@ export default function Shadows() {
       />
     </ValueRow.Custom>
   );
-  const knobs = useKnobs({ said, keepsFirst, paint, blending, fewer, noGlow });
+  const knobs = useKnobs({ said, keepsFirst, paint, blending, fewer, noGlow, moves });
   const [chosen, setChosen] = useKnob<number | null>('chosen');
   const [value, setValue] = useState<readonly ListedShadow[]>(shadows);
   return (
@@ -69,7 +71,7 @@ export default function Shadows() {
 export const stage: StageOf = {
   start: { em: 16, chosen: 0 },
   first: ['chosen', 'em', 'row', 'rowsAfter', 'colour', 'mayMove', 'fresh', 'eye', 'disabled'],
-  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, opacityMost: { min: 100, max: 400, step: 50, unit: '%' }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] }, kinds: { named: ['noGlow'] } },
+  knobs: { em: { min: 8, max: 64, step: 1, unit: 'px' }, most: { min: 1, max: 8, step: 1 }, opacityMost: { min: 100, max: 400, step: 50, unit: '%' }, chosen: { options: [null, 0, 1, 2] }, row: { named: ['said'] }, rowsAfter: { named: ['blending'] }, colour: { named: ['paint'] }, mayMove: { named: ['keepsFirst'] }, fresh: { named: ['fewer'] }, kinds: { named: ['noGlow'] }, keyed: { named: ['moves'] } },
   inCode: { value: 'The shadows, the top one first: the part changes them.' },
   width: 300,
 };
