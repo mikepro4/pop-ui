@@ -273,6 +273,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.12`, its package attached 
 ### Changed
 
 - After `v0.2.0-rc.12`: what the `Inspector`'s subject is ("Text" beside "Headline") has its size and weight on itself, 11 px and regular at a desk, as its name has. On a page with a look of its own for `h2` it took that page's size.
+- After `v0.2.0-rc.12`: `--pu-hairline` is 1px on a screen of one pixel to a pixel (`max-resolution: 1.4dppx`), where WebKit left some lines of 0.5px undrawn, a panel's among them. On a denser screen it is 0.5px, as before. In Chrome on such a coarse screen a line at the foot of a part stands a pixel higher, inside it, and a hairline drawn as a shadow is as strong as the others; it was half as strong.
 - After `v0.2.0-rc.12`: names that are cut at their end keep what hangs under their line (g, p, y): the kinds of a `LibraryBrowser`, the names of `Lights`, of a scene in `ScenesView` and of a face in a `FontPicker`. The first two lost up to a pixel of it, most under a finger.
 - After `v0.2.0-rc.12`: a folded row of a `Timeline` tells a screen reader how many keyframes its marks show, "4 keyframes", as its name's description. They were only drawn.
 - After `v0.2.0-rc.12`: under a finger "Pressed" is whole in `LookEditor`'s (draft) choice of a state at 264 px. It was cut by a pixel.

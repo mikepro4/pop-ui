@@ -158,6 +158,7 @@ export type RangeName = (typeof RANGES)[number]['name'];`,
   contract: [
     'A component reads only tier 2 and its own tier 3. No component reads a --pu-raw-* value.',
     'Every property is a custom property on :root (or on a scope’s element), so a consumer overrides it in plain CSS, per page or per element. What is made from a role of yours (the accent’s fills and ring, every radius) is worked out again on :root and on elements with data-theme or data-density, and nowhere else.',
+    '--pu-hairline is half a pixel, and a whole one where the screen has fewer than 1.4 to a pixel (max-resolution: 1.4dppx): a line of half a pixel is left out there by some browsers.',
     'Everything sits in @layer pop-ui, so any unlayered rule of the consumer wins without !important.',
     'The scrollbar rules apply only where html carries data-os="windows" or "linux"; a Mac, an iPad, ChromeOS and touch systems keep their own bars. The script that sets data-os runs in the head before the first paint, cannot throw, and takes the page’s nonce.',
     'Light theme: given as data-theme="light" on any element (the role values in Colour roles); dark is the default, so importing the styles sets color-scheme: dark on :root.',
