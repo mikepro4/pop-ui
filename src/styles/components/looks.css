@@ -44,7 +44,8 @@
   @container pu-shadowlist (max-width: 19em) {
     .pu-shadowlist .pu-listitems {
       --pu-listitem-name: 53px;
-      --pu-listitem-control-least: calc(var(--pu-type-field) * 3.5);
+      /* Three figures, and a finger's target. */
+      --pu-listitem-control-least: max(var(--pu-target), calc(var(--pu-type-field) * 2.75));
     }
 
     .pu-shadowlist .pu-listitem__control {
@@ -53,6 +54,13 @@
 
     .pu-shadowlist .pu-listitem .pu-value__unit {
       display: none;
+    }
+  }
+
+  /* In a panel of 264 px, or what is left inside one: the three kinds stand as near one another as they are whole. */
+  @container pu-shadowlist (max-width: 264px) {
+    .pu-shadowlist .pu-shadowlist__rows .pu-segmented[data-fill] {
+      --pu-segmented-pad: 1px;
     }
   }
 

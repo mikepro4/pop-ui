@@ -105,7 +105,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
     'A strength goes to 100%. `opacityMost` lets it go above, for a shadow or a glow you draw more than whole: it is kept as the share it is (1.5 for 150%). A look has no such thing: readLook brings it back to 1, and lookCss draws it so.',
-    'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger.',
+    'It is as wide as its place. Where the place is as wide as what stands in it (a row of flex, an inline block) it asks for 20 times its type’s size: 240 px, 320 under a finger. From 264 px, a panel’s width, no word and no figure in it is cut, in any density; at a desk from 240, what is left inside such a panel.',
     'Two of a kind are told apart by their number, from the top: “Outer 2”.',
     'The choice can be yours: `chosen`, a place in the list or null for none, and `onChosen`, told at a press and, after an act on the list has been committed, where the chosen shadow is now.',
     'A shadow may hold less than a look’s, and more. A row whose value it has not is not drawn, and that value is never written; what the list does not know is kept. Give `fresh`, what Add puts in, and `eye: false` where yours cannot be hidden.',
