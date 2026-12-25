@@ -47,7 +47,7 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
   chosen?: number | null;
   /** Another shadow is chosen, or an act on the list has put the chosen one in another place: after the commit of that act. */
   onChosen?(index: number | null): void;
-  /** What Add puts in, and what a number's reset goes back to. Give it where your shadows have not every value of a look's. */
+  /** What Add puts in, and what a row's reset goes back to, each number held to its bounds. Give it where your shadows have not every value of a look's. */
   fresh?: S;
   /** The eye, which keeps a shadow without drawing it (\`off\`). false where yours cannot be hidden. Default true. */
   eye?: boolean;
@@ -108,7 +108,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
     'A hidden shadow stays in the list with `off: true`: it is not drawn, not written by lookCss and not counted by readable. Shown again, it does not say so.',
     'The first is chosen until another is. The choice goes with its shadow as the order changes; when that shadow is taken away, what stands in its place is chosen. A new one goes on top, a double under its own, and is chosen.',
     'With `em`, the words’ size in px, lengths are shown and typed in px and kept in ems; without it they are in ems. A glow has no offset: its row is dimmed.',
-    'Reset, in the menu of a value’s row or by a double-click on its name, puts back what `fresh` has, in one commit: on the offset’s row both of its numbers, on the choice of a kind its kind.',
+    'Reset, in the menu of a value’s row or by a double-click on its name, puts back what `fresh` has, in one commit: on the offset’s row both of its numbers, on the choice of a kind its kind. A number of `fresh` outside its bounds is held to them, there and by Add, and none is rounded.',
     'Each act is called for what it did: Add, Remove, Duplicate, Hide and Show “a shadow”. When one is taken away the keyboard goes to the next, else to the one before, and after the last to the button that adds.',
     'At `most` (8, the most a look holds) nothing more is added, and the button says why.',
     '`kinds` names the kinds you have, and the others are not offered. A shadow that is of another already shows it among them and keeps it: nothing is changed by being shown, and once it is given one of yours the other is gone from the choice. With no more than one to choose there is no row for it. Without `fresh`, Add puts in one of the first kind you have.',

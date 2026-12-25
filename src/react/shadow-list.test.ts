@@ -11,7 +11,7 @@ import { typeInto } from './consumers.test-helper.ts';
 import { drag, escape, mountPart, press, type Tree } from './numbers.test-helper.ts';
 import type { LookRowSays } from './look-rows.ts';
 import { ShadowList, type ShadowListProps, type ShadowRow } from './shadow-list.ts';
-import type { LookShadow } from '../looks/look.ts';
+import { LOOK_RANGES, type LookShadow } from '../looks/look.ts';
 
 useTestClock();
 afterEach(() => {
@@ -161,6 +161,21 @@ test('a shadow with a value that moves in time has a key’s mark on its line, o
   assert.deepEqual([marks(), says(0)], [['here', 'some', null], 'keyed']);
   cleanup();
   assert.equal(shown().t.host.querySelector('.pu-listitem__keyed'), null);
+});
+
+test('what `fresh` has outside its bounds is held to them, by Reset and by Add, and nothing of it is rounded', () => {
+  const wild = { ...NEAR, x: 20, y: -20, blur: 99, spread: -99, opacity: 3, mine: 'kept' };
+  const { t, probe } = shown([FAR], { fresh: wild });
+  act(() => void row(t, 'Offset').querySelector('.pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual(probe.value(), [{ ...FAR, x: 8, y: -8 }]);
+  click(button('Add a shadow'));
+  const { blur, spread } = LOOK_RANGES;
+  assert.deepEqual(probe.value()[0], { ...wild, x: 8, y: -8, blur: blur[1], spread: spread[0], opacity: 1 });
+  cleanup();
+  // Of a shadow with less than a look's, what it has not is not put in; and what is no number is a new shadow's.
+  const less = shown([], { fresh: { y: 0.123456789, blur: NaN } as never });
+  click(button('Add a shadow'));
+  assert.deepEqual(less.probe.value(), [{ y: 0.123456789, blur: 0.75 }]);
 });
 
 test('Reset on the choice of a kind: the kind of a new shadow, where it is offered', () => {

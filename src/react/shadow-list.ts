@@ -55,7 +55,7 @@ export type ShadowListProps<S extends ListedShadow = LookShadow> = Controlled<re
     chosen?: number | null;
     /** Another shadow is chosen, or an act on the list has put the chosen one in another place: after the commit of that act. */
     onChosen?(index: number | null): void;
-    /** What Add puts in, and what a number's reset goes back to. Give it where your shadows have not every value of a look's. */
+    /** What Add puts in, and what a row's reset goes back to, each number held to its bounds. Give it where your shadows have not every value of a look's. */
     fresh?: S;
     /** The eye, which keeps a shadow without drawing it (`off`). false where yours cannot be hidden. Default true. */
     eye?: boolean;
@@ -93,6 +93,19 @@ export function lockOf<S extends ListedShadow>(row: ShadowListProps<S>['row'], s
   return false;
 }
 const KINDS = ['drop', 'inner', 'glow'] as const;
+
+/** What an application gives as `fresh`, each of its numbers inside its bounds and no rounder than it was: it is written as it
+ *  is, by Add and by a reset. One that is no number is a new shadow's. */
+function bounded<S extends ListedShadow>(fresh: S, strongest: number): S {
+  const { offset, blur, spread } = LOOK_RANGES;
+  const bounds = { x: offset, y: offset, blur, spread, opacity: [0, strongest / 100] } as const;
+  const held: { -readonly [K in keyof typeof bounds]?: number } = {};
+  for (const name of Object.keys(bounds) as (keyof typeof bounds)[]) {
+    const n = fresh[name];
+    if (n !== undefined) held[name] = Number.isNaN(n) ? NEW[name] : Math.min(bounds[name][1], Math.max(bounds[name][0], n));
+  }
+  return { ...fresh, ...held };
+}
 
 /** A length of a look (ems) as it is written, and back. */
 export function lengths(em: number | undefined) {
@@ -132,7 +145,8 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
   const words = useLooksMessages();
   const messages = useMessages();
   const { label = words.groups.shadows, em, most = LOOK_MOST.shadows, disabled = false, eye = true } = props;
-  const fresh = props.fresh ?? ({ ...NEW, kind: offered(KINDS, props.kinds, undefined)[0] ?? NEW.kind } as ListedShadow as S);
+  const strongest = Math.max(100, props.opacityMost ?? 100);
+  const fresh = props.fresh ? bounded(props.fresh, strongest) : ({ ...NEW, kind: offered(KINDS, props.kinds, undefined)[0] ?? NEW.kind } as ListedShadow as S);
   const off = Boolean(disabled);
   const root = useRef<HTMLDivElement | null>(null);
   const own = useId();
@@ -320,7 +334,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
                       label: `${name}, ${words.opacity}`,
                       value: share(one.opacity),
                       min: 0,
-                      max: Math.max(100, props.opacityMost ?? 100),
+                      max: strongest,
                       step: 1,
                       unit: '%',
                       resetValue: share(fresh.opacity ?? NEW.opacity),
