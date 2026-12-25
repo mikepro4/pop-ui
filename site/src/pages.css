@@ -310,23 +310,12 @@
   }
 
   /*
-   * A timeline that is drawn on the page and not yet live. It measures its place only once it runs, so until then its place is
-   * measured here: the lanes as wide as they are, the moment where it is (`settled`, live.mjs). Nothing moves when it wakes.
+   * A part that is drawn on the page and not yet live. A timeline lays its lanes out by itself until it is measured; what it
+   * cannot know is written here. Nothing moves when it wakes.
    */
   .doc-waits:not([data-live]) {
     overflow: clip;
     overflow-clip-margin: 20px;
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__body {
-    container-type: inline-size;
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__sheet {
-    --still-lanes: calc(100cqw - var(--pu-timeline-names) - var(--pu-timeline-dock));
-    --pu-timeline-pps: calc((var(--still-lanes) - 24px) / var(--still-length)) !important;
-    --pu-timeline-at: calc(12px + var(--pu-timeline-pps) * var(--still-at));
-    width: 100% !important;
   }
 
   /* Where there is room, the curves have their easings docked beside the names, as wide as the library of them is. */
@@ -334,10 +323,6 @@
     .doc-waits:not([data-live]) .pu-timeline:has([data-parted]) {
       --pu-timeline-dock: 236px;
     }
-  }
-
-  .doc-waits:not([data-live]) .pu-timeline__ruler {
-    background-image: repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px calc(var(--pu-timeline-pps) * var(--still-tick))) !important;
   }
 
   .doc-waits .pu-timeline__value:empty::before {
