@@ -195,7 +195,7 @@ export type LooksMessages = {
   a11y: {
     role: 'A group named by `label`: the picture an img, the choice of a state a radiogroup, and each group of values a group.',
     name: 'The picture “Look, pressed”; a group its name and, in a state, whether it follows: “Fill, As at rest”; the button that gives it back “Fill: as at rest”.',
-    says: 'Each control’s own.',
+    says: 'Each control’s own; the reset of a pair, a choice or a switch, “Centre reset”, as a number’s does.',
     notes: [
       'It does not judge the words: ask readable for each state, on the ground the look will sit on, and say it beside the editor.',
       'Its words are LOOKS_MESSAGES, replaced through MessagesProvider’s `looks`.',

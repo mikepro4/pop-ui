@@ -51,6 +51,7 @@ const pick = (at: Element, word: string): void => {
 const toState = (t: Tree, word: string): void => pick(t.q('.pu-lookeditor__states'), word);
 const plate = (t: Tree): HTMLElement => t.q('.pu-lookeditor__sample .pu-plate');
 const drawn = (t: Tree, name: string): string => plate(t).style.getPropertyValue(name);
+const announced = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const across = Array.from({ length: 6 }, (_, i): [number, number] => [100 + i * 8, 10]);
 async function enter(input: HTMLInputElement, text: string): Promise<void> {
   await act(async () => input.focus());
@@ -220,6 +221,7 @@ test('Reset on every row that says it: the two of a centre and of the room at on
   click(reset(group(t, 'fill'), 'Centre'));
   assert.deepEqual([rest().fills[0]!.paint, probe.commits.length, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [{ ...conic, x: 0.5, y: 0.5 }, 1, 'Fill, centre reset', 'reset']);
   assert.ok(reset(group(t, 'fill'), 'Centre').matches('[aria-disabled="true"], :disabled'), 'there already');
+  assert.equal(announced(), 'Centre reset');
   twice(group(t, 'fill'), 'Centre');
   assert.equal(probe.commits.length, 1);
   twice(group(t, 'fill'), 'Shape');
@@ -229,6 +231,7 @@ test('Reset on every row that says it: the two of a centre and of the room at on
   twice(group(t, 'border'), 'Paint');
   assert.deepEqual(rest().border!.paint, { kind: 'solid', colour: '#000000' });
   twice(group(t, 'words'), 'Room');
+  assert.equal(announced(), 'Room reset');
   twice(group(t, 'corners'), 'Smooth');
   twice(group(t, 'words'), 'Capitals');
   assert.deepEqual([rest().shape, rest().words.caps], [{ corners: 0.6, smooth: true, padX: 1.1, padY: 0.6 }, false]);

@@ -23,7 +23,7 @@ import { focusables } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Label } from './label.ts';
-import { aboutOf, colourRow, isThere, offered, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, offered, resetOf, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
@@ -263,10 +263,8 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       const lost = next && valuesOf(look).map(([at, now], i) => now !== undefined && !sameData(now, next[i]![1]) && props.row!(at as LookRow, state)?.disabled);
       return { value: one, label: word, disabled: lost?.find(Boolean) ?? false };
     });
-  /** The reset of a row round a control that is no number: one commit, as the value is kept and not as it is shown. None where
-   *  it is there already. */
   const resets = <V,>(at: LookRow, name: string, { says, mixed }: Said, home: V, now: V, told: Required<ValueEvents<V>>): { onReset?: () => void } =>
-    mixed || !sameData(home, now) ? { onReset: () => heard(at, says, told).onCommit({ value: home, from: now, gesture: nextGesture('reset'), label: messages.reset(name) }) } : {};
+    resetOf(messages.reset(name), mixed, home, now, heard(at, says, told), () => root.current?.ownerDocument);
   /** `home`: the one its reset goes back to, where it is offered and takes away nothing that is not to be changed. */
   const choice = <K extends keyof LookChange, V extends string>(at: LookRow, name: string, options: readonly (readonly [V, string])[], now: V, field: K, make: Make<K, V>, home: V | undefined): JSX.Element =>
     row(at, (said) => {

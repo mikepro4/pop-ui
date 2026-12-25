@@ -154,7 +154,7 @@ export type LookColourRow<Row extends string = string> = Required<ValueEvents<st
   a11y: {
     role: 'A group named by `label` holding the list (ListItems’ groups, one tab stop) and, for the chosen shadow, a group named after it.',
     name: 'An item its kind and number, “Inner”; its opacity “Inner, Opacity”; the eye “Hide Inner”, “Show Inner”.',
-    says: 'ListItems’ own: with `keyed`, “keyed” or “Keyframes at other moments” after a shadow’s name; a move says the place it reached, one that is refused why.',
+    says: 'ListItems’ own: with `keyed`, “keyed” or “Keyframes at other moments” after a shadow’s name; a move says the place it reached, one that is refused why; a reset, “Offset reset”, as a number’s does.',
     notes: [
       'The circle in the shadow’s colour is decoration.',
       'The words are LOOKS_MESSAGES, replaced through MessagesProvider’s `looks`.',

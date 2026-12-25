@@ -3,7 +3,7 @@
 // going with their shadow.
 import { dom } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
-import { cleanup, press as click } from './render.test-helper.ts';
+import { cleanup, mount, press as click } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
@@ -26,6 +26,7 @@ const EDGE: LookShadow = { kind: 'inner', x: 0, y: 0.05, blur: 0, spread: 0, col
 const three: List = [NEAR, FAR, EDGE];
 const shown = (start: List = three, props: Partial<ShadowListProps> = {}, consumer: 'E' | 'C' = 'E') => mountPart<List, ShadowListProps>(ShadowList, consumer, start, { em: 20, ...props });
 
+const announced = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const items = (t: Tree): HTMLElement[] => Array.from(t.host.querySelectorAll<HTMLElement>('.pu-listitem__row'));
 const names = (t: Tree): (string | null)[] => items(t).map((one) => one.querySelector('.pu-listitem__name')!.textContent);
 const chosen = (t: Tree): number => items(t).findIndex((one) => one.hasAttribute('data-chosen'));
@@ -100,6 +101,7 @@ test('Reset on the offset’s row: both numbers back to those of a new shadow, b
   };
   click(reset());
   assert.deepEqual([probe.value(), probe.commits.length, probe.inputs.length], [[{ ...FAR, x: 0, y: 0.25 }], 1, 0]);
+  assert.equal(announced(), 'Offset reset');
   assert.deepEqual([probe.commits[0]!.from, probe.commits[0]!.label, probe.commits[0]!.gesture.split(':')[0]], [[{ ...FAR, x: 0.4 }], 'Offset reset', 'reset']);
   assert.ok(reset().matches('[aria-disabled="true"], :disabled'), 'there already');
   cleanup();
@@ -184,6 +186,15 @@ test('the most a strength may be is never under 100, and 100 where what is given
     assert.equal(t.q('.pu-listitem__control input').getAttribute('aria-valuemax'), most, String(given));
     cleanup();
   }
+});
+
+test('a reset the application refuses is not said', () => {
+  let asked = 0;
+  const { host } = mount(h(ShadowList, { value: [FAR], onCommit: () => ((asked += 1), false as unknown as void) }));
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  const name = Array.from(host.querySelectorAll('.pu-value-row__name')).find((one) => one.textContent === 'Offset')!;
+  act(() => void name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }) as never));
+  assert.deepEqual([asked, announced()], [1, '']);
 });
 
 test('Reset on the choice of a kind: the kind of a new shadow, where it is offered', () => {

@@ -2,8 +2,11 @@
 // What an application says of the rows of ShadowList and LookEditor: what stands after a value and under its row, that it is
 // several values at once or not one's to change, and a colour's own control. Where nothing is said a row is drawn as it is.
 import { createElement as h, useMemo, useRef, type JSX, type Key, type ReactNode } from 'react';
+import { announce } from './announce.ts';
 import { ColourValue } from './colour-value.ts';
+import { sameData } from './commit-hold.ts';
 import { focusables } from './focus.ts';
+import { nextGesture } from './gesture.ts';
 import type { LinkedColour } from './palette-context.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import type { ValueEvents } from './types.ts';
@@ -80,6 +83,17 @@ export const withSlots = (slots: boolean, says: LookRowSays | undefined, key: Ke
 
 /** A row's sentence, for a part that takes it as `about`. */
 export const aboutOf = (about: string | undefined): { about?: string } => (about ? { about } : {});
+
+/** The reset of a row round a control that is no number: one commit of `home`, as the value is kept and not as it is shown, said
+ *  to a reader as a number's reset is (`words`). Where that is there already there is none, unless the row is mixed. */
+export const resetOf = <V>(words: string, mixed: boolean, home: V, now: V, told: Required<ValueEvents<V>>, page: () => Document | undefined): { onReset?: () => void } =>
+  mixed || !sameData(home, now)
+    ? {
+        onReset: () => {
+          if ((told.onCommit({ value: home, from: now, gesture: nextGesture('reset'), label: words }) as unknown) !== false) announce(words, page());
+        },
+      }
+    : {};
 
 /** What is offered of `all`, in its order: `some` of them (left out, every one), and the one the value is. */
 export const offered = <T extends string>(all: readonly T[], some: readonly T[] | undefined, now: T | undefined): T[] => all.filter((one) => !some || some.includes(one) || one === now);

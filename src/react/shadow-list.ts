@@ -16,7 +16,7 @@ import { sameData } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ListItem, ListItems } from './list-item.ts';
-import { aboutOf, colourRow, isThere, offered, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
+import { aboutOf, colourRow, isThere, offered, resetOf, useKeyboardStays, useRowsHeard, withSlots, type LookColourRow, type LookRowSays } from './look-rows.ts';
 import { useLooksMessages, type LooksMessages } from './looks-messages.ts';
 import { useMessages } from './messages-provider.ts';
 import { Pair } from './pair.ts';
@@ -364,6 +364,7 @@ export function ShadowList<S extends ListedShadow = LookShadow>(props: ShadowLis
             disabled,
             words,
             resetLabel: messages.reset,
+            page: () => root.current?.ownerDocument,
             slots: props.row !== undefined,
             says: (row) => props.row?.(row, shadow, at),
             change: (row, says, put) => change(chosen, row, says, put),
@@ -399,8 +400,10 @@ type Rows = {
   kinds: readonly LookShadow['kind'][] | undefined;
   disabled: boolean | string;
   words: LooksMessages;
-  /** What the commit of a row's reset is called. */
+  /** What the commit of a row's reset is called, and what is said of it. */
   resetLabel(name: string): string;
+  /** Where that is said. */
+  page(): Document | undefined;
   slots: boolean;
   says(row: ShadowRow): LookRowSays | undefined;
   change<V>(row: ShadowRow, says: LookRowSays | undefined, put: (value: V) => ListedShadow): Required<ValueEvents<V>>;
@@ -408,7 +411,7 @@ type Rows = {
 };
 
 /** The chosen shadow's own values: those it has. */
-function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
+function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, page, slots, says, change, colour }: Rows): (JSX.Element | null)[] {
   const { unit, step, out, back } = lengths(em);
   const length = (which: 'x' | 'y' | 'blur' | 'spread') => {
     const [least, most] = LOOK_RANGES[which === 'x' || which === 'y' ? 'offset' : which];
@@ -426,9 +429,8 @@ function rowsOf({ shadow, fresh, em, kinds, disabled, words, resetLabel, slots, 
       h(ValueRow, { key: name, label, ...aboutOf(said?.about), value: out(value), mixed, disabled: off || (name === 'offset' && shadow.kind === 'glow'), ...length(which), ...change<number>(name, said, (n) => ({ [which]: back(n) })) }),
     );
   };
-  /** The reset of a row round a control that is no number: what it writes is what is kept, not what is shown; where that is there already, there is none. */
   const resets = <V extends ListedShadow>(name: ShadowRow, label: string, said: LookRowSays | undefined, mixed: boolean, home: V, now: V): { onReset?: () => void } =>
-    mixed || !sameData(home, now) ? { onReset: () => change<V>(name, said, (to) => to).onCommit({ value: home, from: now, gesture: nextGesture('reset'), label: resetLabel(label) }) } : {};
+    resetOf(resetLabel(label), mixed, home, now, change<V>(name, said, (to) => to), page);
   const { kind, x, y, colour: painted } = shadow;
   const choices = offered(KINDS, kinds, kind);
   const home = fresh.kind ?? NEW.kind;
