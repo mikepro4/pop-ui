@@ -273,6 +273,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.12`, its package attached 
 ### Changed
 
 - After `v0.2.0-rc.12`: what the `Inspector`'s subject is ("Text" beside "Headline") has its size and weight on itself, 11 px and regular at a desk, as its name has. On a page with a look of its own for `h2` it took that page's size.
+- After `v0.2.0-rc.12`: a folded row of a `Timeline` tells a screen reader how many keyframes its marks show, "4 keyframes", as its name's description. They were only drawn.
 - After `v0.2.0-rc.12`: under a finger "Pressed" is whole in `LookEditor`'s (draft) choice of a state at 264 px. It was cut by a pixel.
 - After `v0.2.0-rc.12`: `ShadowList` (draft) has room at 264 px and up in every density, and at a desk from 240, inside a panel of 264. The word "Outer" was cut there in the choice of a shadow's kind, and under a finger a line ended 4 px past the list.
 - After `v0.2.0-rc.12`: Reset, and a double-click on the name, works on every row of `LookEditor` (draft) that says it: a gradient's centre and the words' room put both numbers back, and the choices of a gradient's shape and of a border's paint, Smooth and Capitals their own first value; in `ShadowList` (draft) the choice of a kind too. Each is one commit. The line was there and did nothing.
