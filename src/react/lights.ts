@@ -48,6 +48,7 @@ import {
   moveLights,
   nameOf,
   NEW_LIGHT,
+  outlinePoints,
   reorderLight,
   changedPaths,
   sameValue,
@@ -268,6 +269,15 @@ function drawingOf(s: Scene, was?: { id: string; at: TagCorner }): Drawing {
   const onStage = (p: Place): Place => toStage(value, ratio, stage, p);
   const px = (p: Place): Place => ({ x: p.x * W, y: p.y * H });
   const share = (p: Place): Place => ({ x: W ? p.x / W : 0, y: H ? p.y / H : 0 });
+  // From the arrangement straight to pixels, for the many points of an outline: worked out once and not for each of them,
+  // since every place goes the same way (a turn, one scale and a shift).
+  const o = px(onStage({ x: 0, y: 0 }));
+  const ox = px(onStage({ x: 1, y: 0 }));
+  const oy = px(onStage({ x: 0, y: 1 }));
+  const [xx, xy, yx, yy] = [ox.x - o.x, ox.y - o.y, oy.x - o.x, oy.y - o.y];
+  const unit = Math.max(Math.hypot(xx, xy), Math.hypot(yx, yy));
+  const outline = (l: Light, radii: number): string =>
+    pathOf(outlineOf(l, radii, outlinePoints(l, radii, unit)).map((p) => ({ x: o.x + xx * p.x + yx * p.y, y: o.y + xy * p.x + yy * p.y })));
   const locked = new Set(s.locked);
   const chosen = new Set(s.chosen);
   const one = s.chosen.length === 1 ? lightOf(value, s.chosen[0]!) : undefined;
@@ -278,7 +288,7 @@ function drawingOf(s: Scene, was?: { id: string; at: TagCorner }): Drawing {
 
   const outlines = value.lights.map((l) => ({
     id: l.id,
-    d: pathOf(outlineOf(l, 1, 64).map((p) => px(onStage(p)))),
+    d: outline(l, 1),
     chosen: chosen.has(l.id),
     off: l.on === false || locked.has(l.id),
     shadow: l.strength < 0,
@@ -303,7 +313,7 @@ function drawingOf(s: Scene, was?: { id: string; at: TagCorner }): Drawing {
 
   let feather: string | null = null;
   if (one && !locked.has(one.id)) {
-    feather = pathOf(outlineOf(one, 2, 64).map((p) => px(onStage(p))));
+    feather = outline(one, 2);
     const a = (one.angle * Math.PI) / 180;
     const along = { x: Math.cos(a), y: Math.sin(a) };
     const across = { x: -along.y, y: along.x };
@@ -580,6 +590,12 @@ function Overlay(props: OverlayProps): JSX.Element {
   const { control } = props;
   const line = (key: string) => (el: SVGPathElement | null) => void (el ? lines.current.set(key, el) : lines.current.delete(key));
 
+  /** Writes a line only where it has changed: a light that is not in the hand is not drawn anew. */
+  const trace = (key: string, d: string): void => {
+    const el = lines.current.get(key);
+    if (el && el.getAttribute('d') !== d) el.setAttribute('d', d);
+  };
+
   // During a gesture: the same drawing, worked out from the value being drawn now, written by style.
   useEffect(
     () =>
@@ -601,14 +617,14 @@ function Overlay(props: OverlayProps): JSX.Element {
           if (spot.tag) el.querySelector<HTMLElement>('.pu-handle__tag')?.setAttribute('data-at', spot.tagAt ?? 'top-right');
         }
         for (const o of next.outlines) {
-          lines.current.get(`o:${o.id}`)?.setAttribute('d', o.d);
-          lines.current.get(`u:${o.id}`)?.setAttribute('d', o.d);
+          trace(`o:${o.id}`, o.d);
+          trace(`u:${o.id}`, o.d);
         }
         for (const key of ['feather', 'whole'] as const) {
           const d = next[key];
           if (!d) continue;
-          lines.current.get(key)?.setAttribute('d', d);
-          lines.current.get(`${key}-under`)?.setAttribute('d', d);
+          trace(key, d);
+          trace(`${key}-under`, d);
         }
       }),
     [props.store, control, latest],

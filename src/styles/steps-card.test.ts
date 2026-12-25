@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { PRELUDE, THEMES, blockOf, measure } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
 const blocks = sheets.find((s) => s.file === 'components/steps-card.css')!.blocks;
@@ -39,11 +39,18 @@ test('a number stands in a true circle, in the middle of the first two lines, on
 test('colour says a step’s state and nothing else: what went well, the accent, a grey; never one for something wrong', () => {
   assert.equal(decl(card, '--pu-stepscard-light'), 'var(--pu-accent)');
   assert.equal(decl(`${card}[data-done]`, '--pu-stepscard-light'), 'var(--pu-success)');
-  assert.deepEqual([decl(`[data-state="done"] > ${number}`, 'color'), decl(`[data-state="done"] > ${number}`, 'background')], ['var(--pu-success)', 'color-mix(in srgb, var(--pu-success) 22%, transparent)']);
+  assert.deepEqual([decl(`[data-state="done"] > ${number}`, 'color'), decl(`[data-state="done"] > ${number}`, 'background')], ['var(--pu-success)', 'var(--pu-success-soft)']);
   assert.deepEqual([decl(`[data-state="next"] > ${number}`, 'color'), decl(`[data-state="next"] > ${number}`, 'background')], ['var(--pu-on-accent)', 'var(--pu-accent-fill)']);
   assert.deepEqual([decl(number, 'color'), decl(number, 'background')], ['var(--pu-ink-3)', 'var(--pu-fill-2)']);
   assert.equal(decl('.pu-stepscard__step[data-state="next"]', 'background'), 'color-mix(in srgb, var(--pu-accent) var(--pu-stepscard-next), transparent)');
   for (const block of blocks) for (const { prop, value } of block.decls) assert.ok(!/--pu-(danger|warning)/.test(value), `${block.prelude} ${prop}`);
+});
+
+test('a finished step is read on its green in both themes: the pair it is drawn in is in the table of contrasts, on the card’s ground', () => {
+  assert.match(decl(card, 'background') ?? '', /var\(--pu-ground-raised\)$/);
+  const pairs = measure(sheets).filter((k) => k.ink === '--pu-success' && k.on === '--pu-success-soft over --pu-ground-raised');
+  assert.deepEqual([...new Set(pairs.map((k) => k.theme))], [...THEMES]);
+  for (const k of pairs) assert.ok(k.need === 4.5 && k.ratio >= 4.5, `${k.theme} ${k.scope}: ${k.ratio.toFixed(2)}`);
 });
 
 test('a step takes no hover: only its button does; its words keep the row’s width over the button, and a long word on it is cut', () => {

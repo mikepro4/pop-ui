@@ -420,6 +420,24 @@ export function stageOf(value: LightsValue, ratio: number, boxRatio: number): St
   return stage;
 }
 
+/** How far a chord of a drawn outline may lie from its curve, in pixels: with the tenth its ends are written to, under a
+ *  quarter. */
+const SAG = 0.18;
+/** The least and the most points of an outline: the most is reached only by one far larger than a screen. */
+export const OUTLINE_POINTS = { least: 32, most: 640 } as const;
+
+/**
+ * How many points a light's outline at `radii` radii is drawn with where one unit of the arrangement is `unit` pixels: as
+ * many as its size asks for, so that no corner of it is seen. A chord lies from its curve by an eighth of the step squared
+ * times the curve's second derivative, which is no more than the longer radius with what the two bends add.
+ */
+export function outlinePoints(light: Light, radii: number, unit: number): number {
+  const across = Math.abs(light.ry) * radii;
+  const most = unit * (Math.max(Math.abs(light.rx) * radii, across) + (2 * Math.abs(light.bend || 0) + 3 * Math.abs(light.sBend || 0) * across) * across * across);
+  const points = Math.ceil(Math.PI * 2 * Math.sqrt(most / (8 * SAG)));
+  return Number.isFinite(points) ? Math.min(OUTLINE_POINTS.most, Math.max(OUTLINE_POINTS.least, points)) : OUTLINE_POINTS.least;
+}
+
 /** A place of the arrangement to shares of the stage, and back. */
 export function toStage(value: LightsValue, ratio: number, stage: Stage, at: Place): Place {
   const f = lightsToFrame(value, ratio, at);
