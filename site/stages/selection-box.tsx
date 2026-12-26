@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CanvasView, SelectionBox, createBoxHitTest } from '@mikepro4/pop-ui/draft';
-import type { BoxThing, Transform } from '@mikepro4/pop-ui/draft';
+import { CanvasView, SelectionBox, createBoxHitTest } from '@mikepro4/pop-ui/react';
+import type { BoxThing, Transform } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const frame = { width: 1280, height: 720 };

@@ -4,10 +4,11 @@ export const SPEC: Spec = {
   name: 'KeyHint',
   family: 'keys',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'KeyHint',
     'Platform',
+    'KEYS_MESSAGES',
     'KeyMessages',
     'KeyHintProps',
     'formatKeys',
@@ -27,13 +28,15 @@ export function KeyHint(props: KeyHintProps): JSX.Element;
 
 export type Platform = 'mac' | 'windows' | 'linux' | 'other';
 
+export const KEYS_MESSAGES: KeyMessages;
+
 export type KeyMessages = SpokenKeys & KeysSheetMessages;
 
 export type KeyHintProps = {
   /** The Mac's way: its signs, a space between tiles, ⌃ ⌥ ⇧ ⌘ then the key: "⌥ ⌘ 1". */
   keys: string;
   /** Its spelling on Windows and Linux when it is not the one the rule gives: "Ctrl Shift [". */
-  other?: string;
+  otherKeys?: string;
   /** tiles (default), or text: the keys as quiet letters, as at the end of a menu's line. */
   look?: 'tiles' | 'text';
   /** Default: the page's (data-os on <html>, else the browser's). */
@@ -129,5 +132,5 @@ type KeyNames = Readonly<Record<string, string>>;`,
     { do: 'Write every key the table’s way and let KeyHint write it for the platform.', dont: 'Write “Ctrl” in one place and “⌘” in another by hand.' },
     { do: 'Give the table a Windows spelling where ⌃ and ⌘ meet.', dont: 'Let ⌃ ⌘ C become “Ctrl Ctrl C”.' },
   ],
-  size: 2392,
+  size: 2594,
 };

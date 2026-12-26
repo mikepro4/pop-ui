@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Value',
   family: 'values',
   release: '0.0',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Value',
     'ValueState',

@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'EditorShell',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'EditorShell',
     'ShellPhone',
@@ -65,7 +65,7 @@ export type EditorShellProps = {
   defaultLayout?: PanelLayout;
   onLayout?(layout: PanelLayout, why: LayoutWhy): void;
   /** Fold by its own room. Default true. */
-  auto?: boolean;
+  autoFold?: boolean;
   /** Only the picture. */
   bare?: boolean;
   onBare?(bare: boolean): void;

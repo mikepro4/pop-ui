@@ -1,4 +1,4 @@
-import { KeyHint } from '@mikepro4/pop-ui/draft';
+import { KeyHint } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Hint() {

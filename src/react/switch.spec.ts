@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Switch, Checkbox',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Switch',
     'ToggleBaseProps',
@@ -43,21 +43,17 @@ export type ToggleBaseProps = Controlled<boolean> & {
   error?: string;
   /** A still well of its size; the label stays. */
   loading?: boolean;
+  /** It stands for several, and some of them are on: a Switch's thumb in the middle, a Checkbox's dash. A press turns all on. */
+  mixed?: boolean;
   /** Its name in a form. */
   name?: string;
   id?: string;
   ref?: Ref<HTMLInputElement>;
 };
 
-export type SwitchProps = ToggleBaseProps & {
-  /** Several chosen, some of them on: the thumb in the middle; a press turns all on. */
-  mixed?: boolean;
-};
+export type SwitchProps = ToggleBaseProps;
 
-export type CheckboxProps = ToggleBaseProps & {
-  /** Some of what it stands for is ticked: the dash. A press ticks all. */
-  some?: boolean;
-};
+export type CheckboxProps = ToggleBaseProps;
 
 /** One of several in a list, or an item of a form that is sent later. */
 export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {

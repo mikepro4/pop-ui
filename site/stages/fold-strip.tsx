@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FoldStrip, type StripSpan } from '@mikepro4/pop-ui/draft';
+import { FoldStrip, type StripSpan } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 const scenes: StripSpan[] = [

@@ -31,7 +31,7 @@ export type CanvasRulersProps = {
   frame: Size;
   /** Where the frame is drawn now, in the pixels of the area the rulers lie over: how many of them one unit takes, and
    *  where the frame's corner stands. Give it anew in the same drawing that moves the picture. */
-  look: Look;
+  place: FramePlace;
   /** The rulers along the top and the left. Default true; false leaves the guides alone. */
   rulers?: boolean;
   /** Lines across the picture, in the frame's units. */

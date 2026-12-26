@@ -1,5 +1,5 @@
-import { EditorShell, TopBar } from '@mikepro4/pop-ui/draft';
-import { Panel } from '@mikepro4/pop-ui/react';
+import { TopBar } from '@mikepro4/pop-ui/draft';
+import { Panel, EditorShell } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 const picture = {

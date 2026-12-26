@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'View',
   family: 'canvas',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'CanvasView',
     'CanvasMessages',
@@ -96,8 +96,8 @@ export type CanvasViewProps = {
   /** Once a gesture ends (never per move). A view is never a step of history. */
   onView?(view: View, how: HowSeen): void;
   /** The true scales it may be zoomed to. Default 0.1 and 8. The fitted scale is always one of them. */
-  least?: number;
-  most?: number;
+  minScale?: number;
+  maxScale?: number;
   /** The box ⇧ 2 zooms to, in the frame's units. Default: what a SelectionBox inside has chosen. */
   selection?: Box | null;
   /** Space tapped without a drag: the application's (Play). Space held with a drag pans. */
@@ -156,7 +156,7 @@ export type CanvasViewNow = {
    * For what is drawn over the picture by a script (a ruler, somebody's pointer): \`place\` is called now, and once in
    * every frame that draws the picture elsewhere, with where it stands. Returns the way to stop.
    */
-  follow(place: (now: Drawn) => void): () => void;
+  follow(place: (now: CanvasDrawn) => void): () => void;
 };
 
 export type CanvasViewZoomProps = {
@@ -165,9 +165,9 @@ export type CanvasViewZoomProps = {
 };
 
 /** The picture as it is drawn now. Read it when it is needed: the next frame may have another. */
-export type Drawn = {
+export type CanvasDrawn = {
   /** The area's pixels one unit of the frame takes, and where the frame's corner stands in the area. */
-  look: Look;
+  place: FramePlace;
   area: Area;
   frame: Size;
 };

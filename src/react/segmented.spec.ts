@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Segmented',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Segmented',
     'SegmentedOption',
@@ -44,7 +44,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
   /** Two to five. A plain string is its own word. */
   options: readonly (T | SegmentedOption<T>)[];
   /** As wide as its container (the default inside a ValueRow.Custom), else the widest segment times the count. */
-  fill?: boolean;
+  wide?: boolean;
   /** Several things chosen, with different values: no segment is chosen, and a press commits whatever it is on. */
   mixed?: boolean;
   /** true, or the reason as words (then it stays focusable, the reason shown on rest). */

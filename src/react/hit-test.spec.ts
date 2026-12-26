@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Hit-test interface',
   family: 'canvas',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'createBoxHitTest',
     'Point',
@@ -111,7 +111,7 @@ export function boxFromShares(shares: Box, frame: Size): Box;
 export function boxHolds(outer: Box, box: Box): boolean;
 
 /** A box in the frame's units to the area's own pixels: what a part that stands on a thing is placed by. */
-export const boxToPixels: (box: Box, look: Look) => Box;
+export const boxToPixels: (box: Box, look: FramePlace) => Box;
 
 /**
  * A box in shares of the frame (0 to 1 across and down), as it is told to other people, whose frame may be drawn from
@@ -135,7 +135,7 @@ export function outOfGroup(box: Box, group: Box): Box;
 export type Area = Size & Placed;
 
 /** Where a view puts the frame in the area: the area's pixels one unit takes, and the place of the frame's corner. */
-export type Look = {
+export type FramePlace = {
   scale: number;
   x: number;
   y: number;

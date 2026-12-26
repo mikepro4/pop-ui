@@ -45,7 +45,7 @@ import { useTrackpad } from './use-trackpad.ts';
 export { CanvasViewProvider, useCanvasView, type CanvasViewNow } from './canvas-context.ts';
 export { CanvasViewZoom, type CanvasViewZoomProps } from './canvas-zoom.ts';
 export type { Guide } from './canvas-rulers.ts';
-export type { CanvasDrawn as Drawn, HowSeen } from './canvas-surface.ts';
+export type { CanvasDrawn, HowSeen } from './canvas-surface.ts';
 
 export type CanvasViewProps = {
   /** The frame's own size in its units: 1920 by 1080. */

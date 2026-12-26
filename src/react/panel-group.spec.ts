@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'PanelGroup and edges',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'PanelGroup',
     'PanelLayout',
@@ -43,9 +43,9 @@ export type PanelGroupProps = {
   defaultLayout?: PanelLayout;
   onLayout?(layout: PanelLayout, why: LayoutWhy): void;
   /** Fold by room. Default true. */
-  auto?: boolean;
+  autoFold?: boolean;
   /** The least the Fill may be along the direction, its air included. Default 560 in a row, 344 in a column. */
-  least?: number;
+  minFill?: number;
   /** Which panels fold first when room runs out. Default: start side first. */
   foldOrder?: readonly string[];
   /** Remember a person's sizes and folds on this device, under this name. */

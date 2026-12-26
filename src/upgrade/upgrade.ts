@@ -9,6 +9,7 @@ const PACKAGE = '@mikepro4/pop-ui';
 /** What 0.2 calls otherwise, part by part: the prop as it was, and as it is. */
 export const PROPS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   Badge: { kind: 'hue', on: 'hung' },
+  CanvasRulers: { look: 'place' },
   CanvasView: { least: 'minScale', most: 'maxScale' },
   Checkbox: { some: 'mixed' },
   Confirm: { busy: 'loading' },

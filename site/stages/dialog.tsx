@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Dialog, TextField } from '@mikepro4/pop-ui/draft';
-import { Button } from '@mikepro4/pop-ui/react';
+import { Button, Dialog, TextField } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Rename() {

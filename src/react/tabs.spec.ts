@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Tabs',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Tabs',
     'Tab',
@@ -59,7 +59,7 @@ export type TabsProps<T extends string = string> = ({
   label: string;
   tabs: readonly Tab<T>[];
   /** A view changed: not a document change, so not a commit. */
-  onChange?(id: NoInfer<T>): void;
+  onSelect?(id: NoInfer<T>): void;
   /** The base of the ids that join each tab to its Tabs.Panel. */
   id?: string;
   /** The icon form: 'auto' (default) when the words do not fit, always, or never. */

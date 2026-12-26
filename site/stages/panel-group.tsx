@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { PanelGroup, type PanelLayout } from '@mikepro4/pop-ui/draft';
-import { Panel } from '@mikepro4/pop-ui/react';
+import { Panel, PanelGroup, type PanelLayout } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const picture = {

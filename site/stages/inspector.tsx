@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Inspector, InspectorFound, ValueRow } from '@mikepro4/pop-ui/draft';
+import { Inspector, InspectorFound } from '@mikepro4/pop-ui/draft';
 import { TextIcon } from '@mikepro4/pop-ui/icons';
-import { Section } from '@mikepro4/pop-ui/react';
+import { Section, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 const tabs = [

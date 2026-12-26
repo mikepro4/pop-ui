@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Timeline',
   family: 'time',
   release: '0.1',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Timeline',
     'KindHue',
@@ -15,6 +15,7 @@ export const SPEC: Spec = {
     'TimelineFoot',
     'TimelineParts',
     'timelineLines',
+    'TIMELINE_MESSAGES',
     'TimelineMessages',
     'TimelineGroup',
     'GroupMove',
@@ -189,8 +190,8 @@ export type TimelineProps = {
   folded?: boolean;
   onFold?(folded: boolean): void;
   /** The name column's width; told once when its edge is let go. */
-  names?: number;
-  onNames?(px: number): void;
+  namesWidth?: number;
+  onNamesWidth?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
   /** The menu of what was pointed at; null: the default lines. */
   menu?(target: TimelineTarget, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
@@ -252,6 +253,8 @@ export type TimelineParts = {
  * those in force where it is drawn.
  */
 export function timelineLines(target: TimelineTarget, words?: TimelineWords, base?: Pick<Messages, 'addKeyframe'>): readonly MenuEntry[];
+
+export const TIMELINE_MESSAGES: TimelineMessages;
 
 export type TimelineMessages = {
   timeline: string;

@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Layers',
   family: 'structure',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Layers',
     'LayerKind',

@@ -1,7 +1,7 @@
 'use client';
 // A card of the first page: a value and its keys on a timeline. The value at another moment is a key there.
 import { createElement as h, useState, type ReactElement } from 'react';
-import { Timeline, ValueRow } from '../../src/draft/index.ts';
+import { Timeline, ValueRow } from '../../src/react/index.ts';
 import { applyMoves, type KeyMove } from '../../src/time/index.ts';
 import type { Commit } from '../../src/react/types.ts';
 import { FPS, keyAt, setAt, toggleKey, valueOf, type Over } from './home-store.ts';

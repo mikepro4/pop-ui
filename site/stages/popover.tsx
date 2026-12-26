@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ValueRow } from '@mikepro4/pop-ui/draft';
-import { Button, Popover } from '@mikepro4/pop-ui/react';
+import { Button, Popover, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function KeyPopover() {

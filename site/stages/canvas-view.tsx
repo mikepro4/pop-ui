@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { CanvasView, type Guide } from '@mikepro4/pop-ui/draft';
-import type { View } from '@mikepro4/pop-ui/react';
+import { type View, CanvasView, type Guide } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const frame = { width: 1920, height: 1080 };

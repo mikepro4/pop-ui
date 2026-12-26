@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as draft from '../draft/index.ts';
+import * as react from '../react/index.ts';
 import { namesOfReact, PROPS, upgrade, upgraded } from './upgrade.ts';
 
 const inReact = new Set(['Button', 'Dialog', 'Tabs', 'Badge', 'Segmented', 'Timeline', 'FramePlace', 'TabItem']);
@@ -66,7 +68,15 @@ test('a folder is gone through but for what was built or installed; a dry run wr
   assert.deepEqual(upgrade([root]), []);
 });
 
-test('every part it knows is given by the React entry', () => {
+test('every part it knows is one of the package’s, and those that left the drafts are found in the React entry', () => {
+  assert.deepEqual(Object.keys(PROPS).filter((part) => !(part in draft)), []);
   const names = namesOfReact();
-  assert.deepEqual(Object.keys(PROPS).filter((part) => !names.has(part)), []);
+  assert.deepEqual(Object.keys(react).filter((name) => !names.has(name)), []);
+});
+
+test('what has left the drafts is still given there, the same thing under the same name', () => {
+  const given: Readonly<Record<string, unknown>> = react;
+  const old = Object.entries(draft).filter(([name]) => name in given);
+  assert.ok(old.length > 70);
+  assert.deepEqual(old.filter(([name, value]) => given[name] !== value).map(([name]) => name), []);
 });
