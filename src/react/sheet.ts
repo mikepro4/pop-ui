@@ -395,7 +395,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     if (!el || l.aside || !l.open || !target?.closest) return;
     if (target.closest('input, textarea, select, [contenteditable], [data-pu-no-drag]')) return;
     const onBar = Boolean(target.closest('.pu-sheet__grab'));
-    const byTop = onBar || Boolean(target.closest('.pu-sheet__head'));
+    // The strip it stands in is dragged as well; a tap beside it is nothing.
+    const byTop = Boolean(target.closest('.pu-sheet__strip, .pu-sheet__head'));
     const onList = !byTop && Boolean(target.closest('.pu-sheet__body'));
     if (!byTop && !onList) return;
     press.current = { on: target, from: l.heightOf(l.detent), onList, onBar, samples: [], startX: event.clientX, startY: event.clientY, pointerId: event.pointerId };
@@ -680,20 +681,23 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     },
     aside
       ? null
-      : createElement('div', {
-          className: 'pu-sheet__grab',
-          role: 'slider',
-          tabIndex: 0,
-          'aria-label': messages.resizeSheet,
-          'aria-orientation': 'vertical',
-          'aria-valuemin': 0,
-          'aria-valuemax': Math.max(0, places.length - 1),
-          'aria-valuenow': Math.max(0, places.indexOf(detent as Detent)),
-          'aria-valuetext': messages.detents[detent],
-          onKeyDown: onGrabKey,
+      : createElement(
+          'div',
           // A finger's hold on the grabber moves the sheet: no menu of the phone's (its callout, a selection) or of ours.
-          onContextMenu: preventMenu,
-        }),
+          { className: 'pu-sheet__strip', onContextMenu: preventMenu },
+          createElement('div', {
+            className: 'pu-sheet__grab',
+            role: 'slider',
+            tabIndex: 0,
+            'aria-label': messages.resizeSheet,
+            'aria-orientation': 'vertical',
+            'aria-valuemin': 0,
+            'aria-valuemax': Math.max(0, places.length - 1),
+            'aria-valuenow': Math.max(0, places.indexOf(detent as Detent)),
+            'aria-valuetext': messages.detents[detent],
+            onKeyDown: onGrabKey,
+          }),
+        ),
     head,
     createElement(
       'div',

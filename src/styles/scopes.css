@@ -99,6 +99,7 @@
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
     --pu-row-areas: "head control key";
+    --pu-timeline-ruler: 28px;
     --pu-timeline-names: 200px;
     --pu-timeline-row: 24px;
     --pu-timeline-sub: 20px;
@@ -199,7 +200,7 @@
     /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
        its place. */
     --pu-stops-bar: 20px;
-    --pu-stops-lane: 18px;
+    --pu-stops-lane: 20px;
     --pu-stops-stop: 12px;
     --pu-stops-off: 32px;
     --pu-stops-place: 64px;
@@ -344,6 +345,7 @@
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
     --pu-row-areas: "head control key";
+    --pu-timeline-ruler: 32px;
     --pu-timeline-names: 200px;
     --pu-timeline-row: 28px;
     --pu-timeline-sub: 24px;
@@ -444,7 +446,7 @@
     /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
        its place. */
     --pu-stops-bar: 24px;
-    --pu-stops-lane: 20px;
+    --pu-stops-lane: 32px;
     --pu-stops-stop: 14px;
     --pu-stops-off: 32px;
     --pu-stops-place: 80px;
@@ -583,6 +585,7 @@
     --pu-row-name-weight: 600;
     --pu-row-key-idle: 1;
     --pu-row-areas: "head head key" "control control control";
+    --pu-timeline-ruler: 44px;
     --pu-timeline-names: 128px;
     --pu-timeline-row: 44px;
     --pu-timeline-sub: 44px;
@@ -607,7 +610,7 @@
     --pu-markers-swatch: 44px;
     --pu-markers-hues: 4;
     /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
-    --pu-scenes-least: 44px;
+    --pu-scenes-least: 46px;
     --pu-scenes-areas: "side side" "map map" "strip strip";
     --pu-scenes-rows: auto auto minmax(0, 1fr);
     --pu-scenes-side: row wrap;
@@ -820,6 +823,7 @@
       --pu-row-name-weight: 600;
       --pu-row-key-idle: 1;
       --pu-row-areas: "head head key" "control control control";
+      --pu-timeline-ruler: 44px;
       --pu-timeline-names: 128px;
       --pu-timeline-row: 44px;
       --pu-timeline-sub: 44px;
@@ -844,7 +848,7 @@
       --pu-markers-swatch: 44px;
       --pu-markers-hues: 4;
       /* The film's strip: the least a scene is drawn, how its parts stand, which way its tools run, and its height outside a timeline. */
-      --pu-scenes-least: 44px;
+      --pu-scenes-least: 46px;
       --pu-scenes-areas: "side side" "map map" "strip strip";
       --pu-scenes-rows: auto auto minmax(0, 1fr);
       --pu-scenes-side: row wrap;

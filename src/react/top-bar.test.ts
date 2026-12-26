@@ -232,7 +232,8 @@ test('a right click on the bar’s ground opens its menu, not the browser’s; o
   act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   const onShare = rightClick(dom.document.getElementById('share')!);
   assert.equal(onShare.defaultPrevented, false);
-  assert.equal(dom.document.querySelector('.pu-topbar')?.getAttribute('data-menu'), 'bar', 'a registry may answer for it');
+  const root = dom.document.querySelector('.pu-topbar')!;
+  assert.deepEqual([root.hasAttribute('data-menu'), root.hasAttribute('data-menu-own')], [false, true], 'it says that it has a menu, and names none: nothing would answer');
 });
 
 test('← → move inside a cluster', () => {
