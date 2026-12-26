@@ -562,9 +562,13 @@ test('a picture is asked for within 240 px of the view, and told live for at mos
   assert.equal(app.m.all('.pu-scenes__tile[data-pictured]').length, app.m.all('.still').length);
 });
 
+/** Four scenes on their way, and one that never came. */
+const HALFWAY = { 'scene-2': 'waiting', 'scene-3': { state: 'loading', share: 0.35 }, 'scene-4': 'loading', 'scene-5': 'preparing', 'scene-6': { state: 'failed', reason: 'the font never came' } } as const;
+const WORDS = ['waiting', 'loading, 35%', 'loading', 'loading, 100%', 'could not load: the font never came'];
+const saidOf = (app: ReturnType<typeof openFilm>): string[] => [2, 3, 4, 5, 6].map((n) => app.tile(n).getAttribute('aria-description')!.split(', Drawn')[0]!);
+
 test('how ready each scene is: its mark, its words, and one band over the runs that are', () => {
-  const ready = { 'scene-2': 'waiting', 'scene-3': { state: 'loading', share: 0.35 }, 'scene-4': 'loading', 'scene-5': 'preparing', 'scene-6': { state: 'failed', reason: 'the font never came' } } as const;
-  const app = openFilm({ view: { ready, picture: () => h('i') } });
+  const app = openFilm({ view: { ready: HALFWAY, picture: ({ id }) => (id in HALFWAY && id !== 'scene-6' ? null : h('i')) } });
   const mark = (n: number) => app.tile(n).querySelector<HTMLElement>('.pu-scenes__mark');
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => app.tile(n).getAttribute('data-ready')), ['ready', 'waiting', 'loading', 'loading', 'preparing', 'failed']);
   assert.ok(mark(1) === null && mark(2) === null, 'ready: the picture; waiting: a still tile');
@@ -572,14 +576,39 @@ test('how ready each scene is: its mark, its words, and one band over the runs t
   assert.ok(mark(4)!.querySelector('.pu-spinner') !== null, 'a share that is not known');
   assert.equal(mark(5)!.querySelector<HTMLElement>('.pu-scenes__share')!.style.getPropertyValue('--pu-scenes-share'), '1', 'all of it is here');
   assert.ok(mark(6)!.querySelector('.pu-scenes__failed') !== null);
-  assert.deepEqual([2, 3, 4, 6].map((n) => app.tile(n).getAttribute('aria-description')!.split(', Drawn')[0]), ['waiting', 'loading, 35%', 'loading', 'could not load: the font never came']);
-  assert.deepEqual(app.having('data-pictured').slice(0, 3), ['scene-1', 'scene-6', 'scene-7'], 'no picture until it is ready');
+  assert.deepEqual(saidOf(app), WORDS);
+  assert.deepEqual(app.having('data-pictured').slice(0, 3), ['scene-1', 'scene-6', 'scene-7'], 'blank where there is no still yet');
   const band = app.m.all('.pu-scenes__ready');
   assert.equal(band.length, 2);
   near(parseFloat(band[1]!.style.left) - 1, app.at(7).from, 0.01);
   assert.match(ruler(app).getAttribute('aria-description')!, /40 of 45 scenes ready/);
   app.set({ ready: {} });
   assert.equal(app.m.all('.pu-scenes__ready').length, 1, 'all of them: one band');
+});
+
+test('a scene on its way keeps its still, as soon as there is one, under a ring; it plays once it is here, and one that failed keeps its own', () => {
+  const live = new Map<string, boolean>();
+  const picture = (scene: Scene, state: { live: boolean }) => {
+    live.set(scene.id, state.live);
+    return h('i', { className: 'still' });
+  };
+  const app = openFilm({ open: 'scene-3', view: { ready: HALFWAY, picture: () => null }, wrap: (view) => h(LiveLimit, { most: 3 }, view) });
+  assert.deepEqual([app.having('data-pictured'), app.m.all('.pu-spinner').length], [[], 1]);
+  app.set({ picture });
+  assert.deepEqual(app.having('data-pictured').slice(0, 7), [1, 2, 3, 4, 5, 6, 7].map((n) => `scene-${n}`));
+  // One kind of ring over a still: its share where one is known, else even all round; none on what is here.
+  const share = (n: number) => app.tile(n).querySelector<HTMLElement>('.pu-scenes__mark > .pu-scenes__share')?.style.getPropertyValue('--pu-scenes-share') ?? null;
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(share), [null, '0', '0.35', '0', '1', null]);
+  assert.equal(app.m.all('.pu-spinner').length, 0);
+  assert.deepEqual([1, 6].map((n) => app.tile(n).querySelector('.pu-scenes__mark')?.firstElementChild!.className), [undefined, 'pu-scenes__failed']);
+  assert.deepEqual(saidOf(app), WORDS, 'said as on a blank tile');
+  // The open one would play; the still stays the one it is as its scene comes.
+  const still = app.tile(3).querySelector('.still');
+  assert.equal(live.get('scene-3'), false);
+  app.set({ ready: { ...HALFWAY, 'scene-3': 'ready' } });
+  assert.equal(live.get('scene-3'), true);
+  assert.equal(app.tile(3).querySelector('.still'), still);
+  assert.equal(app.tile(3).querySelector('.pu-scenes__mark'), null);
 });
 
 test('rested on for 350 ms, a scene too narrow for its name says it whole; one with all of it written says nothing', async () => {

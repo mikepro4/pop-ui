@@ -73,13 +73,16 @@ export type ScenesViewProps = {
   least?: number;
   /**
    * Your picture of a scene, drawn behind its words. Told whether it may play (inside a LiveLimit), whether it is
-   * near the view (240 px; draw nothing else) and how wide it is drawn. Keep it the same function between renders.
+   * near the view (240 px; draw nothing else) and how wide it is drawn. Asked for whatever `ready` says: of a scene on
+   * its way give the still, or nothing while there is none. Keep it the same function between renders, and give another
+   * once a still has come.
    */
   picture?(scene: Scene, state: ScenePictureState): ReactNode;
   /** Where a scene's number, name and length stand once it has a picture: 'over' it, on a shade (the default), or 'under'
    *  it, on the tile's ground, where nothing of the picture lies behind them. */
   names?: 'over' | 'under';
-  /** How ready each scene is, by id; one that is not named is ready. Left out, nothing is said of it. */
+  /** How ready each scene is, by id; one that is not named is ready. Left out, nothing is said of it. The open one is the
+   *  one that is waited for: its ring breathes. */
   ready?: Readonly<Record<string, SceneReady>>;
   selected?: readonly string[];
   defaultSelected?: readonly string[];

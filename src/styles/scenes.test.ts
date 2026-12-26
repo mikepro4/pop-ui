@@ -78,6 +78,22 @@ test('a scene’s words hold 4.5 to 1 on the whitest picture and on its own grou
   }
 });
 
+test('the ring over a still is seen on any picture, and the share on the ring, 3 to 1 in both themes; it breathes on the open scene alone, by a length that less motion takes away', () => {
+  const ring = '.pu-scenes__tile[data-pictured] .pu-scenes__share';
+  assert.equal(decl(ring, 'background'), 'var(--pu-scenes-shade)');
+  const colours = /^conic-gradient\((.+) calc\(var\(--pu-scenes-share\) \* 1turn\), (.+) 0\)$/.exec(decl(`${ring}::before`, 'background')!)!.slice(1);
+  for (const theme of THEMES) {
+    const map = context(sheets, theme, 'compact');
+    for (const picture of ['#ffffff', '#808080', '#000000']) {
+      const ground = over(parseColour(map.get('--pu-scenes-shade')!), parseColour(picture));
+      const [part, rest] = colours.map((written) => over(written.startsWith('var(') ? colourOf(map, written.slice(4, -1)) : parseColour(written), ground));
+      for (const [what, got] of [['the ring on its ground', contrast(rest!, ground)], ['the share on the ring', contrast(part!, rest!)]] as const) assert.ok(got >= 3, `${what}, over ${picture}, ${theme}: ${got.toFixed(2)}`);
+    }
+  }
+  const breathing = blocks.flatMap((b) => b.decls.filter((d) => d.prop === 'animation' && d.value.startsWith('pu-breathe')).map((d) => [b.prelude, d.value]));
+  assert.deepEqual(breathing, [['.pu-scenes__tile[data-open] .pu-scenes__share::before', 'pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate']]);
+});
+
 test('a name stands in the middle of its tile’s foot however little is left of it: the number alone when narrow, the length only when there is room', () => {
   assert.equal(decl('.pu-scenes__tile[data-narrow] .pu-scenes__name', 'display'), 'none');
   assert.equal(decl('.pu-scenes__length', 'display'), 'none');
@@ -138,6 +154,7 @@ test('a contrast theme: open, chosen and the keys each their own outline, the mo
   assert.equal(decl('.pu-scenes__act[data-open]', 'outline', forced), '2px solid Highlight');
   for (const s of ['.pu-scenes__playhead', '.pu-scenes__flag', '.pu-minimap__playhead']) assert.deepEqual([decl(s, 'background', forced), decl(s, 'forced-color-adjust', forced)], ['Highlight', 'none'], s);
   assert.equal(decl('.pu-scenes__ready', 'background', forced), 'CanvasText');
+  for (const on of ['', '.pu-scenes__tile[data-pictured] ']) assert.match(decl(`${on}.pu-scenes__share::before`, 'background', forced)!, /^conic-gradient\(CanvasText .+, GrayText 0\)$/, 'blank or over a still');
   assert.equal(decl('.pu-minimap:not([aria-disabled]) > .pu-minimap__window', 'outline', forced), '2px solid CanvasText');
 });
 

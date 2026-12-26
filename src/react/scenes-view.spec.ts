@@ -31,7 +31,7 @@ export const SPEC: Spec = {
     { part: 'Tile', measure: 'As wide as its scene lasts, at least 24 px (touch 44); 1 px in from each neighbour (2 px apart); 8 px from the strip’s top and foot; radius 8; an even 1 px ring of the line', note: 'The picture fills it, flat, no shadow' },
     { part: 'Tile foot', measure: 'Its lower 28 px: the number (10.5 px, tabular), the name from 56 px of width (weight 550, cut), the length from 96 px. Over a picture in white on a shade of black up to 72%; with names “under”, below the picture on the tile’s own ground', note: 'Under 56 px the number alone, centred' },
     { part: 'Widened', measure: 'A tile drawn wider than it lasts: a hatched 8 × 8 corner at its top end; its time stays true on the ruler' },
-    { part: 'Readiness on the tile', measure: 'waiting: a still well with the number and name; loading and preparing: a 12 px whole ring 6 px in from the top start corner (its brighter part the share, or the Spinner when none is known); failed: a 6 px danger dot at the same place, its reason in the tooltip; ready: the picture', note: 'Never a line along the tile’s foot' },
+    { part: 'Readiness on the tile', measure: 'On its way (waiting, loading, preparing): its still, as soon as there is one, under a 12 px whole ring 6 px in from the top start corner, its brighter part the share (preparing: all of it), even all round when none is known, in white on a round shade of 18 px; the open scene’s ring breathes. Where there is no still yet, the well with the number and name: waiting without a mark, loading and preparing with the ring in ink, or the Spinner when no share is known. failed: its still, or the well, with a 6 px danger dot at the same place, its reason in the tooltip; ready: the picture', note: 'Never a line along the tile’s foot. The ring and the share on it hold 3 : 1 on the whitest picture' },
     { part: 'Ready band', measure: 'With `ready`: 3 px under the film’s ruler, runs of ready scenes joined, radius 1.5, the success colour at 70%' },
     { part: 'Act', measure: 'A bracket 22 px tall over its scenes, 1 px in at each end, radius 6, the well (the open act the accent at 26% over the panel, its whole fill); its name 11.5 px weight 600 in ink 1 when it fits, then “6 scenes · 0:42” in ink 2 when that fits too' },
     { part: 'Ruler', measure: 'Its numbers placed through each scene’s own scale: one step for the whole film, from a tenth of a second up, that keeps them at least 56 px apart, and finer ones where a scene is drawn wide; past a minute written 1:30, or in timecode as the Timeline’s Ruler is' },
@@ -112,13 +112,16 @@ export type ScenesViewProps = {
   least?: number;
   /**
    * Your picture of a scene, drawn behind its words. Told whether it may play (inside a LiveLimit), whether it is
-   * near the view (240 px; draw nothing else) and how wide it is drawn. Keep it the same function between renders.
+   * near the view (240 px; draw nothing else) and how wide it is drawn. Asked for whatever \`ready\` says: of a scene on
+   * its way give the still, or nothing while there is none. Keep it the same function between renders, and give another
+   * once a still has come.
    */
   picture?(scene: Scene, state: ScenePictureState): ReactNode;
   /** Where a scene's number, name and length stand once it has a picture: 'over' it, on a shade (the default), or 'under'
    *  it, on the tile's ground, where nothing of the picture lies behind them. */
   names?: 'over' | 'under';
-  /** How ready each scene is, by id; one that is not named is ready. Left out, nothing is said of it. */
+  /** How ready each scene is, by id; one that is not named is ready. Left out, nothing is said of it. The open one is the
+   *  one that is waited for: its ring breathes. */
   ready?: Readonly<Record<string, SceneReady>>;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -334,8 +337,8 @@ type Lasting = {
     'Find: digits are the scene of that number, words dim every scene whose name does not hold them all; ↵ goes to the first kept, or to the one ↑ ↓ reached; Esc empties the field and gives the keyboard to the strip. What is typed there reaches no key of the page.',
     'With onLengthCommit a tile’s end drags its scene’s length on frames: onLengthInput each frame, one onLengthCommit on release (gesture "drag:n", label messages.scenes.sceneLength); the scenes after it move with it; Esc cancels. No scene goes under a frame, nor under the transitions at its ends.',
     'With onOrderCommit a tile dragged, or moved by ⌥ ← →, goes to another place, every chosen scene with it, as one commit of the whole order. An act is held by its first and last scene: whoever moves or deletes one of those gives the act another end.',
-    'Readiness is drawn on the tile and in the band, from `ready`: each scene’s state (waiting, loading, preparing, ready, failed), with a share or a reason if you have one; a scene not named is ready. The words are messages.scenes.ready.',
-    'Pictures are yours, drawn flat into each tile. `picture` is told how wide it is drawn, whether it may play (`live`, inside a LiveLimit only: the open scene and those last under the mouse, as many as it allows) and whether it is `near`, within 240 px of the view: draw nothing else. Keep it the same function between renders.',
+    'Readiness is drawn on the tile and in the band, from `ready`: each scene’s state (waiting, loading, preparing, ready, failed), with a share or a reason if you have one; a scene not named is ready. The open scene is the one that is waited for: until it is here its ring breathes, and no other does. The words are messages.scenes.ready.',
+    'Pictures are yours, drawn flat into each tile. `picture` is told how wide it is drawn, whether it may play (`live`, inside a LiveLimit only: the open scene and those last under the mouse, as many as it allows) and whether it is `near`, within 240 px of the view: draw nothing else. It is asked for whatever a scene’s state: of one on its way, which never plays, give the still, or nothing (null) while there is none. Keep it the same function between renders, and give another once a still has come.',
     'You switch the views: draw a ScenesView as the Timeline’s child, or leave it out for the rows; the Timeline keeps its rows and its moment, and the strip its zoom and place. Outside a Timeline it takes time, onTime, fps and clock itself, in seconds of the film.',
     'Folded, the strip’s spans are the scenes, and with acts the gap between two acts is 4 px where the gap between scenes is 2, so a long film folded still shows its parts.',
     'Right click on a tile opens its menu: Open (↵), Rename (F2), Duplicate (⌘ D), Split at the playhead, Add a scene after (⇧ N), Change length…, a separator, Delete (⌫); lines whose callback is missing are left out, and Split says so when the playhead is not inside the scene; menu(scene, lines) changes them. On an act: Fit the act. Never the browser’s.',
@@ -349,7 +352,7 @@ type Lasting = {
     { state: 'dragging', shows: 'A tile’s end: the tile and those after it follow at once, the length in an accent tag. Scenes carried: lifted with an accent ring and a shadow, the others making room in 140 ms.' },
     { state: 'scrubbing', shows: 'The film’s ruler scrubbed: the playhead and its flag under the pointer through every scene, the flag in the film’s time.' },
     { state: 'disabled', shows: 'Without onLengthCommit there are no grips, without onOrderCommit no tile is carried; opening still works.' },
-    { state: 'loading', shows: 'A scene not ready: its tile a still well with a 12 px ring at its top start (its share when known) and the band under the ruler broken there; failed: a 6 px danger dot and its reason.' },
+    { state: 'loading', shows: 'A scene on its way: its still under a 12 px ring at its top start (its share when known), breathing on the open scene; where there is no still yet, the well in its place. The band under the ruler is broken there. failed: its still, a 6 px danger dot and its reason.' },
   ],
   keys: [
     { keys: '← →', does: 'On the strip: the scene before or after, opened. On the film’s ruler: a frame (⇧ ten). On an act: the act before or after.' },
@@ -390,7 +393,7 @@ type Lasting = {
     says: 'In a polite live region: a scene opened by a press or a scrub, by its name; with several chosen, “3 scenes, 9.5 seconds”; Find’s count (“2 of 12”); after a move, “Opening moved, 3 of 12”. Readiness is the tile’s description (“loading, 40%”, “could not load: the reason”), with “Drawn wider than it lasts”. The ruler’s value: “12.40, scene 4 of 12, Opening”.',
     notes: [
       'aria-setsize and aria-posinset on every tile, though the strip draws only what is near the view.',
-      'Reduced motion: scenes put elsewhere take their places at once.',
+      'Reduced motion: scenes put elsewhere take their places at once, and the open scene’s ring holds still.',
     ],
   },
   tokens: [
@@ -407,8 +410,10 @@ type Lasting = {
     '--pu-radius-lg',
     '--pu-type',
     '--pu-type-sm',
+    '--pu-over-ink',
     '--pu-duration-fast',
     '--pu-duration-press',
+    '--pu-duration-pulse',
     '--pu-focus-ring',
     '--pu-timeline-ruler',
     '--pu-timeline-inset',
