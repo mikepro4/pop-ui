@@ -101,6 +101,8 @@ npx pop-ui audit http://localhost:3000
 
 It opens the page in the Chrome that is on your computer, without a window, at a desk and at 360, 390 and 430 pixels wide, light and dark, and goes through it as a person would: it reads what is drawn, walks it with the Tab key, opens its menus, and makes a right click where a part says that it has a menu of its own. What it finds it says once, the worst first: what is wrong, where (a selector you can paste, and the words on it), by how much, and what mends it. It holds sizes and contrast to WCAG 2.2, and the kit's own parts to the density they stand in. It speaks only of what it is sure of.
 
+Two things a page has to tell it, for they cannot be seen from outside. What has a menu of its own on a right click says so with `data-menu-own`, and is then asked for it. What takes the nearest of several by its own code (points on a curve, keys in a lane) says how far each answers with `data-reach="44"`, across and down in pixels.
+
 `pop-ui audit --help` lists the ten rules and the options: `--only` and `--ignore` for rules and places, `--views`, `--all`, `--json` for a program, `--cookie` for a page behind a sign-in. It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look, so it can stand in your CI. It adds no dependency, sends nothing anywhere, and keeps the page away from your clipboard, your printer and your files while it looks.
 
 It is in the package after `v0.2.0-rc.16`; in this repository it is `npm run audit -- http://localhost:3000`.

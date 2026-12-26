@@ -28,6 +28,8 @@ export type Run = {
   known: { ratio: number; ink: Colour; ground: Colour } | null;
   /** The words have no colour of their own (a gradient seen through them). */
   isCutOut: boolean;
+  /** They stand in what fades out somewhere (a mask: a row that goes on past its end). A picture shows them paler than they are. */
+  isMasked: boolean;
 };
 
 /** The sums of contrast, for the page and for here: it stands by itself, as all that runs in the page does. */
@@ -85,7 +87,7 @@ export function runs(t: Tools, { contrast }: ReturnType<typeof sums>) {
         ink = lay(ink, own);
       }
       // `ink` is laid over the ground from here on: what is under a solid ground is not seen through the words either.
-      if (style.mixBlendMode !== 'normal' || style.filter !== 'none' || style.maskImage !== 'none') isSure = false;
+      if (style.mixBlendMode !== 'normal' || style.filter !== 'none') isSure = false;
       const strength = Number(style.opacity);
       if (strength < 1) {
         ground = faded(ground, strength);
@@ -144,6 +146,7 @@ export function runs(t: Tools, { contrast }: ReturnType<typeof sums>) {
         ink: layerOf(colour),
         known: isKnown ? { ratio: contrast(ink.add, ground.add), ink: ink.add, ground: ground.add } : null,
         isCutOut,
+        isMasked: [...t.upFrom(el)].some((one) => getComputedStyle(one).maskImage !== 'none'),
       });
     }
     return out;
@@ -154,6 +157,13 @@ const hex = (colour: Colour): string => `#${colour.map((one) => Math.round(one).
 /** Never rounded up: 4.496 is not 4.5. */
 const ratioText = (ratio: number): string => (Math.floor(ratio * 100 + 1e-6) / 100).toFixed(2);
 
+/** A ground darker than this is made for light words: black and white are as far from it. */
+const DARK = 0.18;
+const mended = (isLighter: boolean, isDark: boolean): string => {
+  if (isDark) return isLighter ? 'a lighter colour, or a darker ground' : 'light words: the ground is dark';
+  return isLighter ? 'a darker ground, or dark words on it' : 'a darker colour, or a lighter ground';
+};
+
 export function contrastFault(run: Run, seen: { ratio: number; ink: Colour; ground: Colour }): Fault {
   const [ink, ground] = [hex(seen.ink), hex(seen.ground)];
   const isLarge = run.needs === 3;
@@ -163,7 +173,7 @@ export function contrastFault(run: Run, seen: { ratio: number; ink: Colour; grou
     at: run.at,
     says: `${run.of === 'placeholder' ? 'the placeholder is ' : ''}${ratioText(seen.ratio)} to 1 (${ink} on ${ground})`,
     needs: isLarge ? '3 for large text (WCAG AA)' : `4.5 at ${Math.round(run.size * 10) / 10} px (WCAG AA)`,
-    todo: light(seen.ink) > light(seen.ground) ? 'a lighter colour, or a darker ground' : 'a darker colour, or a lighter ground',
+    todo: mended(light(seen.ink) > light(seen.ground), light(seen.ground) < DARK),
     off: (run.needs - seen.ratio) / run.needs,
   };
 }

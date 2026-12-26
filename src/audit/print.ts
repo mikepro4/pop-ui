@@ -56,8 +56,8 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
     return `${out.join('\n')}\n`;
   }
 
-  const spotted = ({ selector, words, by, page, where }: Spot): string => {
-    const at = [pages.length > 1 ? `on ${of(page)}` : '', where].filter(Boolean).join(', ');
+  const spotted = ({ selector, words, by, page, where }: Spot, says = ''): string => {
+    const at = [says, pages.length > 1 ? `on ${of(page)}` : '', where].filter(Boolean).join(', ');
     return `${place(selector)}${words ? ` “${words}”` : by ? `, by “${by}”` : ''}${at ? quiet(`  ${at}`) : ''}`;
   };
   const shown = all || kinds.length <= MOST ? kinds : chosen(kinds, MOST, OF_ONE);
@@ -67,7 +67,7 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
     const [first, ...others] = kind.places;
     const put = (text: string): void => say(' '.repeat(INDENT) + text);
     put(spotted(first!));
-    if (all) for (const other of others) put(spotted(other));
+    if (all) for (const other of others) put(spotted(other, other.says === kind.says ? '' : other.says));
     else if (others.length) put(quiet(`and ${others.length} more like it`));
     wrap(`→ ${kind.todo}`, width).forEach((line, i) => put(`${i ? '  ' : ''}${line}`));
     say('');
@@ -82,6 +82,6 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
 /** The same for a program. */
 export function printJson({ pages, views, rules, kinds }: Report, version: string): string {
   const nameOf = (one: Report['views'][number]): string => `${one.size}-${one.theme}`;
-  const faults = kinds.map(({ rule, says, needs, todo, off, places }) => ({ rule, says, needs, todo, off: Math.round(off * 100) / 100, places: places.map(({ selector, words, by, page, views: at }) => ({ page, selector, words, ...(by ? { by } : {}), views: at.map(nameOf) })) }));
+  const faults = kinds.map(({ rule, says, needs, todo, off, places }) => ({ rule, says, needs, todo, off: Math.round(off * 100) / 100, places: places.map(({ selector, words, by, page, says: here, views: at }) => ({ page, selector, words, ...(by ? { by } : {}), says: here, views: at.map(nameOf) })) }));
   return `${JSON.stringify({ version, pages, views: views.map(nameOf), rules, faults }, null, 2)}\n`;
 }

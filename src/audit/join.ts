@@ -5,8 +5,8 @@ import type { View } from './views.ts';
 
 /** A fault as it was met: on this page, in this view, of those it was looked for in. */
 export type Met = Fault & { page: string; view: View; looked: readonly View[] };
-/** A place, on its page, with the views it is wrong in, and where that is in words. */
-export type Spot = Pick<Place, 'selector' | 'words' | 'by'> & { page: string; views: View[]; where: string };
+/** A place, on its page: what is said of it where it is worst, the views it is wrong in, and where that is in words. */
+export type Spot = Pick<Place, 'selector' | 'words' | 'by'> & { page: string; says: string; views: View[]; where: string };
 /** One kind of fault: what is said of it is said of the first of its places, the worst. */
 export type Kind = { rule: RuleName; says: string; needs: string | null; todo: string; off: number; places: Spot[] };
 
@@ -20,11 +20,11 @@ export function join(all: readonly Met[]): Kind[] {
     const known = kinds.get(name) ?? { rule, says, needs, todo, off, places: [], spots: new Map() };
     kinds.set(name, known);
     if (off > known.off) Object.assign(known, { says, needs, todo, off });
-    const spot = known.spots.get(`${page} ${at.selector}`) ?? { selector: at.selector, words: at.words, ...(at.by ? { by: at.by } : {}), page, views: [], where: '', off, looked: new Set() };
+    const spot = known.spots.get(`${page} ${at.selector}`) ?? { selector: at.selector, words: at.words, ...(at.by ? { by: at.by } : {}), page, says, views: [], where: '', off, looked: new Set() };
     known.spots.set(`${page} ${at.selector}`, spot);
     for (const one of looked) spot.looked.add(one);
     if (!spot.views.includes(view)) spot.views.push(view);
-    spot.off = Math.max(spot.off, off);
+    if (off > spot.off) Object.assign(spot, { says, off });
   }
   return [...kinds.values()]
     .map(({ spots, ...kind }) => ({ ...kind, places: [...spots.values()].sort((a, b) => b.off - a.off).map(({ off: _, looked, ...spot }) => ({ ...spot, where: sayViews(spot.views, [...looked]) })) }))

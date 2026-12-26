@@ -66,8 +66,8 @@ test('lines fit the terminal, and colour is there only where it was asked for', 
 });
 
 test('a program is given the same, whole', () => {
-  const out = JSON.parse(printJson(report([met('contrast', 'a', '.price', { needs: '4.5 at 14 px' })]), '0.2.0')) as { version: string; views: string[]; faults: { rule: string; needs: string; places: { page: string; selector: string; words: string; views: string[] }[] }[] };
+  const out = JSON.parse(printJson(report([met('contrast', 'a', '.price', { needs: '4.5 at 14 px' })]), '0.2.0')) as { version: string; views: string[]; faults: { rule: string; needs: string; places: { page: string; selector: string; words: string; says: string; views: string[] }[] }[] };
   assert.equal(out.version, '0.2.0');
   assert.equal(out.views.length, 8);
-  assert.deepEqual(out.faults.map(({ rule, needs, places }) => ({ rule, needs, places })), [{ rule: 'contrast', needs: '4.5 at 14 px', places: [{ page: 'http://localhost:3000/a', selector: '.price', words: 'Play', views: ['desk-light'] }] }]);
+  assert.deepEqual(out.faults.map(({ rule, needs, places }) => ({ rule, needs, places })), [{ rule: 'contrast', needs: '4.5 at 14 px', places: [{ page: 'http://localhost:3000/a', selector: '.price', words: 'Play', says: 'something is wrong', views: ['desk-light'] }] }]);
 });

@@ -89,6 +89,8 @@ export function pills(t: Tools) {
       const guess = Math.max(base - cap / 2 - middle, middle - (base - small / 2), 0);
       const boxStyle = getComputedStyle(box);
       if (!box.matches(t.CONTROLS) && !isRounded(boxStyle) && !boxStyle.display.startsWith('inline')) continue;
+      // A highlight in a sentence, a word of code in it: as tall as its typeface makes it, and on the line of the others.
+      if (boxStyle.display === 'inline' && t.isInSentence(box)) continue;
       // What else is drawn in it: beside the word it is a sign; over it or under it, the word shares the height, and has no middle.
       const others = t.everything(box).filter((one) => one !== el && !t.holds(one, el) && t.shown(one)).map((one) => one.getBoundingClientRect());
       if (others.some((one) => one.top >= line.bottom - 2 || one.bottom <= line.top + 2)) continue;

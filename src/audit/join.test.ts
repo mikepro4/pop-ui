@@ -12,7 +12,7 @@ test('the same place in more views is one place, and says how it is where it is 
   const [kind, ...more] = join([fault('target', 'small a', '.play', 0.2), fault('target', 'small a', '.play', 0.6, smallDark), fault('target', 'small a', '.stop', 0.3, deskDark)]);
   assert.equal(more.length, 0);
   assert.equal(kind!.says, '0.6');
-  assert.deepEqual(kind!.places.map(({ selector, views }) => [selector, views.length]), [['.play', 2], ['.stop', 1]]);
+  assert.deepEqual(kind!.places.map(({ selector, says, views }) => [selector, says, views.length]), [['.play', '0.6', 2], ['.stop', '0.3', 1]]);
 });
 
 test('the same place of two pages is two places', () => {

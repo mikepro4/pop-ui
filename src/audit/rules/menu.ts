@@ -21,11 +21,22 @@ export function rightClicks(t: Tools) {
   const MENUS = '[role="menu"], [role="listbox"], [role="dialog"]';
   const menus = (): Element[] => t.everything().filter((el) => el.matches(MENUS) && t.shown(el));
   let before = new Set<Element>();
+  /** Its middle; where a control stands there that is in it (a button of a bar, which answers for itself), a place of its own ground. */
+  const groundOf = (el: Element, box: DOMRect): [number, number] => {
+    const places = [0.5, 0.25, 0.75, 0.1, 0.9, 0.02, 0.98].flatMap((across) => [0.5, 0.15, 0.85].map((down): [number, number] => [box.left + box.width * across, box.top + box.height * down]));
+    const own = places.find(([x, y]) => {
+      const on = t.at(x, y);
+      if (!on || !t.holds(el, on)) return false;
+      const control = t.around(on, t.CONTROLS);
+      return !control || control === el || !t.holds(el, control);
+    });
+    return own ?? places[0]!;
+  };
   return {
     /** What to click: each thing that has a menu or names one, by its number. */
     spots: (): { id: number; at: Place; make: string }[] =>
       t.everything().filter((el) => el.matches('[data-menu], [data-menu-own]') && !el.matches(TYPED) && !t.around(el, '[role="menu"]') && t.shown(el)).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) })),
-    /** A right click in the middle of it, on whatever stands there. */
+    /** A right click on it. */
     async click(id: number): Promise<Asked | null> {
       const el = t.give(id);
       if (!el?.isConnected || !t.shown(el)) return null;
@@ -34,17 +45,21 @@ export function rightClicks(t: Tools) {
         t.bring(el);
         box = el.getBoundingClientRect();
       }
-      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      const [x, y] = groundOf(el, box);
       const on = t.at(x, y);
       // Something else stands over it, or in it stands what is typed in.
       if (!on || !t.holds(el, on) || t.around(on, TYPED)) return null;
       before = new Set(menus());
-      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 2, buttons: 2 });
-      on.dispatchEvent(event);
-      await t.drawn();
-      t.still();
-      const opened = menus().find((one) => !before.has(one));
-      return { isKept: event.defaultPrevented, menu: opened ? t.hold(opened) : null };
+      for (let isAgain = false; ; isAgain = true) {
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 2, buttons: 2 });
+        (isAgain ? (t.at(x, y) ?? on) : on).dispatchEvent(event);
+        await t.drawn();
+        t.still();
+        const opened = menus().find((one) => !before.has(one));
+        // A part may be woken only when it comes into the window: it is given a moment, and asked once more.
+        if (event.defaultPrevented || opened || isAgain) return { isKept: event.defaultPrevented, menu: opened ? t.hold(opened) : null };
+        await new Promise((done) => setTimeout(done, 300));
+      }
     },
     /** The menus that stand open now and did not before the last click. */
     open: (): number[] => menus().filter((one) => !before.has(one)).map((one) => t.hold(one)),

@@ -78,6 +78,31 @@ h2 a { margin-left: 6px; color: inherit; opacity: 0; }
 h2:hover a, h2 a:focus-visible { opacity: 1; }
 :focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .tab:focus-visible { outline: none; background: light-dark(#dbe4ff, #26304d); }
+/* A field in its box: a press anywhere in the box goes to it. */
+.find { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid #7b7f8b; border-radius: 12px; cursor: text; }
+.find:focus-within { outline: 2px solid #3b82f6; }
+.find input { flex: 1; min-width: 0; height: 20px; padding: 0; font: inherit; color: inherit; background: none; border: 0; outline: none; }
+.find input::placeholder { color: light-dark(#5b606c, #a6abb8); }
+/* Marks on a scale, closer than a finger is wide: the script takes the one that is nearest, and says how far each reaches. */
+.scale { position: relative; height: 44px; border-bottom: 1px solid #7b7f8b; }
+.scale button { position: absolute; bottom: 0; width: 6px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: #1d4ed8; }
+/* A row that goes on past its end, and fades there; and one that fades under a veil no press comes to. */
+.fades { display: flex; gap: 20px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 40%, transparent 90%); }
+.veiled { position: relative; height: 66px; overflow: hidden; }
+.veiled::after, .veiled i { content: ""; position: absolute; inset: 24px 0 0; background: linear-gradient(transparent, light-dark(#fff, #121316) 80%); pointer-events: none; }
+mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-dark(#fdf0c4, #4a3d12); }
+/* A list in groups, whose heads stay while it goes by under them: its rows are lines of one list, and half of them are cut off. */
+.eases { position: relative; height: 190px; overflow: auto; border-radius: 10px; }
+.eases p { position: sticky; z-index: 1; top: 0; margin: 0; padding: 6px 12px; font-size: 13px; background: light-dark(#fff, #121316); }
+.eases [role="option"] { display: flex; align-items: center; min-height: 44px; padding-left: 12px; color: light-dark(#4a4d57, #b6bac6); background: linear-gradient(light-dark(#e3e6ee, #2a2f3e), light-dark(#e3e6ee, #2a2f3e)) top / 100% 1px no-repeat; }
+.eases span { flex: 1; }
+.eases button { width: 44px; height: 44px; font: 18px/1 inherit; color: inherit; background: none; border: 0; }
+/* What is being set stays in sight while its numbers go by under it. */
+.held { position: sticky; top: 56px; height: 220px; border-radius: 12px; background: light-dark(#eef0f4, #22252c); }
+.numbers { display: grid; gap: 14px; padding: 14px 0; }
+.numbers input { height: 44px; padding: 0 14px; font: inherit; color: inherit; background: light-dark(#f4f5f8, #1b1e25); border: 1px solid #7b7f8b; border-radius: 10px; }
+/* A bar with a menu of its own; the button in its middle has none. */
+.tools { display: flex; justify-content: center; padding: 6px; border: 1px solid #7b7f8b; border-radius: 12px; }
 .soft { animation: soft 2s infinite alternate; }
 @keyframes soft { from { opacity: 0.2; } }
 </style>
@@ -92,6 +117,9 @@ h2:hover a, h2 a:focus-visible { opacity: 1; }
     <p>A link in the <a href="#a">midst</a> of a sentence is as tall as <a href="#b">its line</a><a href="#c">,</a> and that is <a href="#d">well</a>.</p>
     <p class="quote">A quote with a line at its side, and no corner that is round.</p>
     <p>Press <kbd>K</kbd> or <kbd>Shift</kbd> to go on. <span class="pill">Beta</span> <span class="pill">jumpy</span> <span class="pill">3 of 14</span></p>
+    <p>What was <mark>chosen here</mark> is a highlight, as tall as its letters are.</p>
+    <div class="fades"><span>Sequence</span><span>Paint</span><span>Effects</span><span>Library</span><span>Exports</span><span>Seeds</span><span>Archive</span></div>
+    <div class="veiled">A list that goes on under the edge of what holds it, so that the last of what is seen of it goes away softly, line by line, before it ends.<br>And one more line.<i></i></div>
     <p aria-hidden="true" style="color: light-dark(#eee, #1c1d20)">An ornament that nobody is to read</p>
     <p class="soft">Breathing</p>
   </section>
@@ -110,6 +138,13 @@ h2:hover a, h2 a:focus-visible { opacity: 1; }
     <div role="tablist" aria-label="Views"><button class="tab" role="tab" aria-selected="true" type="button">Keys</button><button class="tab" role="tab" aria-selected="false" tabindex="-1" type="button">Curves</button></div>
     <fieldset role="radiogroup" aria-label="Speed" style="border: 0; padding: 0"><label class="check" style="min-width: 88px"><input type="radio" name="speed" checked><i style="border-radius: 50%"></i>Slow</label><label class="check" style="min-width: 88px"><input type="radio" name="speed"><i style="border-radius: 50%"></i>Fast</label></fieldset>
   </section>
+  <section>
+    <label class="unseen" for="find">Find a film</label><div class="find"><input id="find" type="search" placeholder="Find a film"></div>
+    <div class="scale" role="group" aria-label="Marks"><button type="button" style="left: 40px" data-reach="44" aria-label="Lands, at 0.9 seconds"></button><button type="button" style="left: 52px" data-reach="44" aria-label="Leaves, at 1.2 seconds"></button></div>
+  </section>
+  <section><div class="eases" role="listbox" aria-label="Easings" tabindex="0"><div role="group" aria-label="Arrive"><p>Arrive</p><div role="option" aria-selected="false"><span>Out, sine</span><button type="button" tabindex="-1" aria-label="Keep Out, sine">+</button></div><div role="option" aria-selected="false"><span>Out, quad</span><button type="button" tabindex="-1" aria-label="Keep Out, quad">+</button></div><div role="option" aria-selected="false"><span>Out, cubic</span><button type="button" tabindex="-1" aria-label="Keep Out, cubic">+</button></div><div role="option" aria-selected="false"><span>Out, expo</span><button type="button" tabindex="-1" aria-label="Keep Out, expo">+</button></div><div role="option" aria-selected="false"><span>Out, circ</span><button type="button" tabindex="-1" aria-label="Keep Out, circ">+</button></div></div><div role="group" aria-label="Leave"><p>Leave</p><div role="option" aria-selected="false"><span>In, sine</span><button type="button" tabindex="-1" aria-label="Keep In, sine">+</button></div><div role="option" aria-selected="false"><span>In, quad</span><button type="button" tabindex="-1" aria-label="Keep In, quad">+</button></div><div role="option" aria-selected="false"><span>In, cubic</span><button type="button" tabindex="-1" aria-label="Keep In, cubic">+</button></div><div role="option" aria-selected="false"><span>In, expo</span><button type="button" tabindex="-1" aria-label="Keep In, expo">+</button></div><div role="option" aria-selected="false"><span>In, circ</span><button type="button" tabindex="-1" aria-label="Keep In, circ">+</button></div></div></div></section>
+  <section><div class="held" role="img" aria-label="The picture that is being set"></div><div class="numbers"><input type="text" aria-label="Size" value="48 px"><input type="text" aria-label="Glow" value="20 px"><input type="text" aria-label="Turn" value="12 degrees"><input type="text" aria-label="Strength" value="80 per cent"><input type="text" aria-label="Blur" value="6 px"><input type="text" aria-label="Starts" value="0.40 seconds"><input type="text" aria-label="Ends" value="2.60 seconds"><input type="text" aria-label="Colour" value="A light blue"></div></section>
+  <section><div class="tools" role="toolbar" aria-label="Tools" data-menu-own oncontextmenu="if (!event.target.closest('button')) event.preventDefault()"><button class="button" type="button">Add</button></div></section>
   <section class="scroller" tabindex="0" role="region" aria-label="Films"><div class="wide"><a href="#1">One</a><a href="#2">Two</a><a href="#3">Three</a><a href="#4">Four</a><a href="#5">Five</a><a href="#6">Six</a></div></section>
   <section class="glow"></section>
   <section><div class="wait" role="img" aria-label="Waiting"></div>

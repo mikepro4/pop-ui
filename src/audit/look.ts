@@ -68,22 +68,33 @@ export function readRun(run: Run, pair: Pair, lines: readonly Rect[]): { ratio: 
   return bySums >= byPixels && bySums / byPixels < 1.6 ? { ratio: bySums, ink: laid(known.under), ground: known.under } : { ratio: byPixels, ink: seen.inked, ground: seen.under };
 }
 
+type Seen = { id: number; lines: readonly Rect[]; isVeiled: boolean; isAcross: boolean };
+
 /** Words that need a picture: to be sure of their contrast, or of their place in a pill. */
-async function photographed(page: Page, ids: readonly number[], read: (id: number, pair: Pair, lines: readonly Rect[]) => Promise<void>): Promise<void> {
+async function photographed(page: Page, ids: readonly number[], read: (seen: Seen, pair: Pair) => Promise<void>): Promise<void> {
   let left = [...new Set(ids)];
+  let again = 0;
   if (!left.length) return;
   await page.ask('words.calm', true);
   while (left.length) {
     const here = await page.ask('words.bring', left);
+    const done = new Set<number>();
     if (here.length) {
       const as = await page.picture();
       await page.ask('words.hide', true);
       const bare = await page.picture();
       await page.ask('words.hide', false);
-      for (const { id, lines } of here) await read(id, { as, bare }, lines);
+      // What moved meanwhile (a picture came in over it, a part was only now drawn) is not where the pictures show it.
+      const now = await page.ask('words.where', here.map((one) => one.id));
+      for (const [i, one] of here.entries()) {
+        if (Math.hypot(now[i]!.x - one.from.x, now[i]!.y - one.from.y) > 0.5) continue;
+        done.add(one.id);
+        await read(one, { as, bare });
+      }
     }
-    const done = new Set(here.map((one) => one.id));
-    left = left.filter((id, i) => i > 0 && !done.has(id));
+    const isAgain = here[0]?.id === left[0] && !done.has(left[0]!) && again < 2;
+    again = isAgain ? again + 1 : 0;
+    left = left.filter((id, i) => (i > 0 || isAgain) && !done.has(id));
   }
   await page.ask('words.calm', false);
 }
@@ -103,13 +114,14 @@ async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number):
   if (rules.has('pill')) for (const one of await page.ask('pills', within)) if (one.guess > DOUBT) pills.set(one.id, one);
   const runs = new Map<number, Run>();
   if (rules.has('contrast')) for (const one of await page.ask('runs', within)) if (!one.known || one.known.ratio < one.needs) runs.set(one.id, one);
-  await photographed(page, [...runs.keys(), ...pills.keys()], async (id, pair, lines) => {
+  await photographed(page, [...runs.keys(), ...pills.keys()], async ({ id, lines, isVeiled, isAcross }, pair) => {
     const run = runs.get(id);
-    const seen = run && readRun(run, pair, lines);
+    // Under a veil or in a mask the picture shows them paler than they are meant (a list fades out at its end): what the styles say holds.
+    const seen = run && (isVeiled || run.isMasked ? run.known : readRun(run, pair, lines));
     if (run && seen && seen.ratio < run.needs) faults.push(contrastFault(run, seen));
     const pill = pills.get(id);
     const box = pill && (await page.ask('box', pill.box));
-    if (!pill || !box) return;
+    if (!pill || !box || isAcross) return;
     const near = lines.map((one) => grown(one, 2));
     let most = 0;
     inkIn(pair, near, (_x, _y, _inked, _under, far) => (most = Math.max(most, far)));

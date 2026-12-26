@@ -67,6 +67,36 @@ export function tools(passes: readonly { rule: string | null; selector: string |
     }
     return false;
   };
+  /** The part of a box that nothing it stands in cuts off, as far as each has a scroller or a clip. */
+  const uncut = (el: Element, box: { left: number; top: number; right: number; bottom: number } = el.getBoundingClientRect()): { left: number; top: number; right: number; bottom: number } => {
+    let { left, top, right, bottom } = box;
+    let inner = el;
+    for (const one of upFrom(parentOf(el))) {
+      // What is fixed to the window is cut off by nothing it stands in.
+      if (one === document.body || one === document.documentElement || getComputedStyle(inner).position === 'fixed') break;
+      inner = one;
+      const { overflowX, overflowY } = getComputedStyle(one);
+      if (overflowX === 'visible' && overflowY === 'visible') continue;
+      const room = one.getBoundingClientRect();
+      if (overflowX !== 'visible') [left, right] = [Math.max(left, room.left), Math.min(right, room.right)];
+      if (overflowY !== 'visible') [top, bottom] = [Math.max(top, room.top), Math.min(bottom, room.bottom)];
+    }
+    return { left, top, right, bottom };
+  };
+  /** Among the words of a sentence: a link there is as tall as the line, and a ground behind it is a highlight. */
+  const isInSentence = (el: Element): boolean => {
+    if (!getComputedStyle(el).display.startsWith('inline')) return false;
+    let block = parentOf(el);
+    while (block && getComputedStyle(block).display.startsWith('inline')) block = parentOf(block);
+    if (!block) return false;
+    const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode() as Text | null; text; text = walk.nextNode() as Text | null) {
+      if (!WORDS.test(text.data) || (text.parentElement && holds(el, text.parentElement))) continue;
+      const control = around(text.parentElement, CONTROLS);
+      if (!control || !holds(block, control)) return true;
+    }
+    return false;
+  };
   /** What stands at a place of the window, inside a shadow tree too. */
   const at = (x: number, y: number): Element | null => {
     let el = document.elementFromPoint(x, y);
@@ -77,15 +107,35 @@ export function tools(passes: readonly { rule: string | null; selector: string |
     }
     return el;
   };
-  /** Brought to the middle of the window, at once. */
-  const bring = (el: Element): void => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  /** What holds its place while the page goes by, and has this in it: a bar at the top, a dialog. */
+  const pinnedOf = (el: Element): Element | null => {
+    for (const one of upFrom(el)) if (/fixed|sticky/.test(getComputedStyle(one).position)) return one;
+    return null;
+  };
+  /** Whether a part of it lies under something pinned that it does not stand in: it goes by there, and is not seen as it is. */
+  const isUnderPinned = (el: Element): boolean => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [[0.5, 0.5], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]].some(([across = 0, down = 0]) => {
+      const on = at(left + 1 + (width - 2) * across, top + 1 + (height - 2) * down);
+      if (!on || holds(el, on) || holds(on, el)) return false;
+      const pinned = pinnedOf(on);
+      return pinned !== null && !holds(pinned, el);
+    });
+  };
+  /** Brought to the middle of the window, at once; where something pinned lies over it there, to the foot of it or to the head. */
+  const bring = (el: Element): void => {
+    for (const block of ['center', 'end', 'start', 'center'] as const) {
+      el.scrollIntoView({ block, inline: 'center', behavior: 'instant' });
+      if (!isUnderPinned(el)) return;
+    }
+  };
 
   const pixels = (text: string): number => Number.parseFloat(text) || 0;
 
   // ------------------------------------------------------------------------------------------------ where it is
 
   /** A name a program made: it says nothing to a person, and is another tomorrow. */
-  const isMade = (name: string): boolean => /^(?:css|sc|jsx|emotion|svelte|astro)-|[:«»]|^_r_|\d{4,}|(?:^|[-_])(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{5,}$/i.test(name);
+  const isMade = (name: string): boolean => /^(?:css|sc|jsx|emotion|svelte|astro)-|[:«»]|_r_[a-z\d]*_?|\d{4,}|(?:^|[-_])(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{5,}$/i.test(name);
   const quoted = (text: string): string => `"${text.replace(/["\\]/g, '\\$&')}"`;
 
   /** Ways to say which element this is, by itself, the plainest first. */
@@ -211,7 +261,7 @@ export function tools(passes: readonly { rule: string | null; selector: string |
   /** The kit's own, or in a place whose sizes the kit was told to set. */
   const isKits = (el: Element): boolean => around(el, '[class^="pu-"], [class*=" pu-"], [data-density]') !== null;
 
-  return { WORDS, CONTROLS, parentOf, upFrom, around, holds, isAway, everything, shown, isOff, at, bring, pixels, selectorOf, wordsOf, placeOf, makeOf, hold, give, still, isRestless, drawn, isKits };
+  return { WORDS, CONTROLS, parentOf, upFrom, around, holds, isAway, everything, shown, isOff, uncut, isInSentence, at, pinnedOf, isUnderPinned, bring, pixels, selectorOf, wordsOf, placeOf, makeOf, hold, give, still, isRestless, drawn, isKits };
 }
 
 export type Tools = ReturnType<typeof tools>;
