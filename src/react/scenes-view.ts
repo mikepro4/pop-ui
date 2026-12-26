@@ -74,8 +74,9 @@ export type ScenesViewProps = {
   /**
    * Your picture of a scene, drawn behind its words. Told whether it may play (inside a LiveLimit), whether it is
    * near the view (240 px; draw nothing else) and how wide it is drawn. Asked for whatever `ready` says: of a scene on
-   * its way give the still, or nothing while there is none. Keep it the same function between renders, and give another
-   * once a still has come.
+   * its way give the still, or nothing (null) while there is none. An element is taken for a still, though its component
+   * may draw nothing yet. Keep it the same function between renders, and give another once a still has come: with the same
+   * one, a tile may not ask again.
    */
   picture?(scene: Scene, state: ScenePictureState): ReactNode;
   /** Where a scene's number, name and length stand once it has a picture: 'over' it, on a shade (the default), or 'under'

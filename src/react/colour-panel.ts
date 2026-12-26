@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -23,7 +24,7 @@ import { parseColour, toHex, toOklch } from '../colour/colour.ts';
 import { EyedropperIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import type { Choice } from './choice.ts';
-import { atHsv, atLch, atOpacity, atShare, readingIn, readingOf, scaleOf, type Reading } from './colour-reading.ts';
+import { atHsv, atLch, atOpacity, atShare, readingIn, readingOf, readingTyped, scaleOf, type Reading } from './colour-reading.ts';
 import { useColourMessages, type ColourMessages } from './colour-messages.ts';
 import { DialBase } from './dial.ts';
 import { nextGesture } from './gesture.ts';
@@ -621,6 +622,14 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         event.stopPropagation();
         setWrong(null);
       },
+      // A whole colour, pasted where it would make none of what is left of the code, takes the place of all of it: a double
+      // press chooses the code without its #.
+      onPaste: (event: ReactClipboardEvent<HTMLElement>) => {
+        const input = event.target as HTMLInputElement;
+        const text = event.clipboardData.getData('text/plain');
+        const { value, selectionStart, selectionEnd } = input;
+        if (readingIn(text) && !readingIn(value.slice(0, selectionStart!) + text + value.slice(selectionEnd!))) input.select();
+      },
     },
     h(
       'span',
@@ -640,7 +649,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
       ...(wrong === null ? {} : { error: words.notAColour }),
       onInput: () => setWrong(null),
       onCommit: (c: Commit<string>) => {
-        const read = readingIn(c.value);
+        const read = readingTyped(c.value);
         if (!read) {
           setWrong(c.value);
           return false as unknown as void;

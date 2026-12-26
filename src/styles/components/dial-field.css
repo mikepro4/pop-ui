@@ -1,0 +1,69 @@
+/*
+ * DialField: a number in a place of its own. At a desk it is a Value and nothing more, its wrapper no box at all. Under a
+ * finger it is a readout of the value's height in the value's well: its letter and its unit in ink 3, the figure in ink 1.
+ * As wide as what holds it. A tap opens the Dial in a sheet.
+ *
+ *   open       the well one step up
+ *   mixed      the word in ink 3, no unit
+ *   between    the well tinted with the key colour
+ *   disabled   at 40%
+ */
+
+@layer pop-ui.components {
+  .pu-dialfield {
+    display: contents;
+  }
+
+  .pu-dialfield__readout {
+    direction: ltr;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    height: var(--pu-value-height);
+    margin: 0;
+    padding: 0 var(--pu-value-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-dialfield__readout[aria-expanded="true"] {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-dialfield__readout[data-keyed="some"] {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-dialfield__readout[aria-disabled="true"] {
+    opacity: 0.4;
+  }
+
+  .pu-dialfield__prefix,
+  .pu-dialfield__unit,
+  .pu-dialfield__readout[data-mixed] .pu-dialfield__figure {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-dialfield__figure {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The sheet's title names the number, so its Dial does not say the name again. */
+  .pu-dialfield__sheet .pu-dial__label {
+    display: none;
+  }
+}

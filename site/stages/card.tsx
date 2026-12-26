@@ -29,8 +29,16 @@ export default function Film() {
 }
 
 export const stage: StageOf = {
-  start: { name: 'Office tour', facts: 'Film · 16:9 · 6 scenes', badge: '0:12', selected: false },
-  first: ['name', 'facts', 'badge', 'ratio', 'selected', 'loading', 'failed', 'disabled'],
+  start: {
+    name: 'Office tour',
+    facts: 'Film · 16:9 · 6 scenes',
+    moreFacts: 'Edited 2 h ago',
+    tag: 'Draft',
+    badge: '0:12',
+    selected: false,
+  },
+  first: ['name', 'facts', 'moreFacts', 'tag', 'tagAt', 'badge', 'ratio', 'selected', 'loading'],
+  defaults: { tagAt: 'start' },
   knobs: { ratio: { min: 0.5, max: 2.4, step: 0.01 } },
   inCode: { picture: 'Your picture: told whether it may play.', actions: 'What stands in the place of its ⋯.' },
   width: 280,

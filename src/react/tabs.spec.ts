@@ -37,6 +37,9 @@ export type Tab<T extends string = string> = {
   icon?: IconLike;
   /** A number, or one already written for its reader ("1,000"). */
   count?: number | string;
+  /** What the count is of, in words ("3 effects"): its tooltip and a screen reader say this and not the bare number. What is
+   *  drawn stays the number. */
+  countLabel?: string;
   /** Something new or keyed in this view: a dot of the accent or the key colour. */
   dot?: 'accent' | 'key';
   /** Shown in its tooltip: "⌥ 1". */
@@ -103,7 +106,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`
   ],
   pointer: [
     'Press a tab: its view.',
-    'Rest 350 ms on a tab: its name, its key and its count in a tooltip (always in the icon form; in the word form only when it has a key); on a disabled tab, the reason.',
+    'Rest 350 ms on a tab: its name, its key and what its count is of (`countLabel`, else the number) in a tooltip (always in the icon form; in the word form only when it has a key); on a disabled tab, the reason.',
     'Right click on a tab: nothing of its own; what is round it answers (a panel’s menu, a context-menu provider’s).',
     'Wheel sideways, or up and down with ⇧, over a list that scrolls: scrolls it; never changes the view.',
   ],
@@ -114,7 +117,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`
   a11y: {
     role: 'tablist with tabs and tabpanels (the APG Tabs pattern, automatic activation); a disabled tab is aria-disabled, its reason its description.',
     name: 'The list by `label`; each tab by its word (also in the icon form, where it is the aria-label).',
-    says: 'The word, then its count and its key dot: “Effects, 1”, “Motion, keyed” (messages.frame.keyedTab); aria-selected on the chosen one. An accent dot is not said.',
+    says: 'The word, then its count and its key dot: “Effects, 3 effects” (its `countLabel`; without one the bare number, “Effects, 3”), “Motion, keyed” (messages.frame.keyedTab); aria-selected on the chosen one. An accent dot is not said.',
     notes: [
       'aria-controls joins each tab to its Tabs.Panel (by id and of).',
       'Reduced motion: no fill transition.',
@@ -145,6 +148,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`
   doDont: [
     { do: 'Use Tabs for views of one place.', dont: 'Use Tabs for a value (that is Segmented).' },
     { do: 'Give every tab an icon so a narrow panel can show them all.', dont: 'Let tabs be cut off at the panel’s end where no one can reach them.' },
+    { do: 'Give a count its words (`countLabel`: “3 effects”).', dont: 'Let a reader hear a bare number, or read one beside the key in the tooltip.' },
     { do: 'Show chosen as one step of fill.', dont: 'Draw a coloured bar along an edge of the chosen tab.' },
   ],
   size: 10964,

@@ -40,6 +40,7 @@ export const SHEETS = [
   'components/sheet.css',
   'components/panel.css',
   'components/dial.css',
+  'components/dial-field.css',
   'components/ease-glyph.css',
   'components/ease-row.css',
   'components/ease-library.css',
