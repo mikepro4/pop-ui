@@ -235,6 +235,6 @@ export const Loop = memo(function Loop(p: { from: number; to: number; chosen: bo
     },
     grip('from', words.loopFrom),
     grip('to', words.loopTo),
-    h('span', { className: 'pu-workarea__foot', ...slider('area', words.moveLoop, p.from, span) }),
+    h('span', { className: 'pu-workarea__foot', ...slider('area', words.moveLoop, p.from, span), ...(editable && { 'data-reach': '' }) }),
   );
 });
