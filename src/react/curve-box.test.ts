@@ -92,6 +92,93 @@ test('keys between frames: as they stood where nothing is asked, on frames once 
       }
 });
 
+test('a key at a length between two frames stays there while the other side is pulled, and comes to the last frame inside when its own is', () => {
+  const length = 2.4; // 57.6 frames
+  const keys = [key('a', 12, 0), key('b', 30, 1), { ...key('c', 0, 0), t: length }];
+  const times = (at: HandleAt, to: number, middle = false, of = [row('o', keys, ['a', 'b', 'c'])]) => scaleKeys(of, at, { t: to, y: 0 }, middle, FPS, length).map((m) => Math.round(m.t * FPS * 10) / 10);
+  assert.deepEqual(times('w', 18 / FPS), [18, 34, 57.6]);
+  assert.deepEqual(times('w', 6 / FPS), [6, 26, 57.6]);
+  assert.deepEqual(times('e', 57 / FPS), [12, 30, 57]);
+  assert.deepEqual(times('e', 40 / FPS), [12, 23, 40]);
+  assert.deepEqual(times('e', length - 0.003), [12, 30, 57.6], 'by less than there is to that frame: it stays');
+  assert.deepEqual(times('e', 9), [12, 30, 57.6], 'there is no frame further out');
+  assert.deepEqual(times('w', 14 / FPS, true), [14, 30, 56], 'about the middle both sides are pulled');
+  assert.deepEqual(times('w', 9), [55, 56, 57.6], 'pulled all the way, whole frames before it');
+  // 25 fps, the left side brought in by 0.4 s: it went past the end at the first lengths and stood still at the last.
+  for (const end of [2.3, 4.1, 5.1, 8.7, 9.7, 2.32, 2.34]) {
+    const rows = [row('o', [0.4, 1, end].map((t, i) => ({ id: `k${i}`, t, v: i, ease: 'linear' })), ['k0', 'k1', 'k2'])];
+    const [first, , last] = scaleKeys(rows, 'w', { t: 0.8, y: 0 }, false, 25, end).map((m) => m.t);
+    assert.deepEqual([first, last], [0.8, end]);
+  }
+});
+
+test('any pull, at 24, 25, 30 and 60 frames a second, with lengths and keys on frames and between them', () => {
+  let seed = 11;
+  const next = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+  let [moved, held] = [0, 0];
+  for (let run = 0; run < 8000; run++) {
+    const fps = [24, 25, 30, 60][run % 4]!;
+    const length = next(2) ? (30 + next(200)) / fps : (12 + next(90)) / 10;
+    const end = Math.floor(length * fps + 1e-6);
+    const loose = next(4) === 0;
+    const rows = ['o', 's'].map((id) => {
+      let at = next(6);
+      const times: number[] = [];
+      while (times.length < 5 && at <= end - 2) {
+        times.push((at + (loose ? next(100) / 100 : 0)) / fps);
+        at += 2 + next(12);
+      }
+      if (next(2)) times.push(length);
+      const keys = times.map((t, i) => ({ id: `${id}${i}`, t, v: next(100), ease: 'linear' as const }));
+      return row(id, keys, keys.filter(() => next(3) > 0).map((k) => k.id), { range: { low: 0, high: 100 } });
+    });
+    if (!rows.some((r) => r.chosen.size)) continue;
+    const box = boxOf(rows);
+    const at = next(2) ? 'e' : 'w';
+    const middle = next(4) === 0;
+    const by = (next(41) - 20) / (next(3) ? 1 : 3.7);
+    const [near, far] = at === 'e' ? [box.to, box.from] : [box.from, box.to];
+    const to = Math.round(near * fps + by) / fps + (next(8) ? 0 : 0.003);
+    const moves = scaleKeys(rows, at, { t: to, y: 0 }, middle, fps, length);
+    const said = (): string => `run ${run}: ${fps} fps, ${length} s, ${at} to ${to}${middle ? ' about the middle' : ''}: ${JSON.stringify(rows.map((r) => r.keys.map((k) => [k.t * fps, r.chosen.has(k.id), moves.find((m) => m.key === k.id)?.t! * fps])))}`;
+    const changed = moves.some((m) => Math.abs(m.t - rows.flatMap((r) => r.keys).find((k) => k.id === m.key)!.t) > 1e-9);
+    for (const { keys, chosen } of rows) {
+      const times = keys.map((k) => moves.find((m) => m.key === k.id)?.t ?? k.t);
+      times.forEach((t, i) => {
+        const was = keys[i]!.t;
+        assert.ok(t >= 0 && t <= length, said());
+        assert.ok(t === was || Math.abs(t * fps - Math.round(t * fps)) < 1e-6, said());
+        // Nearer than a frame only where they stood so.
+        if (i) assert.ok(t - times[i - 1]! >= Math.min(1 / fps, was - keys[i - 1]!.t) - 1e-9, said());
+        if (!chosen.has(keys[i]!.id)) assert.equal(t, was);
+      });
+    }
+    // Room: the side brought to some frame on its way, every key scaled with it whole frames inside what holds it.
+    if (near === far) continue;
+    const about = middle ? (near + far) / 2 : far;
+    const way = Math.sign(to - near);
+    const room = Array.from({ length: 21 }, (_, n) => (way > 0 ? Math.floor(near * fps + 1e-6) + n : Math.ceil(near * fps - 1e-6) - n) / fps).some((t) => {
+      const sx = (t - about) / (near - about);
+      if ((t - near) * way < 1e-6 || (to - t) * way < -1e-6 || sx < 0) return false;
+      return rows.every(({ keys, chosen }) => {
+        // A key at the side across, where no frame is near enough for it, stands.
+        const stands = (k: Key): boolean => !chosen.has(k.id) || (Math.abs(k.t - about) < 1e-6 && k.t === length);
+        const placed = keys.map((k) => (stands(k) ? k.t : about + (k.t - about) * sx) * fps);
+        return placed.every((p, i) => {
+          if (stands(keys[i]!)) return true;
+          const low = i ? (stands(keys[i - 1]!) ? Math.ceil(placed[i - 1]! + 1 - 1e-6) : placed[i - 1]! + 1) : 0;
+          const high = i < keys.length - 1 ? (stands(keys[i + 1]!) ? Math.floor(placed[i + 1]! - 1 + 1e-6) : placed[i + 1]! - 1) : end;
+          return p >= low - 1e-9 && p <= high + 1e-9;
+        });
+      });
+    });
+    if (room) assert.ok(changed, `it could have moved. ${said()}`);
+    if (changed) moved++;
+    else held++;
+  }
+  assert.ok(moved > 3000 && held > 300, `${moved} moved, ${held} held`);
+});
+
 test('any pull keeps the order, a frame apart, inside the limits', () => {
   let seed = 7;
   const next = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;

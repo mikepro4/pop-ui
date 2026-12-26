@@ -383,7 +383,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   /** Where it is drawn: its sides stand inside the graph for a key at its very start or end too. */
   const boxAt = (of: readonly BoxRow[], f: Frame): { x: number; y: number; width: number; height: number } => {
     const at = of.flatMap((r) => placeKeys(r.keys, f, r.range, mode, props.model).filter((p) => r.chosen.has(p.id)));
-    const [xs, ys] = [at.map((p) => p.x), at.map((p) => p.y)];
+    const xs = at.map((p) => p.x);
+    const ys = at.map((p) => p.y);
     const x = Math.max(SIDE, Math.min(...xs) - BOX_OUT);
     const y = Math.min(...ys) - BOX_OUT;
     return { x, y, width: Math.min(f.width - SIDE, Math.max(...xs) + BOX_OUT) - x, height: Math.max(...ys) + BOX_OUT - y };

@@ -4,7 +4,7 @@
 // one box. Everything is worked out from where the keys stood when the hand took hold.
 import { pullOf, type HandleAt } from './canvas-transform.ts';
 import type { Range } from './curve-layout.ts';
-import { beside, moveKeys, onFrame } from './curve-math.ts';
+import { beside, moveKeys } from './curve-math.ts';
 import type { Key, KeyMove } from '../time/types.ts';
 
 /** A track with keys in the box: all its keys in order, which are chosen, its range as drawn and how its values are kept. */
@@ -43,52 +43,63 @@ export function boxOf(rows: readonly BoxRow[], moves?: readonly KeyMove[]): KeyB
  * two): times and values scaled about the side across from it, or about the middle.
  *
  * Times come on frames. Two keys of a row are never brought nearer than a frame, none past a key that is not chosen,
- * before 0 or past the length: the scale stops there, for all of them, so the box keeps its shape, and never turns over.
- * What stood nearer, or outside, before is not pushed. Values are held one by one inside their clip.
+ * before 0 or past the last frame inside the length: the scale stops there, for all of them, so the box keeps its shape,
+ * and never turns over. What stood nearer, or outside, before is not pushed. Values are held one by one in their clip.
  */
 export function scaleKeys(rows: readonly BoxRow[], at: HandleAt, to: { t: number; y: number }, middle: boolean, fps: number, length: number): KeyMove[] {
   const box = boxOf(rows);
   const pull = pullOf(at);
-  const [near, far] = pull.x < 0 ? [box.from, box.to] : [box.to, box.from];
-  const [edge, across] = pull.y > 0 ? [box.low, box.high] : [box.high, box.low];
+  const near = pull.x < 0 ? box.from : box.to;
+  const far = pull.x < 0 ? box.to : box.from;
+  const edge = pull.y > 0 ? box.low : box.high;
+  const across = pull.y > 0 ? box.high : box.low;
   const about = middle ? (near + far) / 2 : far;
   const aboutY = middle ? (edge + across) / 2 : across;
-  const frame = 1 / fps;
   let sx = pull.x && near !== far ? (to.t - about) / (near - about) : 1;
   const sy = pull.y && edge !== across ? Math.max(0, (to.y - aboutY) / (edge - aboutY)) : 1;
-  let [least, most] = [0, Infinity];
-  for (const { keys, chosen } of rows)
-    keys.forEach((k, i) => {
-      if (!chosen.has(k.id)) return;
-      const [before, after, next] = [beside(keys, chosen, i, -1), beside(keys, chosen, i, 1), keys[i + 1]];
-      if (next && chosen.has(next.id)) least = Math.max(least, frame / (next.t - k.t));
-      // The frames it may stand on, and the scale that brings it to the first and to the last of them.
-      const first = before ? Math.ceil((before.t + frame) * fps - SAME) / fps : 0;
-      const last = Math.floor((after ? after.t - frame : length) * fps + SAME) / fps;
+  // Counted in frames: the one nearest a time, and the first and the last a key may stand on.
+  const frameOf = (t: number): number => Math.round(t * fps + SAME);
+  const spanOf = (keys: readonly Key[], moving: ReadonlySet<string>, i: number): [number, number] => {
+    const [before, after] = [beside(keys, moving, i, -1), beside(keys, moving, i, 1)];
+    return [before ? Math.ceil(before.t * fps + 1 - SAME) : 0, Math.floor((after ? after.t * fps - 1 : length * fps) + SAME)];
+  };
+  let least = 0;
+  let most = Infinity;
+  // Where each key that goes with the pull may stand.
+  const spans = rows.map(({ keys, chosen }) => {
+    // What all is scaled about comes on a frame too. Where there is none for it (at a length between two frames), it stays
+    // exactly as it stood, and holds the others as a key that is not chosen does.
+    const stands = (k: Key, i: number): boolean => Math.abs(k.t - about) < SAME && clamp(frameOf(k.t), ...spanOf(keys, chosen, i)) !== frameOf(k.t);
+    const moving = new Set(keys.filter((k, i) => chosen.has(k.id) && !stands(k, i)).map((k) => k.id));
+    return keys.map((k, i) => {
+      if (!moving.has(k.id)) return undefined;
+      const span = spanOf(keys, moving, i);
+      const next = keys[i + 1];
+      if (next && moving.has(next.id)) least = Math.max(least, 1 / fps / (next.t - k.t));
       const arm = k.t - about;
-      if (Math.abs(arm) < SAME) {
-        // What all is scaled about comes on a frame too: where there is none for it, nothing moves.
-        const on = onFrame(k.t, fps);
-        if (Math.abs(on - k.t) > SAME && (on < first || on > last)) [least, most] = [Infinity, 0];
-        return;
-      }
-      const [low, high] = [(first - about) / arm, (last - about) / arm];
-      least = Math.max(least, Math.min(low, high));
-      most = Math.min(most, Math.max(low, high));
+      if (Math.abs(arm) < SAME) return span;
+      // The scale that brings it to its first frame, and to its last.
+      const ends = span.map((f) => (f / fps - about) / arm);
+      if (arm < 0) ends.reverse();
+      least = Math.max(least, ends[0]!);
+      most = Math.min(most, ends[1]!);
+      return span;
     });
-  // As they stood is always allowed, also where they stood nearer than a frame.
+  });
+  // As they stood is always allowed, also where they stood nearer than a frame, or past the last.
   sx = clamp(sx, Math.min(1, least), Math.max(1, most));
-  if (sx > 1 && sx < least) sx = 1;
-  const timeAt = (t: number): number => (Math.abs(sx - 1) < 1e-9 ? t : Math.round((about + (t - about) * sx) * fps + SAME) / fps);
+  if (sx < least - 1e-9 || sx > most + 1e-9 || Math.abs(sx - 1) < 1e-9) sx = 1;
 
-  return rows.flatMap(({ row, keys, chosen, range, clip, round }) =>
-    keys.flatMap((k) => {
+  return rows.flatMap(({ row, keys, chosen, range, clip, round }, n) =>
+    keys.flatMap((k, i) => {
       if (!chosen.has(k.id)) return [];
+      const span = spans[n]![i];
+      const t = sx === 1 || !span ? k.t : clamp(frameOf(about + (k.t - about) * sx), ...span) / fps;
       const y = shareOf(range, k.v);
       const scaled = aboutY + (y - aboutY) * sy;
       let v = Math.abs(scaled - y) < 1e-9 ? k.v : round(range.low + scaled * (range.high - range.low));
       if (clip) v = clamp(v, Math.min(clip[0], k.v), Math.max(clip[1], k.v));
-      return [{ row, key: k.id, t: timeAt(k.t), v }];
+      return [{ row, key: k.id, t, v }];
     }),
   );
 }
