@@ -339,6 +339,16 @@
     box-shadow: var(--pu-focus-ring);
   }
 
+  /* The ticks, from the lanes' start to the length: dashed lines at the foot, drawn on whole pixels. */
+  .pu-timeline__ticks {
+    position: absolute;
+    top: 0;
+    left: var(--pu-timeline-inset);
+    height: 100%;
+    pointer-events: none;
+    shape-rendering: crispEdges;
+  }
+
   .pu-timeline__counts {
     position: absolute;
     inset: 0;

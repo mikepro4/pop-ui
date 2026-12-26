@@ -65,10 +65,11 @@ const move = (x: number, keys: { ctrlKey?: boolean } = {}): Promise<void> =>
     await frame();
   });
 
-test('the grid is one paint: a film of ten minutes at 300 a minute draws not one element more than a scene of four seconds', () => {
+test('the grid is two lines, the bars’ over the beats’: a film of ten minutes at 300 a minute draws not one element more than a scene of four seconds', () => {
   const m = mount(tree({ tempo: TEMPO }));
+  assert.deepEqual([...grid(m)!.children].map((line) => line.getAttribute('class')), ['pu-beats__line', 'pu-beats__bar']);
   const elements = m.all('.pu-timeline__under *').length;
-  assert.equal(elements, 1);
+  assert.equal(elements, 3);
   assert.ok(!grid(m)!.hasAttribute('data-thin'), 'a beat is 86 px wide');
   assert.equal(grid(m)!.style.getPropertyValue('--pu-beats-bars'), '4');
   assert.equal(grid(m)!.style.getPropertyValue('--pu-beats-phase'), '0.12');

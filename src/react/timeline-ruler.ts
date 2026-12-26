@@ -4,7 +4,7 @@
 // Timeline only. The playhead is placed by a CSS variable the Timeline writes on the line and on the flag, so it moves
 // at the rate of the screen without React; the flag's text is written the same way.
 import { createElement as h, Fragment, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { beatLines, INSET, nominal, phaseOf, rulerLabel, rulerSteps, seconds, timecode } from './timeline-math.ts';
+import { beatLines, nominal, phaseOf, rulerLabel, rulerSteps, seconds, timecode } from './timeline-math.ts';
 import { Figures, writeFigures } from './figures.ts';
 import { joinRefs } from './parts.ts';
 import { at } from './timeline-rows.ts';
@@ -108,20 +108,13 @@ export function Ruler(props: RulerProps): JSX.Element | null {
   const measured = beatsOn && bar >= 72 ? ((set?.perBar ?? 4) * 60) / (set?.bpm ?? tl.tempo!) : 0;
   /** So far along the lanes, and `more`: in pixels, and on a server's page as the stylesheet scales the lanes. */
   const along = (px: number, more = 0): string => (live ? `${px + more}px` : `calc(var(--pu-timeline-pps) * ${px / pps} + ${more}px)`);
-  /** A tick every `px`, the first of them at `from`, in a colour. */
-  const ticks = (colour: string, px: number, from = 0): string => `repeating-linear-gradient(to right, var(${colour}) ${from ? `${along(from)} ${along(from, 1)}` : '0 1px'}, transparent ${along(from, 1)} ${along(from + px)})`;
-  const layers: [image: string, tall: number][] = [[ticks('--pu-ink-off', minorPx), 4]];
+  /** The ticks of each kind: a colour, a tick every `px`, how tall, and where the first of them is. */
+  const ticks: [colour: string, px: number, tall: number, from?: number][] = [['--pu-ink-off', minorPx, 4]];
   if (set && beatsOn) {
     const lines = beatLines(beat, set.perBar);
-    if (lines.beats) layers.push([ticks('--pu-beats-tick', beat, phaseOf(set.first * pps, beat)), 5]);
-    layers.push([ticks('--pu-beats-tick-bar', bar * lines.bars, phaseOf(set.first * pps, bar * lines.bars)), 9]);
-  } else if (beatsOn && beat >= 4) layers.push([ticks('--pu-timeline-beat', beat), 6], [ticks('--pu-timeline-beat', bar), 10]);
-  const style: CSSProperties = {
-    backgroundImage: layers.map(([image]) => image).join(', '),
-    backgroundSize: layers.map(([, tall]) => `calc(var(--pu-timeline-pps) * ${length} + 1px) ${tall}px`).join(', '),
-    backgroundPosition: `${INSET}px 100%`,
-    backgroundRepeat: 'no-repeat',
-  };
+    if (lines.beats) ticks.push(['--pu-beats-tick', beat, 5, phaseOf(set.first * pps, beat)]);
+    ticks.push(['--pu-beats-tick-bar', bar * lines.bars, 9, phaseOf(set.first * pps, bar * lines.bars)]);
+  } else if (beatsOn && beat >= 4) ticks.push(['--pu-timeline-beat', beat, 6], ['--pu-timeline-beat', bar, 10]);
   const said = words.atFrame(seconds(time), Math.round(time * fps));
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const step = event.shiftKey ? 10 / fps : 1 / fps;
@@ -156,8 +149,18 @@ export function Ruler(props: RulerProps): JSX.Element | null {
       'data-format': format,
       'data-beats': beatsOn || undefined,
       onKeyDown,
-      style,
     },
+    // Each kind is a dashed line along the foot of the lanes, its dashes a pixel long, the first kind over the rest. (Of a repeating
+    // gradient as long as they are Safari leaves strokes out, and a tile of one it makes whole pixels wide, which strays from the numbers.)
+    h(
+      'svg',
+      { className: 'pu-timeline__ticks', 'aria-hidden': true, style: { width: `calc(var(--pu-timeline-pps) * ${length} + 1px)` } },
+      ticks
+        .map(([colour, px, tall, from], i) =>
+          h('line', { key: i, x2: '100%', y1: '100%', y2: '100%', style: { stroke: `var(${colour})`, strokeWidth: `${tall * 2}px`, strokeDasharray: `1px ${along(px, -1)}`, strokeDashoffset: from ? along(-from) : undefined } }),
+        )
+        .reverse(),
+    ),
     h(Numbers, { pps, fps, length, format, words, bar: measured, first: set?.first ?? 0, music: set !== null }),
     h('span', { className: 'pu-timeline__length-mark', 'aria-hidden': true, style: { left: at(length) } as CSSProperties }),
   );

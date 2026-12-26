@@ -2,33 +2,36 @@
  * ticks and the numbers of its bars are the ruler's own: timeline.css.)
  */
 @layer pop-ui.components {
-  /* One paint for every beat there is, however many: a line where a bar begins, and a fainter one at each beat, the bar's
-     over it. The step and the phase are seconds, so a pinch, which writes the pixels a second, draws them anew without
-     React; the part writes how many beats apart the bars' lines are and where the first of them falls. */
+  /* Two dashed lines for every beat there is, however many, each thicker than the lanes are tall: a dash where a bar begins,
+     over a fainter one at each beat. The step and the phase are seconds, so a pinch, which writes the pixels a second, draws
+     them anew without React; the part writes how many beats apart the bars' lines are and where the first of them falls.
+     (Lines, and no gradient: of one that repeats hundreds of times Safari leaves strokes out.) */
   .pu-beats__grid {
     position: absolute;
     top: 0;
-    right: calc(var(--pu-timeline-inset) - 1px);
-    bottom: 0;
     left: var(--pu-timeline-inset);
-    background-image:
-      repeating-linear-gradient(
-        to right,
-        var(--pu-beats-bar) calc(var(--pu-timeline-pps) * var(--pu-beats-phase)) calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px),
-        transparent calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px) calc(var(--pu-timeline-pps) * (var(--pu-beats-phase) + var(--pu-beats-step) * var(--pu-beats-bars)))
-      ),
-      repeating-linear-gradient(
-        to right,
-        var(--pu-beats-line) calc(var(--pu-timeline-pps) * var(--pu-beats-phase)) calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px),
-        transparent calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px) calc(var(--pu-timeline-pps) * (var(--pu-beats-phase) + var(--pu-beats-step)))
-      );
+    width: calc(100% - 2 * var(--pu-timeline-inset) + 1px);
+    height: 100%;
+    pointer-events: none;
+    shape-rendering: crispEdges;
+  }
+
+  .pu-beats__line,
+  .pu-beats__bar {
+    stroke: var(--pu-beats-line);
+    stroke-width: 300%;
+    stroke-dasharray: 1px calc(var(--pu-timeline-pps) * var(--pu-beats-step) - 1px);
+    stroke-dashoffset: calc(-1 * var(--pu-timeline-pps) * var(--pu-beats-phase));
+  }
+
+  .pu-beats__bar {
+    stroke: var(--pu-beats-bar);
+    stroke-dasharray: 1px calc(var(--pu-timeline-pps) * var(--pu-beats-step) * var(--pu-beats-bars) - 1px);
   }
 
   /* No room for the beats: the bars alone. */
-  .pu-beats__grid[data-thin] {
-    background-size:
-      100% 100%,
-      0 0;
+  .pu-beats__grid[data-thin] > .pu-beats__line {
+    display: none;
   }
 
   /* A cut: green on the beat and amber off it, and its dot says the same by its shape, filled or hollow. The pointer

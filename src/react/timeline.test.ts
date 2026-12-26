@@ -135,7 +135,7 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
   const cannot = keyEl(m, 'e');
   assert.equal(cannot.hasAttribute('data-cannot'), true);
   assert.match(cannot.getAttribute('aria-label') ?? '', /cannot be followed/);
-  assert.equal(m.all('[role="treegrid"] [tabindex="0"]').length, 1, 'one tab stop into the grid');
+  assert.equal(m.all('[role="treegrid"] [tabindex="0"]:not(button)').length, 1, 'one tab stop into the grid, beside the diamonds’ own');
   const bar = m.find('[data-pu-bar="title"]')!;
   assert.equal(bar.getAttribute('aria-roledescription'), 'bar');
   assert.equal(bar.getAttribute('data-pu-kind-hue'), '1');
@@ -173,7 +173,7 @@ test('until the page is measured the stylesheet says where things stand, in any 
       bar: px(written(el('bar'), 'left')),
       key: px(written(el('key'), 'left')),
       playhead: px('var(--pu-timeline-at)'),
-      tick: px(/transparent (?:1px|calc\(.+? 1px\)) (.+?)\)(?:,|;|$)/.exec(written(el('ruler'), 'background-image'))![1]!),
+      tick: 1 + px(/^1px (.+)$/.exec(written(page.querySelector('.pu-timeline__ticks > line:last-child')!, 'stroke-dasharray'))![1]!),
     };
   };
   for (const look of ['bars', 'blocks', 'dope'] as const) {
