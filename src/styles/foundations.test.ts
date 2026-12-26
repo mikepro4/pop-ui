@@ -73,7 +73,7 @@ test('each .pu-type-* class reads its font token; every number that changes in p
 
 const HUES = {
   dark: ['#6ea8ff', '#a78bfa', '#f47ac0', '#62d58a', '#4fd1c5', '#f5f5f7', '#fb923c'],
-  light: ['#3e74d6', '#7357e8', '#cf3f8c', '#1f8f55', '#0f8a80', '#6a6c73', '#c95f12'],
+  light: ['#3d72d3', '#7357e8', '#c83d87', '#1c854f', '#0e8279', '#6a6c73', '#ba5810'],
 } as const;
 
 test('the kind hues: seven slots and a group, their values in both themes, listed in kinds.ts as the CSS has them', () => {

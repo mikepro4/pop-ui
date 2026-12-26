@@ -84,6 +84,18 @@ test('its tooltip says its name and shows its key, which is the page’s to answ
   assert.equal(button().hasAttribute('aria-keyshortcuts'), false);
 });
 
+test('what it says more stands in its tooltip and is its description, with or without the tooltip', () => {
+  draw({ more: 'Drag it to another corner' });
+  assert.equal(button().getAttribute('aria-description'), 'Drag it to another corner');
+  hover(button());
+  pass(400);
+  assert.equal(q('.pu-tooltip__more').textContent, 'Drag it to another corner');
+  assert.equal(button().getAttribute('aria-label'), 'Open the chat');
+  tidy();
+  draw();
+  assert.equal(button().hasAttribute('aria-description'), false);
+});
+
 test('the ring of work and the dot of an answer come and go beside an icon that stays, and are not read', () => {
   const { set } = draw();
   const icon = q('.pu-chatbutton__icon');

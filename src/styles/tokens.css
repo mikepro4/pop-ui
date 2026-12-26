@@ -89,13 +89,13 @@
     --pu-raw-hue-5: #4fd1c5;
     --pu-raw-hue-6: #f5f5f7;
     --pu-raw-hue-7: #fb923c;
-    --pu-raw-hue-1-deep: #3e74d6;
+    --pu-raw-hue-1-deep: #3d72d3;
     --pu-raw-hue-2-deep: #7357e8;
-    --pu-raw-hue-3-deep: #cf3f8c;
-    --pu-raw-hue-4-deep: #1f8f55;
-    --pu-raw-hue-5-deep: #0f8a80;
+    --pu-raw-hue-3-deep: #c83d87;
+    --pu-raw-hue-4-deep: #1c854f;
+    --pu-raw-hue-5-deep: #0e8279;
     --pu-raw-hue-6-deep: #6a6c73;
-    --pu-raw-hue-7-deep: #c95f12;
+    --pu-raw-hue-7-deep: #ba5810;
 
     /* The selection on a canvas: it stands on the work, so it is one colour in both themes. */
     --pu-raw-select: #6e5cff;
@@ -609,7 +609,7 @@
 
     /* The ink's channels and how much the theme lifts each strength a scope sets (scopes.css). */
     --pu-ink-rgb: 255 255 255;
-    --pu-ink-3-lift: 0;
+    --pu-ink-3-lift: 0.02;
     --pu-well-lift: 0;
     --pu-press-lift: 0;
 
@@ -639,8 +639,7 @@
     --pu-chatbutton-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
 
     /* Inks: one ink at strengths. Ink 3 is set by the scope (scopes.css); disabled is exempt from contrast. Every
-       ink holds 4.5 : 1 on every ground and fill, but one case: on what floats (a menu, a popover) ink 3 is not used
-       on the chosen or the keyed fill, where it falls to 4.36 and 4.45 : 1 in dark; words there take ink 2. */
+       ink holds 4.5 : 1 on every ground and fill, a chosen line of what floats (a menu, a popover) among them. */
     --pu-ink-1: var(--pu-raw-white);
     --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.62);
     --pu-ink-off: rgb(var(--pu-ink-rgb) / 0.3);

@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Title', measure: '12 px weight 600 (touch 15)' },
     { part: 'Count', measure: '11 px weight 500 in ink 3, tabular' },
     { part: 'Hint', measure: '11 px in ink 3 at the head’s end, only when folded, cut with an ellipsis' },
-    { part: 'Actions', measure: 'Icon buttons of 24 px, 2 px apart, at 55% opacity, full on the section’s hover or with focus among them (touch: full, 44 px, 8 px apart)' },
+    { part: 'Actions', measure: 'Icon buttons of 24 px, 2 px apart, at 80% opacity, full on the section’s hover or with focus among them (touch: full, 44 px, 8 px apart)' },
     { part: 'Rows', measure: '4 px apart, besides what a row has of its own; 2 px above, 8 px below' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
@@ -64,7 +64,7 @@ export type SectionProps = {
     'The chevron stands before the title and is always shown: it turns a quarter as the section opens and does not come and go with the pointer. Never: a chevron at the END of a head (there it reads as a menu); a hint shown while open; actions that fold the section when pressed.',
   ],
   states: [
-    { state: 'rest', shows: 'Open: the chevron (turned down, ink 3), the title and the count, the actions at 55%. Folded: the chevron (pointing right), the title, the count, the hint and the actions.' },
+    { state: 'rest', shows: 'Open: the chevron (turned down, ink 3), the title and the count, the actions at 80%. Folded: the chevron (pointing right), the title, the count, the hint and the actions.' },
     { state: 'hover', shows: 'The chevron takes ink 2 with the pointer on the toggle, and the actions come to full with it anywhere on the section, both in 140 ms; nothing appears or disappears.' },
     { state: 'pressed', shows: 'The toggle at the fill 2; nothing scales.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the toggle’s edge.' },

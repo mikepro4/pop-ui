@@ -9,7 +9,7 @@ export const SPEC: Spec = {
   purpose: 'Seven hues that tell kinds of things apart (a text, a shape, a picture …) in a list of layers and on a timeline alike, plus a neutral for a group. Shown as a tinted fill or a small round dot, never as a line along an edge.',
   anatomy: [
     { part: 'Hues', measure: '1 #6ea8ff, 2 #a78bfa, 3 #f47ac0, 4 #62d58a, 5 #4fd1c5, 6 #f5f5f7, 7 #fb923c; group: white at 55%' },
-    { part: 'Hues in light', measure: '1 #3e74d6, 2 #7357e8, 3 #cf3f8c, 4 #1f8f55, 5 #0f8a80, 6 #6a6c73, 7 #c95f12; group: ink at 50%' },
+    { part: 'Hues in light', measure: '1 #3d72d3, 2 #7357e8, 3 #c83d87, 4 #1c854f, 5 #0e8279, 6 #6a6c73, 7 #ba5810; group: ink at 50%' },
     { part: 'Dot', measure: '6 px, a true circle (corner-shape round), before the word', note: '.pu-kind-dot has no margin: its place sets the gap' },
     { part: 'Tint', measure: 'The whole fill at 20% of the hue (--pu-kind-tint), or your own share from 10 to 30%', note: 'The word on it stays in ink 1, or in ink 2 up to 20%' },
     { part: 'Icon', measure: 'The kind’s icon may take its hue', note: 'The hue never replaces the icon' },
@@ -23,13 +23,13 @@ export const SPEC: Spec = {
     --pu-raw-hue-5: #4fd1c5;
     --pu-raw-hue-6: #f5f5f7;
     --pu-raw-hue-7: #fb923c;
-    --pu-raw-hue-1-deep: #3e74d6;
+    --pu-raw-hue-1-deep: #3d72d3;
     --pu-raw-hue-2-deep: #7357e8;
-    --pu-raw-hue-3-deep: #cf3f8c;
-    --pu-raw-hue-4-deep: #1f8f55;
-    --pu-raw-hue-5-deep: #0f8a80;
+    --pu-raw-hue-3-deep: #c83d87;
+    --pu-raw-hue-4-deep: #1c854f;
+    --pu-raw-hue-5-deep: #0e8279;
     --pu-raw-hue-6-deep: #6a6c73;
-    --pu-raw-hue-7-deep: #c95f12;
+    --pu-raw-hue-7-deep: #ba5810;
   }
   :root, [data-theme="dark"] {
     --pu-kind-1: var(--pu-raw-hue-1);
@@ -116,7 +116,7 @@ export const SPEC: Spec = {
     name: 'None.',
     says: 'Nothing: the kind is said by its name (“text layer”), never by its colour.',
     notes: [
-      'As marks the hues and the group keep at least 3 : 1 on the window and the panel in both themes.',
+      'As marks the hues and the group keep at least 3 : 1 on the window and the panel in both themes, and so does a kind’s icon on the tint of its hue in a list’s row: at rest, under the pointer and chosen.',
       'Words on a tint keep at least 4.5 : 1: ink 1 up to 30% of any hue, ink 2 up to 20%.',
     ],
   },
