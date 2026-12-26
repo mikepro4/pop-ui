@@ -514,7 +514,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // The tree is 41737 now; its room is for a few mends in what it carries, as EaseLibrary's is.
     // With several rows chosen by a finger, and the bar for them (1.0 kB): 46215.
     // With layers that tell of one that turns modal or comes to stay, and words of a find that share letters: 33600 for a row.
-    'draft/index.js': { LayerRow: 34000, Layers: 46700, LayersRail: 35200 },
+    // With rows that come to their place after a drop: 46897 for the tree, 35597 for the rail.
+    'draft/index.js': { LayerRow: 34000, Layers: 47400, LayersRail: 36100 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -726,8 +727,9 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     Checkbox: 9400,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
     // larger field: 32658 and 26552 measured, and 35321 and 28883 since. With the one matcher of keys: 36352 and 29928.
-    TextField: 40050,
-    Textarea: 32850,
+    // With a menu that gives back the line of the deeper one it is in: 39884 and 32854.
+    TextField: 40300,
+    Textarea: 33300,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -762,10 +764,11 @@ test('several at once and an item of a list, from dist: the parts render on a se
   // carry the Menu with its sheet of lines and the tooltip: Chips 25865, ListItem 30853 measured (beside a Value, which
   // carries the same, ListItem adds 7383). They have grown since, to 28207 and 33499; with what a scroll is to a menu and a
   // tooltip: 28567 and 33987. With one answer to a finger held still, and keys that end at a button: 29585 for Chips.
-  // With a move that can be refused in words, shown and said: 36850 for ListItem.
+  // With a move that can be refused in words, shown and said: 36850 for ListItem. With items that come to their place after
+  // a drop: 37542.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 31300, ListItem: 37100 };
+  const ceilings = { Chips: 31300, ListItem: 38100 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1022,13 +1025,13 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
   // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file): 74484 with the keys' names, under a ceiling
   // set a tenth over the first measure. It opens ColourPicker and Confirm; beside those, ListItem, EmptyState and the
-  // provider (73643 by themselves) it adds 7.0 kB.
+  // provider (73643 by themselves) it adds 7.0 kB. With rows that come to their place after a drop: 79277.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
   const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
   const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-  assert.ok(bytes < 79200, `Palette: ${bytes} bytes gzip`);
+  assert.ok(bytes < 80100, `Palette: ${bytes} bytes gzip`);
 });
 
 test('keys, from dist: a table is data, what binds it and shows it renders on a server, and each is within its ceiling (React outside)', async () => {
@@ -1443,8 +1446,9 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
     // CurveEditor, which it is in a Timeline's lanes: 83669 by itself, 90176 measured with what joins the two, the box that
-    // scales several keyframes among it; beside a Timeline and a CurveEditor 794. Held close under what it was given.
-    CurvesView: 90250,
+    // scales several keyframes among it; beside a Timeline and a CurveEditor 794. Held close under what it was given. Raised
+    // by a line, as a tooltip asks whether the row it stands on is on its way: 90257.
+    CurvesView: 90400,
     // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89388
     // measured; beside a ScenesView and those 12430. Raised with the shelf a team keeps its easings on: 90826.
     TransitionLane: 92600,

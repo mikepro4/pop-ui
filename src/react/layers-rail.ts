@@ -21,6 +21,7 @@ import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { ProgressRing } from './progress-ring.ts';
+import { useSettling } from './settling.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
@@ -197,6 +198,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   });
   const carriedAt = carried === null ? -1 : nodes.findIndex((n) => n.id === carried);
   const vr = useVirtualRows({ count: nodes.length, scroller, list, gap, pinned: carriedAt >= 0 ? [focusIndex, carriedAt] : [focusIndex] });
+  const settling = useSettling(list, '[role="option"]');
 
   const wantFocus = useRef(false);
   useBrowserLayoutEffect(() => {
@@ -257,6 +259,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     onStart: () => {
       const p = pressed.current;
       if (!p || p.id === null || p.locked || !latest.current.onMove) return false;
+      settling.stop();
       const tile = list.current?.querySelector<HTMLElement>('[role="option"]');
       p.pitch = (tile?.offsetHeight ?? 0) + gap;
       setCarried(p.id);
@@ -275,7 +278,10 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         swallowClick.current = true;
         const from = nodes.findIndex((n) => n.id === p.id);
         const to = p.to > from ? p.to - 1 : p.to;
-        if (to !== from) commitMove(p.id, p.to > from ? p.to - 1 : p.to, at.gesture);
+        if (to !== from) {
+          settling.drop((id) => id === p.id);
+          commitMove(p.id, to, at.gesture);
+        }
       }
       endCarry();
     },
@@ -298,6 +304,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const tileOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest?.<HTMLElement>('[role="option"]')?.dataset.id ?? null;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented) return;
+    settling.stop();
     const at = focusIndex;
     const node = nodes[at];
     if (!node) return;
@@ -427,8 +434,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               scale: el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1,
             };
           },
-          onPointerOver: (event: { target: EventTarget }) => latest.current.onHover?.(tileOf(event.target)),
-          onPointerLeave: () => latest.current.onHover?.(null),
+          onPointerOver: ({ target }: { target: EventTarget }) => settling.tell(() => latest.current.onHover?.(tileOf(target))),
+          onPointerLeave: () => settling.tell(() => latest.current.onHover?.(null)),
         },
         vr.indices.map((i) => {
           const node = nodes[i]!;

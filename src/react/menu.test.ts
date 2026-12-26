@@ -168,6 +168,56 @@ test('a rest of 100 ms on a submenu’s line opens it; the pointer may cross oth
   m.unmount();
 });
 
+test('slantwise to a submenu: the line that is open is the one lit again, and has the keys, whatever was crossed on the way', async () => {
+  const lit = (level: number) => [...panel(level)!.querySelectorAll<HTMLElement>('[data-active]')].map((el) => el.dataset.puLine).join();
+  const m = withTrigger([]);
+  press(m.find('#trigger')!);
+  hover(line('more')!);
+  await wait(130);
+  hover(line('delete')!);
+  assert.equal(lit(0), 'delete', 'on the way');
+  hover(panel(1)!);
+  assert.deepEqual([lit(0), lit(1)], ['more', '']);
+  same(active(), line('more'));
+  hover(line('json')!);
+  assert.deepEqual([lit(0), lit(1)], ['more', 'json']);
+  same(active(), line('json'));
+  await wait(130);
+  assert.ok(panel(1), 'kept');
+  // From its lines to its own edge, the keys stay in it.
+  hover(panel(1)!);
+  same(active(), line('json'));
+  typeKey(active()!, 'ArrowUp');
+  same(active(), line('css'));
+  // A finger lights nothing on its way.
+  hover(line('delete')!);
+  hover(panel(1)!, 'touch');
+  assert.equal(lit(0), 'delete');
+  m.unmount();
+});
+
+test('across the first list to a submenu of a submenu: every line that is open is lit, and none of them closes', async () => {
+  const deep: MenuEntry[] = [
+    { id: 'view', label: 'View', items: [{ id: 'one', label: 'One' }, { id: 'zoom', label: 'Zoom', items: [{ id: 'in', label: 'In' }, { id: 'out', label: 'Out' }] }] },
+    { id: 'text', label: 'Text' },
+  ];
+  const lit = () => [0, 1, 2].map((level) => [...(panel(level)?.querySelectorAll<HTMLElement>('[data-active]') ?? [])].map((el) => el.dataset.puLine).join());
+  const m = mount(h(Menu, { label: 'Page', items: deep, trigger: h('button', { type: 'button', id: 'trigger' }, 'Page') }));
+  press(m.find('#trigger')!);
+  hover(line('view')!);
+  await wait(130);
+  hover(line('zoom')!);
+  await wait(130);
+  hover(line('text')!);
+  hover(panel(2)!);
+  assert.deepEqual(lit(), ['view', 'zoom', '']);
+  same(active(), line('zoom'), 'the keys are with the deepest that is open');
+  hover(line('in')!);
+  await wait(130);
+  assert.deepEqual(lit(), ['view', 'zoom', 'in']);
+  m.unmount();
+});
+
 test('letters move to the next line that starts with them; a disabled line is reached, to hear its reason', async () => {
   const m = withTrigger([]);
   typeKey(m.find('#trigger')!, 'ArrowDown');

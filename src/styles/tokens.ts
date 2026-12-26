@@ -696,6 +696,7 @@ export const TOKENS = [
   '--pu-edge-line',
   '--pu-rail',
   '--pu-dock-size',
+  '--pu-dock-open',
   '--pu-tabs-pad',
   '--pu-tabs-count',
   '--pu-tabs-dot',

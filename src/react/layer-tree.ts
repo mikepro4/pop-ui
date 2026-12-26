@@ -51,6 +51,7 @@ import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { useSettling } from './settling.ts';
 import type { Commit } from './types.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
@@ -267,6 +268,7 @@ export function Layers(props: LayersProps): JSX.Element {
     [rows, rowAt],
   );
   const vr = useVirtualRows({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
+  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]');
   // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
   // sheet), a swipe it cannot take must carry on to the box round it.
   useBrowserLayoutEffect(() => {
@@ -679,6 +681,7 @@ export function Layers(props: LayersProps): JSX.Element {
     onStart: () => {
       const p = pressed.current;
       if (!p || p.refused || p.id === null || !latest.current.onMove || renamingNow.current === p.id) return false;
+      settling.stop();
       const ids = chosen.has(p.id) ? inTreeOrder(nodes, selected) : [p.id];
       const first = tree.current?.querySelector<HTMLElement>('.pu-layerrow[role="treeitem"]');
       p.pitch = first?.offsetHeight ?? 0;
@@ -705,7 +708,12 @@ export function Layers(props: LayersProps): JSX.Element {
       const d = dragNow.current;
       if (moved && p && d) {
         swallowClick.current = true;
-        if (p.drop) commitMove(moveLayers(nodes, d.ids, p.drop), d.ids, at.gesture);
+        if (p.drop) {
+          const held = new Set(d.ids);
+          // A group goes with all it holds.
+          settling.drop((id) => within(index, id, held));
+          if (!commitMove(moveLayers(nodes, d.ids, p.drop), d.ids, at.gesture)) settling.stop();
+        }
       }
       endDrag();
     },
@@ -753,6 +761,7 @@ export function Layers(props: LayersProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
     if (event.defaultPrevented || target.closest('input') || !target.closest('.pu-layerrow[role="treeitem"]')) return;
+    settling.stop();
     const at = focusIndex;
     const row = rows[at];
     const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
@@ -1042,8 +1051,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
               onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
-              onPointerOver: (event: ReactPointerEvent) => hover(rowOf(event.target)),
-              onPointerLeave: () => hover(null),
+              onPointerOver: ({ target }: ReactPointerEvent) => settling.tell(() => hover(rowOf(target))),
+              onPointerLeave: () => settling.tell(() => hover(null)),
             },
             vr.indices.map(draw),
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),

@@ -227,6 +227,10 @@
 
   .pu-listitem {
     min-inline-size: 0;
+
+    &[data-settling="held"] {
+      z-index: var(--pu-z-raised);
+    }
   }
 
   .pu-listitem__row {
@@ -254,7 +258,8 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       color var(--pu-duration-fast) var(--pu-ease-colour);
 
-    &:hover:not([data-disabled]) {
+    /* Not what passes under a pointer that stands still, on its way after a drop. */
+    &:hover:not([data-disabled]):where(:not([data-settling] > .pu-listitem__row)) {
       background: var(--pu-well);
       color: var(--pu-ink-1);
     }
@@ -278,18 +283,24 @@
       opacity: 0.4;
     }
 
+    /* Held; and let go, over the others until it is in its place: nothing shows through it from the first frame on. */
     &[data-dragging],
-    &[data-dragging]:is(:hover, :active) {
+    &[data-dragging]:is(:hover, :active),
+    .pu-listitem[data-settling="held"] > & {
       z-index: var(--pu-z-raised);
       background: var(--pu-ground-raised);
-      box-shadow: var(--pu-shadow-float);
       color: var(--pu-ink-1);
+    }
+
+    .pu-listitem[data-settling="held"] > & {
+      transition: none;
     }
 
     /* 4 px toward its end, by its insets: the row itself moved would pass the edge of a list as wide as the screen,
        and the page would scroll sideways. */
     &[data-dragging] {
       padding-inline: var(--pu-space-1) 0;
+      box-shadow: var(--pu-shadow-float);
     }
 
     & input,
@@ -409,7 +420,7 @@
 
   /* By its own token, which they read: a rule that named any element in the row (`*`) would make a browser style again
      all that stands in whatever takes the hover or the focus, a page's every element among it. */
-  .pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging]) {
+  .pu-listitem__row:not([data-disabled]):is(:hover:where(:not([data-settling] > .pu-listitem__row)), :focus-visible, :has(:focus-visible), [data-dragging]) {
     --pu-listitem-acts: 1;
   }
 

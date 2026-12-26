@@ -42,7 +42,7 @@ test('a row is straight, its line a real top border with the row’s height roun
 
 test('the ⋯ keeps its room: seen with the pointer on its row, always under a finger, and as long as its menu is open', () => {
   assert.equal(decl('.pu-palette__more', 'opacity'), 'var(--pu-listitem-acts)');
-  assert.equal(decl(`${ROW}:hover > .pu-palette__more`, 'opacity'), '1');
+  assert.equal(decl(`${ROW}:hover:where(:not([data-settling])) > .pu-palette__more`, 'opacity'), '1');
   assert.equal(decl('.pu-palette__more[data-open]', 'opacity'), '1');
   assert.equal(decl('.pu-palette__more', 'grid-column'), '4', 'at the end, also where nothing is used');
   for (const b of blocks) assert.ok(!b.decls.some((d) => d.prop === 'display' && d.value === 'none') || b.prelude.includes('[hidden]'), b.path.join(' '));
@@ -85,6 +85,11 @@ test('a carried one lands on a straight line of the accent across the whole widt
   assert.deepEqual([decl(`${ROW}[data-aside="up"]`, 'translate'), decl(`${ROW}[data-aside="down"]`, 'translate')], ['0 -3px', '0 3px']);
   assert.equal(decl(`${ROW}[data-dragging]`, 'box-shadow'), 'var(--pu-shadow-float)');
   assert.equal(decl(`${ROW}[data-aside]`, 'translate', still), 'none', 'with less motion they stay');
+});
+
+test('let go, it is over the others on a ground nothing shows through, its shadow gone with the hand; none on its way is lit by a pointer that stands still', () => {
+  assert.deepEqual(['z-index', 'background', 'box-shadow', 'transition'].map((prop) => decl(`${ROW}[data-settling="held"]`, prop)), ['var(--pu-z-raised)', 'var(--pu-ground-raised)', undefined, 'none']);
+  assert.deepEqual([decl(`${ROW}:hover:where(:not([data-settling]))`, 'background'), decl(`${ROW}:hover`, 'background')], ['var(--pu-well)', undefined]);
 });
 
 test('what stands over the rows does: the carried one, and the field a name is typed in, with no name seen under it', () => {

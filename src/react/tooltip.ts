@@ -120,7 +120,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const ask = (now: boolean): void => {
       clearTimeout(wait);
       if (wanted.current.disabled) return;
-      if (now || warm()) setAsked(true);
+      // (Rows on their way after a drop go by under a pointer that stands still.)
+      if (now || (warm() && !el.closest('[data-settling]'))) setAsked(true);
       else wait = setTimeout(() => setAsked(true), wanted.current.delay);
     };
     const over = (event: PointerEvent): void => {

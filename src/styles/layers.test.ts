@@ -54,7 +54,16 @@ test('every scope sets the row’s measures: 28, 32 and 52 px rows; 20, 20 and 4
 test('the actions keep their room at every state: hidden by visibility, never taken out of the flow', () => {
   assert.equal(decl('.pu-layerrow__act', 'visibility'), 'var(--pu-layerrow-acts)');
   for (const b of blocks) if (b.path.some((p) => p.includes('__act'))) assert.ok(!b.decls.some((d) => d.prop === 'display' && d.value === 'none'), b.prelude);
-  assert.ok(blocks.some((b) => b.prelude.includes('.pu-layerrow:hover .pu-layerrow__act') && b.decls.some((d) => d.prop === 'visibility' && d.value === 'visible')));
+  assert.equal(decl('.pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__act', 'visibility'), 'visible');
+});
+
+test('let go, a row is over the others on a ground nothing shows through, its shadow gone with the hand; no row on its way is lit by a pointer that stands still', () => {
+  for (const part of ['.pu-layerrow', '.pu-layersrail__tile']) {
+    const own = (state: string, prop: string): string | undefined => blocks.filter((b) => b.path.at(-2) === part && selectors(b.prelude).includes(`&${state}`)).flatMap((b) => b.decls).find((d) => d.prop === prop)?.value;
+    assert.deepEqual(['z-index', 'background', 'box-shadow', 'transition'].map((prop) => own('[data-settling="held"]', prop)), ['var(--pu-z-raised)', 'var(--pu-ground-raised)', undefined, 'none'], part);
+    assert.equal(own('[data-lifted]', 'box-shadow'), 'var(--pu-shadow-float)', part);
+    assert.deepEqual([own(':hover:where(:not([data-settling]))', 'background'), own(':hover', 'background')], ['var(--pu-well)', undefined], part);
+  }
 });
 
 test('under a finger an open lock is not on the row, whose name has its room; a closed one is, and the eye', () => {

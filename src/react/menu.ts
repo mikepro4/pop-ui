@@ -134,8 +134,9 @@ type ListProps = {
   dismiss(): void;
   /** ⇥: close everything; focus goes on from the trigger. */
   leave(): void;
-  /** The pointer reached this list (a submenu): its parent keeps it open. */
-  onEnter?(): void;
+  /** The pointer reached this list (a submenu), or one `deeper` in it: its parent keeps it open, and a mouse or a pen
+   *  gives it back the line that opened it, whatever it crossed on its way. */
+  onEnter?(pointer: string, deeper?: boolean): void;
   panelRef?: Ref<HTMLDivElement>;
 };
 
@@ -372,7 +373,15 @@ function MenuList(props: ListProps): JSX.Element {
           },
           dismiss: closeSub,
           leave,
-          onEnter: stopSubTimer,
+          onEnter: (pointer, deeper) => {
+            stopSubTimer();
+            onEnter?.(pointer, true);
+            if (pointer === 'touch') return;
+            // Every level lights the line that is open; the keys, if they were left at one of them, go to the last of these.
+            const keys = document.activeElement?.closest('[data-pu-menu-level]')?.getAttribute('data-pu-menu-level');
+            if (!deeper && keys && Number(keys) <= level) focusLine(sub.index);
+            else setActive(sub.index);
+          },
         })
       : null;
 
@@ -394,7 +403,7 @@ function MenuList(props: ListProps): JSX.Element {
       'data-state': 'open',
       style: minWidth ? { minWidth } : undefined,
       onKeyDown,
-      onPointerEnter: () => onEnter?.(),
+      onPointerEnter: (event: { pointerType: string }) => onEnter?.(event.pointerType),
       onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
     },
     entries.map(drawLine),

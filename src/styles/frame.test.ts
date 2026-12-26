@@ -24,6 +24,30 @@ test('a fold moves only once the group has settled and never while an edge is he
   for (const b of moving) assert.ok(b.path.some((p) => p.includes('[data-moving]:not([data-dragging])')), b.path.join(' > '));
 });
 
+test('on the way to it the rail is all of its slot, a ground that closes; what it holds stands at the outer edge', () => {
+  assert.equal(decl('.pu-dock__rail', 'inset'), '0');
+  for (const [side, inner] of [['start', 'end'], ['end', 'start']]) assert.equal(decl(`.pu-dock[data-side="${side}"] > .pu-dock__rail`, `padding-inline-${inner}`), 'calc(100% - var(--pu-rail))', side);
+  // A foot's, at its top: its toggle where the head's was, what is beside it as tall as the rail.
+  const foot = '.pu-dock[data-direction="column"] > .pu-dock__rail';
+  assert.equal(decl(foot, 'align-items'), 'flex-start');
+  assert.deepEqual([decl('& > .pu-dock__toggle', 'margin-block'), decl('& > .pu-dock__rail-body', 'block-size')], ['calc((var(--pu-rail) - var(--pu-iconbutton)) / 2)', 'var(--pu-rail)']);
+});
+
+test('what a side panel holds keeps the width it has open, folded and on the way there and back, and is as wide as its panel at rest', () => {
+  // What the slot lacks of that width: the slot's own, not the room in a panel that may have padding or a border.
+  assert.equal(decl('.pu-dock[data-direction="row"][data-side] > .pu-dock__body', 'container-type'), 'inline-size');
+  for (const [side, inner] of [['start', 'end'], ['end', 'start']]) {
+    const slot = `.pu-dock[data-direction="row"][data-side="${side}"]`;
+    const held = '> .pu-dock__body > .pu-panel > *';
+    const beyond = 'calc(100cqi - var(--pu-dock-open))';
+    // Folded, and dragged to where it would fold.
+    const shut = `${slot}:is([data-folded], [data-folding]) ${held}`;
+    assert.deepEqual([decl(shut, `margin-inline-${inner}`), decl(shut, 'animation')], [beyond, 'none'], side);
+    assert.deepEqual([decl(`${slot} ${held}`, 'animation'), decl(`${slot} ${held}`, `margin-inline-${inner}`)], [`pu-dock-holds-${side} var(--pu-duration-open)`, undefined], side);
+    assert.deepEqual(blocks.filter((b) => b.path.includes(`@keyframes pu-dock-holds-${side}`) && b.decls.length).map((b) => [b.prelude.replace(/\s+/g, ' '), ...b.decls.map((d) => `${d.prop}: ${d.value}`)]), [['from, to', `margin-inline-${inner}: ${beyond}`]], side);
+  }
+});
+
 test('the fold button keeps its size at the head’s start: a rule as heavy as the head’s first child’s, and later', () => {
   assert.equal(decl('&:first-child:not(.pu-panel__actions)', 'flex'), 'none');
 });

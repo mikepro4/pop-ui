@@ -80,7 +80,8 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       color var(--pu-duration-fast) var(--pu-ease-colour);
 
-    &:hover {
+    /* Not what passes under a pointer that stands still, on its way after a drop. */
+    &:hover:where(:not([data-settling])) {
       background: var(--pu-well);
       color: var(--pu-ink-1);
     }
@@ -103,11 +104,20 @@
       box-shadow: inset 0 0 0 1.5px var(--pu-accent);
     }
 
-    &[data-lifted] {
+    /* Held; and let go, over the others until it is in its place: nothing shows through it from the first frame on. */
+    &[data-lifted],
+    &[data-settling="held"] {
       z-index: var(--pu-z-raised);
       background: var(--pu-ground-raised);
-      box-shadow: var(--pu-shadow-float);
       color: var(--pu-ink-1);
+    }
+
+    &[data-settling="held"] {
+      transition: none;
+    }
+
+    &[data-lifted] {
+      box-shadow: var(--pu-shadow-float);
       translate: var(--pu-space-1) 0;
     }
 
@@ -146,7 +156,7 @@
     }
   }
 
-  .pu-layerrow:hover .pu-layerrow__twist {
+  .pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__twist {
     color: var(--pu-ink-2);
   }
 
@@ -207,7 +217,7 @@
     justify-content: flex-end;
   }
 
-  .pu-layerrow:hover .pu-layerrow__name,
+  .pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__name,
   .pu-layerrow[data-chosen] .pu-layerrow__name {
     color: var(--pu-ink-1);
   }
@@ -396,7 +406,7 @@
     }
   }
 
-  .pu-layerrow:hover .pu-layerrow__act,
+  .pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__act,
   .pu-layerrow:focus-visible .pu-layerrow__act {
     visibility: visible;
   }
@@ -749,7 +759,7 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
 
-    &:hover {
+    &:hover:where(:not([data-settling])) {
       background: var(--pu-well);
     }
 
@@ -761,9 +771,17 @@
       opacity: 0.4;
     }
 
-    &[data-lifted] {
+    &[data-lifted],
+    &[data-settling="held"] {
       z-index: var(--pu-z-raised);
       background: var(--pu-ground-raised);
+    }
+
+    &[data-settling="held"] {
+      transition: none;
+    }
+
+    &[data-lifted] {
       box-shadow: var(--pu-shadow-float);
     }
   }

@@ -49,6 +49,7 @@ import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { useSettling } from './settling.ts';
 import { tabsOnlyIn } from './tabs-in-hand.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
@@ -483,6 +484,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (box && scrollByEdge(box, p.clientY, p.edge)) aim();
     p.frame = p.view.requestAnimationFrame(autoscroll);
   };
+  const settling = useSettling(root, ':scope > .pu-listitem');
   const dragging = usePointerDrag<HTMLDivElement>({
     afterHold: true,
     // A finger's carry comes after its hold, when the system's swipe from the side of the screen is over.
@@ -498,6 +500,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       if (!p.grip && point.pointerType !== 'touch' && !liftedNow.current.has(p.id)) return false;
       p.ids = carriedWith(p.id);
       if (!p.ids.length) return false;
+      settling.stop();
       p.edge = parseFloat(getComputedStyle(list).getPropertyValue('--pu-listitem-scroll-edge')) || 24;
       carrying.current = true;
       setLifted(new Set(p.ids));
@@ -517,7 +520,10 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       if (moved && p) {
         swallowClick.current = true;
         if (p.why !== null) refuse(p.why);
-        else if (p.drop && p.ids.length) commitMove(moveLayers(asNodes(orderNow()), p.ids, p.drop), p.ids, point.gesture);
+        else if (p.drop && p.ids.length) {
+          settling.drop((id) => p.ids.includes(id));
+          if (!commitMove(moveLayers(asNodes(orderNow()), p.ids, p.drop), p.ids, point.gesture)) settling.stop();
+        }
       }
       endDrag();
     },
@@ -627,6 +633,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const hit = at(event.target);
     // The keys are the item's and its grip's; its control and its buttons keep their own.
     if (event.defaultPrevented || !hit || (hit.part !== 'row' && hit.part !== 'grip') || event.nativeEvent.isComposing) return;
+    settling.stop();
     const { key } = event;
     const { id } = hit;
     if (event.metaKey || event.ctrlKey) return;

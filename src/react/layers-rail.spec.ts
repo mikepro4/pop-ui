@@ -74,10 +74,11 @@ export type LayersRailProps = {
   ],
   states: [
     { state: 'rest', shows: 'The tools, the rule, the tiles in their hues; chosen tiles ringed.' },
-    { state: 'hover', shows: 'The tile’s well fill in 140 ms; the name in a tooltip at its end side after 350 ms; onHover(id) at once.' },
+    { state: 'hover', shows: 'The tile’s well fill in 140 ms; the name in a tooltip at its end side after 350 ms; onHover(id) at once, and after a drop once every tile stands.' },
     { state: 'pressed', shows: 'The tile gives to 0.97 in 90 ms (under touch it does not give).' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the edge of the focused tile’s target (keyboard only).' },
     { state: 'dragging', shows: 'The carried tile lifted on the raised ground with a shadow; the straight drop line between tiles.' },
+    { state: 'let go', shows: 'Every tile in its new place at once, seen on its way there for 140 ms, the carried one over the others.' },
     { state: 'disabled', shows: 'A hidden layer’s tile at 40%; a locked one says so in its tooltip and is not carried.' },
     { state: 'keyed', shows: 'The 5 px key diamond at the tile’s top end.' },
     { state: 'error', shows: 'A layer that could not be drawn: a 5 px dot of the danger colour at the tile’s top end, the reason in its tooltip.' },
@@ -111,6 +112,7 @@ export type LayersRailProps = {
     says: 'A tile “Small” is described “group of 3 layers”, a tile “Title” “text layer, keyed, hidden”; each says whether it is selected and its place among them all. After a move a polite live region says “Title moved to the top, 3 of 7” (messages.layers.movedTo). The first tool is named “Open the layers”.',
     notes: [
       'One tab stop for the tiles; arrows move within; aria-setsize and aria-posinset count the whole list when virtual.',
+      'Reduced motion: a tile let go is in its place at once.',
     ],
   },
   tokens: [

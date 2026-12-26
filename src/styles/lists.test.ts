@@ -71,7 +71,7 @@ test('the grip and the actions keep their room: hidden by opacity, shown on hove
   assert.equal(decl('.pu-listitem__grip', 'opacity'), 'var(--pu-listitem-acts)');
   assert.equal(decl('.pu-listitem__row .pu-listitem__acts > *', 'opacity'), 'var(--pu-listitem-acts)');
   assert.equal(decl('.pu-listitem__row .pu-listitem__acts > :is([data-pressed], [aria-expanded="true"])', 'opacity'), '1');
-  assert.equal(decl('.pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging])', '--pu-listitem-acts'), '1');
+  assert.equal(decl('.pu-listitem__row:not([data-disabled]):is(:hover:where(:not([data-settling] > .pu-listitem__row)), :focus-visible, :has(:focus-visible), [data-dragging])', '--pu-listitem-acts'), '1');
   for (const b of blocks) assert.ok(!b.decls.some((d) => (d.prop === 'display' && d.value === 'none' && !b.prelude.includes('[hidden]')) || d.prop === 'visibility'), b.path.join(' '));
 });
 
@@ -80,6 +80,14 @@ test('a lifted item is moved by its insets, never by itself: it cannot widen the
   assert.equal(decl('.pu-listitem__row', 'padding-inline'), '0 var(--pu-space-1)');
   assert.equal(decl('.pu-listitem__row[data-dragging]', 'padding-inline', '@media (prefers-reduced-motion: reduce)'), '0 var(--pu-space-1)');
   for (const b of blocks) assert.ok(!b.decls.some((d) => ['translate', 'transform', 'margin-inline-end'].includes(d.prop) && b.path.join(' ').includes('data-dragging')), b.path.join(' '));
+});
+
+test('let go, an item is over the others on a ground nothing shows through, its shadow gone with the hand; none on its way is lit by a pointer that stands still', () => {
+  const held = '.pu-listitem[data-settling="held"]';
+  assert.equal(decl(held, 'z-index'), 'var(--pu-z-raised)');
+  assert.deepEqual(['background', 'box-shadow', 'transition'].map((prop) => decl(`${held} > .pu-listitem__row`, prop)), ['var(--pu-ground-raised)', undefined, 'none']);
+  assert.equal(decl('.pu-listitem__row[data-dragging]', 'box-shadow'), 'var(--pu-shadow-float)');
+  assert.equal(decl('.pu-listitem__row:hover:not([data-disabled]):where(:not([data-settling] > .pu-listitem__row))', 'background'), 'var(--pu-well)');
 });
 
 test('a hold selects nothing and shows no callout; a swipe before it scrolls; words typed in an item can be selected', () => {
