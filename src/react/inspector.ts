@@ -312,7 +312,7 @@ function SubjectLine(props: { subject: InspectorSubject; words: InspectorMessage
   const [cut, setCut] = useState(false);
   const look = (event: { currentTarget: HTMLElement }): void => setCut(Array.from(event.currentTarget.querySelectorAll('span')).some((el) => el.scrollWidth > el.clientWidth));
 
-  const owned = useOwnMenu(line, lines, 'subject', { name, from: () => more.current, accepts: (target, how) => how !== 'touch' || !controlAt(target) });
+  const owned = useOwnMenu(line, lines, 'subject', { name, from: () => more.current, accepts: (target, how) => how !== 'hold' || !controlAt(target) });
   // A right click on the line, or a finger or a pen held still on it (not on its buttons, nor in its field).
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), { accept: (at) => hasMenu && !controlAt(at.target), yieldInside: true });
   // A press on the ⋯ of an open menu closes it (the press outside does), and does not open it again.

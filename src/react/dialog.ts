@@ -401,7 +401,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   // act on the page that waits.
   const wayOut = way ?? words.close;
   useHostedMenu(surface, form ? [{ id: 'close', label: wayOut, keys: 'Esc', onSelect: () => asked('close'), ...(dismissible ? {} : { disabled: true }) }] : [], 'dialog', title, {
-    accepts: (_, how) => how !== 'touch',
+    accepts: (_, how) => how !== 'hold',
   });
 
   /** A key that would scroll the page scrolls the dialog, or nothing. What is opened from it answers for its own. */

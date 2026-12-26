@@ -227,11 +227,11 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     // The curve's square opens these lines itself; a hold on any other control is that control's, but on the row the pad
     // stands in it is the pad's. (The gap takes a right click on its number before the pad hears it.)
     accepts: (target, how) => {
-      const control = how === 'touch' ? target.closest('.pu-bezierpad, .pu-value-row, button') : null;
+      const control = how === 'hold' ? target.closest('.pu-bezierpad, .pu-value-row, button') : null;
       return control === null || !root.current?.contains(control);
     },
     before: (how) => {
-      if (how === 'touch') letBarsGo.current();
+      if (how === 'hold') letBarsGo.current();
     },
     from: () => (doc()?.activeElement as HTMLElement | null) ?? root.current,
   });

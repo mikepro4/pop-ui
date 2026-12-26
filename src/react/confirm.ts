@@ -37,7 +37,13 @@ export type ConfirmProps = ConfirmOptions & {
   error?: ReactNode;
 };
 
-export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.Element {
+/** One question with two answers. To ask from code and wait for the answer: `useConfirm`. */
+export function Confirm(props: ConfirmProps): JSX.Element {
+  return createElement(Asking, props);
+}
+
+/** The question itself. `useConfirm` is told when it has gone, and says whether another comes in its place. */
+function Asking(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.Element {
   const { title, text, confirm, danger = false, open, onAnswer, busy = false, error, onGone, next = false } = props;
   const words = useOverlaysMessages();
   const platform = useKeyPlatform();
@@ -183,7 +189,7 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
     Question,
     { self, drop },
     shown
-      ? createElement(Confirm, {
+      ? createElement(Asking, {
           key: shown.key,
           ...shown.asked.options,
           open: shown.open,

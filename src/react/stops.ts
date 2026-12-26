@@ -787,7 +787,7 @@ export function StopsBase(props: StopsProps & { about?: { id: string; words: str
     disabled: loading,
     before: (how) => {
       // Of a stop a finger has held: chosen, for the menu is asked of it.
-      if (how === 'touch' && lane.current?.contains(pressed.current.on)) grasp(false);
+      if (how === 'hold' && lane.current?.contains(pressed.current.on)) grasp(false);
       // A hold is not a drag any more.
       barDrag.cancel();
       laneDrag.cancel();

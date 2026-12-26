@@ -266,11 +266,11 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     // A hold on a number, a dial or a button is theirs; on the row the pad stands in it is the pad's. (A row takes a
     // right click on its number before the pad hears it.)
     accepts: (target, how) => {
-      const control = how === 'touch' ? target.closest('.pu-value-row, .pu-dial, button') : null;
+      const control = how === 'hold' ? target.closest('.pu-value-row, .pu-dial, button') : null;
       return control === null || !root.current?.contains(control);
     },
     before: (how) => {
-      if (how === 'touch') drag.cancel();
+      if (how === 'hold') drag.cancel();
     },
     from: () => (doc()?.activeElement as HTMLElement | null) ?? root.current,
   });
