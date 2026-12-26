@@ -920,3 +920,189 @@ test('under a finger the library of the curve editor has the application’s own
   assert.equal(chips.at(-1), 'Yours');
   t.unmount();
 });
+
+/** Keys on frames of 24 a second: 253.33 px a second, so a frame is 10.56 px. */
+const BOXED: CurveTrack[] = [
+  { id: 'rise', name: 'Rise', unit: 'px', keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.4, 0, 0.2, 1)', tie: true }, { id: 'c', t: 1.5, v: 40, ease: 'out' }] },
+  { id: 'scale', name: 'Scale', unit: '', clip: [0, 4], keys: [{ id: 's1', t: 0.5, v: 2, ease: 'linear' }, { id: 's2', t: 1, v: 4, ease: 'linear' }, { id: 's3', t: 1.5, v: 3, ease: 'linear' }] },
+];
+const PX = (640 - 32) / 2.4;
+const pulls = () => [...dom.document.querySelectorAll('.pu-curves__pull')].map((el) => el.getAttribute('data-pu-pull'));
+const pullAt = (side: string) => at(`[data-pu-pull="${side}"]`);
+const boxDrawn = () => ['x', 'y', 'width', 'height'].map((name) => Number(dom.document.querySelector('.pu-curves__box-line')!.getAttribute(name)));
+const told = (moves: readonly KeyMove[] = []) => moves.map((m) => [m.key, Math.round(m.t * 1000) / 1000, m.v]);
+const read = () => dom.document.querySelector<HTMLElement>('.pu-curves__read')!;
+
+test('several chosen keys have a box with eight handles; only the sides where all are at one value, only top and bottom at one moment; none for one key, on the speed graph’s heights, asked not to, awaited or under a finger', async () => {
+  let t = editor({ defaultSelected: ['a', 'b', 'c'] }, true, BOXED);
+  assert.deepEqual(pulls(), ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+  assert.deepEqual(
+    ['e', 'n', 'sw'].map((side) => t.q(`[data-pu-pull="${side}"]`).getAttribute('aria-label')),
+    ['Stretch 3 keyframes from the right', 'Stretch 3 keyframes from the top', 'Stretch 3 keyframes from the bottom left'],
+  );
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => at(`.pu-curves__key[data-pu-key="${id}"]`)) as [[number, number], [number, number], [number, number]];
+  const near = (got: number[], want: number[]) => got.forEach((n, i) => assert.ok(Math.abs(n - want[i]!) < 0.01, `${got} and ${want}`));
+  near(boxDrawn(), [a[0] - 12, b[1] - 12, c[0] - a[0] + 24, a[1] - b[1] + 24]);
+  near(pullAt('se'), [c[0] + 12, a[1] + 12]);
+  await act(async () => key(t.svg, 'keydown', '#', { shiftKey: true, code: 'Digit3' }));
+  assert.deepEqual(pulls(), ['e', 'w'], 'the speed graph moves no value');
+  t.unmount();
+  const seen = (more: Partial<CurveEditorProps>, tracks = BOXED) => {
+    t = editor(more, true, tracks);
+    const all = pulls();
+    t.unmount();
+    return all;
+  };
+  const level = [{ ...BOXED[0]!, keys: BOXED[0]!.keys.map((k) => ({ ...k, v: k.id === 'c' ? 9 : 5 })) }, BOXED[1]!];
+  assert.deepEqual(seen({ defaultSelected: ['a', 'b'] }, level), ['e', 'w']);
+  assert.deepEqual(seen({ defaultSelected: ['c', 's2', 's3'] }), ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+  assert.deepEqual(seen({ defaultSelected: ['c', 's3'] }), ['n', 's'], 'one moment, two heights');
+  assert.deepEqual(seen({ defaultSelected: ['b', 's2'] }), [], 'one moment, one height');
+  for (const more of [{ defaultSelected: ['b'] }, { defaultSelected: ['a', 'b'], box: false }, { defaultSelected: ['a', 'b'], loading: true }]) assert.deepEqual(seen(more), []);
+  const touch = mountTree(h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: BOXED, length: 2.4, fps: 24, defaultSelected: ['a', 'b'], onCommit() {} })));
+  await act(async () => {});
+  assert.deepEqual(pulls(), []);
+  touch.unmount();
+});
+
+test('a side of the box stretches the times about the side across from it: every chosen key told, one commit, the read-out beside the pointer; Esc puts all back', async () => {
+  const t = editor({ defaultSelected: ['a', 'b', 'c'] }, false, BOXED);
+  const e = pullAt('e');
+  await drag(t.svg, e, [[e[0] + 8, e[1]], [e[0] + PX / 2, e[1] + 30]], { release: false });
+  assert.deepEqual(told(t.log.inputs.at(-1)), [['a', 0.5, 0], ['b', 1.25, 100], ['c', 2, 40]]);
+  assert.ok(t.log.inputs.at(-1)!.every((m) => m.ease === undefined && m.tie === undefined), 'easings and ties are not touched');
+  assert.equal(read().hidden, false);
+  assert.equal(read().textContent, '1.50 s, 150%');
+  assert.ok(Math.abs(pullAt('e')[0] - e[0] - PX / 2) < 0.01, 'the handle is under the pointer');
+  await act(async () => key(t.svg, 'keydown', 'Escape'));
+  await act(async () => pointer(t.svg, 'pointerup', e[0] + PX / 2, { y: e[1] }));
+  assert.deepEqual([t.log.commits.length, t.log.cancels.length, read().hidden], [0, 1, true]);
+  assert.deepEqual(told(t.log.cancels[0]), [['a', 0.5, 0], ['b', 1, 100], ['c', 1.5, 40]]);
+  assert.deepEqual(pullAt('e'), e);
+  await drag(t.svg, e, [[e[0] - 8, e[1]], [e[0] - PX * 3, e[1]]]);
+  assert.equal(t.log.commits.length, 1);
+  const c = t.log.commits[0]!;
+  assert.equal(c.label, 'Stretch keyframes');
+  assert.match(c.gesture, /^drag:\d+$/);
+  assert.deepEqual(told(c.value), [['a', 0.5, 0], ['b', 0.542, 100], ['c', 0.583, 40]], 'as narrow as it goes: a frame apart, never turned over');
+  assert.equal(keyOf(t.log.tracks(), 'b').tie, true);
+  assert.deepEqual(told(c.from), [['a', 0.5, 0], ['b', 1, 100], ['c', 1.5, 40]]);
+  assert.match(t.q('.pu-curves__note').textContent!, /^Stretch keyframes, 0.08 s, 8%$/);
+  t.unmount();
+});
+
+test('top scales the values about the lowest key, ⌥ about the middle, a corner both; ⌃ lets go of the keys a side holds to', async () => {
+  const go = async (side: string, dx: number, dy: number, more: { altKey?: boolean; ctrlKey?: boolean } = {}) => {
+    const t = editor({ defaultSelected: ['a', 'b'] }, true, BOXED);
+    const [x, y] = pullAt(side);
+    await act(async () => pointer(t.svg, 'pointerdown', x, { y }));
+    for (const part of [0.5, 1])
+      await act(async () => {
+        pointer(t.svg, 'pointermove', x + dx * part, { y: y + dy * part, ...more });
+        await frame();
+      });
+    const said = read().textContent;
+    await act(async () => pointer(t.svg, 'pointerup', x + dx, { y: y + dy }));
+    const moves = told(t.log.commits[0]!.value);
+    t.unmount();
+    return [moves, said];
+  };
+  // The graph's room is 204 px: 51 of them a quarter.
+  assert.deepEqual(await go('n', 60, 51), [[['a', 0.5, 0], ['b', 1, 75]], '75%']);
+  assert.deepEqual(await go('n', 0, 51, { altKey: true }), [[['a', 0.5, 25], ['b', 1, 75]], '50%']);
+  assert.deepEqual(await go('ne', PX / 4, 102), [[['a', 0.5, 0], ['b', 1.25, 50]], '0.75 s, 150% · 50%']);
+  // Four pixels short of the keys at 1.5 s it holds to them; freed, it stands on the frame under the pointer.
+  assert.deepEqual((await go('e', PX / 2 - 5.5, 0))[0], [['a', 0.5, 0], ['b', 1.458, 100]], 'c is not chosen: a frame before it');
+  const t = editor({ defaultSelected: ['s1', 's2'], active: 'scale' }, true, [BOXED[0]!, { ...BOXED[1]!, keys: BOXED[1]!.keys.slice(0, 2) }]);
+  for (const [ctrlKey, to] of [[false, 1.5], [true, 1.458]] as const) {
+    const [x, y] = pullAt('e');
+    const dx = 1.5 * PX + 16 + 12 - x - 5.5;
+    await act(async () => pointer(t.svg, 'pointerdown', x, { y }));
+    for (const part of [0.5, 1])
+      await act(async () => {
+        pointer(t.svg, 'pointermove', x + dx * part, { y, ctrlKey });
+        await frame();
+      });
+    assert.equal(t.q('.pu-curves__snap').hasAttribute('data-off'), ctrlKey);
+    assert.deepEqual(told(t.log.inputs.at(-1)), [['s1', 0.5, 2], ['s2', to, 4]]);
+    await act(async () => key(t.svg, 'keydown', 'Escape'));
+    await act(async () => pointer(t.svg, 'pointerup', x + dx, { y }));
+  }
+  t.unmount();
+});
+
+test('keys of several values are in one box, each scaled in its own range; the other value is drawn with it, and again as it was', async () => {
+  for (const follow of [false, true]) {
+    const t = editor({ defaultSelected: ['a', 'b', 's1', 's2'] }, follow, BOXED);
+    assert.equal(t.q('[data-pu-pull="e"]').getAttribute('aria-label'), 'Stretch 4 keyframes from the right');
+    const other = () => t.q('.pu-curves__other').getAttribute('d')!;
+    const before = other();
+    const [n, line] = [pullAt('n'), boxDrawn()];
+    await drag(t.svg, n, [[n[0], n[1] + 20], [n[0], n[1] + 102]], { release: false });
+    assert.deepEqual(told(t.log.inputs.at(-1)), [['a', 0.5, 0], ['b', 1, 50], ['s1', 0.5, 2], ['s2', 1, 3]]);
+    assert.equal(read().textContent, '50%');
+    assert.notEqual(other(), before);
+    assert.ok(Math.abs(boxDrawn()[1]! - line[1]! - 102) < 0.01, 'the ranges stand still, and the box is true to the lines');
+    await act(async () => key(t.svg, 'keydown', 'Escape'));
+    await act(async () => pointer(t.svg, 'pointerup', n[0], { y: n[1] }));
+    assert.deepEqual([other(), boxDrawn(), t.log.cancels.length], [before, line, 1]);
+    // Moved from inside: all of them together, a frame inside the key that is not chosen.
+    const inside: [number, number] = [line[0]! + 60, line[1]! + 60];
+    await drag(t.svg, inside, [[inside[0] - 30, inside[1]], [inside[0] - PX / 4, inside[1] + 51]]);
+    const c = t.log.commits[0]!;
+    assert.deepEqual([c.label, told(c.value)], ['Move keyframes', [['a', 0.25, -25], ['b', 0.75, 75], ['s1', 0.25, 1.5], ['s2', 0.75, 3.5]]]);
+    t.unmount();
+  }
+  // Pressed and let go inside, it is the graph: none is chosen.
+  const t = editor({ defaultSelected: ['a', 'b'] }, true, BOXED);
+  const [x, y] = boxDrawn() as [number, number];
+  await act(async () => pointer(t.svg, 'pointerdown', x + 60, { y: y + 40 }));
+  await act(async () => pointer(t.svg, 'pointerup', x + 60, { y: y + 40 }));
+  assert.deepEqual([pulls(), t.host.querySelectorAll('.pu-curves__key[data-chosen]').length], [[], 0]);
+  t.unmount();
+});
+
+test('⌥ ⇧ → stretches the chosen keys a frame at a time, one commit a press; ⌥ ⇧ ← brings them in; Esc gives it back', async () => {
+  const t = editor({ defaultSelected: ['a', 'b', 'c'] }, true, BOXED);
+  const press = (name: string, times = 1) => act(async () => {
+    for (let i = 0; i < times; i++) key(t.svg, 'keydown', name, { altKey: true, shiftKey: true, repeat: i > 0 });
+  });
+  const release = (name: string) => act(async () => key(t.svg, 'keyup', name, { altKey: true, shiftKey: true }));
+  await press('ArrowRight', 12);
+  await release('ArrowRight');
+  assert.deepEqual([t.log.inputs.length, t.log.commits.length, t.log.commits[0]!.label], [12, 1, 'Stretch keyframes']);
+  assert.deepEqual(told(t.log.commits[0]!.value), [['a', 0.5, 0], ['b', 1.25, 100], ['c', 2, 40]]);
+  await press('ArrowLeft', 40);
+  assert.deepEqual(told(t.log.inputs.at(-1)), [['a', 0.5, 0], ['b', 0.542, 100], ['c', 0.583, 40]]);
+  // At its narrowest it waits for no key: the next one the other way moves it at once.
+  await press('ArrowRight');
+  assert.equal(told(t.log.inputs.at(-1))[2]![1], 0.625);
+  await act(async () => key(t.svg, 'keydown', 'Escape'));
+  assert.deepEqual([t.log.cancels.length, keyOf(t.log.tracks(), 'c').t], [1, 2]);
+  await release('ArrowLeft');
+  await release('ArrowRight');
+  assert.equal(t.log.commits.length, 1);
+  t.unmount();
+  // Without the box, or with one key, the arrows are as they were: ten frames with ⇧.
+  const one = editor({ defaultSelected: ['c'] }, true, BOXED);
+  await act(async () => key(one.svg, 'keydown', 'ArrowRight', { altKey: true, shiftKey: true }));
+  await act(async () => key(one.svg, 'keyup', 'ArrowRight'));
+  assert.deepEqual(told(one.log.commits[0]!.value), [['c', 1.917, 40]]);
+  one.unmount();
+});
+
+test('no React render per move while the box is pulled', async () => {
+  const t = editor({ defaultSelected: ['a', 'b', 'c', 's1', 's3'] }, false, BOXED);
+  const e = pullAt('ne');
+  await drag(t.svg, e, [[e[0] + 8, e[1]]], { release: false });
+  const renders = t.log.renders;
+  for (let i = 1; i <= 40; i++)
+    await act(async () => {
+      pointer(t.svg, 'pointermove', e[0] + 8 + i, { y: e[1] + i });
+      await frame();
+    });
+  assert.equal(t.log.renders, renders);
+  await act(async () => pointer(t.svg, 'pointerup', e[0] + 48, { y: e[1] + 40 }));
+  assert.equal(t.log.commits.length, 1);
+  t.unmount();
+});

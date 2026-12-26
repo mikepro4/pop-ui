@@ -1441,8 +1441,8 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
-    // CurveEditor, which it is in a Timeline's lanes: 80808 by itself, 86782 measured with what joins the two; beside a
-    // Timeline and a CurveEditor 794. Some 4 per cent of room, as EaseLibrary, which it carries, has.
+    // CurveEditor, which it is in a Timeline's lanes: 83669 by itself, 90176 measured with what joins the two, the box that
+    // scales several keyframes among it; beside a Timeline and a CurveEditor 794. Held close under what it was given.
     CurvesView: 90250,
     // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89388
     // measured; beside a ScenesView and those 12430. Raised with the shelf a team keeps its easings on: 90826.

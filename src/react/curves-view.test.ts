@@ -659,6 +659,34 @@ test('a key dragged in the curves lands by the timeline’s one rule, and the gu
   }
 });
 
+test('a side of the box round several keys lands by the timeline’s one rule, with its guide, its moment and what the stretch comes to; ⌥ ⇧ → is a frame, and no arrow of the playhead’s', async () => {
+  open({ defaultSelected: ['a', 'b'], timeline: { time: 1.51, defaultZoom: 4 } });
+  await scrollTo(200);
+  const side = (): [number, number] => markAt($('[data-pu-pull="e"]')!);
+  const [x, y] = side();
+  assert.ok(Math.abs(x - markAt(mark('b'))[0] - 12) < 0.01);
+  const svg = $('.pu-curves__svg')!;
+  const dx = 0.26 * pps() + 2;
+  await act(async () => pointer(svg, 'pointerdown', x, { y }));
+  for (const part of [0.5, 1])
+    await act(async () => {
+      pointer(svg, 'pointermove', x + dx * part, { y });
+      await frame();
+    });
+  assert.equal(heldBy(), 'playhead');
+  assert.equal($<HTMLElement>('.pu-timeline__moment')!.hidden, false);
+  assert.equal($('.pu-curves__read')!.textContent, '1.25 s, 125%');
+  // The lanes zoomed meanwhile: the box stays round its keys.
+  wheel(svg, { ctrlKey: true, deltaY: -20, x: 400, y: 60 });
+  assert.ok(Math.abs(side()[0] - markAt(mark('b'))[0] - 12) < 0.01);
+  await act(async () => pointer(svg, 'pointerup', x + dx, { y }));
+  assert.deepEqual([nowAt('a'), nowAt('b'), nowAt('c'), log.commits.length, heldBy()], [0.25, 1.5, 2.5, 1, '']);
+  assert.equal($<HTMLElement>('.pu-curves__read')!.hidden, true);
+  await press(mark('b'), 'ArrowRight', { altKey: true, shiftKey: true });
+  await release(mark('b'), 'ArrowRight');
+  assert.deepEqual([nowAt('a'), Math.round(nowAt('b') * 24), log.commits[1]!.label, log.times.length], [0.25, 37, 'Stretch keyframes', 0]);
+});
+
 test('the guide goes by Esc and with the part, one cancel; a key dragged straight up keeps a moment between frames', async () => {
   const between = TRACKS.map((t) => (t.id === 'opacity' ? { ...t, keys: t.keys.map((k) => (k.id === 'b' ? { ...k, t: 1.26 } : k)) } : t));
   open({ tracks: between, timeline: { time: 1.5, defaultZoom: 4 } });

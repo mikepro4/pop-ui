@@ -15,7 +15,8 @@ export function ordered(track: Track): Key[] {
 export const STRAIGHT: Bezier = [1 / 3, 1 / 3, 2 / 3, 2 / 3];
 const Y_REACH = 4;
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
-const four = (n: number): number => Math.round(n * 10000) / 10000 + 0;
+/** Kept to four decimals, as a handle is stored. */
+export const four = (n: number): number => Math.round(n * 10000) / 10000 + 0;
 
 /** The handles a segment's easing is edited by: its own, or the straight line's for anything that has none. */
 export function handlesOf(ease: Ease): Bezier {
@@ -250,6 +251,13 @@ export function joinKey(row: string, keys: readonly Key[], id: string, join: boo
   return joinMoves([easeMove(row, key, spell(a), true), easeMove(row, leaving.b, spell(b))]);
 }
 
+/** The nearest key on one side of a key that is not chosen: what it may not pass. */
+export function beside(keys: readonly Key[], chosen: ReadonlySet<string>, i: number, by: 1 | -1): Key | undefined {
+  do i += by;
+  while (keys[i] && chosen.has(keys[i]!.id));
+  return keys[i];
+}
+
 /**
  * The chosen keys moved together by dt seconds and dv units, each held at least a frame inside the keys beside it that
  * are not chosen (so none passes a neighbour) and inside 0 and the length.
@@ -259,16 +267,7 @@ export function moveKeys(row: string, keys: readonly Key[], chosen: ReadonlySet<
   let hi = Infinity;
   keys.forEach((k, i) => {
     if (!chosen.has(k.id)) return;
-    let before: Key | undefined;
-    for (let j = i - 1; j >= 0; j--) if (!chosen.has(keys[j]!.id)) {
-      before = keys[j];
-      break;
-    }
-    let after: Key | undefined;
-    for (let j = i + 1; j < keys.length; j++) if (!chosen.has(keys[j]!.id)) {
-      after = keys[j];
-      break;
-    }
+    const [before, after] = [beside(keys, chosen, i, -1), beside(keys, chosen, i, 1)];
     lo = Math.max(lo, (before ? before.t + frame : 0) - k.t);
     hi = Math.min(hi, (after ? after.t - frame : length) - k.t);
   });

@@ -41,6 +41,7 @@ export default function Curves() {
   return (
     <CurveEditor
       {...knobs}
+      defaultSelected={['o1', 'o2', 'o3']}
       tracks={tracks}
       active={active}
       onActive={setActive}
@@ -57,8 +58,8 @@ export default function Curves() {
 
 export const stage: StageOf = {
   start: { length: 2.4, fps: 24, active: 'opacity', mode: 'value', zoom: 1 },
-  first: ['active', 'mode', 'library', 'own', 'house', 'houseName', 'ownInAll', 'tapKeeps', 'length', 'fps', 'time', 'zoom', 'loading', 'label'],
-  defaults: { time: 0, library: true },
+  first: ['active', 'mode', 'box', 'library', 'own', 'house', 'houseName', 'ownInAll', 'tapKeeps', 'length', 'fps', 'time', 'zoom', 'loading', 'label'],
+  defaults: { time: 0, library: true, box: true },
   knobs: { own: { named: ['house'] }, house: { named: ['house'] }, active: { options: ['opacity', 'climb'] }, length: { min: 0.5, max: 10, step: 0.1, unit: 's' }, fps: { options: [24, 25, 30, 60] }, time: { min: 0, max: 2.4, step: 0.01, unit: 's' }, zoom: { min: 1, max: 12, step: 0.1 } },
   inCode: { tracks: 'The values, each with its keys.', defaultMode: 'The graph it begins with.', clock: 'A player’s moment.', snap: 'What a dragged key lands on.', selected: 'The chosen keys; left out, the part keeps them.', defaultSelected: 'The keys chosen at first.', model: 'Another engine’s mathematics.' },
   wide: true,
