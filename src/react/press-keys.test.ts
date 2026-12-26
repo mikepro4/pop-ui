@@ -278,6 +278,15 @@ const ROUND: readonly Round[] = [
   { of: 'list-item', part: h(ListItem.List, { label: 'Lights', order: ['a'], selected: ['a'], onSelect: tell, onMove: tell, onRemove: tell }, h(ListItem, { id: 'a', label: 'First', menu: [], actions: h(IconButton, { icon: LockIcon, label: 'Lock' }) })) },
 ];
 
+/** What a line has, drawn: where it is drawn, and with what brings it on. */
+async function shown(line: Round): Promise<ReturnType<typeof mount>> {
+  if (line.touch) dom.document.documentElement.setAttribute('data-density', 'touch');
+  sizeWindow(innerWidth, line.low ?? innerHeight);
+  const m = mount(line.part);
+  await line.before?.();
+  return m;
+}
+
 test('with ⌘ or ⌃ held, ↵ and Space on a button are taken by nothing that stands round it in the same part', async () => {
   const undo = sizeAll('pu-topbar', 1400, 40);
   const chords: readonly Press[] = ['⌘', '⌃'].flatMap((held): Press[] => [[held, 'Enter', 'Enter'], [held, ' ', 'Space']]);
@@ -285,11 +294,8 @@ test('with ⌘ or ⌃ held, ↵ and Space on a button are taken by nothing that 
   const own = LINES.filter(({ itself }) => itself === true).map(({ at }) => at).join(', ');
   const faults: string[] = [];
   let pressed = 0;
-  for (const line of [...LINES, ...ROUND] satisfies readonly Round[]) {
-    if (line.touch) dom.document.documentElement.setAttribute('data-density', 'touch');
-    sizeWindow(innerWidth, line.low ?? innerHeight);
-    const m = mount(line.part);
-    await line.before?.();
+  for (const line of [...LINES, ...ROUND]) {
+    const m = await shown(line);
     for (const button of m.all('button:not(:disabled), a[href]')) {
       if (button.matches(own)) continue;
       for (const chord of chords) {
@@ -307,6 +313,24 @@ test('with ⌘ or ⌃ held, ↵ and Space on a button are taken by nothing that 
   undo();
   assert.equal([...new Set(faults)].join('\n'), '');
   assert.ok(pressed > 500, `${pressed} presses`);
+});
+
+test('every button and box says its own tabindex: without one, Safari gives it no keyboard as it is pressed', async () => {
+  const undo = sizeAll('pu-topbar', 1400, 40);
+  const without: string[] = [];
+  let seen = 0;
+  for (const line of [...LINES, ...ROUND]) {
+    const m = await shown(line);
+    for (const pressed of m.all('button, input[type="checkbox"], input[type="radio"]')) {
+      seen += 1;
+      if (!pressed.hasAttribute('tabindex')) without.push(`${line.of}: ${pressed.className}`);
+    }
+    m.unmount();
+    dom.document.documentElement.removeAttribute('data-density');
+  }
+  undo();
+  assert.equal([...new Set(without)].join('\n'), '');
+  assert.ok(seen > 300, `${seen} seen`);
 });
 
 const here = new URL('./', import.meta.url);

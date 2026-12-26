@@ -29,7 +29,7 @@ import { askedLayoutOf, askedOf, useAsked } from './asked.ts';
 import { densityAt } from './density.ts';
 import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
 import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
-import { focusables, leaveFocus, rememberOpener, returnFocus } from './focus.ts';
+import { focusables, hadKeyboard, leaveFocus, rememberOpener, returnFocus } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { useLayer } from './layers.ts';
@@ -317,10 +317,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     (id: string, next: boolean) => {
       if (form === 'bar' && regionStart && (startDock?.id === id || !startDock)) {
         // Before it opens: what is in it may take the keyboard as it is drawn.
-        if (!next && !float.current) {
-          const had = root.current?.ownerDocument.activeElement;
-          opener.current = rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
-        }
+        if (!next && !float.current) opener.current = rememberOpener(hadKeyboard(root.current?.ownerDocument ?? document));
         setBarOpen(!next);
       } else folders.get(id)?.fold(next);
     },

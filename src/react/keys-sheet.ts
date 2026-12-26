@@ -33,7 +33,7 @@ import { standInColumns, type Block, type Columns } from './columns.ts';
 import { useTouchScope } from './density.ts';
 import { DrawnKeyboard } from './drawn-keyboard.ts';
 import { followScope, revealIn, scopeAt, watchSize } from './float.ts';
-import { focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, hadKeyboard, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { IconButton } from './icon-button.ts';
 import { formatKeys, saidKeys, type SpokenKeys } from './key-format.ts';
 import { usePlatform } from './key-hint.ts';
@@ -158,10 +158,7 @@ function AtFoot(o: Shared & { home: RefObject<HTMLElement | null> }): JSX.Elemen
   own.current = o.own;
   const doc = home.current?.ownerDocument ?? document;
   const [scope] = useState(() => scopeAt(home.current));
-  const [opener] = useState<Opener>(() => {
-    const had = doc.activeElement;
-    return rememberOpener(had instanceof HTMLElement && had !== doc.body ? had : null);
-  });
+  const [opener] = useState<Opener>(() => rememberOpener(hadKeyboard(doc)));
   useBrowserLayoutEffect(() => {
     const el = root.current!;
     let loud: (() => void) | undefined;

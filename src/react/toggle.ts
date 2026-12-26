@@ -85,6 +85,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
       ref: joinRefs<HTMLInputElement | null>(input, props.ref),
       id,
       type: 'checkbox',
+      tabIndex: 0,
       role: kind === 'switch' ? 'switch' : undefined,
       className: 'pu-toggle__input',
       name: props.name,

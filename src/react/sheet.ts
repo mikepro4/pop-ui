@@ -29,7 +29,7 @@ import {
 import { createPortal } from 'react-dom';
 import { pressKeys } from './button.ts';
 import { followScope, watchSize } from './float.ts';
-import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, hadKeyboard, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
@@ -491,10 +491,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const el = sheet.current;
     if (!el) return;
     const d = el.ownerDocument;
-    const had = d.activeElement;
-    opener.current = rememberOpener(had instanceof HTMLElement && had !== d.body ? had : null);
+    const had = hadKeyboard(d);
+    opener.current = rememberOpener(had);
     // Opened from inside another sheet: should that sheet be gone when this one closes, focus goes where it would have.
-    const from = had instanceof HTMLElement ? had.closest('.pu-sheet') : null;
+    const from = had?.closest('.pu-sheet');
     const further = from ? openers.get(from) : undefined;
     openers.set(el, opener.current);
     // At its height at once: it is laid out in its final box and shown rising by a transform (its stylesheet), and

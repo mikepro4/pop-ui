@@ -686,6 +686,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     {
       ref: fieldRef,
       type: 'button',
+      tabIndex: 0,
       role: 'combobox',
       className: 'pu-select__field',
       'aria-haspopup': 'listbox',

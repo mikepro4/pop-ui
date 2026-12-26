@@ -559,6 +559,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
     quiet: open !== null,
     button: {
       type: 'button',
+      tabIndex: 0,
       role: 'combobox',
       className: 'pu-select__field',
       ...(row ? { 'aria-labelledby': `${row.nameId} ${id}-words` } : { 'aria-label': `${label}, ${written}` }),

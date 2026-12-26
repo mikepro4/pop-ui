@@ -336,6 +336,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       {
         ref: buttonRef,
         type: 'button',
+        tabIndex: 0,
         className: 'pu-easerow__glyph',
         'aria-label': mixed ? `${label}: ${messages.mixed}` : words.easingIs(easeName),
         'aria-haspopup': 'dialog',
