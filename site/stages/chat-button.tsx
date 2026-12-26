@@ -12,7 +12,7 @@ export default function OpenChat() {
 }
 
 export const stage: StageOf = {
-  start: { state: 'unread' },
+  start: { state: 'unread', more: 'Drag it to another corner' },
   first: ['state', 'label'],
   defaults: { state: 'idle' },
   inCode: { keys: 'The key its tooltip shows.', icon: 'Its icon.' },

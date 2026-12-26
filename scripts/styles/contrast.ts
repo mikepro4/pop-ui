@@ -146,9 +146,6 @@ export const FILLS = [
 
 export const FILLS_UNDER = ['--pu-ground-panel', '--pu-ground-raised'] as const;
 
-/** The one rule of use the tokens rest on (tokens.css, by the inks): on what floats, ink 3 is not used on these. */
-export const INK_3_NOT_ON_RAISED: readonly string[] = ['--pu-fill-chosen', '--pu-key-soft'];
-
 /** The inks that carry words, held to 4.5 : 1 on every ground and fill. */
 export const TEXT_INKS = ['--pu-ink-1', '--pu-ink-2', '--pu-ink-3'] as const;
 
@@ -169,10 +166,7 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
       for (const ink of TEXT_INKS) {
         for (const g of GROUNDS) push(ink, g, col(ink), col(g), 4.5, 'words');
         for (const under of FILLS_UNDER)
-          for (const f of FILLS) {
-            const unused = ink === '--pu-ink-3' && under === '--pu-ground-raised' && INK_3_NOT_ON_RAISED.includes(f);
-            push(ink, `${f} over ${under}`, col(ink), over(col(f), col(under)), unused ? 0 : 4.5, unused ? 'ink 3 not used here: ink 2' : 'words');
-          }
+          for (const f of FILLS) push(ink, `${f} over ${under}`, col(ink), over(col(f), col(under)), 4.5, 'words');
       }
 
       // Disabled words: measured, exempt (WCAG 1.4.3 excepts inactive controls).
@@ -216,6 +210,13 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
         push('--pu-timeline-key-mark', `${f} over --pu-ground-panel`, sign, over(col(f), panel), 3, 'the sign of keys on a row');
       for (const g of ['--pu-ground', '--pu-ground-panel'])
         for (const k of [1, 2, 3, 4, 5, 6, 7].map((n) => `--pu-kind-${n}`).concat('--pu-kind-group')) push(k, g, col(k), col(g), 3, 'a mark');
+      // A kind's sign in a list of layers, on the tint of its own hue: at rest, under the pointer and chosen. It is tinted
+      // by the row's own share (--pu-layerrow-tint), not the default one.
+      for (const k of [1, 2, 3, 4, 5, 6, 7].map((n) => `--pu-kind-${n}`).concat('--pu-kind-group')) {
+        const tint = parseColour(`color-mix(in srgb, ${resolve(map, `var(${k})`)} ${resolve(map, 'var(--pu-layerrow-tint)')}, transparent)`);
+        for (const [on, row] of [['the panel', panel], ...['--pu-well', '--pu-accent-soft'].map((f) => [`${f} over the panel`, over(col(f), panel)] as const), ['--pu-accent-soft over the sunken ground', over(col('--pu-accent-soft'), col('--pu-ground-sunken'))]] as const)
+          push(k, `its tint on ${on}`, col(k), over(tint, row), 3, 'a layer’s sign');
+      }
 
       // The scrollbar's thumb: findable at rest, a control's 3 : 1 under the pointer and held.
       for (const g of GROUNDS) {

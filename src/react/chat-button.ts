@@ -23,17 +23,20 @@ export type ChatButtonProps = {
   label?: string;
   /** The key its tooltip shows, which is for the page to answer. Default ⌘ J; false for none. */
   keys?: string | false;
+  /** One sentence in the tooltip, and its description: that it can be dragged, where the page lets it be. */
+  more?: string;
   icon?: IconLike;
   ref?: Ref<HTMLButtonElement>;
 };
 
-export function ChatButton({ state = 'idle', onPress, label, keys = '⌘ J', icon = ChatIcon, ref }: ChatButtonProps): JSX.Element {
+export function ChatButton({ state = 'idle', onPress, label, keys = '⌘ J', more, icon = ChatIcon, ref }: ChatButtonProps): JSX.Element {
   const words = useChatMessages();
   const platform = useKeyPlatform();
-  const name = [label ?? words.open, state === 'idle' ? '' : state === 'working' ? words.chatMarks.working : words.newAnswer].filter(Boolean).join(', ');
+  const name = [label ?? words.open, state === 'working' ? words.chatMarks.working : state === 'unread' && words.newAnswer].filter(Boolean).join(', ');
   return h(Tooltip, {
     label: name,
     ...(keys ? { keys } : {}),
+    ...(more ? { more } : {}),
     kind: 'label',
     children: h(
       'button',
@@ -44,6 +47,7 @@ export function ChatButton({ state = 'idle', onPress, label, keys = '⌘ J', ico
         ...pressKeys,
         'data-state': state,
         'aria-label': name,
+        'aria-description': more,
         'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,
         onKeyDownCapture: pressOnce,
         onClick: (event: ReactMouseEvent) => {
