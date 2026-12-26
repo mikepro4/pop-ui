@@ -23,9 +23,24 @@ function chosenText(field: HTMLElement): string {
   return field.ownerDocument.getSelection()?.toString() ?? '';
 }
 
+const takesText = (field: HTMLElement): boolean => !(field.closest('[inert]') || (isTyped(field) && (field.readOnly || field.disabled)));
+
+/** Pastes the way of the keys: the field hears a `paste` with the text first, and may choose what it goes over, or take it
+ *  for itself (`preventDefault`). */
+function paste(field: HTMLElement, text: string): void {
+  if (!takesText(field)) return;
+  const { ClipboardEvent, DataTransfer } = field.ownerDocument.defaultView!;
+  const value = new DataTransfer();
+  value.setData('text/plain', text);
+  const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true });
+  // By hand: some browsers leave it out of an event a page makes.
+  Object.defineProperty(event, 'clipboardData', { value });
+  if (field.dispatchEvent(event)) replaceChosen(field, text);
+}
+
 /** Puts `text` in place of what is chosen in a field, and tells the page (and React) the field changed. */
 function replaceChosen(field: HTMLElement, text: string): void {
-  if (field.closest('[inert]') || (isTyped(field) && (field.readOnly || field.disabled))) return;
+  if (!takesText(field)) return;
   if (isTyped(field)) {
     try {
       field.setRangeText(text, field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, 'end');
@@ -103,7 +118,7 @@ export const FIELD_COMMANDS: Readonly<Record<string, Command>> = {
         refused();
         return;
       }
-      reading.then((text) => replaceChosen(field, text), refused);
+      reading.then((text) => paste(field, text), refused);
     },
   },
   'field.select-all': {

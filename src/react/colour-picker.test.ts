@@ -2,7 +2,7 @@
 // one cancel; a named colour commits its link and anything else none; the code in any spelling, and words for what is
 // not a colour; the eyedropper and its refusals; the phone's form, whose dials are drawn in the colours they lead to.
 import { dom, implicitCapture, key as rawKey, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, placeAt, press, type Mounted } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, type Mounted } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -367,6 +367,32 @@ test('a colour pasted in any spelling is understood whatever part of the code is
   await key('keydown', 'Enter');
   assert.deepEqual(values(), [{ value: '#ff0000' }]);
   assert.equal(code().getAttribute('aria-invalid'), 'true');
+});
+
+test('the field’s own menu pastes a colour as the keys do, wherever the caret is and whatever is chosen', async () => {
+  const had = Object.getOwnPropertyDescriptor(dom.navigator, 'clipboard');
+  try {
+    for (const text of ['#1D2A26', '1d2a26', 'rgb(29, 42, 38)'])
+      for (const [from, end] of [[1, 7], [0, 7], [7, 7], [0, 0], [3, 3], [2, 4]] as const) {
+        Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => Promise.resolve(text) } });
+        show();
+        await focus(code());
+        code().setSelectionRange(from, end);
+        // As a browser's, it changes the text without the setter React watches.
+        code().setRangeText = (typed: string, start?: number, stop?: number) => {
+          const { value } = code();
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(code()), 'value')!.set!.call(code(), value.slice(0, start) + typed + value.slice(stop));
+        };
+        rightClick(code());
+        await act(async () => dom.document.querySelector<HTMLElement>('[data-pu-line="field.paste"]')!.click());
+        await key('keydown', 'Enter');
+        assert.deepEqual(values(), [{ value: '#1d2a26' }], `${text} over ${from} to ${end}: ${code().value}`);
+        cleanup();
+      }
+  } finally {
+    if (had) Object.defineProperty(dom.navigator, 'clipboard', had);
+    else delete (dom.navigator as unknown as { clipboard?: unknown }).clipboard;
+  }
 });
 
 test('typed behind the # that stood there, a colour is understood as well', async () => {

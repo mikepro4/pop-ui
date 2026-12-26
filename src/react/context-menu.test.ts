@@ -278,6 +278,18 @@ test('text being typed: Cut, Copy, Paste and Select all; Copy writes the chosen 
   act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());
   await wait(0);
   assert.equal(field.value, 'Hello there');
+  // It goes the way of the keys: the page hears it before the text is written, and may take it for itself.
+  const heard: string[] = [];
+  const take = (event: ClipboardEvent): void => {
+    heard.push(`${event.clipboardData!.getData('text/plain')} over ${field.value}`);
+    event.preventDefault();
+  };
+  dom.document.addEventListener('paste', take);
+  rightClick(field);
+  act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());
+  await wait(0);
+  dom.document.removeEventListener('paste', take);
+  assert.deepEqual([heard, field.value], [['there over Hello there'], 'Hello there']);
   readable = false;
   rightClick(field);
   act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());

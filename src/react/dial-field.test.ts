@@ -182,6 +182,16 @@ test('a number worked out with float noise is heard without it: the field, the r
   t.unmount();
 });
 
+test('a long number is heard as whole as a Value keeps it: a moment in milliseconds, its last digit too', () => {
+  const at = 1766800000123;
+  for (const density of ['compact', 'touch']) {
+    const t = mountTree(h('div', { 'data-density': density }, h(DialField, { label: 'Moment', value: at, step: 1, min: 0, max: 2e12, resetValue: 0, onCommit() {} })));
+    const heard = t.host.querySelector('[role="spinbutton"]')?.getAttribute('aria-valuenow') ?? t.q('.pu-dialfield__readout').getAttribute('aria-label')!;
+    assert.equal(heard.replace(/\D/g, ''), String(at), density);
+    t.unmount();
+  }
+});
+
 test('the pad’s numbers, given a curve spelled with float noise, are heard without it', async () => {
   function Pad() {
     const [ease, setEase] = useState<Ease>('cubic-bezier(0.30000000000000004, 0.1, 0.25, 1)');

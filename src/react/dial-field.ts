@@ -5,7 +5,7 @@
 //
 // The value given may be a sum (a speed from the handles, a handle read from a spelling), so it may carry the float's
 // noise past its last true digit (80.00000000000001): what a reader hears of it (the field's and the ruler's
-// aria-valuenow, the readout's name) is cut to twelve significant digits first, which keeps every digit a person can type
+// aria-valuenow, the readout's name) is cut to fourteen significant digits first, which keeps every digit a person can type
 // and drops only the noise.
 import { createElement as h, useRef, useState, type JSX } from 'react';
 import { pressKeys } from './button.ts';
@@ -21,8 +21,8 @@ import { Value, type ValueProps } from './value.ts';
  *  by the part itself, an error, a loading well, a form's hidden input, and what is on the field's own element. */
 export type DialFieldProps = Omit<ValueProps, 'value' | 'defaultValue' | 'error' | 'loading' | 'name' | 'id' | 'ref'> & { value: number };
 
-/** A number without the float's noise: twelve significant digits (a value that is not finite is left as it is). */
-export const plain = (value: number): number => (Number.isFinite(value) ? Number(value.toPrecision(12)) : value);
+/** A number without the float's noise: fourteen significant digits (a value that is not finite is left as it is). */
+export const plain = (value: number): number => (Number.isFinite(value) ? Number(value.toPrecision(14)) : value);
 
 /** A number in a place of its own: a Value at a desk; under a finger, a readout whose tap opens the Dial in a sheet. */
 export function DialField(props: DialFieldProps): JSX.Element {

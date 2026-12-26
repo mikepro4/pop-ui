@@ -36,6 +36,11 @@
     opacity: 0.4;
   }
 
+  /* Its numbers are off with it: dimmed once, by the pad. */
+  .pu-bezierpad[data-disabled] :is(.pu-dialfield__readout, .pu-value) {
+    opacity: 1;
+  }
+
   .pu-bezierpad__pad {
     position: relative;
     width: 100%;

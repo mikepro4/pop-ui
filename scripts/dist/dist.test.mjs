@@ -600,8 +600,9 @@ test('looks, from dist: they are read, checked and written with no page and no R
   // what a Label has over a Plate. 3985, 3207, 6308, 5921, 12291, 7535 and 1034 measured, in this order.
   // Looks made by hand, the last five: 4601, 6493, 54794, 85983 and 107119 measured. LookTiles is StyleTiles and Label;
   // ShadowList is ListItem's list, the colour's picker, Pair and ValueRow (3.7 kB its own); LookEditor is that, Stops and
-  // Label (3.2 kB its own). With the words of a find marked in a row's name: 88775 and 111540.
-  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 89000, LookEditor: 113500 };
+  // Label (3.2 kB its own). With the words of a find marked in a row's name, and a field's menu that pastes as the keys do:
+  // 89079 and 111811.
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 90500, LookEditor: 113500 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
