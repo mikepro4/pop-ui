@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bezierOf } from '../time/ease.ts';
-import { applyMoves } from '../time/moves.ts';
+import { applyMoves, stored } from '../time/moves.ts';
 import { speedAt } from '../time/track.ts';
 import type { Key, Track } from '../time/types.ts';
 import { carrySpeed, easeEvery, easyEase, flatten, handlesOf, joinKey, moveKeys, onFrame, ordered, segmentInto, setSegment, speedsOf, stepOf, strongerEvery, toggleHold, valueRounder, withSpeed } from './curve-math.ts';
@@ -243,6 +243,20 @@ test('a keyframe past the length keeps its time when only its value moves; a shi
   assert.deepEqual(moveKeys('o', past, new Set(['z']), 0, 0.5, 1 / 24, 2.4), [{ row: 'o', key: 'z', t: 3, v: 1.5 }]);
   assert.equal(moveKeys('o', past, new Set(['z']), 0.1, 0, 1 / 24, 2.4)[0]!.t, 3, 'not pushed back when moved on');
   assert.ok(moveKeys('o', past, new Set(['z']), -0.5, 0, 1 / 24, 2.4)[0]!.t < 3, 'moved back when asked');
+});
+
+test('keyframes stepped a frame at a time stay on their frames, however often: what a stored time is rounded by never adds up', () => {
+  for (const fps of [23.976, 24, 25, 30, 60]) {
+    const on = (...frames: number[]): Track => track(frames.map((f, i) => ({ id: 'abc'[i]!, t: stored(f / fps), v: i, ease: 'linear' })));
+    let t = on(16, 17, 40);
+    for (let i = 0; i < 300; i++) t = apply(t, moveKeys('opacity', ordered(t), new Set(['a', 'b', 'c']), 1 / fps, 0, 1 / fps, 60));
+    assert.deepEqual(t, on(316, 317, 340), `${fps} frames a second`);
+  }
+  // One between two frames keeps its place between them, one that is not moved in time its time, and a length holds as written.
+  const step = (t: number, dt: number, length = 3): number => moveKeys('o', [{ id: 'a', t, v: 0, ease: 'linear' }], new Set(['a']), dt, 1, 1 / 24, length)[0]!.t;
+  assert.ok(Math.abs(step(20.5 / 24, 1 / 24) - 21.5 / 24) < 1e-12);
+  assert.equal(step(0.666671, 0), 0.666671);
+  assert.equal(step(7 / 24, 5, 0.33333), 0.33333);
 });
 
 test('the frame a keyframe stops at beside a neighbour on its left, and times on frames rounded (not cut)', () => {

@@ -109,6 +109,11 @@ export type EaseMessages = {
   perSecond: (unit: string) => string;
   moveKeys: string;
   keyValue: string;
+  stretchKeys: string;
+  /** A handle of the box round several keyframes: "Stretch 4 keyframes from the right". */
+  stretchFrom: (count: number, side: 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw') => string;
+  /** What a stretch comes to: its share of what it was, and in time its new length too: "1.20 s, 150%". */
+  stretched: (percent: number, seconds?: string) => string;
   copied: string;
   nothingToPaste: string;
 };
@@ -212,6 +217,9 @@ export const EASE_MESSAGES: EaseMessages = {
   perSecond: (unit) => `${unit}/s`,
   moveKeys: 'Move keyframes',
   keyValue: 'Keyframe value',
+  stretchKeys: 'Stretch keyframes',
+  stretchFrom: (count, side) => `Stretch ${count} keyframes from the ${{ n: 'top', ne: 'top right', e: 'right', se: 'bottom right', s: 'bottom', sw: 'bottom left', w: 'left', nw: 'top left' }[side]}`,
+  stretched: (percent, seconds) => `${seconds ? `${seconds} s, ` : ''}${percent}%`,
   copied: 'Copied',
   nothingToPaste: 'No easing to paste',
 };

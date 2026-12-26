@@ -15,6 +15,7 @@
  *   focus      the focused key or handle: an even 1.5 px accent ring
  *   dragging   the snap line in the accent while it holds
  *   keyed      the chosen keys in the key colour with their accent rings
+ *   stretching several chosen keys have a box with a selection's handles; its read-out stands beside the pointer
  *   disabled   a value without keys: its row in ink 3 and a line in the graph
  *   loading    the graph's lines and a still curve
  */
@@ -560,6 +561,77 @@
     stroke-linecap: round;
   }
 
+  /* The box round several chosen keys, its handles as a selection's on a picture: 8 px squares on 20 px targets. */
+  .pu-curves__box-line {
+    fill: none;
+    stroke: var(--pu-canvas-select);
+    stroke-width: 1px;
+    pointer-events: none;
+  }
+
+  .pu-curves__pull .pu-curves__hit {
+    x: -10px;
+    y: -10px;
+    width: 20px;
+    height: 20px;
+  }
+
+  .pu-curves__pull .pu-curves__mark {
+    x: -4px;
+    y: -4px;
+    width: 8px;
+    height: 8px;
+    rx: 2px;
+    fill: var(--pu-canvas-handle);
+    stroke: var(--pu-handle-dark);
+    stroke-width: 3px;
+    paint-order: stroke;
+  }
+
+  .pu-curves__pull:is([data-pu-pull="n"], [data-pu-pull="s"]) {
+    cursor: var(--pu-cursor-resize-ns);
+  }
+
+  .pu-curves__pull:is([data-pu-pull="e"], [data-pu-pull="w"]) {
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-curves__pull:is([data-pu-pull="ne"], [data-pu-pull="sw"]) {
+    cursor: var(--pu-cursor-resize-nesw);
+  }
+
+  .pu-curves__pull:is([data-pu-pull="nw"], [data-pu-pull="se"]) {
+    cursor: var(--pu-cursor-resize-nwse);
+  }
+
+  .pu-curves__pull:hover .pu-curves__mark {
+    stroke-width: 4px;
+  }
+
+  .pu-curves__pull:active .pu-curves__mark {
+    fill: var(--pu-canvas-select);
+  }
+
+  /* What a stretch comes to, beside the pointer: figures read left to right in any page. */
+  .pu-curves__read {
+    position: absolute;
+    z-index: 1;
+    padding: var(--pu-space-1) var(--pu-space-1-5);
+    border-radius: calc(var(--pu-type-sm) / 2 + var(--pu-space-1));
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    direction: ltr;
+    unicode-bidi: plaintext;
+  }
+
+  .pu-curves__read[hidden] {
+    display: none;
+  }
+
   .pu-curves__knob {
     r: calc(var(--pu-bezierpad-handle) / 2);
     fill: var(--pu-key-mark);
@@ -720,6 +792,19 @@
     .pu-curves__knob {
       fill: ButtonText;
       stroke: Canvas;
+    }
+
+    .pu-curves__box-line {
+      stroke: Highlight;
+    }
+
+    .pu-curves__pull .pu-curves__mark {
+      fill: ButtonText;
+      stroke: Canvas;
+    }
+
+    .pu-curves__read {
+      border: 1px solid CanvasText;
     }
 
     .pu-curves__handle:focus-visible .pu-curves__ring,

@@ -190,6 +190,11 @@ export type EaseMessages = {
   perSecond: (unit: string) => string;
   moveKeys: string;
   keyValue: string;
+  stretchKeys: string;
+  /** A handle of the box round several keyframes: "Stretch 4 keyframes from the right". */
+  stretchFrom: (count: number, side: 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw') => string;
+  /** What a stretch comes to: its share of what it was, and in time its new length too: "1.20 s, 150%". */
+  stretched: (percent: number, seconds?: string) => string;
   copied: string;
   nothingToPaste: string;
 };`,

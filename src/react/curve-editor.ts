@@ -28,10 +28,13 @@ import { bezierOf, kindOf, spell } from '../time/ease.ts';
 import { applyMoves, commitMoves } from '../time/moves.ts';
 import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
+import { SAME_MOMENT } from '../time/track.ts';
 import type { Bezier, Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { sameData, useCommitHold } from './commit-hold.ts';
+import { HANDLES, pullOf, type HandleAt as Side } from './canvas-transform.ts';
+import { boxOf, scaleKeys, shiftKeys, type BoxRow } from './curve-box.ts';
 import { ICONS } from './curve-icons.ts';
 import { CurveStageContext, LIBRARY_WIDE } from './curve-lanes.ts';
 import { placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range, type Seen, type Wear } from './curve-layout.ts';
@@ -41,6 +44,7 @@ import {
   easeMove,
   easyEase,
   flatten,
+  four,
   handlesOf,
   joinKey,
   joinMoves,
@@ -51,6 +55,7 @@ import {
   setSegment,
   speedsOf,
   stepOf,
+  STRAIGHT,
   strongerEvery,
   toggleHold,
   valueRounder,
@@ -75,7 +80,7 @@ import { useMessages } from './messages-provider.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
-import type { Landing, SnapTarget } from './snap.ts';
+import type { SnapTarget } from './snap.ts';
 import type { TimelinePull } from './timeline-context.ts';
 import { INSET } from './timeline-math.ts';
 import type { Commit } from './types.ts';
@@ -124,6 +129,8 @@ export type CurveEditorProps = EaseChoices & {
   onMode?(mode: 'value' | 'speed'): void;
   /** Default all on; false: none. ⌃ frees one drag. */
   snap?: CurveSnap | false;
+  /** The box round several chosen keys, whose sides stretch them. Default true; none under a finger. */
+  box?: boolean;
   /** Key ids, unique across the tracks. */
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -149,7 +156,13 @@ export type CurveEditorProps = EaseChoices & {
 const SNAP_PX = 6;
 const ZOOM: readonly [number, number] = [1, 12];
 const LEAST_HIT = 10;
+/** The box stands this far out of its keys, so that a handle and a key at the same corner are two things to press. */
+const BOX_OUT = 12;
+/** Half of what a handle of the box is drawn, its ring too, and half of what of it is hit. */
+const [SIDE, SIDE_HIT] = [6, 10];
 const NOTE_MS = 2400;
+/** The room the read-out keeps to the graph's end; it stands over the pointer, not under it. */
+const READ_WIDE = 180;
 const FIRST_BOX = { w: 640, h: 240 } as const;
 /** How tall the graph is in the Timeline's lanes until it is measured there. */
 const LANES_TALL = 178;
@@ -157,7 +170,7 @@ const LANES_TALL = 178;
 const NONE: ReadonlySet<string> = new Set();
 
 type Mode = 'value' | 'speed';
-type Hit = { what: 'key'; id: string } | { what: 'handle'; which: 0 | 1 } | { what: 'graph' };
+type Hit = { what: 'key'; id: string } | { what: 'handle'; which: 0 | 1 } | { what: 'side'; at: Side } | { what: 'box' } | { what: 'graph' };
 /** An easing rested on in the library, one gesture: the keys it is worn by as they were, and the moves that say so. */
 type Rest = { row: string; was: ReadonlyMap<string, Key>; back: () => readonly CurveTrack[]; gesture: string; moves: KeyMove[] };
 /** The tracks as they are without what is worn. */
@@ -181,6 +194,8 @@ type Live = {
   scroll: number;
   /** The keys that move with the one in hand, itself among them. */
   moving: ReadonlySet<string>;
+  /** The box's: the tracks with keys in it as they stood, each with its range held still. */
+  rows?: readonly BoxRow[] | undefined;
   /** A key's, in the lanes: it lands by the Timeline's one rule for what is dragged, and is drawn as its drags are. */
   pull: TimelinePull | null;
   /** A gesture's: what its cancel puts back the moves onto (commit-hold.ts), decided as it began. */
@@ -261,7 +276,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const [naming, setNaming] = useState<string | null>(null);
   const [box, setBox] = useState<{ w: number; h: number }>(FIRST_BOX);
   const [touch, setTouch] = useState(false);
-  const [dragging, setDragging] = useState<'key' | 'handle' | null>(null);
+  const [dragging, setDragging] = useState<'key' | 'handle' | 'box' | null>(null);
   const [, setSettled] = useState(0);
   const [sheet, setSheet] = useState(false);
   const menu = useMenuPlace();
@@ -278,6 +293,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const armLines = useRef<(SVGLineElement | null)[]>([null, null]);
   const bandRect = useRef<SVGRectElement | null>(null);
   const snapLine = useRef<SVGLineElement | null>(null);
+  /** The box: its line, then its handles in the order of `sides`. */
+  const boxMark = useRef<SVGGElement | null>(null);
+  const readout = useRef<HTMLSpanElement | null>(null);
+  const live = useRef<Live | null>(null);
   const playhead = useRef<SVGLineElement | null>(null);
   const footNumbers = useRef<HTMLDivElement | null>(null);
   // Of the lanes: the graph's height as measured, and what of it follows their scale besides the value in hand.
@@ -290,18 +309,21 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
   const keys = useMemo(() => (track ? ordered(track) : []), [track]);
-  /** What is chosen of this value: a key chosen in another's graph, or in another row of a timeline, is not moved from here. */
-  const chosen = useMemo(() => {
+  /** The chosen of some keys. */
+  const chosenOf = (of: readonly Key[]): ReadonlySet<string> => {
     const everywhere = new Set(selected);
-    return new Set(keys.map((k) => k.id).filter((id) => everywhere.has(id)));
-  }, [keys, selected]);
+    return new Set(of.map((k) => k.id).filter((id) => everywhere.has(id)));
+  };
+  /** What is chosen of this value: a key chosen in another's graph, or in another row of a timeline, is moved from here by
+   *  the box alone. */
+  const chosen = useMemo(() => chosenOf(keys), [keys, selected]);
   const roundValue = useMemo(() => valueRounder(keys, track?.clip), [keys, track?.clip]);
   const firstChosen = keys.find((k) => chosen.has(k.id))?.id;
   const inHand = keys.some((k) => k.id === inHandOwn) ? inHandOwn! : (firstChosen ?? keys[1]?.id ?? keys[0]?.id ?? null);
   const inHandIndex = keys.findIndex((k) => k.id === inHand);
   const segIndex = inHandIndex > 0 ? inHandIndex : keys.length > 1 ? 1 : -1;
   const seg = segIndex > 0 ? segmentInto(keys, segIndex) : null;
-  const chosenOrHand = (): Set<string> => (chosen.size > 0 ? chosen : new Set(inHand ? [inHand] : []));
+  const chosenOrHand = (): ReadonlySet<string> => (chosen.size > 0 ? chosen : new Set(inHand ? [inHand] : []));
   /** What is tried on, by the keys it would be kept on: those drawn with it, told of and committed. */
   const wear: Wear | null = worn === null ? null : { keys: new Set(easeKeys(keys, chosenOrHand()).map((k) => k.id)), ease: worn };
   const wornBy = wear ? [...wear.keys].join(' ') : '';
@@ -332,12 +354,54 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
             .filter(({ t }) => t.id !== active && !hidden.has(t.id) && t.keys.length > 0)
             .map(({ t, i }) => {
               const ks = ordered(t);
-              const r = rangeOf(ks, mode, props.model);
+              const r = live.current?.rows?.find((x) => x.row === t.id)?.range ?? rangeOf(ks, mode, props.model);
               return { id: t.id, tint: tintOf(t, i), keys: ks, range: r, d: trackPath(ks, frame, r, mode, props.model, null, undefined, seenNow()) };
             })
         : [],
-    [tracks, active, hidden, overlay, mode, props.model, frame.width, frame.height, frame.length],
+    [tracks, active, hidden, overlay, mode, props.model, frame.width, frame.height, frame.length, dragging],
   );
+
+  // The box round the chosen keys: those of every value that is drawn, each in its own range.
+  const rowsOf = (from: readonly CurveTrack[], own = range): BoxRow[] => {
+    if (props.box === false || loading) return [];
+    return from.flatMap((t) => {
+      const drawn = t.id === active ? own : others.find((o) => o.id === t.id)?.range;
+      const mine = chosenOf(t.keys);
+      if (!drawn || !mine.size) return [];
+      const ks = ordered(t);
+      return [{ row: t.id, keys: ks, chosen: mine, range: drawn, clip: t.clip, round: valueRounder(ks, t.clip) }];
+    });
+  };
+  const rows = useMemo(() => rowsOf(tracks), [tracks, selected, range, others, active, loading, props.box]);
+  /** The handles it has: the sides where the keys stand at more than one moment, top and bottom where at more than one
+   *  value (the speed graph moves no value), the corners where both; while one is pulled, those it had. With none there
+   *  is no box. */
+  const spread = boxOf(live.current?.rows ?? rows);
+  const sides = HANDLES.filter((at) => {
+    const { x, y } = pullOf(at);
+    return (!x || spread.to - spread.from > SAME_MOMENT) && (!y || (mode === 'value' && spread.high - spread.low > 1e-6));
+  });
+  /** Where it is drawn: its sides stand inside the graph for a key at its very start or end too. */
+  const boxAt = (of: readonly BoxRow[], f: Frame): { x: number; y: number; width: number; height: number } => {
+    const at = of.flatMap((r) => placeKeys(r.keys, f, r.range, mode, props.model).filter((p) => r.chosen.has(p.id)));
+    const xs = at.map((p) => p.x);
+    const ys = at.map((p) => p.y);
+    const x = Math.max(SIDE, Math.min(...xs) - BOX_OUT);
+    const y = Math.min(...ys) - BOX_OUT;
+    return { x, y, width: Math.min(f.width - SIDE, Math.max(...xs) + BOX_OUT) - x, height: Math.max(...ys) + BOX_OUT - y };
+  };
+  const sideAt = (b: ReturnType<typeof boxAt>, at: Side): [number, number] => [b.x + (b.width * (pullOf(at).x + 1)) / 2, b.y + (b.height * (pullOf(at).y + 1)) / 2];
+  const spotOf = (b: ReturnType<typeof boxAt>, at: Side): string => `translate(${sideAt(b, at).join(' ')})`;
+  /** What a stretch comes to: the new length and its share of what it was ("1.20 s, 150%"); up and down the share alone,
+   *  since values in one box may be in many units. */
+  const readOf = (of: readonly BoxRow[], moves: readonly KeyMove[], at: Side): string => {
+    const [was, is, { x, y }] = [boxOf(of), boxOf(of, moves), pullOf(at)];
+    const wide = is.to - is.from;
+    const said = [];
+    if (x) said.push(words.stretched(Math.round((wide / (was.to - was.from)) * 100), two(wide)));
+    if (y) said.push(words.stretched(Math.round(((is.high - is.low) / (was.high - was.low)) * 100)));
+    return said.join(' · ');
+  };
 
   useBrowserLayoutEffect(() => {
     const el = scroller.current;
@@ -391,6 +455,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return answer;
   };
   const row = track?.id ?? '';
+
+  /** A gesture taken back: the moves that put back every key its inputs moved, as it was when it began. */
+  const giveBack = ({ base, back = () => base, moves, gesture }: Pick<Live, 'base' | 'back' | 'moves' | 'gesture'>): void => latest.current.onCancel?.(commitMoves(back(), moves).from, gesture);
 
   // ------------------------------------------------------------------------------------------- tried on
   /** An easing whose rest ended for the keys it was on, with the pointer still over it: a move there begins another. */
@@ -494,6 +561,16 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const atRest = (more: Partial<Live> = {}): Live => ({ hit: { what: 'graph' }, gesture: '', base: tracks, moves: [], frame: frameNow(), range, start: { t: 0, v: 0 }, alt: false, scroll: 0, moving: NONE, pull: null, ...more });
   const paint = (live: Live, numbers = true): void => {
     const now = applyMoves(live.base, live.moves);
+    const keysNow = (id: string): Key[] => ordered(now.find((x) => x.id === id)!);
+    // The other values the box moves the keys of, and in a panel again as React has them (in the lanes `redraw` does that).
+    for (const o of others) {
+      const d = live.moves.some((m) => m.row === o.id) ? trackPath(keysNow(o.id), live.frame, o.range, mode, props.model, null, undefined, seenNow()) : tl ? null : o.d;
+      if (d) write(otherPaths.current.get(o.id), { d });
+    }
+    if (boxMark.current) {
+      const b = boxAt(rows.map((r) => ({ ...r, keys: keysNow(r.row) })), live.frame);
+      [...boxMark.current.children].forEach((el, i) => write(el, i ? { transform: spotOf(b, sides[i - 1]!) } : b));
+    }
     const t = now.find((x) => x.id === row);
     if (!t) return;
     const ks = ordered(t);
@@ -503,8 +580,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const hs = index > 0 ? placeHandles(ks, index, live.frame, live.range, mode, segWorn) : null;
     hs?.forEach((p, i) => {
       handleMarks.current[i]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
-      const arm = armLines.current[i];
-      if (arm) for (const [n, v] of [['x1', p.ax], ['y1', p.ay], ['x2', p.x], ['y2', p.y]] as const) arm.setAttribute(n, String(v));
+      write(armLines.current[i], { x1: p.ax, y1: p.ay, x2: p.x, y2: p.y });
     });
     const s = index > 0 ? segmentInto(ks, index) : null;
     if (s) {
@@ -551,7 +627,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       redrawNow.current(true);
     });
   }, [Boolean(tl)]);
-  const showSnap = (live: Live, at: { x?: number; y?: number } | null): void => {
+  const showSnap = (f: Frame, at: { x?: number; y?: number } | null): void => {
     const line = snapLine.current;
     if (!line) return;
     if (!at) {
@@ -559,8 +635,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       return;
     }
     line.removeAttribute('data-off');
-    if (at.x !== undefined) for (const [n, v] of [['x1', at.x], ['x2', at.x], ['y1', 0], ['y2', live.frame.height]] as const) line.setAttribute(n, String(v));
-    else if (at.y !== undefined) for (const [n, v] of [['x1', 0], ['x2', live.frame.width], ['y1', at.y], ['y2', at.y]] as const) line.setAttribute(n, String(v));
+    write(line, { x1: at.x ?? 0, x2: at.x ?? f.width, y1: at.y ?? 0, y2: at.y ?? f.height });
   };
 
   // ------------------------------------------------------------------------------------------- the pointer
@@ -569,7 +644,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const hit = el ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--pu-handle-hit') ?? '') : NaN;
     return Math.max(LEAST_HIT, Number.isFinite(hit) ? hit / 2 : 0);
   };
-  const hitAt = (x: number, y: number): Hit => {
+  const hitAt = (x: number, y: number, finger = false): Hit => {
     const reach = hitRadius();
     const f = frameNow();
     const hs = seg && segHandles && segWorn === null ? placeHandles(keys, segIndex, f, range, mode) : null;
@@ -590,6 +665,16 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         best = { what: 'key', id: p.id };
       }
     }
+    if (!boxMark.current || finger) return best;
+    const b = boxAt(rows, f);
+    for (const at of sides) {
+      const [across, down] = sideAt(b, at).map((n, i) => Math.abs((i ? y : x) - n)) as [number, number];
+      const d = Math.hypot(across, down);
+      if (Math.max(across, down) > SIDE_HIT || (best.what !== 'graph' && d >= bestD)) continue;
+      bestD = d;
+      best = { what: 'side', at };
+    }
+    if (best.what === 'graph' && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return { what: 'box' };
     return best;
   };
   // In the lanes it is a part on the moments: what is dragged there holds to the keys of every value it has (not each has
@@ -606,7 +691,6 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   });
   const joinLanes = tl?.add;
   useBrowserLayoutEffect(() => joinLanes?.({ targets: () => onLanes.current.targets(), press: (event) => onLanes.current.press(event) }), [joinLanes]);
-  const live = useRef<Live | null>(null);
   /** What was pressed. A drag takes the rest as it begins: a press that comes to nothing leaves the graph as it was. */
   const pressed = useRef<{ hit: Hit; alt: boolean; grab?: number | undefined } | null>(null);
 
@@ -626,14 +710,31 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   /**
-   * A key dragged in the lanes lands where it would in the rows: by the Timeline's rule, on a frame. While the hand asks
-   * for no other frame, one that stood between two keeps its own moment: a drag straight up moves no time.
+   * Where a moment that stood at `from` is brought by the hand, and what draws it once it is known where it came to:
+   * stopped by a key beside it, it does not stand where the guide would be. In the lanes it lands where it would in the
+   * rows: by the Timeline's rule, on a frame. While the hand asks for no other frame, one that stood between two keeps its
+   * own moment: a drag straight up moves no time.
    */
-  const landIn = ({ land, by }: TimelinePull, key: Key, at: DragAt): Landing => {
-    const stays: Landing = { t: key.t, kind: 'frame', guide: null };
-    if (at.shiftKey) return stays;
-    const landing = land(key.t + by(at), at);
-    return landing.kind === 'frame' && landing.t === onFrame(key.t, fps) ? stays : { ...landing, t: onFrame(landing.t, fps) };
+  const bringTo = ({ pull, frame: f, moving }: Live, from: number, at: DragAt, still: boolean): { t: number; show(is: number): void } => {
+    if (pull) {
+      const landing = still ? null : pull.land(from + pull.by(at), at);
+      const own = !landing || (landing.kind === 'frame' && landing.t === onFrame(from, fps));
+      const t = own ? from : onFrame(landing.t, fps);
+      return { t, show: (is) => pull.show(is, !own && Math.abs(is - t) < SAME_MOMENT ? { ...landing, t } : { t: is, kind: 'frame', guide: null }, at) };
+    }
+    const { t, x } = still ? { t: from, x: undefined } : snapTime(from + at.dx * secondsPerPx(f), f, at.ctrlKey, moving);
+    return { t, show: (is) => showSnap(f, x !== undefined && Math.abs(is - t) < SAME_MOMENT ? { x } : null) };
+  };
+  /** The read-out beside the pointer, and over it, within what is seen of the graph; none without a word. */
+  const tell = (at?: DragAt, said = ''): void => {
+    const el = readout.current;
+    if (!el) return;
+    el.hidden = !at;
+    if (!at) return;
+    el.textContent = said;
+    const from = tl ? tl.lanes.start() : 0;
+    el.style.left = `${Math.min(at.x + from - live.current!.scroll + 12, from + (tl ? tl.lanes.room() : box.w) - READ_WIDE)}px`;
+    el.style.top = `${Math.max(0, at.y - 30)}px`;
   };
   const dragMove = (at: DragAt): void => {
     const l = live.current;
@@ -642,31 +743,31 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const t0 = l.base.find((x) => x.id === row);
     if (!t0) return;
     const ks = ordered(t0);
-    const free = at.ctrlKey;
     if (l.hit.what === 'graph') {
       // A finger on the empty graph pans along time.
       if (scroller.current) scroller.current.scrollLeft = l.scroll - at.dx;
       return;
     }
-    if (l.hit.what === 'key') {
-      const key = ks.find((k) => k.id === (l.hit as { id: string }).id)!;
-      const dv = mode === 'value' ? -at.dy * unitsPerPx(f, l.range) : 0;
-      const move = (to: number): void => void (l.moves = moveKeys(row, ks, l.moving, to - key.t, dv, 1 / fps, frame.length, roundValue));
-      if (l.pull) {
-        const landing = landIn(l.pull, key, at);
-        move(landing.t);
-        // Stopped by the key beside it, it does not stand where the guide would be.
-        const t = l.moves.find((m) => m.key === key.id)?.t ?? key.t;
-        l.pull.show(t, Math.abs(t - landing.t) < 1e-6 ? landing : { t, kind: 'frame', guide: null }, at);
-      } else {
-        const snapped = at.shiftKey ? { t: key.t } : snapTime(key.t + at.dx * secondsPerPx(f), f, free, l.moving);
-        move(snapped.t);
-        showSnap(l, snapped.x !== undefined ? { x: snapped.x } : null);
-      }
+    const { hit, rows: held } = l;
+    if (hit.what !== 'handle') {
+      const side = hit.what === 'side' ? pullOf(hit.at) : null;
+      const from = l.start.t;
+      const up = mode === 'value' ? -at.dy * unitsPerPx(f, held ? { low: 0, high: 1 } : l.range) : 0;
+      // (Top and bottom alone bring no moment anywhere.)
+      const to = side?.x === 0 ? null : bringTo(l, from, at, !side && at.shiftKey);
+      const t = to?.t ?? from;
+      l.moves = !held
+        ? moveKeys(row, ks, l.moving, t - from, up, 1 / fps, frame.length, roundValue)
+        : hit.what === 'side'
+          ? scaleKeys(held, hit.at, { t, y: l.start.v + up }, at.altKey, fps, frame.length)
+          : shiftKeys(held, t - from, up, fps, frame.length);
+      const is = held && boxOf(held, l.moves);
+      to?.show(is ? (side && side.x > 0 ? is.to : is.from) : l.moves.find((m) => m.key === (hit as { id: string }).id)!.t);
+      if (hit.what === 'side') tell(at, readOf(held!, l.moves, hit.at));
     } else {
       const s = segmentInto(ks, segIndex);
       if (!s) return;
-      const which = l.hit.which;
+      const which = hit.which;
       const hh = handlesOf(s.b.ease);
       const pointerT = tOf(f, tl && l.grab !== undefined ? at.x + tl.lanes.start() + l.grab : xOf(f, l.start.t) + at.dx);
       const pointerV = vOf(f, l.range, yOf(f, l.range, l.start.v) + at.dy);
@@ -675,7 +776,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       if (mode === 'value') {
         let x = s.dt > 0 ? (pointerT - s.a.t) / s.dt : hh[which * 2]!;
         let y = s.dv !== 0 ? (pointerV - s.a.v) / s.dv : hh[which * 2 + 1]!;
-        if (snapAsk?.level !== false && snapOn && !free) {
+        if (snapAsk?.level !== false && snapOn && !at.ctrlKey) {
           for (const third of [1 / 3, 2 / 3])
             if (Math.abs(xOf(f, s.a.t + third * s.dt) - xOf(f, s.a.t + x * s.dt)) <= SNAP_PX) {
               x = third;
@@ -693,7 +794,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       } else {
         const share = s.dt > 0 ? clamp(which === 0 ? (pointerT - s.a.t) / s.dt : (s.b.t - pointerT) / s.dt, 0, 1) : 0;
         let speed = pointerV;
-        if (snapOn && !free && Math.abs(yOf(f, l.range, 0) - yOf(f, l.range, speed)) <= SNAP_PX) {
+        if (snapOn && !at.ctrlKey && Math.abs(yOf(f, l.range, 0) - yOf(f, l.range, speed)) <= SNAP_PX) {
           speed = 0;
           line = { y: yOf(f, l.range, 0) };
         }
@@ -701,14 +802,15 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       }
       // Each move works the change out again from the start of the drag: what it could not keep joined is this move's.
       unjoined.current = [];
-      l.moves = setSegment(row, ks, segIndex, next.map((n) => Math.round(n * 10000) / 10000) as unknown as Bezier, which === 0 ? 'out' : 'in', l.alt || at.altKey, unjoined.current);
-      showSnap(l, line);
+      l.moves = setSegment(row, ks, segIndex, next.map(four) as unknown as Bezier, which === 0 ? 'out' : 'in', l.alt || at.altKey, unjoined.current);
+      showSnap(f, line);
     }
     paint(l);
     latest.current.onInput?.(l.moves, l.gesture);
   };
 
   const endDrag = (): void => {
+    tell();
     live.current?.pull?.end();
     live.current = null;
     frozen.current = null;
@@ -723,7 +825,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       pressed.current = null;
       if (!track) return;
       unjoined.current = [];
-      const hit = hitAt(at.x, at.y);
+      const hit = hitAt(at.x, at.y, at.pointerType === 'touch');
       // What is typed is kept first: a number of its own is the key in hand's, and the press may take another in hand.
       keepTyped(svg.current);
       const taken = tl && hit.what === 'handle' ? placeHandles(keys, segIndex, frameNow(), range, mode)?.[hit.which] : undefined;
@@ -750,15 +852,19 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       const standing = base === tracks ? range : rangeOf(now, mode, props.model, wear);
       const f = frameNow();
       const key = hit.what === 'key' ? now.find((k) => k.id === hit.id) : undefined;
+      // The box's: its keys as they stand now, and the side of it, or its start, that the hand brings somewhere.
+      const mine = hit.what === 'side' || hit.what === 'box' ? rowsOf(base, standing) : undefined;
+      const spans = mine?.length ? boxOf(mine) : undefined;
+      const side = hit.what === 'side' ? pullOf(hit.at) : { x: -1, y: 0 };
       const handle = hit.what === 'handle' && seg ? placeHandles(now, segIndex, f, standing, mode)?.[hit.which] : undefined;
-      if (hit.what !== 'graph' && !key && !handle) return false;
-      const start = handle ? { t: tOf(f, handle.x), v: vOf(f, standing, handle.y) } : { t: key?.t ?? 0, v: key?.v ?? 0 };
+      if (hit.what !== 'graph' && !key && !handle && !spans) return false;
+      const start = handle ? { t: tOf(f, handle.x), v: vOf(f, standing, handle.y) } : spans ? { t: side.x > 0 ? spans.to : spans.from, v: side.y > 0 ? spans.low : spans.high } : { t: key?.t ?? 0, v: key?.v ?? 0 };
       // Of the chosen keys those of this value go along; the others stand where they are, for it to hold to.
-      const moving = new Set(!key ? [] : chosen.has(key.id) ? now.filter((k) => chosen.has(k.id)).map((k) => k.id) : [key.id]);
-      const pull = tl && key && svg.current ? tl.pull('key', moving, svg.current as SVGSVGElement & HTMLElement) : null;
-      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, grab, alt, scroll: scroller.current?.scrollLeft ?? 0, moving, pull };
+      const moving = mine ? chosenOf(mine.flatMap((r) => r.keys)) : key && chosen.has(key.id) ? chosenOf(now) : new Set(key && [key.id]);
+      const pull = tl && (key || (spans && side.x)) && svg.current ? tl.pull('key', moving, svg.current as SVGSVGElement & HTMLElement) : null;
+      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, grab, alt, scroll: tl ? tl.lanes.start() : (scroller.current?.scrollLeft ?? 0), moving, pull, rows: mine };
       frozen.current = standing;
-      if (hit.what !== 'graph') setDragging(hit.what);
+      if (hit.what !== 'graph') setDragging(hit.what === 'side' ? 'box' : hit.what);
       return true;
     },
     onMove: dragMove,
@@ -771,27 +877,28 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         if (hit.what === 'key' && at.altKey) {
           const k = keys.find((x) => x.id === hit.id);
           if (k) toggleJoinOf(k, 'set');
-        } else if (hit.what === 'graph') choose([]);
+        } else if (hit.what === 'graph' || hit.what === 'box') choose([]);
         return;
       }
       if (!l) return;
       const c = commitMoves(l.base, l.moves);
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
       if (l.moves.length === 0 || c.value.length === 0) {
-        latest.current.onCancel?.(commitMoves(l.back?.() ?? l.base, l.moves).from, l.gesture);
+        giveBack(l);
         return;
       }
-      const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS, namedEases(props));
-      sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
-      sayMoved(what, c, l.hit.what === 'key' ? l.hit.id : null);
+      const bent = l.hit.what === 'handle';
+      const what = l.hit.what === 'side' ? words.stretchKeys : words.moveKeys;
+      sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: bent ? words.easing : what });
+      if (l.hit.what === 'side') say(words.easeSaid(what, readOf(l.rows!, l.moves, l.hit.at)));
+      else sayMoved(bent ? easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS, namedEases(props)) : what, c, l.hit.what === 'key' ? l.hit.id : l.moves[0]!.key);
     },
-    onCancel: (gesture) => {
+    onCancel: () => {
       const l = live.current;
       if (!l) return;
-      const back = l.moves.length ? commitMoves(l.back?.() ?? l.base, l.moves).from : [];
       paint({ ...l, moves: [] });
       endDrag();
-      if (l.moves.length) latest.current.onCancel?.(back, gesture);
+      if (l.moves.length) giveBack(l);
     },
   });
   const svgRef = useMemo(
@@ -846,9 +953,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const line = playhead.current;
     if (!clock || !line) return;
     const draw = (t: number): void => {
-      const x = String(xOf(frameOf.current, t));
-      line.setAttribute('x1', x);
-      line.setAttribute('x2', x);
+      const x = xOf(frameOf.current, t);
+      write(line, { x1: x, x2: x });
       line.removeAttribute('data-off');
     };
     draw(clock.now());
@@ -858,7 +964,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   frameOf.current = frame;
 
   // ------------------------------------------------------------------------------------------- commands
-  const ease = (ends: Ends): unknown => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, 'key');
+  const ease = (ends: Ends, kind: 'key' | 'menu' = 'key'): unknown => commitNow(easyEase(row, keys, chosenOrHand(), ends), ends === 'both' ? words.easyEase : ends === 'in' ? words.easeIn : words.easeOut, kind);
   // An easing chosen by its name, or a step along its family, is one that is allowed; what shapes a curve is told as a hand's is.
   const may = (e: Ease): boolean => props.allows?.(e) !== false;
   const allowed = (moves: readonly KeyMove[]): readonly KeyMove[] => moves.filter(({ ease: e }) => e === undefined || may(e));
@@ -953,7 +1059,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   /** The keys as one gesture: a press an input, the release the commit; moves of the chosen keys or a handle. Arrows
    *  held together are one gesture: each moves on from where the others left the keys, and it commits once, at the last
    *  release. */
-  const keyRun = useRef<{ down: Set<string>; base: readonly CurveTrack[]; back: () => readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string } | null>(null);
+  const keyRun = useRef<{ down: Set<string>; base: readonly CurveTrack[]; back: () => readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string; frames: number } | null>(null);
   // After every render with no gesture going on, what a gesture painted by ref is painted again from the tracks drawn
   // (what the application gives, or inside <HoldCommits> a commit it has not applied yet), as Value, the Dial and Handle
   // do: React redraws only what its props change, so a commit refused by leaving the tracks as they were, or not
@@ -974,14 +1080,17 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     // Arrows that came back where they began (→ then ←) leave every key as it was: a cancel, not a commit.
     if (c.value.length && !sameData(c.value, c.from)) {
       sendCommit(r.base, { value: c.value, from: c.from, gesture: r.gesture, label: r.what });
-      sayMoved(r.what, c, inHand);
-    } else latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
+      if (r.what === words.stretchKeys) say(words.easeSaid(r.what, readOf(rowsOf(r.base), r.moves, 'e')));
+      else sayMoved(r.what, c, inHand);
+    } else giveBack(r);
   };
-  const keyStep = (key: string, what: string, make: (now: readonly Key[]) => KeyMove[]): void => {
+  const keyStep = (key: string, what: string, make: (now: readonly Key[], run: NonNullable<typeof keyRun.current>) => KeyMove[]): void => {
     if (loading) return;
+    // A stretch is worked out from where the keys stood: it is no part of a move.
+    if (keyRun.current && (keyRun.current.what === words.stretchKeys) !== (what === words.stretchKeys)) settleKeys();
     if (!keyRun.current) {
       const base = begin();
-      keyRun.current = { down: new Set(), base, back: kept.start(base), moves: [], gesture: nextGesture('key'), what };
+      keyRun.current = { down: new Set(), base, back: kept.start(base), moves: [], gesture: nextGesture('key'), what, frames: 0 };
     }
     const r = keyRun.current;
     r.down.add(key);
@@ -989,7 +1098,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (r.what !== what) r.what = words.moveKeys;
     const now = applyMoves(r.base, r.moves).find((t) => t.id === row);
     if (!now) return;
-    r.moves = joinMoves(r.moves, make(ordered(now)));
+    r.moves = joinMoves(r.moves, make(ordered(now), r));
     paint(atRest({ base: r.base, moves: r.moves }));
     latest.current.onInput?.(r.moves, r.gesture);
   };
@@ -1000,7 +1109,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     escaped.escaped();
     paint(atRest({ base: r.base }));
     setSettled((n) => n + 1);
-    if (r.moves.length) latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
+    if (r.moves.length) giveBack(r);
     return true;
   };
 
@@ -1035,7 +1144,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       live.current?.pull?.end();
       live.current = null;
       keyRun.current = null;
-      if (going?.moves.length) latest.current.onCancel?.(commitMoves(going.back?.() ?? going.base, going.moves).from, going.gesture);
+      if (going?.moves.length) giveBack(going);
     },
     [],
   );
@@ -1128,8 +1237,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     const dir = arrows[k];
     if (!dir || event.metaKey || event.ctrlKey || !track) return;
+    const stretches = dir[0] !== 0 && event.altKey && event.shiftKey && !onHandle && sides.includes('e');
     // In a Timeline an arrow is the playhead's, unless a key is chosen or has the keyboard.
-    if (tl && !onHandle && !chosen.size && !target.closest?.('[data-pu-key]')) return;
+    if (tl && !stretches && !onHandle && !chosen.size && !target.closest?.('[data-pu-key]')) return;
     event.preventDefault();
     if (escaped.ignores(event)) return;
     if (onHandle && seg) {
@@ -1141,7 +1251,18 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         const hh = handlesOf(s.b.ease);
         const next: Bezier = which === 0 ? [clamp(hh[0] + dir[0] * by, 0, 1), clamp(hh[1] + dir[1] * by, -4, 4), hh[2], hh[3]] : [hh[0], hh[1], clamp(hh[2] + dir[0] * by, 0, 1), clamp(hh[3] + dir[1] * by, -4, 4)];
         unjoined.current = [];
-        return setSegment(row, ks, segIndex, next.map((n) => Math.round(n * 10000) / 10000) as unknown as Bezier, which === 0 ? 'out' : 'in', false, unjoined.current);
+        return setSegment(row, ks, segIndex, next.map(four) as unknown as Bezier, which === 0 ? 'out' : 'in', false, unjoined.current);
+      });
+      return;
+    }
+    if (stretches) {
+      // The last of the keys a frame out or in, the others keeping their share of the way to the first.
+      keyStep(k, words.stretchKeys, (_, run) => {
+        const of = rowsOf(run.base);
+        const { to } = boxOf(of);
+        const moves = scaleKeys(of, 'e', { t: to + (run.frames + dir[0]) / fps, y: 0 }, false, fps, frame.length);
+        run.frames = Math.round((boxOf(of, moves).to - to) * fps);
+        return moves;
       });
       return;
     }
@@ -1188,7 +1309,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       setInHand(hit.id);
       if (!chosen.has(hit.id)) choose([hit.id]);
     }
-    openMenu(hit.what === 'graph' ? 'graph' : 'key', placeOf(at));
+    openMenu(hit.what === 'key' || hit.what === 'handle' ? 'key' : 'graph', placeOf(at));
   }, { yieldInside: true });
   const press = {
     ...longPress,
@@ -1201,9 +1322,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const lines: MenuEntry[] = [];
     if (canDock) lines.push({ id: 'library', label: words.everyEasing, keys: 'E', onSelect: () => toggleLibrary() });
     lines.push(
-      { id: 'easy', label: words.easyEase, keys: 'F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'both'), words.easyEase, 'menu') },
-      { id: 'in', label: words.easeIn, keys: '⇧ F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'in'), words.easeIn, 'menu') },
-      { id: 'out', label: words.easeOut, keys: '⇧ ⌘ F9', onSelect: () => commitNow(easyEase(row, keys, chosenOrHand(), 'out'), words.easeOut, 'menu') },
+      { id: 'easy', label: words.easyEase, keys: 'F9', onSelect: () => ease('both', 'menu') },
+      { id: 'in', label: words.easeIn, keys: '⇧ F9', onSelect: () => ease('in', 'menu') },
+      { id: 'out', label: words.easeOut, keys: '⇧ ⌘ F9', onSelect: () => ease('out', 'menu') },
       ...(may('linear') ? [{ id: 'linear', label: words.linear, onSelect: () => setEveryEase('linear', words.linear, 'menu') }] : []),
       ...(may('hold') ? [{ id: 'hold', label: words.hold, keys: 'H', onSelect: () => hold('menu') }] : []),
       { type: 'separator' },
@@ -1244,37 +1365,31 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return setSegment(row, ks, segIndex, make(handlesOf(s.b.ease), s), moved, false, unjoined.current);
   };
   const numberField = (key: string, p: { label: string; prefix?: string; unit?: string; value: number; min?: number; max?: number; step: number; precision?: number; reset: number; moved: 'out' | 'in'; make: (h: Bezier, v: number, s: NonNullable<typeof seg>) => Bezier; off?: string | boolean }) => {
+    const { reset, moved, make, off, ...own } = p;
     const given: ValueProps = {
-      label: p.label,
-      value: p.value,
-      step: p.step,
-      resetValue: p.reset,
-      onInput: (v, gesture) => latest.current.onInput?.(movesFor(segmentFrom(gesture), (hh, s) => p.make(hh, v, s), p.moved), gesture),
+      ...own,
+      resetValue: reset,
+      onInput: (v, gesture) => latest.current.onInput?.(movesFor(segmentFrom(gesture), (hh, s) => make(hh, v, s), moved), gesture),
       onCommit: (c) => {
         const begun = numberBase.current?.gesture === c.gesture ? numberBase.current : null;
         const base = begun ? begun.base : begin();
         numberBase.current = null;
-        const moves = movesFor(base, (hh, s) => p.make(hh, c.value, s), p.moved);
+        const moves = movesFor(base, (hh, s) => make(hh, c.value, s), moved);
         const done = commitMoves(base, moves);
         if (done.value.length) {
           const answer = sendCommit(base, { value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
           say(words.easing);
           return answer;
         }
-        if (begun) latest.current.onCancel?.(commitMoves(begun.back(), moves).from, c.gesture);
+        if (begun) giveBack({ ...begun, moves });
       },
       onCancel: (_v, gesture) => {
         const begun = numberBase.current?.gesture === gesture ? numberBase.current : null;
         numberBase.current = null;
-        if (begun) latest.current.onCancel?.(commitMoves(begun.back(), movesFor(begun.base, (hh) => hh, p.moved)).from, gesture);
+        if (begun) giveBack({ ...begun, moves: movesFor(begun.base, (hh) => hh, moved) });
       },
     };
-    if (p.prefix !== undefined) given.prefix = p.prefix;
-    if (p.unit !== undefined) given.unit = p.unit;
-    if (p.min !== undefined) given.min = p.min;
-    if (p.max !== undefined) given.max = p.max;
-    if (p.precision !== undefined) given.precision = p.precision;
-    if (p.off || loading) given.disabled = p.off || true;
+    if (off || loading) given.disabled = off || true;
     return h(DialField, { key, ...given });
   };
 
@@ -1291,6 +1406,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const squeezed = Boolean(seg && spring && seg.dt < spring.duration);
   const handleNames = [words.handleLeaving, words.handleArriving];
   const unit = track?.unit ?? '';
+  const drawnBox = sides[0] && !touch ? boxAt(rows, frame) : null;
+  const moreKeys = rows.flatMap((r) => [...r.chosen]).length;
 
   const graph = h(
     'svg',
@@ -1333,6 +1450,28 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     h('line', { ref: snapLine, className: 'pu-curves__snap', 'data-off': '', x1: 0, x2: 0, y1: 0, y2: 0, 'aria-hidden': true }),
     handles
       ? handles.map((p, i) => h('line', { key: `arm${i}`, ref: (el: SVGLineElement | null) => void (armLines.current[i] = el), className: 'pu-curves__arm', x1: p.ax, y1: p.ay, x2: p.x, y2: p.y, 'aria-hidden': true }))
+      : null,
+    drawnBox
+      ? h(
+          'g',
+          { ref: boxMark },
+          h('rect', { className: 'pu-curves__box-line', ...drawnBox, 'aria-hidden': true }),
+          sides.map((at) =>
+            h(
+              'g',
+              {
+                key: at,
+                className: 'pu-curves__pull',
+                transform: spotOf(drawnBox, at),
+                role: 'img',
+                'aria-label': words.stretchFrom(moreKeys, at),
+                'data-pu-pull': at,
+              },
+              h('rect', { className: 'pu-curves__hit' }),
+              h('rect', { className: 'pu-curves__mark' }),
+            ),
+          ),
+        )
       : null,
     placed.map((p) => {
       const k = keys.find((x) => x.id === p.id)!;
@@ -1566,7 +1705,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
                     max: i % 2 === 0 ? 1 : 4,
                     step: 0.01,
                     precision: 4,
-                    reset: [1 / 3, 1 / 3, 2 / 3, 2 / 3][i]!,
+                    reset: STRAIGHT[i]!,
                     moved: i < 2 ? 'out' : 'in',
                     make: (hh, v) => {
                       const next = [...hh] as [number, number, number, number];
@@ -1581,12 +1720,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
             ? h(
                 'div',
                 { className: 'pu-curves__speeds', dir: 'ltr' },
-                h('span', { className: 'pu-curves__speeds-word' }, words.out),
-                numberField('oi', { label: `${words.out} ${words.influence}`, unit: '%', value: Math.round(sp.outInfluence * 1000) / 10, min: 0.1, max: 100, step: 1, precision: 1, reset: 100 / 3, moved: 'out', make: (hh, v, s) => withSpeed(s, hh, 'out', v / 100, speedsOf(s, hh).outSpeed) }),
-                numberField('os', { label: `${words.out} ${words.speed}`, unit: perSecond, value: Number.isFinite(sp.outSpeed) ? sp.outSpeed : 0, step: 1, reset: 0, moved: 'out', off: seg.dv === 0, make: (hh, v, s) => withSpeed(s, hh, 'out', hh[0], v) }),
-                h('span', { className: 'pu-curves__speeds-word' }, words.in),
-                numberField('ii', { label: `${words.in} ${words.influence}`, unit: '%', value: Math.round(sp.inInfluence * 1000) / 10, min: 0.1, max: 100, step: 1, precision: 1, reset: 100 / 3, moved: 'in', make: (hh, v, s) => withSpeed(s, hh, 'in', v / 100, speedsOf(s, hh).inSpeed) }),
-                numberField('is', { label: `${words.in} ${words.speed}`, unit: perSecond, value: Number.isFinite(sp.inSpeed) ? sp.inSpeed : 0, step: 1, reset: 0, moved: 'in', off: seg.dv === 0, make: (hh, v, s) => withSpeed(s, hh, 'in', 1 - hh[2], v) }),
+                (['out', 'in'] as const).flatMap((end) => {
+                  const speed = sp[`${end}Speed`];
+                  return [
+                    h('span', { key: end, className: 'pu-curves__speeds-word' }, words[end]),
+                    numberField(`${end}-influence`, { label: `${words[end]} ${words.influence}`, unit: '%', value: Math.round(sp[`${end}Influence`] * 1000) / 10, min: 0.1, max: 100, step: 1, precision: 1, reset: 100 / 3, moved: end, make: (hh, v, s) => withSpeed(s, hh, end, v / 100, speedsOf(s, hh)[`${end}Speed`]) }),
+                    numberField(`${end}-speed`, { label: `${words[end]} ${words.speed}`, unit: perSecond, value: Number.isFinite(speed) ? speed : 0, step: 1, reset: 0, moved: end, off: seg.dv === 0, make: (hh, v, s) => withSpeed(s, hh, end, end === 'out' ? hh[0] : 1 - hh[2], v) }),
+                  ];
+                }),
               )
             : null,
         )
@@ -1625,13 +1766,15 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
 
   const empty = track && track.keys.length === 0 ? h('p', { className: 'pu-curves__empty' }, stage?.empty ?? words.noKeys(track.name)) : null;
 
+  const read$ = drawnBox ? h('span', { ref: readout, className: 'pu-curves__read', hidden: true, 'aria-hidden': true }) : null;
+
   const parts = tl
     ? h(
         Fragment,
         null,
         h('div', { className: 'pu-curves__side' }, h('div', { className: 'pu-curves__head' }, modes, libraryButton), toolbar, stage?.folded ? h('p', { className: 'pu-curves__folded' }, note || stage.folded) : list),
         library,
-        h('div', { ref: graphBox, className: 'pu-curves__graph' }, graph, empty),
+        h('div', { ref: graphBox, className: 'pu-curves__graph' }, graph, empty, read$),
         stage?.folded ? null : foot,
       )
     : h(
@@ -1648,6 +1791,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
             { ref: area, className: 'pu-curves__graph' },
             h('div', { ref: scroller, className: 'pu-curves__scroller' }, graph),
             empty,
+            read$,
           ),
         ),
         tools,
