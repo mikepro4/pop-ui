@@ -8,6 +8,10 @@ A prerelease of everything below is tagged `v0.2.0-rc.16`, its package attached 
 
 ### Added
 
+- After `v0.2.0-rc.16`: `TextInPlace`, words typed on the picture where they stand. It lies over the text it changes, in the same type and at the same scale, follows the view as it pans and zooms, breaks its lines where the picture breaks them, and opens with every word chosen. Leaving it keeps the words as one commit; so does Esc, since what was typed is on the picture already and ⌘ Z takes it back. `oneLine` is for a title, `onSize` tells you how much room the words take, and a right click has its own menu.
+- After `v0.2.0-rc.16`: `pop-ui upgrade <folder>` brings code written for an earlier version to this one: imports from where the names are, and props under their names of now. It reads JSX and import lines, touches the kit's own parts alone, and says what it did to each file; `--dry` writes nothing.
+- After `v0.2.0-rc.16`: `SelectionBox` takes `keepProportion`, for what must keep its shape with no key held.
+- After `v0.2.0-rc.16`: `KEYS_MESSAGES`, `TIMELINE_MESSAGES` and `PLACES_MESSAGES`, the words of the keys, the timeline and the tab bar, in the React entry beside the others.
 - After `v0.2.0-rc.16`: the audit, as a command. `pop-ui audit <address>` opens a page that is running, whatever it is made with, in the Chrome on the computer and without a window, at a desk and at 360, 390 and 430 px wide, light and dark, and says in plain lines what breaks ten rules: `keyboard` (Tab is held somewhere, or nothing shows where it is), `name` (a control with no name, role, state or value), `sideways` (the page is wider than its window), `contrast`, `target` (too small to press, or two that touch), `menu` (a right click brings the browser's menu over a part that says it has its own), `option` (on two lines), `pill` (a word out of its middle), `circle` (not a true one) and `edge` (a coloured line along one edge of a rounded shape). Each line says what, where (a selector to paste, and the words on it), how far off and what mends it; the same fault in eight views is one line, and the worst ten kinds come first. Sizes and contrast are held to WCAG 2.2, and the kit's parts to the density they stand in. `--only`, `--ignore`, `--views`, `--all`, `--json`, `--theme`, `--cookie`, `--chrome` (or the `CHROME` variable), `--jobs`; it ends with 0, 1 (something found) or 2 (it could not look). No dependency: it speaks to Chrome over its own protocol, by a pipe and not a port. While it looks, the page reaches no clipboard, printer, picker or window. A part that works out by its own code which of several a press means, as `Stops` and the markers do, says how far each answers: `data-reach="44"`, or `"44 28"` across and down, or no number for as much as its scope asks. In the repository, `npm run audit:docs` asks it of every page of the documentation, and so does CI.
 - After `v0.2.0-rc.7`: what is written of each part, in the repository beside its code (`<part>.spec.ts`): what it is for and what it keeps to, its states, its keys, how it is used under a finger and by a screen reader, its API and its tokens. Not in the package. The site makes a page for each part from them (`/components/<part>`), with its Markdown twin and `llms.txt`.
 - After `v0.2.0-rc.12`, on the site alone: a first page with a small editor made of the package's parts, to be used where it stands, and the prompt that gives the kit to a coding agent; `/components`, where the parts hang by their job, 123 of the 126 live, each with one sentence of what a hand does with it; and a search of the parts and the guides (⌘ K). The site is set in Mona Sans, by `--pu-font-sans` alone, as an application sets its own typeface; the package still ships no font.
@@ -282,6 +286,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.16`, its package attached 
 
 ### Changed
 
+- After `v0.2.0-rc.16`: the parts of 0.2 come from `/react`, with its promise: a break in them is written here, with what to change. Thirty-six were drafts: `Value`, `ValueRow`, `Keyframe`, `Timeline` with its pieces, `Transport`, `FoldStrip`, `KeyPopover`; `Angle`, `Pair`, `ValueRange`, `DialField`, `Segmented`, `Select`, `Switch`, `Checkbox`, `TextField`, `Textarea`; `CanvasView`, the hit-test interface, `SelectionBox`, `useLoupe`; `Layers`, `LayerRow`; `EditorShell`, `PanelGroup`, `Tabs`, `TabBar`, `ToolRail`; the context menu with its registry, `Dialog`, `Confirm`, `Toaster`, `KeyHint`; `Badge`, `Skeleton`, `Spinner`. `TextInPlace` joins them new. What is planned for 0.3 to 0.5 stays in `/draft`, and the README says of every part which it is. A prop of a settled part whose comment begins with “Draft” may still change.
 - After `v0.2.0-rc.16`: a part with lines of its own in its right-click menu says so on the page, by `data-menu-own` on what takes the click: the audit asks each of them for its menu. `useOwnMenu`'s `attributes` hold it; an element of your own that spreads them, as it must already, says so too.
 - After `v0.2.0-rc.16`: what the audit found in the kit itself, mended. Under a finger these answer 44 px now, and answered less: a value in a row, the find, the shelf and the chips of `EaseLibrary`, the reading of `Lights`, the names of `Markers`, their ends and the ends of the loop, a scene of the strip (`--pu-scenes-least` is 46 px there, 2 of them the room between two scenes), the timeline's ruler (`--pu-timeline-ruler` is set by the scopes: 28, 32 and 44 px) and the button that opens a folded panel. At a desk a press takes the nearest marker, end or stop within the scope's target, 20 px; the lane of `Stops` is 20 px tall there, and 32 in the comfortable scope (`--pu-stops-lane`); and the loop's whole span is also taken by a short bar in the middle of its foot. Two that touched no longer do: a sheet's grabber and Done (the strip across the top of the sheet is dragged, and a tap on it beside the grabber does nothing), what adds in `SideNav` and its first place, the last stop of a gradient and the button beside it, a handle at the top of the picture and the tools of `Lights`. The pieces of a `StaggerPad` are not pressed one by one any more: their list is, and works out whose the press is.
 - After `v0.2.0-rc.16`: `TopBar` names its menu (`data-menu="bar"`) only inside a context-menu provider, as every other part does. Without one it opens its main menu itself, as before, and says so by `data-menu-own`.
@@ -537,7 +542,31 @@ A prerelease of everything below is tagged `v0.2.0-rc.16`, its package attached 
 
 ### Upgrading
 
-From 0.1.0, what asks something of your code:
+**The parts of 0.2 have left the drafts.** Thirty-six of them are imported from `/react` now, with their types and their words, the pieces of 0.1 that were still drafts among them (`Value`, `ValueRow`, `Keyframe`, the timeline). `/draft` goes on giving every one of those names until 0.3.0, so an import breaks nothing on the day you upgrade. A few props were called two things in two parts, or meant two things under one name. They are called this now:
+
+| Part | It was | It is |
+|---|---|---|
+| `Badge` | `kind`, `on` | `hue`, `hung` |
+| `CanvasView` | `least`, `most` | `minScale`, `maxScale` |
+| `CanvasRulers` (draft) | `look` | `place` |
+| `Checkbox` | `some` | `mixed`, and so in its `data-state` |
+| `Confirm` | `busy` | `loading` |
+| `Dialog` | `description`, `footer` | `text`, `foot` |
+| `EditorShell` | `auto` | `autoFold` |
+| `KeyHint` | `other` | `otherKeys` |
+| `PanelGroup` | `auto`, `least` | `autoFold`, `minFill` |
+| `Segmented` | `fill` | `wide` |
+| `Tabs` | `onChange` | `onSelect` |
+| `Timeline` | `names`, `onNames` | `namesWidth`, `onNamesWidth` |
+
+`npx pop-ui upgrade src` writes both, the imports and these props, into the files under `src`, and says what it did to each (`--dry` only says it). What it cannot see, TypeScript says:
+
+- The types `Look` and `Drawn` are `FramePlace` and `CanvasDrawn`, and what a view hands out as it draws has its `place` where it had `look`.
+- `how` of a `MenuTarget` and a `MenuPlace` is `'hold'` for a finger held still, where it was `'touch'`; its type is `MenuHow`.
+- `HeldValue` (what one row holds of several things) has a `picture` where it had a `look`.
+- `SelectionBox` no longer takes `snap`, `marquee` and `hover`: they did nothing.
+
+From 0.1.0, what else asks something of your code:
 
 - `units` of `NumberPadProps` (`Dial.Pad`, React entry) is gone: leave it out. It did nothing, since the pad has no key for a unit. `units` of `Dial` and `ValueRow` are as they were.
 - `EaseMessages` has two new words, `foldedCurves` and `houseShelf`: a whole set typed as `EaseMessages` must add them (`MessagesProvider` takes a partial one).

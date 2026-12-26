@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { compared, dist, given, homeOf, modules, owner, specs, stillWeighs, typesOf, weighed } from '../specs.mjs';
+import { compared, dist, given, homeOf, modules, owner, partsTable, root, specs, stillWeighs, TABLE, typesOf, weighed } from '../specs.mjs';
 import { declarationsIn } from '../words.mjs';
 import { loadSheets, readSheet } from '../styles/css.ts';
 
@@ -20,8 +20,9 @@ test('every name the package gives belongs to one spec, and every spec names onl
       assert.ok(!seen.has(name), `${name} is in ${seen.get(name)} and in ${file}`);
       seen.set(name, file);
     }
-  // The icons are drawn from one list and told of together, by the spec of Icons.
-  const missing = [...given].filter(([name, home]) => !seen.has(name) && !home?.startsWith('icons/icons#')).map(([name]) => name);
+  // The icons are drawn from one list and told of together, by the spec of Icons. A name the draft entry still gives of what is
+  // called otherwise now is told of under that.
+  const missing = [...given].filter(([name, home]) => !seen.has(name) && !home?.startsWith('icons/icons#') && !seen.has(home?.split('#')[1] ?? '')).map(([name]) => name);
   assert.deepEqual(missing, [], 'given by the package and in no spec: add each to `exports` and its declaration to `api`');
 });
 
@@ -116,6 +117,10 @@ test('every spec says what its part weighs', async () => {
   const weights = await weighed();
   const wrong = specs.filter(({ file, spec }) => !stillWeighs(spec.size, weights.get(file))).map(({ file, spec }) => `${file}: it says ${spec.size}, and the part weighs ${weights.get(file)}`);
   assert.deepEqual(wrong, [], `npm run specs writes them:\n${wrong.join('\n')}`);
+});
+
+test('the README’s table says of every part whether it is settled or a draft', () => {
+  assert.equal(TABLE.exec(readFileSync(path.join(root, 'README.md'), 'utf8'))?.[0], partsTable(), 'npm run specs writes it');
 });
 
 test('nothing written of a part goes into the package', () => {
