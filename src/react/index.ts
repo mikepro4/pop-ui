@@ -104,6 +104,8 @@ export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from './hit-test.ts
 export { SelectionBox } from './selection-box.ts';
 export type { SelectionBoxProps } from './selection-box.ts';
 export type { HowChosen } from './press-rules.ts';
+export { TextInPlace } from './text-in-place.ts';
+export type { TextInPlaceProps } from './text-in-place.ts';
 export { useLoupe } from './loupe.ts';
 export type { Loupe, LoupePaint, LoupePlace } from './loupe.ts';
 export { invertTransform, transformBox } from './canvas-transform.ts';
