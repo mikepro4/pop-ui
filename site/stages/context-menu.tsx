@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { ContextMenuProvider, defineMenus } from '@mikepro4/pop-ui/draft';
+import { Button } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const registry = defineMenus({
@@ -21,9 +22,9 @@ export default function Layers() {
       registry={registry}
       scope={area}
     >
-      <div ref={area}>
-        <p data-layer="Headline" tabIndex={0}>Headline: right-click it, or hold it</p>
-        <p data-layer="Picture" tabIndex={0}>Picture: so is this</p>
+      <div ref={area} style={{ display: 'grid', gap: 8 }}>
+        <Button data-layer="Headline">Headline: right-click it, or hold it</Button>
+        <Button data-layer="Picture">Picture: so is this</Button>
       </div>
     </ContextMenuProvider>
   );

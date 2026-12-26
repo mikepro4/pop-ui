@@ -908,6 +908,21 @@
   }
 
   /*
+   * Under a finger whatever is pressed by itself answers 44 px round: the room is laid over the page, and nothing moves for it.
+   */
+  @media (pointer: coarse) {
+    :is(.doc-head__home, .doc-head__in > nav > a, .doc-head__wide a, .doc-drop > summary, .doc-search, .doc-foot a, .doc-section__more a, .doc-jump a, .doc-links a, .doc-rows dt a, .doc-copy, :is(h2, h3) > a) {
+      position: relative;
+    }
+
+    :is(.doc-head__home, .doc-head__in > nav > a, .doc-head__wide a, .doc-drop > summary, .doc-search, .doc-foot a, .doc-section__more a, .doc-jump a, .doc-links a, .doc-rows dt a, .doc-copy, :is(h2, h3) > a)::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, (100% - 44px) / 2);
+    }
+  }
+
+  /*
    * Under a finger a number stands as plain words at the end of its name's line, and a tap opens its dial. A row knows of the
    * finger only once the page is live: until then it is laid out here as it will stand, and nothing under it moves.
    */
@@ -994,9 +1009,10 @@
       border: 0;
     }
 
-    /* Each prop with its sentence is one thing, and one measure apart from the next, whatever stands in it. */
+    /* Each prop with its sentence is one thing, and one measure apart from the next, whatever stands in it: the finger's room of
+       one number ends before the next one's begins. */
     .doc-stage .doc-stage__live :is(.doc-stage__rows, .pu-section__rows) {
-      gap: 20px;
+      gap: 24px;
     }
 
     .doc-stage__panel .pu-value-row {

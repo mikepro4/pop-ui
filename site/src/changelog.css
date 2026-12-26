@@ -50,7 +50,7 @@
   @media (width < 760px) {
     .doc-counts a {
       display: inline-block;
-      padding: 10px 0;
+      padding: 12px 0;
     }
   }
 }
