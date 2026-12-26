@@ -10,7 +10,7 @@ export const SPEC: Spec = {
   anatomy: [
     { part: 'Grounds', measure: 'Window #050506; panel #111113; sheet #141416; raised (menus, popovers, tooltips) #1a1a1d; sunken #070809' },
     { part: 'Wells and fills', measure: 'Well 4.5% white (hover 7.5%); fill 1 · 2 · 3 at 4 · 7 · 10%; chosen 14%; pressed 12%', note: 'Under touch the well is 6% (hover 9%); in the comfortable scope 4% (hover 9%)' },
-    { part: 'Inks', measure: 'Ink 1 white; ink 2 62%; ink 3 52% (55% touch); disabled 30%; inverse #0e0f11' },
+    { part: 'Inks', measure: 'Ink 1 white; ink 2 62%; ink 3 54% (57% touch); disabled 30%; inverse #0e0f11' },
     { part: 'Accent', measure: '#8f7dff; soft 18%; line 62%; fill (a filled, chosen control) the accent mixed 76% with black in OKLab, #6155b1, its hover 86%, #7465d1; on-accent white', note: 'Words never stand on the plain accent: a filled control takes the fill, where white keeps 4.5 : 1, under the pointer too' },
     { part: 'Key', measure: '#ffd24a; soft 16%' },
     { part: 'Status', measure: 'Danger #ff6f61, warning #ffb938, success #4fcf85, info #6ea8ff, each with a soft ground at 14%' },
@@ -52,7 +52,7 @@ export const SPEC: Spec = {
   }
   :root, [data-theme="dark"] {
     --pu-ink-rgb: 255 255 255;
-    --pu-ink-3-lift: 0;
+    --pu-ink-3-lift: 0.02;
     --pu-ground: var(--pu-raw-night-window);
     --pu-ground-sunken: var(--pu-raw-night-sunken);
     --pu-ground-panel: var(--pu-raw-night-panel);
@@ -191,14 +191,14 @@ export const SPEC: Spec = {
     'None.',
   ],
   touch: [
-    'The same roles; the touch scope raises ink 3 to 55% and the well to 6% (in the dark theme).',
+    'The same roles; the touch scope raises ink 3 to 57% and the well to 6% (in the dark theme).',
   ],
   a11y: {
     role: 'None.',
     name: 'None.',
     says: 'Nothing.',
     notes: [
-      'In both themes and all three scopes inks 1, 2 and 3 keep at least 4.5 : 1 on every ground and fill, but for ink 3 on the chosen and the keyed fill of what floats (a menu’s line): use ink 2 there. The key colour and the four statuses keep 4.5 : 1 as words on every ground, and on their own soft fill over each of them and over a well on the panel (a Badge’s words); the ink over a picture keeps it on a white and on a black one.',
+      'In both themes and all three scopes inks 1, 2 and 3 keep at least 4.5 : 1 on every ground and fill, a chosen line of what floats among them. The key colour and the four statuses keep 4.5 : 1 as words on every ground, and on their own soft fill over each of them and over a well on the panel (a Badge’s words); the ink over a picture keeps it on a white and on a black one.',
       'Marks keep at least 3 : 1 on the panel: the accent, its fill as a shape and the kinds. The light theme’s diamond does not by itself: it is held by its edge, and drawn darker where it has none (--pu-timeline-key-mark). Disabled words are exempt.',
       'Never colour alone: keyed is also the diamond’s shape, error also the reason in words, a kind also its icon.',
       'Forced colours: the roles stay as they are; each part gives its own system colours, and the focus ring is Highlight.',

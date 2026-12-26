@@ -9,7 +9,7 @@
  * title, always shown, turned a quarter when open; a straight hairline between two sections; folded, its hint at the
  * head's end, cut with an ellipsis. Its body folds by its own height, and moves only after a person pressed a head.
  *
- *   rest       open: the chevron down in ink 3, the actions at 55%; folded: the chevron right, the hint
+ *   rest       open: the chevron down in ink 3, the actions at 80%; folded: the chevron right, the hint
  *   hover      the chevron in ink 2 and the actions at full; nothing appears or disappears
  *   pressed    the head's fill one step up; nothing scales
  *   disabled   the title in the disabled ink
@@ -305,7 +305,7 @@
     flex: none;
     align-items: center;
     gap: 2px;
-    opacity: 0.55;
+    opacity: 0.8;
     transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
   }
 

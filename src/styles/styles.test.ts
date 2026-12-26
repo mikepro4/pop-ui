@@ -21,7 +21,7 @@ import {
   type Block,
 } from '../../scripts/styles/css.ts';
 import { PRELUDE, SCOPES, THEMES, arithmetic, blockOf, colourOf, context, fills, measure, resolve, type Scope } from '../../scripts/styles/contrast.ts';
-import { contrast, parseColour } from '../../scripts/styles/colour.ts';
+import { contrast, parseColour, over } from '../../scripts/styles/colour.ts';
 import { TOKENS_FILE, tokensSource } from '../../scripts/styles/tokens.ts';
 import { INTERNAL, RANGES, TOKENS } from './tokens.ts';
 import { isInternal } from '../../scripts/styles/tokens.ts';
@@ -158,12 +158,24 @@ test('every ink holds its contrast on every ground and fill, in both themes and 
     .filter((k) => k.need > 0 && k.ratio < k.need)
     .map((k) => `${k.theme} ${k.scope}: ${k.ink} on ${k.on} is ${k.ratio.toFixed(2)}, needs ${k.need}`);
   assert.deepEqual(failing, []);
-  // The pairs excused from 4.5 are exactly the ones named in tokens.css: ink 3 on two fills of what floats.
-  const excused = checks.filter((k) => k.need === 0 && k.what.startsWith('ink 3 not used'));
-  assert.deepEqual(
-    [...new Set(excused.map((k) => k.on))].sort(),
-    ['--pu-fill-chosen over --pu-ground-raised', '--pu-key-soft over --pu-ground-raised'],
-  );
+  // No pair of an ink and a fill is excused: a count in a chosen chip on a popover is ink 3 on the chosen fill.
+  assert.deepEqual(checks.filter((k) => k.need === 0 && ['--pu-ink-1', '--pu-ink-2', '--pu-ink-3'].includes(k.ink)), []);
+});
+
+test('what stands in a section’s head is quieter at rest and still read: words 4.5 : 1, signs 3 : 1', () => {
+  const rest = sheets.flatMap((s) => s.blocks).find((b) => b.prelude === '.pu-section__actions' && b.path.length === 2)!;
+  const quiet = Number(rest.decls.find((d) => d.prop === 'opacity')!.value);
+  assert.ok(quiet < 1);
+  for (const theme of THEMES)
+    for (const scope of SCOPES) {
+      const map = context(sheets, theme, scope);
+      const panel = colourOf(map, '--pu-ground-panel');
+      for (const [ink, need] of [['--pu-ink-1', 4.5], ['--pu-ink-2', 4.5], ['--pu-ink-3', 3]] as const) {
+        const full = colourOf(map, ink);
+        const ratio = contrast(over({ ...full, a: full.a * quiet }, panel), panel);
+        assert.ok(ratio >= need, `${theme} ${scope}: ${ink} at ${quiet} is ${ratio.toFixed(2)}, needs ${need}`);
+      }
+    }
 });
 
 test('a filled, chosen control: the accent mixed 76% with black in OKLab, white words on it', () => {

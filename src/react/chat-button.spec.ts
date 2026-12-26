@@ -20,7 +20,7 @@ export const SPEC: Spec = {
   api: `import type { JSX, Ref } from 'react';
 // IconLike: see Menu.
 
-export function ChatButton({ state, onPress, label, keys, icon, ref }: ChatButtonProps): JSX.Element;
+export function ChatButton({ state, onPress, label, keys, more, icon, ref }: ChatButtonProps): JSX.Element;
 
 export type ChatButtonState = 'idle' | 'working' | 'unread';
 
@@ -33,6 +33,8 @@ export type ChatButtonProps = {
   label?: string;
   /** The key its tooltip shows, which is for the page to answer. Default ⌘ J; false for none. */
   keys?: string | false;
+  /** One sentence in the tooltip, and its description: that it can be dragged, where the page lets it be. */
+  more?: string;
   icon?: IconLike;
   ref?: Ref<HTMLButtonElement>;
 };`,
@@ -41,12 +43,13 @@ export type ChatButtonProps = {
     'Working is a whole ring inside the button’s own box, concentric and even all round; never an arc orbiting outside it.',
     'No hairline of light round the button: depth comes from its shadow alone.',
     'A press calls onPress, once for a double press or a key held down; the Chat folded to a button uses it to open. Where it stands is for whoever draws it.',
+    '`more` is one sentence for what its name does not say, as an IconButton’s: that it can be dragged, where the page lets it be. It moves nothing by itself.',
     'Its size never changes between states; the dot hangs inside its box, out of the flow.',
     'Never: a badge with a count that pushes the icon off its centre; a pulse that grows past its box.',
   ],
   states: [
     { state: 'rest', shows: 'The circle with its icon.' },
-    { state: 'hover', shows: 'One step lighter ground in 140 ms; the tooltip with its label and key after 350 ms.' },
+    { state: 'hover', shows: 'One step lighter ground in 140 ms; the tooltip with its label, its key and `more` after 350 ms.' },
     { state: 'pressed', shows: 'Gives to 0.94 in 90 ms (not under a finger).' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the circle (concentric).' },
     { state: 'working', shows: 'The whole ring turning inside it; its name and its tooltip end in “working”.' },
@@ -58,7 +61,7 @@ export type ChatButtonProps = {
     { keys: '⌘ J', does: 'Not its own: the Chat binds it, or the page; the tooltip shows it (`keys`, false for none).' },
   ],
   pointer: [
-    'Press: onPress. Rest: its tooltip.',
+    'Press: onPress. Rest: its tooltip, with `more` under its name.',
     'It has no menu of its own: a right click is for what it stands in.',
   ],
   touch: [
@@ -67,7 +70,7 @@ export type ChatButtonProps = {
   a11y: {
     role: 'button (the APG Button pattern).',
     name: '`label`, default messages.chat.open; unread adds “, new answer”; working “, working”.',
-    says: '“Open the chat, new answer, button, ⌘ J.”',
+    says: '“Open the chat, new answer, button, ⌘ J.” `more` is its description, read after it, with or without the tooltip.',
     notes: [
       'The ring and the dot are decoration; the name says the state.',
       'Reduced motion: the ring’s light turns slower (1,600 ms), as the Spinner’s.',
