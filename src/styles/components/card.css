@@ -2,16 +2,17 @@
  * Card: one thing as a card. A column as wide as its grid cell, 4 px of room round it for the focus ring: the well
  * (16:10, radius 10, the ink at 3.5%, 6% on hover; a size container), 8 px, the foot. The well holds the picture in
  * its own ratio (16:9 by default), as large as the well allows less 12 px each side, radius 4, flat: never a shadow
- * under it. The badge stands in the well's bottom end corner, 8 px in. The foot: the name (12.5 px, weight 550, ink 1)
- * and the facts (11 px, ink 3), each one line, cut; the actions at the end (the ⋯, 24 px), hidden until hover or focus
- * but always holding their room, so the name never widens and shrinks.
+ * under it. A tag stands in one of the picture's own top corners, 6 px in and wholly on it whatever its shape; the badge in
+ * the well's bottom end corner, 8 px in. The foot: the name (12.5 px, weight 550, ink 1) and a line or two of facts (11 px,
+ * ink 3), each one line, cut; the actions at the end (the ⋯, 24 px), hidden until hover or focus but always holding their
+ * room, so the name never widens and shrinks.
  *
  *   hover      the well at 6% in 140 ms; the ⋯ shown
  *   pressed    the well gives by the scope's press scale in 90 ms
  *   focus      an even 1.5 px accent ring 2 px outside the well, inside the card's box; the ⋯ shown
  *   chosen     an even 2 px accent ring on the well itself
  *   disabled   at 40%
- *   loading    the well breathing once in 1.6 s (still under less motion), two skeleton lines
+ *   loading    the well breathing once in 1.6 s (still under less motion), a skeleton line for each that is coming
  *   error      a 6 px danger dot and the reason in 11 px ink 3 in the well's middle
  */
 
@@ -76,10 +77,16 @@
     animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1 alternate;
   }
 
-  .pu-card__picture {
+  /* The picture, and over it the box its tag stands in: one cell of the well, one size. */
+  .pu-card__picture,
+  .pu-card__over {
     display: grid;
+    grid-area: 1 / 1;
     width: min(calc(100cqw - 2 * var(--pu-card-inset)), calc((100cqh - 2 * var(--pu-card-inset)) * var(--pu-card-asset)));
     aspect-ratio: var(--pu-card-asset);
+  }
+
+  .pu-card__picture {
     overflow: hidden;
     border-radius: var(--pu-radius-sm);
     box-shadow: none;
@@ -90,6 +97,45 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  /* What a picture stacks inside itself stays under its tag; the page's own order knows nothing of either. */
+  .pu-card__picture:has(+ .pu-card__over) {
+    isolation: isolate;
+  }
+
+  .pu-card__over {
+    position: relative;
+    container-type: size;
+    place-items: start;
+    pointer-events: none;
+  }
+
+  .pu-card__over[data-at="end"] {
+    justify-items: end;
+  }
+
+  /* 6 px in, less on a picture narrower than 100 px (a percentage here is of the picture's width); on a low one, in the
+     middle of its height. A word too long for the picture is cut. */
+  .pu-card__tag {
+    box-sizing: border-box;
+    max-width: calc(100% - 2 * clamp(2px, 6%, 6px));
+    margin: min(clamp(2px, 6%, 6px), max(0px, (100cqh - 17px) / 2)) clamp(2px, 6%, 6px);
+    padding: 2px 5px;
+    overflow: hidden;
+    border-radius: var(--pu-radius-md);
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: 500 10.5px / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* No room for a letter and its ground: none is drawn, and the card still says it. */
+  @container (width < 28px) or (height < 17px) {
+    .pu-card__tag {
+      display: none;
+    }
   }
 
   .pu-card__failed {
@@ -225,6 +271,12 @@
 
     .pu-card__dot {
       background: CanvasText;
+    }
+
+    .pu-card__tag {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+      background: Canvas;
     }
   }
 }

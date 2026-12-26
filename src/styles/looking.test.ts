@@ -1,5 +1,5 @@
 // Choosing by looking, its stylesheets read as text: where the library browser draws a ring and where it does not, in a
-// contrast theme too, and the one press of a thing that is heard, large.
+// contrast theme too, and the one press of a thing that is heard, large; a card's tag, read on any picture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, selectors, type Block } from '../../scripts/styles/css.ts';
@@ -124,4 +124,20 @@ test('a thing that is heard, large: its sign is a finger’s 44 px, a press anyw
   const area = `${large} > .pu-librarybrowser__picture + .pu-librarybrowser__hear::before`;
   assert.deepEqual([decl(area, 'position'), decl(area, 'content')], ['absolute', '""']);
   assert.match(decl(area, 'inset') ?? '', /^-/);
+});
+
+test('a card’s tag holds 4.5 to 1 on a white, a grey and a black picture, in both themes, and has its own ground in a contrast theme', () => {
+  const card = loadSheets().find((s) => s.file === 'components/card.css')!.blocks;
+  const tag = (prop: string, path = ''): string => card.filter((b) => b.path.some((p) => selectors(p).includes('.pu-card__tag')) && b.path.some((p) => p.startsWith('@media')) === Boolean(path)).flatMap((b) => b.decls).findLast((d) => d.prop === prop)!.value;
+  for (const theme of THEMES) {
+    const map = context(loadSheets(), theme, 'compact');
+    map.set('--ground', tag('background'));
+    map.set('--ink', tag('color'));
+    for (const level of [1, 0.5, 0]) {
+      const ground = over(colourOf(map, '--ground'), { r: level, g: level, b: level, a: 1 });
+      const got = contrast(over(colourOf(map, '--ink'), ground), ground);
+      assert.ok(got >= 4.5, `${theme}, a picture ${level} light: ${got.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual([tag('background', forced), tag('outline', forced)], ['Canvas', '1px solid CanvasText']);
 });
