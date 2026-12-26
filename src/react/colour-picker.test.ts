@@ -337,6 +337,58 @@ test('what is not a colour changes nothing and says so, in words, until Esc or a
   assert.equal(code().value, '#101418', 'another colour takes the refused text away');
 });
 
+/** A paste in the code with a part of it chosen: the browser puts the text over what is chosen once the page has heard of it. */
+async function pasteOver(from: number, to$: number, text: string): Promise<string> {
+  await focus(code());
+  code().setSelectionRange(from, to$);
+  const event = new dom.Event('paste', { bubbles: true, cancelable: true });
+  Object.assign(event, { clipboardData: { getData: () => text } });
+  fire(code(), event);
+  const { value, selectionStart, selectionEnd } = code();
+  if (!event.defaultPrevented) await typeInto(code(), value.slice(0, selectionStart!) + text + value.slice(selectionEnd!));
+  return code().value;
+}
+
+test('a colour pasted in any spelling is understood whatever part of the code is chosen; the digits of one go where they are put', async () => {
+  for (const text of ['#1D2A26', '1d2a26', ' #1d2a26 ', 'rgb(29, 42, 38)', 'rgb(29 42 38 / 100%)', '#1D2A26FF'])
+    for (const [from, end] of [[1, 7], [0, 7], [7, 7], [0, 0], [3, 3], [2, 4]] as const) {
+      show();
+      const shown = await pasteOver(from, end, text);
+      assert.ok(shown === text || shown === `#${text}`, `${text} over ${from} to ${end}: ${shown}`);
+      await key('keydown', 'Enter');
+      assert.deepEqual(values(), [{ value: '#1d2a26' }], `${text} over ${from} to ${end}`);
+      cleanup();
+    }
+  show();
+  assert.equal(await pasteOver(1, 7, 'F00'), '#F00');
+  await key('keydown', 'Enter');
+  assert.equal(await pasteOver(3, 7, '2A26'), '#FF2A26', 'four digits are a colour too, but here they end one');
+  assert.equal(await pasteOver(1, 7, 'teal'), '#teal', 'what is no colour is left as it is pasted');
+  await key('keydown', 'Enter');
+  assert.deepEqual(values(), [{ value: '#ff0000' }]);
+  assert.equal(code().getAttribute('aria-invalid'), 'true');
+});
+
+test('typed behind the # that stood there, a colour is understood as well', async () => {
+  for (const text of ['##1D2A26', '#rgb(29, 42, 38)', '# 1d2a26', '# #1d2a26 ', '#hsl(162 18% 14%)']) {
+    show();
+    await focus(code());
+    await typeInto(code(), text);
+    await key('keydown', 'Enter');
+    assert.deepEqual(values(), [{ value: '#1d2a26' }], text);
+    assert.equal(code().value, '#1D2A26');
+    cleanup();
+  }
+  for (const text of ['###1d2a26', '#1d2a26#1d2a26', '##', '#teal', '#teal(1 2 3)']) {
+    show();
+    await focus(code());
+    await typeInto(code(), text);
+    await key('keydown', 'Enter');
+    assert.deepEqual([to.commits.length, code().value], [0, text]);
+    cleanup();
+  }
+});
+
 test('a number: a scrub is inputs and one commit; past what a screen shows it is brought in, in words for a while', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
