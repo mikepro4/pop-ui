@@ -42,7 +42,7 @@ export function boxOf(rows: readonly BoxRow[], moves?: readonly KeyMove[]): KeyB
  * The keys left by a handle brought to the moment `t` and the share of the height `y` (a side minds only its own of the
  * two): times and values scaled about the side across from it, or about the middle.
  *
- * Times come on frames. Two keys of a row are never brought nearer than a frame, none past a key that is not chosen,
+ * Times come on frames, but for a key at what all is scaled about, which stands. Two keys of a row are never brought nearer than a frame, none past a key that is not chosen,
  * before 0 or past the last frame inside the length: the scale stops there, for all of them, so the box keeps its shape,
  * and never turns over. What stood nearer, or outside, before is not pushed. Values are held one by one in their clip.
  */
@@ -67,17 +67,15 @@ export function scaleKeys(rows: readonly BoxRow[], at: HandleAt, to: { t: number
   let most = Infinity;
   // Where each key that goes with the pull may stand.
   const spans = rows.map(({ keys, chosen }) => {
-    // What all is scaled about comes on a frame too. Where there is none for it (at a length between two frames), it stays
-    // exactly as it stood, and holds the others as a key that is not chosen does.
-    const stands = (k: Key, i: number): boolean => Math.abs(k.t - about) < SAME && clamp(frameOf(k.t), ...spanOf(keys, chosen, i)) !== frameOf(k.t);
-    const moving = new Set(keys.filter((k, i) => chosen.has(k.id) && !stands(k, i)).map((k) => k.id));
+    // A key that all is scaled about stands exactly where it stood, between two frames too, and holds the others as a key
+    // that is not chosen does.
+    const moving = new Set(keys.filter((k) => chosen.has(k.id) && Math.abs(k.t - about) >= SAME).map((k) => k.id));
     return keys.map((k, i) => {
       if (!moving.has(k.id)) return undefined;
       const span = spanOf(keys, moving, i);
       const next = keys[i + 1];
       if (next && moving.has(next.id)) least = Math.max(least, 1 / fps / (next.t - k.t));
       const arm = k.t - about;
-      if (Math.abs(arm) < SAME) return span;
       // The scale that brings it to its first frame, and to its last.
       const ends = span.map((f) => (f / fps - about) / arm);
       if (arm < 0) ends.reverse();
