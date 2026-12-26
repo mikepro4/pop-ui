@@ -45,7 +45,7 @@ import { useTrackpad } from './use-trackpad.ts';
 export { CanvasViewProvider, useCanvasView, type CanvasViewNow } from './canvas-context.ts';
 export { CanvasViewZoom, type CanvasViewZoomProps } from './canvas-zoom.ts';
 export type { Guide } from './canvas-rulers.ts';
-export type { Drawn, HowSeen } from './canvas-surface.ts';
+export type { CanvasDrawn as Drawn, HowSeen } from './canvas-surface.ts';
 
 export type CanvasViewProps = {
   /** The frame's own size in its units: 1920 by 1080. */
@@ -56,8 +56,8 @@ export type CanvasViewProps = {
   /** Once a gesture ends (never per move). A view is never a step of history. */
   onView?(view: View, how: HowSeen): void;
   /** The true scales it may be zoomed to. Default 0.1 and 8. The fitted scale is always one of them. */
-  least?: number;
-  most?: number;
+  minScale?: number;
+  maxScale?: number;
   /** The box ⇧ 2 zooms to, in the frame's units. Default: what a SelectionBox inside has chosen. */
   selection?: Box | null;
   /** Space tapped without a drag: the application's (Play). Space held with a drag pans. */
@@ -94,7 +94,7 @@ const LINE = 16;
 const sameView = (a: View, b: View): boolean => a.zoom === b.zoom && a.x === b.x && a.y === b.y;
 
 function CanvasViewArea(props: CanvasViewProps): JSX.Element {
-  const { frame, least = LIMITS.least, most = LIMITS.most, keys = 'within', loading = false, label, children } = props;
+  const { frame, minScale: least = LIMITS.least, maxScale: most = LIMITS.most, keys = 'within', loading = false, label, children } = props;
   const words = useCanvasMessages();
   const provided = useContext(ProvidedContext);
   const [kit] = useState(() => provided ?? createKit(props.view ?? props.defaultView));

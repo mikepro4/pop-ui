@@ -158,7 +158,7 @@ const toolNames = () => Array.from(dom.document.querySelectorAll('.pu-dock__rail
 const docked = (more: Partial<LayersRailProps> = {}) =>
   h(PanelGroup, {
     label: 'Workspace',
-    auto: false,
+    autoFold: false,
     defaultLayout: { layers: { size: 240, folded: true } },
     children: [
       h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, rail: h(Rail, { got: got(), more }) }, children: 'rows' }),

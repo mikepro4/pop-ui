@@ -219,7 +219,7 @@ function Needs(props: ReadinessListProps & { name: string; root: RefObject<HTMLD
       onContextMenu: (event: ReactMouseEvent<HTMLElement>) => neverTheBrowsers(event, true),
     },
     part
-      ? h('div', { className: 'pu-readylist__part' }, h(Segmented<'all' | 'part'>, { label: name, options: [{ value: 'all', label: words.everything }, { value: 'part', label: part.label }], value: only ? 'part' : 'all', onCommit: ({ value }) => setOnly(value === 'part'), fill: true }))
+      ? h('div', { className: 'pu-readylist__part' }, h(Segmented<'all' | 'part'>, { label: name, options: [{ value: 'all', label: words.everything }, { value: 'part', label: part.label }], value: only ? 'part' : 'all', onCommit: ({ value }) => setOnly(value === 'part'), wide: true }))
       : null,
     h(
       'div',

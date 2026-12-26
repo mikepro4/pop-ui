@@ -5,11 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESK_SIZES, TOUCH_SIZES } from './canvas-grips.ts';
 import { toPage, type Box } from './canvas-math.ts';
-import type { Drawn } from './canvas-surface.ts';
+import type { CanvasDrawn } from './canvas-surface.ts';
 import { createMarks, drawnBox, lineRound, reachOf, type MarkDrawing } from './selection-marks.ts';
 
-const drawn = (scale: number, x: number, y: number, more: Partial<Drawn['area']> = {}): Drawn => ({
-  look: { scale, x, y },
+const drawn = (scale: number, x: number, y: number, more: Partial<CanvasDrawn['area']> = {}): CanvasDrawn => ({
+  place: { scale, x, y },
   area: { left: 40, top: 20, scaleX: 1, scaleY: 1, width: 1000, height: 600, ...more },
   frame: { width: 1920, height: 1080 },
 });
@@ -48,7 +48,7 @@ test('what stands lowest on a box: its edge, the squares round a small one, a kn
 });
 
 /** The parts, and how often each of their styles and attributes was written. */
-function stage(): { mark(now: Drawn, more: Partial<MarkDrawing>): void; box: HTMLElement; readout: HTMLElement; path: SVGPathElement; written(): number } {
+function stage(): { mark(now: CanvasDrawn, more: Partial<MarkDrawing>): void; box: HTMLElement; readout: HTMLElement; path: SVGPathElement; written(): number } {
   const [box, readout] = [dom.document.createElement('div'), dom.document.createElement('div')] as unknown as HTMLElement[];
   const path = dom.document.createElementNS('http://www.w3.org/2000/svg', 'path') as unknown as SVGPathElement;
   let written = 0;
@@ -97,7 +97,7 @@ test('nothing is written that is there already, and the lines of several only as
 
 test('the read-out stands under the box, in the area whatever the box does, and goes when the box is out of sight', () => {
   const s = stage();
-  const under = (now: Drawn, more: Partial<MarkDrawing> = {}): string => (s.mark(now, more), s.readout.hidden ? 'none' : s.readout.style.transform);
+  const under = (now: CanvasDrawn, more: Partial<MarkDrawing> = {}): string => (s.mark(now, more), s.readout.hidden ? 'none' : s.readout.style.transform);
   assert.equal(under(drawn(0.5, 20, 30)), 'translate(clamp(4px, calc(220.5px - 50%), calc(1000px - 100% - 4px)), min(calc(180px + var(--pu-selection-readout-gap)), calc(600px - 100% - 4px)))');
   assert.equal(s.readout.textContent, '401 × 99');
   assert.equal(under(drawn(0.5, 20, 30), { words: '' }), 'none');

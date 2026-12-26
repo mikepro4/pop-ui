@@ -148,7 +148,7 @@ export function InspectorHousing<T extends string = string>(props: InspectorProp
     'data-finding': finding ? '' : undefined,
     flush: true,
     onKeyDown,
-    head: h(Tabs<T>, { ref: head, id: `${id}-tabs`, label: words.viewsOf(label), value: tab, tabs, onChange: choose }),
+    head: h(Tabs<T>, { ref: head, id: `${id}-tabs`, label: words.viewsOf(label), value: tab, tabs, onSelect: choose }),
     ...(props.actions ? { actions: props.actions } : {}),
     ...(props.foot ? { foot: props.foot } : {}),
     ...(props.panelMenu !== undefined ? { menu: props.panelMenu } : {}),

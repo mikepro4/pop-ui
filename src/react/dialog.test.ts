@@ -91,12 +91,12 @@ function Page(props: { log?: unknown[]; keep?: boolean; dialog?: Partial<DialogP
     h(Dialog, {
       open,
       title: 'New preset',
-      description: 'It keeps the values.',
+      text: 'It keeps the values.',
       onClose: (why: string) => {
         log.push(why);
         if (!keep) setOpen(false);
       },
-      footer: h(Button, { id: 'save', tone: 'chosen', onClick: () => (log.push('save'), setOpen(false)), children: 'Save' }),
+      foot: h(Button, { id: 'save', tone: 'chosen', onClick: () => (log.push('save'), setOpen(false)), children: 'Save' }),
       children: h('input', { id: 'name' }),
       ...props.dialog,
     }),
@@ -149,7 +149,7 @@ test('the application’s own attributes stand on it, in a window and in a sheet
 });
 
 test('its widths, a role of its own, and a dialog without a sentence, a foot or anything in it', () => {
-  const m = mount(h(Page, { start: true, dialog: { width: 'wide', role: 'alertdialog', description: undefined, footer: undefined, children: undefined } }));
+  const m = mount(h(Page, { start: true, dialog: { width: 'wide', role: 'alertdialog', text: undefined, foot: undefined, children: undefined } }));
   assert.equal(dialog().getAttribute('data-width'), 'wide');
   assert.equal(dialog().getAttribute('role'), 'alertdialog');
   assert.equal(dialog().getAttribute('aria-describedby'), null);
@@ -190,7 +190,7 @@ test('the keyboard comes in: to the dialog itself, to what is named, or to what 
 test('what had the focus in it goes: the keyboard stays in it, and ⇥ goes on from there', () => {
   function Steps() {
     const [n, setN] = useState(1);
-    return h(Dialog, { open: true, title: 'Two steps', onClose() {}, footer: h('button', { key: n, type: 'button', id: `step${n}`, onClick: () => setN(2) }, 'Next') });
+    return h(Dialog, { open: true, title: 'Two steps', onClose() {}, foot: h('button', { key: n, type: 'button', id: `step${n}`, onClick: () => setN(2) }, 'Next') });
   }
   mount(h(Steps));
   act(() => q('#step1').focus());
@@ -374,7 +374,7 @@ test('why a try failed comes over buttons that stand still: the window is told h
     assert.equal(room(), '50.5px', 'to the part of a pixel: rounded, the buttons would move by it');
     m.render(h(Page, { start: true }));
     assert.equal(room(), '0px');
-    m.render(h(Page, { start: true, dialog: { error: 'It could not be saved.', footer: undefined } }));
+    m.render(h(Page, { start: true, dialog: { error: 'It could not be saved.', foot: undefined } }));
     assert.equal(q('.pu-dialog__foot').textContent, 'It could not be saved.', 'said also where there are no buttons');
   } finally {
     page.stop();
@@ -453,7 +453,7 @@ test('a letter struck while it was being drawn is typed in it', () => {
 
 for (const density of ['compact', 'touch'] as const)
   test(`Space presses a button of the application’s in it, and where nobody uses it scrolls the body and never the page, which hears nothing of either (${density})`, () => {
-    opened({ density, dialog: { footer: h('button', { type: 'button', id: 'plain' }, 'Save') } });
+    opened({ density, dialog: { foot: h('button', { type: 'button', id: 'plain' }, 'Save') } });
     const heard: string[] = [];
     const listen = (event: Event) => heard.push(event.type);
     for (const type of ['keydown', 'keypress']) dom.addEventListener(type, listen);
@@ -533,7 +533,7 @@ test('a row its question deleted: the keyboard goes to the same control of the n
       h('div', null, rows.length ? h('ul', null, rows.map((id) => h('li', { key: id }, h('input', { id: `name-${id}` }), h('button', { type: 'button', id: `show-${id}` }), h('button', { type: 'button', id: `delete-${id}`, onClick: () => ask(id) })))) : null),
       h('p', null, 'Nothing here can take it'),
       h('div', null, h('input', { id: 'typed' }), h('button', { type: 'button', id: 'add' })),
-      h(Dialog, { open: asked !== null, title: 'Delete it?', onClose: () => ask(null), footer: h('button', { type: 'button', id: 'yes', onClick: () => (setRows(rows.filter((id) => id !== asked)), ask(null)) }) }),
+      h(Dialog, { open: asked !== null, title: 'Delete it?', onClose: () => ask(null), foot: h('button', { type: 'button', id: 'yes', onClick: () => (setRows(rows.filter((id) => id !== asked)), ask(null)) }) }),
     );
   }
   mount(h(Rows));
@@ -811,7 +811,7 @@ for (const density of ['compact', 'touch'] as const)
     const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset', 'DragStart', 'DragEnter', 'DragOver', 'DragLeave', 'Drop', 'DragEnd'];
     const hears = Object.fromEntries(names.map((name) => [`on${name}`, told]));
     const footer = h('button', { type: 'button', id: 'verb' }, 'Delete');
-    mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, footer, children: h('form', { id: 'form' }, h('input', { id: 'words' })) }))));
+    mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, foot: footer, children: h('form', { id: 'form' }, h('input', { id: 'words' })) }))));
     const mouse = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel'];
     const more = ['input', 'change', 'copy', 'cut', 'paste', 'submit', 'reset', 'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'];
     const all = [...mouse, ...more, 'keyup'];
@@ -1008,7 +1008,7 @@ test('it goes on saying what it said while it closes, and opened again meanwhile
 test('taken off the page while it is open: the page is live and the keyboard is back where it was', () => {
   function Holder() {
     const [on, setOn] = useState(false);
-    return h('div', null, h('button', { type: 'button', id: 'on', onClick: () => setOn(true) }), on ? h(Dialog, { open: true, title: 'Here', onClose() {}, footer: h('button', { type: 'button', id: 'off', onClick: () => setOn(false) }) }) : null);
+    return h('div', null, h('button', { type: 'button', id: 'on', onClick: () => setOn(true) }), on ? h(Dialog, { open: true, title: 'Here', onClose() {}, foot: h('button', { type: 'button', id: 'off', onClick: () => setOn(false) }) }) : null);
   }
   const m = mount(h(StrictMode, null, h(Holder)));
   focusByKeys(q('#on'));

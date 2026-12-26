@@ -35,7 +35,7 @@ export function KeyIt(): ReactElement {
       onCancel: back,
     }),
     h('div', { className: 'home-key__time' }, h(Timeline, {
-      label: 'Two seconds', length: 2, fps: FPS, time, onTime: setTime, onTimeInput: setTime, flush: true, head: false, names: 64, cornerLength: false,
+      label: 'Two seconds', length: 2, fps: FPS, time, onTime: setTime, onTimeInput: setTime, flush: true, head: false, namesWidth: 64, cornerLength: false,
       rows: [{ kind: 'track', id: 'rise', name: 'Rise', unit: '%', keys: over.keys }],
       onKeysInput: (moves) => draw(move(moves)),
       onKeysCommit: (commit) => keep(move(commit.value)),

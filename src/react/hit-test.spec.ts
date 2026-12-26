@@ -24,7 +24,7 @@ export const SPEC: Spec = {
     'intoGroup',
     'outOfGroup',
     'Area',
-    'Look',
+    'FramePlace',
     'Size',
   ],
   purpose: 'What the consumer implements so POP UI can choose things on a picture it does not draw: what is under a point, what a thing’s box is, what group a thing is in, what an area touches. A ready implementation for things that are boxes is given, so a simple editor needs to write nothing.',

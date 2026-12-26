@@ -45,6 +45,7 @@ export type { Tab, TabsProps } from '../react/tabs.ts';
 export { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useContextMenu, useOwnMenu } from '../react/context-menu.ts';
 export type { Command, ContextMenuProviderProps, MenuDefinition, MenuLine, MenuRegistry, MenuRule, MenuTarget, OwnMenu } from '../react/context-menu.ts';
 export type { OwnMenuOptions } from '../react/context-menu.ts';
+export type { MenuHow } from '../react/menu-host.ts';
 export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
 export { FRAME_MESSAGES } from '../react/frame-messages.ts';
@@ -316,7 +317,7 @@ export { TRANSITIONS_MESSAGES } from '../react/transitions-messages.ts';
 export type { TransitionsMessages } from '../react/transitions-messages.ts';
 // A look: how a label is painted, as plain data (stored, pasted, checked for contrast, written out as CSS and as JSX, all
 // without React or a page); Plate, any element painted by one; and Label, words that are a tag, a button or a link by what
-// they are given. A look's type has a longer name here: Look is where a CanvasView looks (canvas-math.ts).
+// they are given. A look's type is LabelLook here: until 0.2 was out, Look was the name of where a CanvasView looks.
 export { LOOK_MOST, LOOK_RANGES, parseLook, readLook } from '../looks/look.ts';
 export type { Look as LabelLook, LookColour, LookFault, LookFill, LookGlass, LookIcon, LookLine, LookPaint, LookRing, LookShadow, LookShape, LookStop, LookWords } from '../looks/look.ts';
 export { readable, sampleLook, stepOf } from '../looks/look-sums.ts';
@@ -353,7 +354,7 @@ export type { CanvasRulersProps } from '../react/canvas-rulers-alone.ts';
 export { createBoxHitTest, outermost } from '../react/hit-test.ts';
 export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
 export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
-export type { Area, Look, Size } from '../react/canvas-math.ts';
+export type { Area, FramePlace as Look, Size } from '../react/canvas-math.ts';
 export { SelectionBox } from '../react/selection-box.ts';
 export type { SelectionBoxProps } from '../react/selection-box.ts';
 export { TurnHandle } from '../react/turn-handle.ts';

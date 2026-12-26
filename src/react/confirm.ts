@@ -32,7 +32,7 @@ export type ConfirmProps = ConfirmOptions & {
   /** The answer: the verb (or ⌘ ↵) is true; the other button, Esc, the scrim, Back and a pull down are false. */
   onAnswer(yes: boolean): void;
   /** What was agreed to is running: the verb turns, and neither answer is taken. */
-  busy?: boolean;
+  loading?: boolean;
   /** Why it did not work, over the buttons: the question stays, to be tried again or left. */
   error?: ReactNode;
 };
@@ -44,7 +44,7 @@ export function Confirm(props: ConfirmProps): JSX.Element {
 
 /** The question itself. `useConfirm` is told when it has gone, and says whether another comes in its place. */
 function Asking(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.Element {
-  const { title, text, confirm, danger = false, open, onAnswer, busy = false, error, onGone, next = false } = props;
+  const { title, text, confirm, danger = false, open, onAnswer, loading = false, error, onGone, next = false } = props;
   const words = useOverlaysMessages();
   const platform = useKeyPlatform();
   const no = useRef<HTMLButtonElement | null>(null);
@@ -58,9 +58,9 @@ function Asking(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.
   // While it runs again its last error is no longer said, but keeps its room: the buttons stand still, though the
   // application has let go of it.
   const why = useRef(error);
-  if (!busy) why.current = error;
+  if (!loading) why.current = error;
   const answer = (said: boolean): void => {
-    if (!open || busy) return;
+    if (!open || loading) return;
     answered.current = true;
     onAnswer(said);
   };
@@ -77,12 +77,12 @@ function Asking(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.
   return createElement(DialogBase, {
     open,
     title,
-    description: text,
+    text,
     error: why.current,
-    again: busy,
+    again: loading,
     role: 'alertdialog',
     width: 'narrow',
-    dismissible: !busy,
+    dismissible: !loading,
     way: cancel,
     initialFocus: danger ? no : yes,
     onClose: () => answer(false),
@@ -90,14 +90,14 @@ function Asking(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.
     next,
     ...(onGone ? { onGone } : {}),
     ...(props.scope ? { scope: props.scope } : {}),
-    footer: createElement(
+    foot: createElement(
       Fragment,
       null,
-      createElement(Button, { ref: no, tone: 'quiet', disabled: busy ? words.working : false, onClick: () => answer(false), children: cancel }),
+      createElement(Button, { ref: no, tone: 'quiet', disabled: loading ? words.working : false, onClick: () => answer(false), children: cancel }),
       createElement(Button, {
         ref: yes,
         tone: danger ? 'danger' : 'chosen',
-        loading: busy,
+        loading,
         'aria-keyshortcuts': danger ? undefined : ariaKeys('⌘ ↵', platform),
         // The second press of a double click is no second answer. (Of two taps the first may have come too early: a browser
         // counts it all the same.)

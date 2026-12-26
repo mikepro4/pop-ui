@@ -15,6 +15,6 @@ export default function Hint() {
 
 export const stage: StageOf = {
   start: { keys: '⌥ ⌘ 1', showOnTouch: true },
-  first: ['keys', 'look', 'platform', 'other', 'showOnTouch'],
+  first: ['keys', 'look', 'platform', 'otherKeys', 'showOnTouch'],
   defaults: { platform: undefined },
 };

@@ -1874,7 +1874,7 @@ test('a field of a dialog that says it was saved: the line stands over the page 
         onClose: () => setOpen(false),
         title: 'New preset',
         children: h(TextField, { label: 'Name', value: 'Glow', onCommit() {} }),
-        footer: h(Button, { id: 'save', onClick: () => { setOpen(false); toasts.show('Saved'); }, children: 'Save' }),
+        foot: h(Button, { id: 'save', onClick: () => { setOpen(false); toasts.show('Saved'); }, children: 'Save' }),
       }),
     );
   }

@@ -21,7 +21,7 @@ export type Placed = { left: number; top: number; scaleX: number; scaleY: number
 export type Area = Size & Placed;
 
 /** Where a view puts the frame in the area: the area's pixels one unit takes, and the place of the frame's corner. */
-export type Look = { scale: number; x: number; y: number };
+export type FramePlace = { scale: number; x: number; y: number };
 
 /** The true scales a view may have: 0.1 is 10%. */
 export type Limits = { least: number; most: number };
@@ -46,11 +46,11 @@ export const fromPage = (at: Point, area: Placed): Point => ({ x: (at.x - area.l
 /** The area's own pixels to the page's. */
 export const toPage = (at: Point, area: Placed): Point => ({ x: area.left + at.x * area.scaleX, y: area.top + at.y * area.scaleY });
 /** The area's own pixels to the frame's units. */
-export const toUnits = (at: Point, look: Look): Point => ({ x: (at.x - look.x) / look.scale, y: (at.y - look.y) / look.scale });
+export const toUnits = (at: Point, look: FramePlace): Point => ({ x: (at.x - look.x) / look.scale, y: (at.y - look.y) / look.scale });
 /** The frame's units to the area's own pixels. */
-export const toPixels = (at: Point, look: Look): Point => ({ x: look.x + at.x * look.scale, y: look.y + at.y * look.scale });
+export const toPixels = (at: Point, look: FramePlace): Point => ({ x: look.x + at.x * look.scale, y: look.y + at.y * look.scale });
 /** A box in the frame's units to the area's own pixels: what a part that stands on a thing is placed by. */
-export const boxToPixels = (box: Box, look: Look): Box => ({ ...box, ...toPixels(box, look), w: box.w * look.scale, h: box.h * look.scale });
+export const boxToPixels = (box: Box, look: FramePlace): Box => ({ ...box, ...toPixels(box, look), w: box.w * look.scale, h: box.h * look.scale });
 
 // -------------------------------------------------------------------------------------------------------- the view
 
@@ -72,13 +72,13 @@ export function rangeOf(fit: number, limits: Limits): Limits {
   return { least: Math.min(limits.least, fit), most: Math.max(limits.most, fit) };
 }
 
-export function lookOf(view: View, frame: Size, area: Size): Look {
+export function lookOf(view: View, frame: Size, area: Size): FramePlace {
   const scale = view.zoom * fitScale(frame, area);
   return { scale, x: area.width / 2 - view.x * frame.width * scale, y: area.height / 2 - view.y * frame.height * scale };
 }
 
 /** The view a look is: zoom 1 is fitted, x and y the middle shown in shares of the frame. A fitted one is `FIT` itself. */
-export function viewOf(look: Look, frame: Size, area: Size): View {
+export function viewOf(look: FramePlace, frame: Size, area: Size): View {
   // A picture that has no size yet has no middle: what is done to it meanwhile is nothing, and it comes fitted.
   if (!(frame.width > 0 && frame.height > 0) || isFitted(look, frame, area)) return FIT;
   return {
@@ -89,14 +89,14 @@ export function viewOf(look: Look, frame: Size, area: Size): View {
 }
 
 /** Whether a look shows the frame fitted (it is then in the middle: see `holdLook`). */
-export const isFitted = (look: Look, frame: Size, area: Size): boolean => Math.abs(look.scale / fitScale(frame, area) - 1) < 1e-6;
+export const isFitted = (look: FramePlace, frame: Size, area: Size): boolean => Math.abs(look.scale / fitScale(frame, area) - 1) < 1e-6;
 
 /**
  * A look held to what may be seen: its scale in the range, and the frame in the middle at fit or smaller. Larger than
  * that, `KEEP` pixels of it stay in the area; and the nearer to fit, the nearer to the middle it is held, so that zooming
  * out brings it home without a jump. Zooming in about any point of the area never meets that second limit.
  */
-export function holdLook(look: Look, frame: Size, area: Size, limits: Limits): Look {
+export function holdLook(look: FramePlace, frame: Size, area: Size, limits: Limits): FramePlace {
   const fit = fitScale(frame, area);
   const range = rangeOf(fit, limits);
   const scale = hold(look.scale, range.least, range.most);
@@ -120,7 +120,7 @@ export function heldView(view: View, frame: Size, area: Size, limits: Limits): V
 }
 
 /** Zoomed to a true scale about a point of the area: the unit under it stays under it. */
-export function zoomLook(look: Look, scale: number, about: Point, frame: Size, area: Size, limits: Limits): Look {
+export function zoomLook(look: FramePlace, scale: number, about: Point, frame: Size, area: Size, limits: Limits): FramePlace {
   const range = rangeOf(fitScale(frame, area), limits);
   const to = hold(scale, range.least, range.most);
   const by = to / look.scale;
@@ -128,19 +128,19 @@ export function zoomLook(look: Look, scale: number, about: Point, frame: Size, a
 }
 
 /** Moved by so many pixels of the area. */
-export function panLook(look: Look, dx: number, dy: number, frame: Size, area: Size, limits: Limits): Look {
+export function panLook(look: FramePlace, dx: number, dy: number, frame: Size, area: Size, limits: Limits): FramePlace {
   return holdLook({ scale: look.scale, x: look.x + dx, y: look.y + dy }, frame, area, limits);
 }
 
 /** Whether a look has anywhere to go that way, however little it is moved: less than half a pixel is nowhere (at rest the
  *  corner is drawn on a whole one, up to that far from where it is held). */
-export function canPan(look: Look, dx: number, dy: number, frame: Size, area: Size, limits: Limits): boolean {
+export function canPan(look: FramePlace, dx: number, dy: number, frame: Size, area: Size, limits: Limits): boolean {
   const [here, far] = [holdLook(look, frame, area, limits), panLook(look, dx * 1e6, dy * 1e6, frame, area, limits)];
   return Math.abs(far.x - here.x) >= 0.5 || Math.abs(far.y - here.y) >= 0.5;
 }
 
 /** The look that shows a box as large as the area holds with the same air round it, in the middle. */
-export function lookAt(box: Box, frame: Size, area: Size, limits: Limits): Look {
+export function lookAt(box: Box, frame: Size, area: Size, limits: Limits): FramePlace {
   const { x, y, w, h } = boundsOf([box])!;
   const room = roomIn(area);
   const range = rangeOf(fitScale(frame, area), limits);
@@ -158,7 +158,7 @@ export function keepView(view: View, before: { frame: Size; area: Size }, after:
 
 /** A look on the way from one to another, `part` of it gone (0 to 1): the scale by equal steps for the eye, and one point of
  *  the picture still while everything grows about it. */
-export function lookBetween(from: Look, to: Look, part: number): Look {
+export function lookBetween(from: FramePlace, to: FramePlace, part: number): FramePlace {
   if (part >= 1) return to;
   const by = to.scale / from.scale;
   const scale = from.scale * by ** part;
@@ -174,7 +174,7 @@ export function onPixel(at: Point, area: Placed, density: number): Point {
 
 /** The corner of the frame on a whole pixel of the screen: for a view at rest, so that what is drawn on whole units stays
  *  sharp. */
-export const restLook = (look: Look, area: Area, density: number): Look => ({ scale: look.scale, ...onPixel(look, area, density) });
+export const restLook = (look: FramePlace, area: Area, density: number): FramePlace => ({ scale: look.scale, ...onPixel(look, area, density) });
 
 /** A true scale as it is read out: 0.496 is 50. */
 export const percentOf = (scale: number): number => Math.round(scale * 100);

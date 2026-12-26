@@ -8,6 +8,7 @@ export const SPEC: Spec = {
   exports: [
     'ContextMenuProvider',
     'MenuTarget',
+    'MenuHow',
     'Command',
     'MenuLine',
     'MenuRule',

@@ -26,7 +26,7 @@ export default function Views() {
         {...knobs}
         id="views"
         value={view}
-        onChange={setView}
+        onSelect={setView}
         tabs={tabs}
       />
       <Tabs.Panel of="views" id={view}>

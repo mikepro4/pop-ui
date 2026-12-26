@@ -143,7 +143,7 @@ export const throughLoupe = (taker: Taker, loupe: Loupe, surface: Surface, place
         grab.move!(to, gesture);
         if (isDone) return;
         const now = surface.drawn();
-        if (now) loupe.show(toPage(to.px, now.area), place() ?? to.at, { x: now.look.scale * now.area.scaleX, y: now.look.scale * now.area.scaleY });
+        if (now) loupe.show(toPage(to.px, now.area), place() ?? to.at, { x: now.place.scale * now.area.scaleX, y: now.place.scale * now.area.scaleY });
       },
       done() {
         isDone = true;

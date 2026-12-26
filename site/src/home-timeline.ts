@@ -38,7 +38,7 @@ const barMoved = (doc: Doc, { row, from, to, edge }: BarSpan): Doc =>
 export function EditorTime({ one = editor }: { one?: Editor }): ReactElement {
   const { doc, rest, playing, picks, open } = useEditor(one);
   return h(Timeline, {
-    length: LENGTH, fps: FPS, clock: one.clock, time: rest, flush: true, foldButton: false, names: 208,
+    length: LENGTH, fps: FPS, clock: one.clock, time: rest, flush: true, foldButton: false, namesWidth: 208,
     rows: rowsOf(doc, open), selected: picks,
     onTime: (t: number) => one.seek(t),
     onTimeInput: (t: number) => one.seek(t, false),

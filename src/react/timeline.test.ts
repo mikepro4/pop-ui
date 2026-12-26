@@ -799,7 +799,7 @@ test('the treegrid’s keys: ← on a nested row goes to its parent, ← folds a
   const opened: [string, boolean][] = [];
   const names: number[] = [];
   const heights: number[] = [];
-  const { m } = harness({ onOpen: (row, open) => void opened.push([row, open]), onNames: (px) => void names.push(px), resizable: true, height: 300, onHeight: (px) => void heights.push(px) });
+  const { m } = harness({ onOpen: (row, open) => void opened.push([row, open]), onNamesWidth: (px) => void names.push(px), resizable: true, height: 300, onHeight: (px) => void heights.push(px) });
   const child = m.find<HTMLElement>('[data-pu-name="opacity"]')!;
   await act(async () => key(child, 'keydown', 'ArrowLeft'));
   await new Promise((done) => dom.requestAnimationFrame(() => done(undefined)));

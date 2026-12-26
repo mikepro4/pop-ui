@@ -1,5 +1,5 @@
 // Switch and Checkbox: the browser's own checkbox under each. A press on the control or its label is one commit, Space
-// one of a key's; mixed and some turn everything on; off, wrong, loading; their place in a ValueRow.Custom.
+// one of a key's; mixed, a press turns everything on; off, wrong, loading; their place in a ValueRow.Custom.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, hover, mount } from './render.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
@@ -66,7 +66,7 @@ for (const [name, part] of [['Switch', Switch], ['Checkbox', Checkbox]] as const
 
   test(`${name}: a commit the application does not take leaves it as it was`, () => {
     const commits: Commit<boolean>[] = [];
-    mount(h(One, { part, commits, refuse: true, some: name === 'Checkbox', mixed: name === 'Switch' }));
+    mount(h(One, { part, commits, refuse: true, mixed: true }));
     click(input());
     assert.equal(commits.length, 1);
     assert.deepEqual([input().checked, input().indeterminate], [false, name === 'Checkbox']);
@@ -140,13 +140,13 @@ test('a mixed Switch stands in the middle and says Mixed; a press turns everythi
   assert.deepEqual(commits.map((c) => [c.from, c.value]), [[false, true]]);
 });
 
-test('a Checkbox that is some says so by the browser’s own mixed state; a press ticks all', () => {
+test('a mixed Checkbox says so by the browser’s own mixed state; a press ticks all', () => {
   const commits: Commit<boolean>[] = [];
-  const m = mount(h(One, { part: Checkbox, some: true, commits }));
-  assert.deepEqual([state(), input().indeterminate], ['some', true]);
+  const m = mount(h(One, { part: Checkbox, mixed: true, commits }));
+  assert.deepEqual([state(), input().indeterminate], ['mixed', true]);
   click(input());
   assert.deepEqual(commits.map((c) => [c.from, c.value]), [[false, true]]);
-  m.render(h(One, { part: Checkbox, some: false, commits }));
+  m.render(h(One, { part: Checkbox, mixed: false, commits }));
   assert.equal(input().indeterminate, false);
 });
 

@@ -163,7 +163,7 @@ test('a double click is one answer where the first closes the question with the 
 
 test('while it runs the verb turns and no answer is taken; a failure is said over the buttons, taken down as it runs again, and said again', () => {
   const log: unknown[] = [];
-  const m = mount(ask({ log, danger: true, busy: true, error: 'It could not be deleted.' }));
+  const m = mount(ask({ log, danger: true, loading: true, error: 'It could not be deleted.' }));
   assert.equal(yes().getAttribute('aria-busy'), 'true');
   assert.equal(no().getAttribute('aria-disabled') ?? String(no().disabled), 'true');
   for (const el of buttons()) press(el);
@@ -175,14 +175,14 @@ test('while it runs the verb turns and no answer is taken; a failure is said ove
   const first = q('[role="alert"]');
   assert.equal(first.textContent, 'It could not be deleted.');
   for (const error of ['It could not be deleted.', undefined]) {
-    m.render(ask({ log, danger: true, busy: true, error }));
+    m.render(ask({ log, danger: true, loading: true, error }));
     assert.equal(count('[role="alert"]'), 0);
     const room = q('.pu-dialog__error');
     assert.deepEqual([room.getAttribute('aria-hidden'), room.textContent], ['true', 'It could not be deleted.'], 'its room is kept, also where the application has let go of it: the buttons stand still');
   }
   m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
   assert.ok(q('[role="alert"]') !== first, 'news again to a reader');
-  m.render(ask({ log, danger: true, busy: true }));
+  m.render(ask({ log, danger: true, loading: true }));
   m.render(ask({ log, danger: true }));
   assert.equal(count('.pu-dialog__error'), 0, 'gone as it is let go of');
   press(no());
@@ -193,7 +193,7 @@ test('while it runs ⌘ ↵ is no answer either, and its menu’s one line is of
   const log: unknown[] = [];
   dom.document.documentElement.setAttribute('data-os', 'mac');
   const line = () => (rightClick(q('.pu-dialog__title')), q('[role="menuitem"]'));
-  const m = mount(h(ContextMenuProvider, { registry, children: ask({ log, busy: true }) }));
+  const m = mount(h(ContextMenuProvider, { registry, children: ask({ log, loading: true }) }));
   act(() => key(active(), 'keydown', 'Enter', { metaKey: true }));
   assert.deepEqual(log, []);
   assert.equal(line().getAttribute('aria-disabled'), 'true');

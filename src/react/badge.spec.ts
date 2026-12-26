@@ -47,7 +47,7 @@ export type BadgeProps = {
     'A badge says; it never acts: no press, no focus, no hover of its own. Something pressable that looks like a badge is a Button or a chip.',
     'The word is in the middle of its pill: equal padding both sides; a dot or a count never takes room at one side of a word.',
     'A count over max says max+; wherever less than the whole count is drawn (99+, 133k, a dot) a reader is given the whole of it, or `label`. A count of 0 draws nothing.',
-    'on places it out of the flow at its parent’s top end: the parent’s size and the place of its word do not change when the badge appears or its count grows. Hung so, it lets every press through to what it marks.',
+    '`hung` places it out of the flow at its parent’s top end: the parent’s size and the place of its word do not change when the badge appears or its count grows. Hung so, it lets every press through to what it marks.',
     'Colour is rationed: neutral for words and counts, the key colour for keyed in time, a kind’s hue for “of this kind”, a status colour for a status; never the accent (it says chosen) and never a colour for decoration.',
     'Never: a badge as the only sign of something (its label or the thing’s own name says it too); a line along an edge; a size prop.',
   ],
@@ -55,7 +55,7 @@ export type BadgeProps = {
     { state: 'rest', shows: 'The pill in its tone, the word or count centred; or the dot.' },
     { state: 'keyed', shows: 'tone key: the key soft fill with the key colour (a tab whose view holds keys).' },
     { state: 'error', shows: 'tone danger: the danger soft ground with the danger colour (“Failed”).' },
-    { state: 'loading', shows: 'A count not yet known: a well of the pill’s least size, breathing slowly (Skeleton), hidden from readers; hung with on, the anchor does not change when the count arrives.' },
+    { state: 'loading', shows: 'A count not yet known: a well of the pill’s least size, breathing slowly (Skeleton), hidden from readers; hung, the anchor does not change when the count arrives.' },
   ],
   keys: [
     { keys: '—', does: 'None: a badge is not interactive.' },
@@ -105,7 +105,7 @@ export type BadgeProps = {
     '--pu-badge-ground',
   ],
   doDont: [
-    { do: 'Hang a count off a tab or an icon with on.', dont: 'Put the count in the word’s flow so the word slides off the middle.' },
+    { do: 'Hang a count off a tab or an icon (`hung`).', dont: 'Put the count in the word’s flow so the word slides off the middle.' },
     { do: 'Keep status tones for status.', dont: 'Colour a badge to make it noticed.' },
   ],
   size: 1313,

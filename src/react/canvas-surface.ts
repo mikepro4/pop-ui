@@ -26,7 +26,7 @@ import {
   type Area,
   type Box,
   type Limits,
-  type Look,
+  type FramePlace,
   type Point,
   type Size,
 } from './canvas-math.ts';
@@ -37,9 +37,9 @@ import { FIT, type View } from './frame-view.ts';
 export type HowSeen = 'pinch' | 'pan' | 'keys' | 'fit' | 'resize';
 
 /** The picture as it is drawn now. Read it when it is needed: the next frame may have another. */
-export type Drawn = {
+export type CanvasDrawn = {
   /** The area's pixels one unit of the frame takes, and where the frame's corner stands in the area. */
-  look: Look;
+  place: FramePlace;
   area: Area;
   frame: Size;
 };
@@ -55,15 +55,15 @@ export type Surface = {
   readonly over: HTMLElement | null;
   readonly element: HTMLElement | null;
   /** Null until the area is measured. */
-  drawn(): Drawn | null;
+  drawn(): CanvasDrawn | null;
   /** The same, the area's place in the page measured anew: once a frame, however often it is asked. */
-  measured(): Drawn | null;
+  measured(): CanvasDrawn | null;
   /** Changes when a gesture of the view has ended, never while one goes on. */
   settled(): Settled;
   /** Hears `settled` and `over` change. */
   subscribe(listener: () => void): () => void;
   /** Calls `place` now, and once in every frame that draws the picture elsewhere. Outside React. */
-  follow(place: (now: Drawn) => void): () => void;
+  follow(place: (now: CanvasDrawn) => void): () => void;
   /** Draws now what waits for its frame. Says whether anything did. */
   flush(): boolean;
   /** The view is being moved now, by fingers, a wheel or a hand. */
@@ -117,7 +117,7 @@ export type Surface = {
 };
 
 const sameView = (a: View, b: View): boolean => Math.abs(a.zoom / b.zoom - 1) < 1e-6 && Math.abs(a.x - b.x) < 1e-7 && Math.abs(a.y - b.y) < 1e-7;
-const sameLook = (a: Look, b: Look): boolean => Math.abs(a.scale / b.scale - 1) < 1e-6 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+const sameLook = (a: FramePlace, b: FramePlace): boolean => Math.abs(a.scale / b.scale - 1) < 1e-6 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 /** The chrome's way out (cubic-bezier 0.22, 1, 0.36, 1), as an arithmetic. */
 const eased = (part: number): number => 1 - (1 - part) ** 5;
 const px = (n: number): string => `${Math.round(n * 1000) / 1000}px`;
@@ -140,17 +140,17 @@ export function createSurface(first: View = FIT): Surface {
   let area: Area | null = null;
   /** The view as it was last given or told; and where it is now, which a gesture is ahead of. */
   let view: View = first;
-  let look: Look | null = null;
-  let drawn: Drawn | null = null;
+  let look: FramePlace | null = null;
+  let drawn: CanvasDrawn | null = null;
   let settled: Settled = { view: first, scale: 1 };
 
   /** What moves the view now, where it was before, where it was drawn (the frame's corner on a whole pixel: the hand
    *  moves what it sees), and what says it is over. */
-  let going: { by: 'hand' | 'resize'; from: Look; drawn: Look; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
+  let going: { by: 'hand' | 'resize'; from: FramePlace; drawn: FramePlace; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
   /** Where a hand that holds the view would have it, limits or not, and the point it last zoomed about: the picture comes
    *  as near as it may stand, so what is under a finger is under it again as soon as it can be. A wheel has no such place. */
-  let hand: { look: Look; about: Point } | null = null;
-  let glide: { from: Look; to: Look; start: number | null } | null = null;
+  let hand: { look: FramePlace; about: Point } | null = null;
+  let glide: { from: FramePlace; to: FramePlace; start: number | null } | null = null;
   /** While a hand is on the picture: the frame and the area it was pinned in, whether either has another size by now, how far
    *  the picture's corner has been moved in the area to stay where it was in the page; and what was given meanwhile, and the
    *  zoom asked for after it. */
@@ -161,14 +161,14 @@ export function createSurface(first: View = FIT): Surface {
   let measuredIn = 0;
 
   const listeners = new Set<() => void>();
-  const followers = new Set<(now: Drawn) => void>();
+  const followers = new Set<(now: CanvasDrawn) => void>();
   let boxes: (() => Box | null)[] = [];
   const hearing = new Set<() => void>();
 
   const tellAll = (): void => {
     for (const listener of [...listeners]) listener();
   };
-  const aim = (): Look | null => glide?.to ?? look;
+  const aim = (): FramePlace | null => glide?.to ?? look;
   /** What React draws by is where the view is, or is on its way to. */
   const publish = (): void => {
     const at = aim();
@@ -186,7 +186,7 @@ export function createSurface(first: View = FIT): Surface {
     if (!page || !area || !look) return;
     // At rest the frame's corner is on a whole pixel of the screen, so a picture of whole units is sharp.
     const at = viewing() || glide ? look : restLook(look, area, page.window.devicePixelRatio || 1);
-    drawn = { look: at, area, frame };
+    drawn = { place: at, area, frame };
     const { style } = page.area;
     style.setProperty('--pu-view-zoom', String(Math.round(at.scale * 1e7) / 1e7));
     style.setProperty('--pu-view-x', px(at.x));
@@ -218,7 +218,7 @@ export function createSurface(first: View = FIT): Surface {
     paint();
   };
   /** Stands there at once, whatever was on its way. A hand that has the view goes on from there. */
-  const put = (at: Look): void => {
+  const put = (at: FramePlace): void => {
     glide = null;
     look = at;
     if (going) going.from = at;
@@ -277,7 +277,7 @@ export function createSurface(first: View = FIT): Surface {
     glide = null;
     if (going?.by === 'resize') rest();
     if (going) return;
-    going = { by: 'hand', from: look!, drawn: drawn!.look, timer: undefined };
+    going = { by: 'hand', from: look!, drawn: drawn!.place, timer: undefined };
     look = going.drawn;
   };
   const rest = (): void => {
@@ -295,7 +295,7 @@ export function createSurface(first: View = FIT): Surface {
     else tell(next, was.by === 'resize' ? 'resize' : Math.abs(look.scale / was.from.scale - 1) > 1e-6 ? 'pinch' : 'pan');
   };
   /** As near to what a hand asks for as the picture may stand. */
-  const near = (to: Look, about: Point): Look => zoomLook(to, to.scale, about, frame, area!, limits);
+  const near = (to: FramePlace, about: Point): FramePlace => zoomLook(to, to.scale, about, frame, area!, limits);
   const tell = (next: View, how: HowSeen): void => {
     const before = settled.scale;
     view = next;
@@ -304,7 +304,7 @@ export function createSurface(first: View = FIT): Surface {
   };
 
   /** A zoom of the keys or the menu: told at once, and the picture on its way there. */
-  const go = (to: Look, how: 'keys' | 'fit'): void => {
+  const go = (to: FramePlace, how: 'keys' | 'fit'): void => {
     rest();
     if (!area || !look || !page) return;
     if (sameLook(to, aim()!)) return;
@@ -360,11 +360,11 @@ export function createSurface(first: View = FIT): Surface {
     },
     toFrame(at) {
       const now = surface.measured();
-      return now ? toUnits(fromPage(at, now.area), now.look) : at;
+      return now ? toUnits(fromPage(at, now.area), now.place) : at;
     },
     toScreen(at) {
       const now = surface.measured();
-      return now ? toPage(toPixels(at, now.look), now.area) : at;
+      return now ? toPage(toPixels(at, now.place), now.area) : at;
     },
 
     step(up) {
@@ -410,7 +410,7 @@ export function createSurface(first: View = FIT): Surface {
         hand.about = { x: hand.about.x + dx, y: hand.about.y + dy };
       }
       // A run that has reached the end of its way stays the view's until it is over.
-      if (!viewing() && !canPan(drawn!.look, dx, dy, frame, area, limits)) return false;
+      if (!viewing() && !canPan(drawn!.place, dx, dy, frame, area, limits)) return false;
       begin();
       const to = hand ? near(hand.look, hand.about) : panLook(look, dx, dy, frame, area, limits);
       if (to.x !== look.x || to.y !== look.y) {

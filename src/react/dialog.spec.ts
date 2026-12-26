@@ -135,7 +135,7 @@ type DialogWays = {
     { state: 'rest', shows: 'Open: the scrim, the surface with its head, body and foot.' },
     { state: 'focus', shows: 'The focused control’s ring; the surface itself shows none when it has focus on opening.' },
     { state: 'pressed', shows: 'The completing button pressed (Button’s look).' },
-    { state: 'loading', shows: 'A Confirm with `busy`: the verb’s button keeps its width with a spinner inside, and Cancel is off with its reason (“It has begun: wait for it to end”).' },
+    { state: 'loading', shows: 'A Confirm with `loading`: the verb’s button keeps its width with a spinner inside, and Cancel is off with its reason (“It has begun: wait for it to end”).' },
     { state: 'error', shows: '`error` given: it stands in the danger colour over the buttons, which stay where they are, and is read out as it comes (role alert).' },
   ],
   keys: [

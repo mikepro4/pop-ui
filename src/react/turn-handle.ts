@@ -97,7 +97,7 @@ function createTurn(kit: CanvasKit, now: () => Now, parts: Parts) {
   const loupe = createLoupe(() => parts.root.current, () => now().loupe);
   const gripOf = (spot: Spot): Grip | null => {
     const at = surface.drawn();
-    return at && gripAt(spot.px, boxToPixels(boxNow(), at.look), { sizes, handles: [], turns: density === 'touch' ? 'knob' : 'zones', finger: spot.touch });
+    return at && gripAt(spot.px, boxToPixels(boxNow(), at.place), { sizes, handles: [], turns: density === 'touch' ? 'knob' : 'zones', finger: spot.touch });
   };
   const key = (event: KeyboardEvent): void => {
     const target = event.target as Element;

@@ -31,7 +31,7 @@ export default function OwnPicture() {
       <CanvasRulers
         {...knobs}
         frame={frame}
-        look={look}
+        place={look}
         selection={{ x: 480, y: 270, w: 640, h: 320 }}
         guides={guides}
         onGuidesInput={setGuides}
