@@ -164,5 +164,5 @@ export type TagCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left
     { do: 'Name the handle and its value.', dont: 'Leave a handle as a dot with no name.' },
     { do: 'Keep a knob --pu-handle-knob-away past what it turns.', dont: 'Let a knob’s target touch the end it turns.' },
   ],
-  size: 30142,
+  size: 31077,
 };
