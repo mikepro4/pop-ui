@@ -16,8 +16,9 @@ const ANSWER_MS = 400;
 export type Settling = {
   /** Before anyone is told of a drop: where every row stands now. `held`: by its id, whether a row was carried. */
   drop(held: (id: string) => boolean): void;
-  /** `say`, at once; or, while rows go by under a pointer that may stand still, when all of them stand: the last such word. */
-  tell(say: () => void): void;
+  /** `say`, at once, with what a pointer is over (null: it has left); or, while rows go by under one that may stand
+   *  still, when all of them stand, with what of the list is under it then. The last word is the one said. */
+  tell(over: { target: EventTarget; clientX: number; clientY: number } | null, say: (target: Element | null) => void): void;
   /** Nothing is on its way any more. */
   stop(): void;
 };
@@ -90,13 +91,30 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string): 
   return {
     drop(held) {
       stop();
-      // (Beside its place is only what was carried.)
-      const places = new Map(all().map((row) => [keyOf(row), { top: row.offsetTop, translate: (held(row.dataset.id ?? '') && getComputedStyle(row).translate) || 'none' }]));
+      const seen = list.current && seenOf(list.current);
+      const places = new Map(
+        all().map((row) => {
+          // Beside its place is what was carried, and what makes room for it. Of what nobody sees it is not asked: in a
+          // long list that is nearly every row.
+          const box = row.getBoundingClientRect();
+          const asked = held(row.dataset.id ?? '') || (box.bottom >= seen!.top && box.top <= seen!.bottom);
+          return [keyOf(row), { top: row.offsetTop, translate: (asked && getComputedStyle(row).translate) || 'none' }];
+        }),
+      );
       stood.current = { places, held, until: performance.now() + ANSWER_MS };
     },
-    tell(say) {
-      if (going.current.length) waits.current = say;
-      else say();
+    tell(over, say) {
+      const target = (over?.target ?? null) as Element | null;
+      if (!going.current.length) {
+        say(target);
+        return;
+      }
+      const [x, y] = [over?.clientX ?? 0, over?.clientY ?? 0];
+      waits.current = () => {
+        const el = list.current;
+        const there = target && (el?.getRootNode() as Partial<Document> | undefined)?.elementFromPoint?.(x, y);
+        say(!there ? target : el!.contains(there) ? there : null);
+      };
     },
     stop,
   };

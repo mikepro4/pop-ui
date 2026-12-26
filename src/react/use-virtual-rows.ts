@@ -7,8 +7,11 @@
 //   size, so the same list is right in every density scope without a number in the script.
 // - The scroller is read on its scroll (passive, at most once a frame) and when it changes size; React hears only a
 //   change of the first or last row drawn, or of the row stuck at the top.
+// - Other rows given are read about once they are drawn, never in the middle of it: only the first reading, without
+//   which there is nothing to place the rows by, is made in the effect itself.
 // - Roles, names and counts are the component's: the hook draws nothing.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { afterDrawing } from './after-drawing.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
 export type VirtualRowsOptions = {
@@ -97,12 +100,12 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
 
   const listOf = useCallback((): HTMLElement | null => (latest.current.list ?? latest.current.scroller).current, []);
 
-  /** The window as the scroller stands now; React hears it only when it changed. */
-  const read = useCallback((): void => {
+  /** The window as the scroller stands now: what is to be set, when it changed. */
+  const read = useCallback((): (() => void) | undefined => {
     const sc = latest.current.scroller.current;
     const list = listOf();
     const { pitch: p, pad: top, overscan: more, count: n, virtual: on } = now.current;
-    if (!sc || !list || !on || p <= 0) return;
+    if (!sc || !list || !on || p <= 0) return undefined;
     const y = sc.scrollTop - geometry(sc, list).offset;
     const [seenFirst, seenLast] = seenRows(y, sc.clientHeight, n, p, top);
     // One of several lists in a scroller may be out of sight, its margin too: it has the one row that is measured.
@@ -111,9 +114,9 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     const last = Math.min(n - 1, seenLast + either);
     const sticky = latest.current.stickyFor?.(seenFirst) ?? null;
     const was = spanNow.current;
-    if (was.first === first && was.last === last && was.sticky === sticky) return;
+    if (was.first === first && was.last === last && was.sticky === sticky) return undefined;
     spanNow.current = { first, last, sticky };
-    setSpan(spanNow.current);
+    return () => setSpan(spanNow.current);
   }, [listOf]);
 
   // The row that is measured: the first one drawn. Watched for a change of its size (a density scope set later).
@@ -122,14 +125,13 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
   // The height last set, so a reading that finds the same asks React for nothing (a setter given the same value may
   // still draw the component once before it gives up).
   const heightNow = useRef(0);
-  const measure = useCallback((): void => {
+  const measure = useCallback((): (() => void) | undefined => {
     const el = measuredEl.current;
-    if (!el || latest.current.rowHeight !== undefined) return;
+    if (!el || latest.current.rowHeight !== undefined) return undefined;
     const h = el.offsetHeight;
-    if (h > 0 && h !== heightNow.current) {
-      heightNow.current = h;
-      setMeasured(h);
-    }
+    if (h <= 0 || h === heightNow.current) return undefined;
+    heightNow.current = h;
+    return () => setMeasured(h);
   }, []);
   const measureRef = useCallback(
     (el: HTMLElement | null): void => {
@@ -138,7 +140,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
       measuredEl.current = el;
       if (!el) return;
       const Observer = (el.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null)?.ResizeObserver;
-      if (Observer && !watcher.current) watcher.current = new Observer(() => measure());
+      if (Observer && !watcher.current) watcher.current = new Observer(() => measure()?.());
       watcher.current?.observe(el);
     },
     [measure],
@@ -158,10 +160,15 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     if (el !== scrollEl) setScrollEl(el);
   });
   // After a commit that drew rows: the measured row's height (a read of layout, never once a frame), then the window.
+  // The first of each at once, any other when all that is being drawn stands.
   useBrowserLayoutEffect(() => {
-    measure();
+    if (heightNow.current) afterDrawing(measure, measure);
+    else measure()?.();
   });
-  useBrowserLayoutEffect(read, [read, pitch, pad, overscan, count, virtual, scrollEl, above]);
+  useBrowserLayoutEffect(() => {
+    if (spanNow.current.last >= 0) afterDrawing(read, read);
+    else read()?.();
+  }, [read, pitch, pad, overscan, count, virtual, scrollEl, above]);
 
   // The scroller's scroll, joined to a frame, and its size.
   useEffect(() => {
@@ -172,12 +179,12 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     const scrolled = (): void => {
       if (!frame) frame = view.requestAnimationFrame(() => {
         frame = 0;
-        read();
+        read()?.();
       });
     };
     sc.addEventListener('scroll', scrolled, { passive: true });
     const Observer = (view as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-    const sized = Observer ? new Observer(() => read()) : null;
+    const sized = Observer ? new Observer(() => read()?.()) : null;
     sized?.observe(sc);
     return () => {
       if (frame) view.cancelAnimationFrame(frame);

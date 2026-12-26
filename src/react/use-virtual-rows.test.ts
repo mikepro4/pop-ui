@@ -2,7 +2,7 @@
 // row's height read from a drawn row (and again when it changes); React told only when the first or last row drawn
 // changes; pinned rows kept wherever the window is; scrolling to a row; the window right at any scale.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { cleanup, mount, readings } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -122,6 +122,9 @@ const api = () => ({ current: null as VirtualRows | null, renders: 0 });
 const drawn = () => Array.from(dom.document.querySelectorAll<HTMLElement>('.vr-row')).map((el) => Number(el.dataset.index));
 const scroller = () => dom.document.querySelector<HTMLElement>('.vr-scroller')!;
 
+/** What is read once a drawing stands has been read. */
+const stood = (): Promise<void> => act(async () => undefined);
+
 async function scrollTo(px: number): Promise<void> {
   act(() => {
     scroller().scrollTop = px;
@@ -201,7 +204,7 @@ test('a scroll of less than a row draws nothing new; one that moves the first ro
   assert.equal(a.renders, before + 2, 'one render for the frame');
 });
 
-test('the pitch is measured: 28 px rows in compact and 52 px under touch give count × pitch, with no number in the script', () => {
+test('the pitch is measured: 28 px rows in compact and 52 px under touch give count × pitch, with no number in the script', async () => {
   const l = layout(28);
   const a = api();
   const m = mount(h(List, { count: 100, api: a }));
@@ -209,6 +212,7 @@ test('the pitch is measured: 28 px rows in compact and 52 px under touch give co
   // The scope changes the row's height (the touch scope set on the panel): measured again from the drawn row.
   l.setRow(52);
   m.render(h(List, { count: 100, api: a }));
+  await stood();
   assert.equal(m.find<HTMLElement>('.vr-list')!.style.height, '5200px');
   assert.equal(m.find<HTMLElement>('#r3')!.style.top, `${3 * 52}px`);
 });
@@ -331,7 +335,34 @@ test('it is read again when what stands over it is another, though nothing of it
   // The list over it has lost its rows, and this one has come up into view.
   setTop(0);
   m.render(h(List, { count: 1000, ownList: true, above: 'ten rows', api: api() }));
+  await stood();
   assert.deepEqual(drawn(), [0], 'as far as it can know, nothing has moved');
   m.render(h(List, { count: 1000, ownList: true, above: 'none', api: api() }));
+  await stood();
   assert.deepEqual(drawn(), Array.from({ length: 26 }, (_, i) => i));
+});
+
+test('other rows are drawn without a word asked of the page; what there is to read is read once they stand, before anything is painted', async (t) => {
+  const l = layout(28);
+  const a = api();
+  const m = mount(h(List, { count: 1000, api: a }));
+  await scrollTo(3000);
+  const reads = readings();
+  t.after(reads.stop);
+  m.render(h(List, { count: 60, api: a }));
+  assert.deepEqual(reads.take(), [], 'in the middle of the drawing');
+  // The browser holds the scroller to what there is now.
+  scroller().scrollTop = 60 * 28 - 540;
+  await stood();
+  assert.ok(reads.take().length > 0);
+  assert.deepEqual(drawn(), Array.from({ length: 26 }, (_, i) => 34 + i), 'and no frame has gone by');
+  // Taller rows, by the same drawing: their places are right before they are seen, too.
+  l.setRow(52);
+  m.render(h(List, { count: 60, api: a }));
+  await stood();
+  assert.equal(m.find<HTMLElement>('.vr-list')!.style.height, `${60 * 52}px`);
+  // Gone before it is read: nothing is asked of what is not there.
+  m.render(h(List, { count: 70, api: a }));
+  m.unmount();
+  await stood();
 });

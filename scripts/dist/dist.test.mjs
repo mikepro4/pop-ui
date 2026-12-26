@@ -515,7 +515,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // With several rows chosen by a finger, and the bar for them (1.0 kB): 46215.
     // With layers that tell of one that turns modal or comes to stay, and words of a find that share letters: 33600 for a row.
     // With rows that come to their place after a drop: 46897 for the tree, 35597 for the rail.
-    'draft/index.js': { LayerRow: 34000, Layers: 47400, LayersRail: 36100 },
+    // With the page read once after a drawing (after-drawing.ts), and the row under the pointer said when rows stand:
+    // 47603 for the tree, 35956 for the rail.
+    'draft/index.js': { LayerRow: 34000, Layers: 48100, LayersRail: 36400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -1335,7 +1337,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
   // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
-  const ceilings = { Markers: 80000, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // With what the markers read of the page, read once after a drawing: 80152.
+  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

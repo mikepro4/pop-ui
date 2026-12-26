@@ -24,6 +24,7 @@ import {
   type Ref,
 } from 'react';
 import type { Player } from '../time/types.ts';
+import { afterDrawing } from './after-drawing.ts';
 import { announce } from './announce.ts';
 import { sameData } from './commit-hold.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
@@ -329,58 +330,75 @@ function Owner(props: MarkersProps): JSX.Element | null {
       if (tab && (only === undefined || only === id)) placeTab(el, tab);
     }
   };
-  /** The tabs that stand clear of the playhead's flag, each with how it stood. */
-  const clear = useRef<{ el: HTMLElement; tab: Tab }[]>([]);
+  /** The tabs that stand clear of the playhead's flag, each with how it stands else, how far aside it is, and whether it
+   *  is a nub there. */
+  const clear = useRef<{ el: HTMLElement; tab: Tab; aside: string; nub: boolean }[]>([]);
   /**
    * While the playhead rests on a marker its own flag, which nothing covers, lies over the start of the name: that tab
-   * then stands beside it. It goes back against its line as the playhead leaves, or as the marker is moved.
+   * then stands beside it. It goes back against its line as the playhead leaves, or as the marker is moved. This and the
+   * two after it read, and give back what is to be written.
    */
-  const standClear = (now: number): void => {
-    for (const { el, tab } of clear.current) {
-      el.style.removeProperty('--pu-markers-aside');
-      el.toggleAttribute('data-nub', tab.nub);
-    }
-    clear.current = [];
+  const standClear = (now: number): (() => void) | undefined => {
+    const was = clear.current;
+    const next: typeof was = [];
     const flag = root()?.querySelector<HTMLElement>('.pu-timeline__flag');
-    if (now !== tl.time || !flag) return;
-    const half = flag.offsetWidth / 2;
+    const half = now === tl.time && flag ? flag.offsetWidth / 2 : 0;
     const pps = scale.current.live;
     const under = shown.filter((m) => Math.abs(now - m.t) * pps < half);
-    if (!under.length) return;
-    const tabs = tabsAt(pps);
+    const tabs = under.length ? tabsAt(pps) : null;
     const moving = pulling.current?.taken.spot.id ?? (steps.live() ? stepping.current?.spot.id : null);
     for (const m of under) {
       const el = pieceOf({ piece: 'flag', id: m.id })?.parentElement;
-      const tab = tabs.get(m.id);
+      const tab = tabs!.get(m.id);
       if (!el || !tab || m.id === moving) continue;
       const aside = half + CLEAR + (now - m.t) * pps * (tab.before ? -1 : 1);
       const stands = asideOf(tab, aside, pps);
-      if (!stands) continue;
-      el.style.setProperty('--pu-markers-aside', `${aside}px`);
-      el.toggleAttribute('data-nub', stands.nub);
-      clear.current.push({ el, tab });
+      if (stands) next.push({ el, tab, aside: `${aside}px`, nub: stands.nub });
     }
+    clear.current = next;
+    const stays = next.length === was.length && next.every(({ el, aside, nub }, i) => el === was[i]!.el && el.style.getPropertyValue('--pu-markers-aside') === aside && el.hasAttribute('data-nub') === nub);
+    if (stays) return undefined;
+    return () => {
+      for (const { el, tab } of was) {
+        el.style.removeProperty('--pu-markers-aside');
+        el.toggleAttribute('data-nub', tab.nub);
+      }
+      for (const { el, aside, nub } of next) {
+        el.style.setProperty('--pu-markers-aside', aside);
+        el.toggleAttribute('data-nub', nub);
+      }
+    };
   };
 
   /** A number of the ruler, a second's or a bar's, that a name or a grip lies over is not drawn: what showed beside them
    *  would read as another. (A text's box is a little taller than its figures, at the top and at the foot.) */
-  const veil = (clean = false): void => {
+  const veil = (): (() => void) | undefined => {
     const lane = home.current?.parentElement;
-    if (!lane) return;
-    const over = clean ? [] : [...home.current!.querySelectorAll('[data-pu-moment]:not([data-pu-moment="area"])')].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
+    if (!lane) return undefined;
+    const over = [...home.current!.querySelectorAll('[data-pu-moment]:not([data-pu-moment="area"])')].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
     const text = lane.ownerDocument.createRange();
     const numbers = [...lane.querySelectorAll('.pu-timeline__count, .pu-timeline__measure')].map((el) => {
       text.selectNodeContents(el);
       const box = text.getBoundingClientRect();
       return { el, covered: over.some((by) => by.left < box.right && by.right > box.left && by.bottom > box.top + 2.5 && by.top < box.bottom - 2.5) };
     });
-    for (const { el, covered } of numbers) el.toggleAttribute('data-covered', covered);
+    return () => {
+      for (const { el, covered } of numbers) el.toggleAttribute('data-covered', covered);
+    };
   };
 
-  const stand = (now: number): void => {
-    standClear(now);
-    veil();
+  const stand = (now: number): (() => void) | undefined => {
+    const aside = standClear(now);
+    // What the names cover is read of the tabs as they stand then.
+    return aside
+      ? () => {
+          aside();
+          veil()?.();
+        }
+      : veil();
   };
+  /** When all that is being drawn stands: every tab and number as they are to be then, in one reading. */
+  const standThen = (): void => afterDrawing(home, () => latest.current.stand(bus.now()));
 
   // -------------------------------------------------------------------------------------- a piece taken in hand
   const take = ({ piece, id }: Spot): Taken | null => {
@@ -563,7 +581,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       pull.show(now.from, holds ? landing : { ...landing, guide: null }, at);
       root()?.setAttribute('data-dragging', DRAGGED[spot.piece]);
       if (spot.id !== null) lay(scale.current.live, spot.id);
-      veil();
+      veil()?.();
     },
     onEnd(_at, moved) {
       const press = pressed.current;
@@ -776,6 +794,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     drawHand,
     inPlace,
     regain,
+    stand,
     targets: () => (props.snap === false ? [] : holds),
     says(t: number): string | null {
       const near = (other: number): boolean => Math.abs(other - t) * fps < 0.5;
@@ -800,7 +819,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     step(t: number, gesture: string): void {
       if (!stepping.current?.put(t, gesture)) return;
       drawHand();
-      stand(bus.now());
+      stand(bus.now())?.();
     },
     stepped(): void {
       const taken = stepping.current;
@@ -814,10 +833,10 @@ function Owner(props: MarkersProps): JSX.Element | null {
     pinched(pps: number): void {
       scale.current.live = pps;
       lay(pps);
-      stand(bus.now());
+      standThen();
     },
     moment(t: number): void {
-      if (t === tl.time || clear.current.length) stand(t);
+      if (t === tl.time || clear.current.length) standThen();
     },
     /** Whether a finger's move is a drag's, not the browser's scroll: once it has taken something, and before that while
      *  it goes along. (Some browsers settle whose a finger is by its first move, short of a drag's slop.) */
@@ -878,7 +897,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     if (scale.current.react !== tl.pps) scale.current = { react: tl.pps, live: tl.pps };
     if (strayed.current) lay(scale.current.live);
     strayed.current = Boolean(list.hand());
-    stand(bus.now());
+    standThen();
     regain();
     tl.resaid();
   });
@@ -901,7 +920,8 @@ function Owner(props: MarkersProps): JSX.Element | null {
       pulling.current?.pull.end();
       if (pulling.current) tl.root()?.removeAttribute('data-dragging');
       pulling.current = null;
-      veil(true);
+      // (Nothing is read here: React is in the middle of taking the page's elements away.)
+      for (const el of home.current?.parentElement?.querySelectorAll('[data-covered]') ?? []) el.removeAttribute('data-covered');
       drag.dispose();
       lift.current?.off();
     },

@@ -13,7 +13,7 @@
 // The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
@@ -166,6 +166,52 @@ function scrollingBox(own: HTMLElement | null): HTMLElement | null {
   return own;
 }
 
+/** That box, found once and kept: which it is can only change with a size, `own`'s or its rows', and a change of those is
+ *  told after the layout. To look for it as the rows are drawn would lay the page out in the middle of every change. */
+function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTMLElement | null>): RefObject<HTMLElement | null> {
+  const found = useRef<{ own: HTMLElement | null; box: HTMLElement | null } | null>(null);
+  const [, drawFor] = useState<HTMLElement | null>(null);
+  const box = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        if (!found.current || found.current.own !== own.current) found.current = { own: own.current, box: scrollingBox(own.current) };
+        return found.current.box;
+      },
+    }),
+    [],
+  );
+  const watch = useRef<{ observer: ResizeObserver; of: (HTMLElement | null)[] } | null>(null);
+  useBrowserLayoutEffect(() => {
+    const of = [own.current, rows.current];
+    const Observer = (of[0]?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined)?.ResizeObserver;
+    if (!Observer) {
+      // Nothing tells of a size here: it is looked for after every drawing.
+      found.current = null;
+      return;
+    }
+    const had = watch.current;
+    if (had?.of[0] === of[0] && had?.of[1] === of[1]) return;
+    const observer =
+      had?.observer ??
+      new Observer(() => {
+        const was = found.current?.box;
+        found.current = null;
+        if (box.current !== was) drawFor(box.current);
+      });
+    for (const el of had?.of ?? []) if (el) observer.unobserve(el);
+    for (const el of of) if (el) observer.observe(el);
+    watch.current = { observer, of };
+  });
+  useEffect(
+    () => () => {
+      watch.current?.observer.disconnect();
+      watch.current = null;
+    },
+    [],
+  );
+  return box;
+}
+
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
 
@@ -246,8 +292,8 @@ export function Layers(props: LayersProps): JSX.Element {
   const ownScroller = useRef<HTMLDivElement | null>(null);
   // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
   // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
-  const scroller = useMemo(() => ({ get current(): HTMLElement | null { return scrollingBox(ownScroller.current); } }), []);
   const tree = useRef<HTMLDivElement | null>(null);
+  const scroller = useScrollingBox(ownScroller, tree);
   const line = useRef<HTMLElement | null>(null);
   const findField = useRef<HTMLInputElement | null>(null);
 
@@ -1051,8 +1097,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
               onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
-              onPointerOver: ({ target }: ReactPointerEvent) => settling.tell(() => hover(rowOf(target))),
-              onPointerLeave: () => settling.tell(() => hover(null)),
+              onPointerOver: (event: ReactPointerEvent) => settling.tell(event, (target) => hover(rowOf(target))),
+              onPointerLeave: () => settling.tell(null, () => hover(null)),
             },
             vr.indices.map(draw),
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),

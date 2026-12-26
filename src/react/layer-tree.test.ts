@@ -4,11 +4,12 @@
 // opens a folded group after a rest, scrolls near the ends and is one commit (Esc: none); ⌥ ↑ ↓; find; a long list
 // drawn in part; the menu by a right click (the row chosen first), by ⇧ F10, and inside a registry's provider.
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
+import { cleanup, fire, mount, readings, rightClick, wait as waitReal } from './render.test-helper.ts';
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
+import { fakeResize } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { watchSettling } from './settling.test-helper.ts';
+import { underPointer, watchSettling } from './settling.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState } from 'react';
@@ -1257,31 +1258,41 @@ test('let go, a row is seen on its way and those between close up, a group with 
   }
 });
 
-test('rows that go by under the pointer after a drop are not told as hovered: what it is over is told once all of them stand', async () => {
+test('rows that go by under the pointer after a drop are not told as hovered: what it is over then is told once all of them stand', async (t) => {
   layout();
-  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  const rows = '.pu-layerrow[role="treeitem"]';
+  const settled = watchSettling(rows);
+  t.after(settled.stop);
+  t.after(underPointer(rows));
   const hovered: (string | null)[] = [];
   function Kept() {
     const [nodes, setNodes] = useState(TREE);
-    return h(Host, { got: heard(), nodes, more: { onHover: (id) => void hovered.push(id), onMove: () => setNodes(moveLayers(TREE, ['a'], { target: 'b', where: 'after' })!) } });
+    return h(Host, { got: heard(), nodes, more: { onHover: (id) => void hovered.push(id), onMove: (c) => setNodes(moveLayers(TREE, [c.value[0]!.id], { target: 'f', where: 'before' })!) } });
   }
-  const over = (id: string): void => act(() => void rowEl(id)!.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
-  try {
-    mount(h(Kept));
-    over('a');
-    assert.deepEqual(hovered, ['a']);
-    await drag('a', [20, 1 * 28 + 20]);
-    assert.ok(Object.keys(settled.going()).length > 0);
-    over('b');
-    over('G');
-    assert.deepEqual(hovered, ['a']);
-    settled.finish();
-    assert.deepEqual(hovered, ['a', 'G']);
-    over('c');
-    assert.deepEqual(hovered, ['a', 'G', 'c']);
-  } finally {
-    settled.stop();
-  }
+  /** The pointer is over a row, at `y` in the window: that row's own place, or where another goes by under it. */
+  const over = (id: string, y: number, on: Element = rowEl(id)!): void => act(() => void on.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', clientX: 20, clientY: y })));
+  mount(h(Kept));
+  over('a', 14);
+  assert.deepEqual(hovered, ['a']);
+  // From the first place to that of f, 7 rows down: b G c d H e a f. The pointer rests over e's foot, now a's head.
+  const y = 6 * 28 + 6;
+  await drag('a', [20, y + 28 - 2, y]);
+  assert.equal(ids().join(''), 'bGcdHeaf');
+  over('e', y);
+  over('f', y);
+  assert.deepEqual(hovered, ['a']);
+  over('e', y - 28);
+  assert.deepEqual(hovered, ['a'], 'nothing while they are on their way');
+  settled.finish();
+  assert.deepEqual(hovered, ['a', 'e'], 'the row that stands there, whichever went by last');
+  over('c', 2 * 28 + 6);
+  assert.deepEqual(hovered, ['a', 'e', 'c'], 'and at once from then on');
+  // Gone from the list before they stand: nothing is under it.
+  await drag('b', [6, 14 + 28 * 2]);
+  over('G', 14 + 28 * 2);
+  act(() => void dom.document.querySelector('.pu-layers__tree')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: dom.document.body })));
+  settled.finish();
+  assert.equal(hovered.at(-1), null);
 });
 
 test('a drag that lands where the row already stands commits nothing', async () => {
@@ -1608,6 +1619,39 @@ test('find asked from outside where the box round the tree scrolls it (a sheet):
   }
   same(dom.document.activeElement, m.find('.pu-layers__input'));
   assert.equal(top, 0);
+});
+
+test('other rows are drawn without a word asked of the page, however many; what scrolls them is looked for when a size has changed, not at every drawing', async (t) => {
+  const sizes = fakeResize();
+  t.after(sizes.undo);
+  layout();
+  const rows = (from: number, count: number): LayerNode[] => Array.from({ length: count }, (_, i) => leaf(`r${from + i}`, `Row ${from + i}`));
+  const got = heard();
+  const page = (nodes: LayerNode[]) => h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Host, { nodes, got }));
+  const m = mount(page(rows(0, 4)));
+  const own = m.find('.pu-layers__scroller')!;
+  assert.ok(!own.hasAttribute('data-scrolls'), 'as tall as its rows: the box round it scrolls them');
+  const reads = readings();
+  t.after(reads.stop);
+  m.render(page(rows(0, 300)));
+  await act(async () => undefined);
+  reads.take();
+  for (const next of [rows(100, 300), rows(500, 60), rows(0, 300)]) {
+    m.render(page(next));
+    assert.deepEqual(reads.take(), [], `${next.length} rows`);
+    // Once they stand: a row's height, and the window over them.
+    await act(async () => undefined);
+    const after = reads.take();
+    assert.ok(after.includes('offsetHeight of pu-layerrow') && !after.some((line) => line.startsWith('scrollHeight')), after.join(', '));
+  }
+  // They have long grown past the height their own box is held to, which a browser says once they are laid out.
+  assert.ok(!own.hasAttribute('data-scrolls'));
+  sizes.fire(m.find('.pu-layers__tree')!);
+  assert.ok(own.hasAttribute('data-scrolls'));
+  m.render(page(rows(0, 4)));
+  assert.ok(own.hasAttribute('data-scrolls'));
+  sizes.fire(own);
+  assert.ok(!own.hasAttribute('data-scrolls'), 'and the box round it again');
 });
 
 test('a docked rail’s Find opens the panel with its find: the field has the keyboard, not the panel’s fold button', () => {
