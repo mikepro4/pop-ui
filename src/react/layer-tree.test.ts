@@ -12,7 +12,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { underPointer, watchSettling } from './settling.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState } from 'react';
+import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
 import { LayersRail } from './layers-rail.ts';
@@ -1710,6 +1710,84 @@ test('past 40 rows: drawn in part, its groups folded but the way to the selectio
   assert.ok(ids().length <= 33, String(ids().length));
   same(m.find('.pu-layers__path'), m.find('.pu-layers__foot nav'), 'the path in the foot');
   assert.deepEqual(m.all('.pu-layers__crumb').map((b) => b.textContent), ['Group 61', 'Layer 606']);
+});
+
+/** The rows a list draws once they stand. */
+const stand = (): Promise<void> => act(async () => undefined);
+/** A list in a box that would scroll it while its rows fit their own (a panel's body, a sheet's). */
+const boxed = (part: ReactNode): ReactNode => h('div', { id: 'box', style: { overflowY: 'auto' } }, part);
+const plain = (count: number): LayerNode[] => Array.from({ length: count }, (_, i) => leaf(`r${i}`, `Row ${i}`));
+
+test('rows that have just outgrown their own box are brought into view by it, before the browser tells its size, and never by the box round it', async (t) => {
+  const sizes = fakeResize();
+  t.after(sizes.undo);
+  layout(28, 540);
+  const own = (): HTMLElement => dom.document.querySelector<HTMLElement>('.pu-layers__scroller')!;
+  const third = 300 * 28 - 540 / 3;
+  // It opens at its chosen row; the first rows it draws, by which the others are placed, fit their box.
+  const m = mount(boxed(h(Host, { nodes: plain(500), got: heard(), selected: ['r300'] })));
+  assert.equal(own().scrollTop, third);
+  await stand();
+  assert.ok(ids().includes('r300') && ids().length < 40, ids().join(' '));
+  m.unmount();
+  // Ten rows, or none, and then five hundred: opened to the selection there and then.
+  for (const few of [10, 0]) {
+    const n = mount(boxed(h(Host, { nodes: plain(few), got: heard(), selected: ['r300'], more: { path: true } })));
+    await stand();
+    n.render(boxed(h(Host, { nodes: plain(500), got: heard(), selected: ['r300'], more: { path: true } })));
+    click(n.find('[aria-label="Open to the selection"]')!);
+    await frame();
+    assert.equal(own().scrollTop, third, `${few} rows before`);
+    await frame();
+    assert.ok(ids().includes('r300'), `${few} rows before`);
+    n.unmount();
+  }
+  // A row more than fits, and its name asked for in the same act.
+  const told: (string | null)[] = [];
+  const n = mount(boxed(h(Renames, { nodes: plain(19), got: heard(), told })));
+  await stand();
+  await act(async () => {
+    n.render(boxed(h(Renames, { nodes: plain(20), got: heard(), told })));
+    ask('r19');
+  });
+  assert.equal(renamedRow(), 'r19');
+  assert.equal(own().scrollTop, 20 * 28 - 540);
+  assert.equal(byId('box').scrollTop, 0);
+});
+
+test('a list that is shown again is drawn where it was scrolled to by the time its size has been told', async (t) => {
+  const sizes = fakeResize();
+  t.after(sizes.undo);
+  layout(28, 540);
+  const m = mount(boxed(h(Host, { nodes: plain(500), got: heard() })));
+  await stand();
+  const own = m.find('.pu-layers__scroller')!;
+  // Its first size, which a browser tells of whatever is watched.
+  sizes.fire(own);
+  act(() => {
+    own.scrollTop = 6000;
+    own.dispatchEvent(new dom.Event('scroll'));
+  });
+  await frame();
+  assert.ok(ids().includes('r220'));
+  // Something round it is not drawn: it has no size and no scroll until it is again.
+  let hidden = true;
+  for (const name of ['clientHeight', 'scrollHeight', 'offsetHeight', 'scrollTop'] as const) {
+    const laid = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name)!;
+    Object.defineProperty(own, name, { configurable: true, get: () => (hidden ? 0 : laid.get!.call(own)), set: (v: number) => void laid.set?.call(own, v) });
+  }
+  sizes.fire(own);
+  await stand();
+  assert.ok(!own.hasAttribute('data-scrolls'));
+  hidden = false;
+  // What is drawn as the tellers of sizes have been heard is what the browser paints.
+  const painted: boolean[] = [];
+  const Observer = (dom as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
+  new Observer(() => painted.push(own.hasAttribute('data-scrolls'))).observe(own);
+  sizes.fire(own);
+  assert.deepEqual(painted, [true]);
+  await stand();
+  assert.ok(ids().includes('r220') && !ids().includes('r5'), ids().join(' '));
 });
 
 test('the 133 layers of a scene: about 27 rows in the page, each counting the whole group (aria-setsize 133)', () => {

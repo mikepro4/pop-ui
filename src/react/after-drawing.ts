@@ -9,15 +9,31 @@ import { flushSync } from 'react-dom';
 export type Reading = () => (() => void) | undefined;
 
 const due = new Map<object, Reading>();
+/** Rounds one straight after another, each asked for by what the last one wrote. A drawing comes to rest in three or four. */
+const MOST = 20;
+let rounds = 0;
+let writing = false;
+
+function round(): void {
+  const all = [...due.values()];
+  due.clear();
+  const say = all.flatMap((one) => one() ?? []);
+  if (!say.length) return;
+  writing = true;
+  try {
+    flushSync(() => say.forEach((one) => one()));
+  } finally {
+    writing = false;
+  }
+}
 
 /** Reads as soon as all that is being drawn stands, before it is painted: the last asked for by the same `who`. */
 export function afterDrawing(who: object, read: Reading): void {
-  if (!due.size)
-    queueMicrotask(() => {
-      const all = [...due.values()];
-      due.clear();
-      const say = all.flatMap((one) => one() ?? []);
-      if (say.length) flushSync(() => say.forEach((one) => one()));
-    });
+  if (!due.size) {
+    rounds = writing ? rounds + 1 : 0;
+    // What is written changes what is read, for ever (rows of two heights): the last word stands, and the page goes on.
+    if (rounds > MOST) return;
+    queueMicrotask(round);
+  }
   due.set(who, read);
 }

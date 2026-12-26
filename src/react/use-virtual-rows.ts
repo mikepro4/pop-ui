@@ -11,6 +11,7 @@
 //   which there is nothing to place the rows by, is made in the effect itself.
 // - Roles, names and counts are the component's: the hook draws nothing.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { afterDrawing } from './after-drawing.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
@@ -184,9 +185,18 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     };
     sc.addEventListener('scroll', scrolled, { passive: true });
     const Observer = (view as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-    const sized = Observer ? new Observer(() => read()?.()) : null;
-    sized?.observe(sc);
+    // Drawn in the frame whose size it is, so that a list shown again is not painted without its rows first.
+    const sized = Observer
+      ? new Observer(() => {
+          const set = read();
+          if (set) flushSync(set);
+        })
+      : null;
+    // From the next frame on: a component may find its scroller as a size is told, and one that is first watched then
+    // comes too late for that frame, which a browser tells the window as an error.
+    const soon = view.requestAnimationFrame(() => sized?.observe(sc));
     return () => {
+      view.cancelAnimationFrame(soon);
       if (frame) view.cancelAnimationFrame(frame);
       sc.removeEventListener('scroll', scrolled);
       sized?.disconnect();

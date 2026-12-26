@@ -494,8 +494,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // The window of a long list: 1705 measured.
-    'react/index.js': { useVirtualRows: 1900 },
+    // The window of a long list: 1705 measured. With one reading after a drawing, which goes no further than twenty of them,
+    // and a size that is drawn in its own frame: 1968.
+    'react/index.js': { useVirtualRows: 2150 },
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
     // it; with a sheet fitted to its lines, and layers that tell the toasts of themselves: 38885, 38584 before, and a row
@@ -1302,7 +1303,8 @@ test('a chat’s window, from dist: it, its round button and the list of chats r
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 47411, 9153 and 38066, the menu
   // with its sheet, the popover and the tooltip in the first and the last; each ceiling about a twentieth over
-  const ceilings = { Chat: 49800, ChatButton: 9600, ChatList: 40450 };
+  // With one reading after a drawing, and a size that is drawn in its own frame: 40458 for the list.
+  const ceilings = { Chat: 49800, ChatButton: 9600, ChatList: 40900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

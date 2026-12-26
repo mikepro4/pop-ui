@@ -24,7 +24,7 @@ let undoLayout: (() => void) | null = null;
  * size, and the list `listTop` px below the scroller's top (in the scroller's own pixels). The scroller keeps its
  * scrollTop as a browser does.
  */
-function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number): void; setTop(px: number): void } {
+function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number | ((index: number) => number)): void; setTop(px: number): void } {
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const kept = new Map<string, PropertyDescriptor | undefined>();
   const find = (name: string): PropertyDescriptor | undefined => {
@@ -33,7 +33,7 @@ function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: n
     return owner ? Object.getOwnPropertyDescriptor(owner, name) : undefined;
   };
   const tops = new WeakMap<HTMLElement, number>();
-  let rowPx = row;
+  let rowPx: number | ((index: number) => number) = row;
   const own = (name: string, get: (el: HTMLElement) => number | undefined, set?: (el: HTMLElement, v: number) => boolean) => {
     const had = find(name);
     kept.set(name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name));
@@ -50,7 +50,7 @@ function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: n
     });
   };
   const is = (el: HTMLElement, name: string) => el.classList?.contains(name);
-  own('offsetHeight', (el) => (is(el, 'vr-row') ? rowPx : is(el, 'vr-scroller') ? view : undefined));
+  own('offsetHeight', (el) => (is(el, 'vr-row') ? (typeof rowPx === 'number' ? rowPx : rowPx(Number(el.dataset.index))) : is(el, 'vr-scroller') ? view : undefined));
   own('clientHeight', (el) => (is(el, 'vr-scroller') ? view : undefined));
   own('clientTop', (el) => (is(el, 'vr-scroller') ? 0 : undefined));
   own('scrollTop', (el) => (is(el, 'vr-scroller') ? (tops.get(el) ?? 0) : undefined), (el, v) => {
@@ -365,4 +365,20 @@ test('other rows are drawn without a word asked of the page; what there is to re
   m.render(h(List, { count: 70, api: a }));
   m.unmount();
   await stood();
+});
+
+test('rows of two heights, which no one height can place, cost a few drawings and never hold the page', async () => {
+  const l = layout(28);
+  l.setRow((index) => (index % 2 ? 28 : 44));
+  const a = api();
+  mount(h(List, { count: 1000, api: a }));
+  const before = a.renders;
+  // By 44 px the first row drawn here is an odd one, by its 28 px an even one, and so on for ever.
+  await scrollTo(5000);
+  assert.ok(a.renders - before > 10 && a.renders - before < 60, `${a.renders - before} drawings`);
+  assert.ok(drawn().length > 20);
+  // What comes after it is read as ever.
+  l.setRow(28);
+  await scrollTo(2800);
+  assert.equal(drawn()[0], 94);
 });
