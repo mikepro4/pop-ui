@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { bezierOf } from '../time/ease.ts';
-import { applyMoves } from '../time/moves.ts';
+import { applyMoves, stored } from '../time/moves.ts';
 import type { Ease, KeyMove } from '../time/types.ts';
 import { CurveEditor, type CurveEditorProps, type CurveTrack } from './curve-editor.ts';
 import type { Commit } from './types.ts';
@@ -1089,6 +1089,28 @@ test('⌥ ⇧ → stretches the chosen keys a frame at a time, one commit a pres
   await act(async () => key(one.svg, 'keyup', 'ArrowRight'));
   assert.deepEqual(told(one.log.commits[0]!.value), [['c', 1.917, 40]]);
   one.unmount();
+});
+
+test('the box of keys that were committed is pulled as that of keys that never were, also after the arrows', async () => {
+  const [first] = BOXED;
+  const t = editor({ defaultSelected: ['a', 'b', 'c'], length: 6 }, true, [{ ...first!, keys: first!.keys.map((k, i) => ({ ...k, t: stored([16, 17, 40][i]! / 24) })) }]);
+  const press = async (more: { altKey?: boolean; shiftKey?: boolean }, times: number) => {
+    for (let i = 0; i < times; i++) {
+      await act(async () => key(t.svg, 'keydown', 'ArrowRight', more));
+      await act(async () => key(t.svg, 'keyup', 'ArrowRight', more));
+    }
+    return t.log.tracks()[0]!.keys.map((k) => Math.round(k.t * 24 * 100) / 100);
+  };
+  const stretch = { altKey: true, shiftKey: true };
+  assert.deepEqual(await press(stretch, 10), [16, 17, 50]);
+  // Each press is a commit, and each commit rounds the times.
+  assert.deepEqual(await press({}, 40), [56, 57, 90]);
+  assert.deepEqual(await press(stretch, 10), [56, 57, 100]);
+  const e = pullAt('e');
+  await drag(t.svg, e, [[e[0] + 8, e[1]], [e[0] + (20 * (640 - 32)) / 144, e[1]]]);
+  assert.deepEqual(t.log.tracks()[0]!.keys.map((k) => k.t), [56, 57, 120].map((f) => stored(f / 24)));
+  assert.equal(t.log.commits.length, 61);
+  t.unmount();
 });
 
 test('no React render per move while the box is pulled', async () => {

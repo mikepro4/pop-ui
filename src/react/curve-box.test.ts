@@ -4,11 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boxOf, scaleKeys, shiftKeys, type BoxRow } from './curve-box.ts';
 import type { HandleAt } from './canvas-transform.ts';
+import { stored } from '../time/moves.ts';
+import { SAME_MOMENT } from '../time/track.ts';
 import type { Key, KeyMove } from '../time/types.ts';
 
 const FPS = 24;
 const TIME = [FPS, 4] as const;
-const key = (id: string, frame: number, v: number): Key => ({ id, t: frame / FPS, v, ease: 'linear' });
+/** A key as a commit leaves it: frame 16 is stored as 0.666667 s, a third of a millionth past it. */
+const key = (id: string, frame: number, v: number): Key => ({ id, t: stored(frame / FPS), v, ease: 'linear' });
 const row = (id: string, keys: Key[], chosen: string[], more: Partial<BoxRow> = {}): BoxRow => ({
   row: id,
   keys,
@@ -20,9 +23,9 @@ const row = (id: string, keys: Key[], chosen: string[], more: Partial<BoxRow> = 
 /** Where each key is left: its frame and its value. */
 const left = (moves: readonly KeyMove[]): Record<string, [number, number]> =>
   Object.fromEntries(moves.map((m) => {
-    const frame = m.t * FPS;
-    assert.ok(Math.abs(frame - Math.round(frame)) < 1e-6, `${m.key} on a frame: ${frame}`);
-    return [m.key, [Math.round(frame), m.v!]];
+    const frame = Math.round(m.t * FPS);
+    assert.ok(Math.abs(m.t - frame / FPS) <= SAME_MOMENT, `${m.key} on a frame: ${m.t * FPS}`);
+    return [m.key, [frame, m.v!]];
   }));
 const pull = (rows: BoxRow[], at: HandleAt, frame: number, y = 0, middle = false) => left(scaleKeys(rows, at, { t: frame / FPS, y }, middle, ...TIME));
 
@@ -115,28 +118,63 @@ test('a key at a length between two frames stays there while the other side is p
   }
 });
 
-test('a key at the side across is not pushed, though it stands nearer than a frame to one that is not chosen', () => {
-  for (const [other, own] of [[0.087, 1.16], [9.5, 10], [9.5, 10.3]] as const) {
-    const rows = [row('o', [key('x', other, 0), key('a', own, 0), key('b', 24, 1)], ['a', 'b'])];
-    assert.deepEqual(scaleKeys(rows, 'e', { t: 35 / FPS, y: 0 }, false, ...TIME).map((m) => m.t), [own / FPS, 35 / FPS]);
+test('a key at the side across is not pushed, though it stands nearer than a frame to one that is not chosen, or has none on either side', () => {
+  for (const [other, own, more] of [[0.087, 1.16, [key('y', 2.014, 0)]], [9.5, 10, []], [9.5, 10.3, []]] as const) {
+    const rows = [row('o', [key('x', other, 0), key('a', own, 0), ...more, key('b', 24, 1)], ['a', 'b'])];
+    assert.deepEqual(scaleKeys(rows, 'e', { t: 35 / FPS, y: 0 }, false, ...TIME).map((m) => m.t), [stored(own / FPS), 35 / FPS]);
   }
 });
 
-test('any pull, at 24, 25, 30 and 60 frames a second, with lengths and keys on frames and between them', () => {
+test('a key is on its frame as it is stored, a part of a millionth of a second beside it, and as the arrows leave it, some millionths', () => {
+  const rows = (b: number, by: readonly number[] = [0, 0, 0]) => [row('o', [key('a', 16, 0), key('b', b, 1), key('c', 40, 0)].map((k, i) => ({ ...k, t: k.t + by[i]! / 1e6 })), ['a', 'b', 'c'])];
+  for (const by of [[0, 0, 0], [1, 1, 1], [4, -4, 4], [-4, 4, -4], [9, 9, 9]]) {
+    assert.deepEqual(pull(rows(17, by), 'e', 44), { a: [16, 0], b: [17, 1], c: [44, 0] }, `17 is free, a frame after 16: ${by}`);
+    assert.deepEqual(pull(rows(20, by), 'e', 0), { a: [16, 0], b: [17, 1], c: [22, 0] }, `a frame between the nearest two: ${by}`);
+    assert.deepEqual(pull(rows(39, by), 'w', 12), { a: [12, 0], b: [39, 1], c: [40, 0] }, `39 is free, a frame before 40: ${by}`);
+  }
+});
+
+test('nothing moves until the side comes to another frame, a key between two frames inside the box neither', () => {
+  const stay = (rows: BoxRow[], to: number) => assert.deepEqual(scaleKeys(rows, 'e', { t: to / FPS, y: 0 }, false, ...TIME).map((m) => m.t), rows[0]!.keys.filter((k) => rows[0]!.chosen.has(k.id)).map((k) => k.t));
+  const loose = [row('o', [key('a', 16, 0), key('b', 17.3, 1), key('c', 40, 0)], ['a', 'b', 'c'])];
+  stay(loose, 40);
+  stay(loose, 40.4);
+  assert.deepEqual(pull(loose, 'e', 41), { a: [16, 0], b: [17, 1], c: [41, 0] });
+  // Stopped by b, which has a key that is not chosen a frame after it.
+  stay([row('o', [key('a', 16, 0), key('b', 17, 1), key('x', 18, 0), key('c', 30.4, 0), key('d', 90, 1)], ['a', 'b', 'c', 'd'])], 95);
+});
+
+test('the side comes to the last frame of a length as it is stored; none goes past the length or before 0, though another key stands there', () => {
+  // 65 frames are 2.708333 s, a third of a millionth short of the frame; 64 are as much past theirs, 66 are on it.
+  for (const frames of [64, 65, 66]) {
+    const length = stored(frames / FPS);
+    const to = scaleKeys([row('o', [key('a', 16, 0), key('b', 40, 1)], ['a', 'b'])], 'e', { t: 9, y: 0 }, false, FPS, length)[1]!.t;
+    assert.ok(to <= length && length - to < 1e-6, `${to} of ${length}`);
+  }
+  // A film of 60 frames that was longer.
+  const pulled = (frames: number[], chosen: string[], at: HandleAt, to: number) => Object.values(left(scaleKeys([row('o', frames.map((f, i) => key('abcd'[i]!, f, i)), chosen)], at, { t: to / FPS, y: 0 }, false, FPS, 60 / FPS))).map(([frame]) => frame);
+  assert.deepEqual(pulled([-5, 3, 50, 70], ['b', 'c'], 'e', 66), [3, 60]);
+  assert.deepEqual(pulled([-5, 3, 50, 70], ['b', 'c'], 'w', -3), [0, 50]);
+  assert.deepEqual(pulled([50, 52, 70], ['a', 'b', 'c'], 'w', 64), [59, 60, 70]);
+});
+
+test('any pull, at 24, 25, 30 and 60 frames a second, with lengths and keys on frames and between them, as given, as stored and some millionths of a second beside', () => {
   let seed = 11;
   const next = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
   let [moved, held] = [0, 0];
   for (let run = 0; run < 8000; run++) {
     const fps = [24, 25, 30, 60][run % 4]!;
-    const length = next(2) ? (30 + next(200)) / fps : (12 + next(90)) / 10;
-    const end = Math.floor(length * fps + 1e-6);
+    const [asStored, beside] = [next(3) > 0, next(2) === 0];
+    const kept = (t: number): number => (asStored ? stored(t) : t);
+    const length = kept(next(2) ? (30 + next(200)) / fps : (12 + next(90)) / 10);
+    const end = Math.floor((length + SAME_MOMENT) * fps);
     const loose = next(4) === 0;
     const crowded = next(4) === 0;
     const rows = ['o', 's'].map((id) => {
       let at = next(6);
       const times: number[] = [];
       while (times.length < 5 && at <= end - 2) {
-        times.push((at + (loose ? next(100) / 100 : 0)) / fps);
+        times.push(Math.max(0, kept((at + (loose ? next(100) / 100 : 0)) / fps) + (asStored && beside ? (next(9) - 4) / 1e6 : 0)));
         at += (crowded ? 1 : 2) + next(12);
       }
       if (next(2)) times.push(length);
@@ -152,33 +190,35 @@ test('any pull, at 24, 25, 30 and 60 frames a second, with lengths and keys on f
     const to = Math.round(near * fps + by) / fps + (next(8) ? 0 : 0.003);
     const moves = scaleKeys(rows, at, { t: to, y: 0 }, middle, fps, length);
     const said = (): string => `run ${run}: ${fps} fps, ${length} s, ${at} to ${to}${middle ? ' about the middle' : ''}: ${JSON.stringify(rows.map((r) => r.keys.map((k) => [k.t * fps, r.chosen.has(k.id), moves.find((m) => m.key === k.id)?.t! * fps])))}`;
-    const changed = moves.some((m) => Math.abs(m.t - rows.flatMap((r) => r.keys).find((k) => k.id === m.key)!.t) > 1e-9);
+    const changed = moves.some((m) => Math.abs(m.t - rows.flatMap((r) => r.keys).find((k) => k.id === m.key)!.t) > SAME_MOMENT);
     for (const { keys, chosen } of rows) {
       const times = keys.map((k) => moves.find((m) => m.key === k.id)?.t ?? k.t);
       times.forEach((t, i) => {
         const was = keys[i]!.t;
         assert.ok(t >= 0 && t <= length, said());
-        assert.ok(t === was || Math.abs(t * fps - Math.round(t * fps)) < 1e-6, said());
+        assert.ok(t === was || Math.abs(t - Math.round(t * fps) / fps) < 1e-6, said());
         // Nearer than a frame only where they stood so.
-        if (i) assert.ok(t - times[i - 1]! >= Math.min(1 / fps, was - keys[i - 1]!.t) - 1e-9, said());
+        if (i) assert.ok(t - times[i - 1]! >= Math.min(1 / fps, was - keys[i - 1]!.t) - SAME_MOMENT, said());
         if (!chosen.has(keys[i]!.id)) assert.equal(t, was);
-        else if (!middle && Math.abs(was - far) < 1e-6) assert.equal(t, was, `the side across stays. ${said()}`);
+        else if (!middle && Math.abs(was - far) <= SAME_MOMENT) assert.equal(t, was, `the side across stays. ${said()}`);
       });
     }
+    const side = boxOf(rows, moves);
+    if (Math.abs((at === 'e' ? side.to : side.from) - near) <= SAME_MOMENT) assert.ok(!changed, `the side stays, and all with it. ${said()}`);
     // Room: the side brought to some frame on its way, every key scaled with it whole frames inside what holds it.
-    if (near === far) continue;
+    if (Math.abs(near - far) <= SAME_MOMENT) continue;
     const about = middle ? (near + far) / 2 : far;
     const way = Math.sign(to - near);
-    const room = Array.from({ length: 21 }, (_, n) => (way > 0 ? Math.floor(near * fps + 1e-6) + n : Math.ceil(near * fps - 1e-6) - n) / fps).some((t) => {
+    const room = Array.from({ length: 21 }, (_, n) => (way > 0 ? Math.floor((near + SAME_MOMENT) * fps) + n : Math.ceil((near - SAME_MOMENT) * fps) - n) / fps).some((t) => {
       const sx = (t - about) / (near - about);
-      if ((t - near) * way < 1e-6 || (to - t) * way < -1e-6 || sx < 0) return false;
+      if ((t - near) * way <= SAME_MOMENT || (to - t) * way < -1e-6 || sx < 0) return false;
       return rows.every(({ keys, chosen }) => {
-        const stands = (k: Key): boolean => !chosen.has(k.id) || Math.abs(k.t - about) < 1e-6;
+        const stands = (k: Key): boolean => !chosen.has(k.id) || Math.abs(k.t - about) <= SAME_MOMENT;
         const placed = keys.map((k) => (stands(k) ? k.t : about + (k.t - about) * sx) * fps);
         return placed.every((p, i) => {
           if (stands(keys[i]!)) return true;
-          const low = i ? (stands(keys[i - 1]!) ? Math.ceil(placed[i - 1]! + 1 - 1e-6) : placed[i - 1]! + 1) : 0;
-          const high = i < keys.length - 1 ? (stands(keys[i + 1]!) ? Math.floor(placed[i + 1]! - 1 + 1e-6) : placed[i + 1]! - 1) : end;
+          const low = i ? (stands(keys[i - 1]!) ? Math.ceil(placed[i - 1]! + 1 - SAME_MOMENT * fps) : placed[i - 1]! + 1) : 0;
+          const high = i < keys.length - 1 ? (stands(keys[i + 1]!) ? Math.floor(placed[i + 1]! - 1 + SAME_MOMENT * fps) : placed[i + 1]! - 1) : end;
           return p >= low - 1e-9 && p <= high + 1e-9;
         });
       });

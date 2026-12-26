@@ -5,6 +5,7 @@
 import { pullOf, type HandleAt } from './canvas-transform.ts';
 import type { Range } from './curve-layout.ts';
 import { beside, moveKeys } from './curve-math.ts';
+import { SAME_MOMENT } from '../time/track.ts';
 import type { Key, KeyMove } from '../time/types.ts';
 
 /** A track with keys in the box: all its keys in order, which are chosen, its range as drawn and how its values are kept. */
@@ -19,8 +20,6 @@ export type BoxRow = {
 /** From the first moment to the last, and from the lowest share of the height to the highest. */
 export type KeyBox = { from: number; to: number; low: number; high: number };
 
-/** Two moments, or two shares of a height, nearer than this are one. */
-const SAME = 1e-6;
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 const shareOf = (r: Range, v: number): number => (v - r.low) / (r.high - r.low);
 
@@ -42,9 +41,14 @@ export function boxOf(rows: readonly BoxRow[], moves?: readonly KeyMove[]): KeyB
  * The keys left by a handle brought to the moment `t` and the share of the height `y` (a side minds only its own of the
  * two): times and values scaled about the side across from it, or about the middle.
  *
- * Times come on frames, but for a key at what all is scaled about, which stands. Two keys of a row are never brought nearer than a frame, none past a key that is not chosen,
- * before 0 or past the last frame inside the length: the scale stops there, for all of them, so the box keeps its shape,
- * and never turns over. What stood nearer, or outside, before is not pushed. Values are held one by one in their clip.
+ * Times come on frames, but for a key at what all is scaled about, which stands. Two keys of a row are never brought
+ * nearer than a frame, none past a key that is not chosen, before 0 or past the last frame inside the length: the scale
+ * stops there, for all of them, so the box keeps its shape, and never turns over. What stood nearer, or outside, before is
+ * not pushed. Values are held one by one in their clip.
+ *
+ * Moments are told apart by SAME_MOMENT, as everywhere. Times are stored to a millionth of a second, so a key on a frame
+ * stands a part of one beside it, and some millionths once it was moved with others or by the arrows: it is on that frame
+ * all the same.
  */
 export function scaleKeys(rows: readonly BoxRow[], at: HandleAt, to: { t: number; y: number }, middle: boolean, fps: number, length: number): KeyMove[] {
   const box = boxOf(rows);
@@ -57,11 +61,14 @@ export function scaleKeys(rows: readonly BoxRow[], at: HandleAt, to: { t: number
   const aboutY = middle ? (edge + across) / 2 : across;
   let sx = pull.x && near !== far ? (to.t - about) / (near - about) : 1;
   const sy = pull.y && edge !== across ? Math.max(0, (to.y - aboutY) / (edge - aboutY)) : 1;
-  // Counted in frames: the one nearest a time, and the first and the last a key may stand on.
-  const frameOf = (t: number): number => Math.round(t * fps + SAME);
+  const frameAt = (t: number, way: 'round' | 'ceil' | 'floor'): number => Math[way](t * fps) / fps;
+  // The first and the last moment a key may stand at.
   const spanOf = (keys: readonly Key[], moving: ReadonlySet<string>, i: number): [number, number] => {
     const [before, after] = [beside(keys, moving, i, -1), beside(keys, moving, i, 1)];
-    return [before ? Math.ceil(before.t * fps + 1 - SAME) : 0, Math.floor((after ? after.t * fps - 1 : length * fps) + SAME)];
+    return [
+      Math.max(0, frameAt((before ? before.t + 1 / fps : 0) - SAME_MOMENT, 'ceil')),
+      Math.min(length, frameAt((after ? after.t - 1 / fps : length) + SAME_MOMENT, 'floor')),
+    ];
   };
   let least = 0;
   let most = Infinity;
@@ -69,30 +76,32 @@ export function scaleKeys(rows: readonly BoxRow[], at: HandleAt, to: { t: number
   const spans = rows.map(({ keys, chosen }) => {
     // A key that all is scaled about stands exactly where it stood, between two frames too, and holds the others as a key
     // that is not chosen does.
-    const moving = new Set(keys.filter((k) => chosen.has(k.id) && Math.abs(k.t - about) >= SAME).map((k) => k.id));
+    const moving = new Set(keys.filter((k) => chosen.has(k.id) && Math.abs(k.t - about) > SAME_MOMENT).map((k) => k.id));
     return keys.map((k, i) => {
       if (!moving.has(k.id)) return undefined;
       const span = spanOf(keys, moving, i);
       const next = keys[i + 1];
       if (next && moving.has(next.id)) least = Math.max(least, 1 / fps / (next.t - k.t));
       const arm = k.t - about;
-      // The scale that brings it to its first frame, and to its last.
-      const ends = span.map((f) => (f / fps - about) / arm);
+      // The scale that brings it to the first of them, and to the last.
+      const ends = span.map((t) => (t - about) / arm);
       if (arm < 0) ends.reverse();
       least = Math.max(least, ends[0]!);
       most = Math.min(most, ends[1]!);
       return span;
     });
   });
-  // As they stood is always allowed, also where they stood nearer than a frame, or past the last.
+  const brought = (t: number): number => frameAt(about + (t - about) * sx + SAME_MOMENT, 'round');
+  // As they stood is always allowed, also where they stood nearer than a frame, or past the last; and so they stay until
+  // the side that is pulled comes to another frame.
   sx = clamp(sx, Math.min(1, least), Math.max(1, most));
-  if (sx < least - 1e-9 || sx > most + 1e-9 || Math.abs(sx - 1) < 1e-9) sx = 1;
+  if (sx < least - 1e-9 || sx > most + 1e-9 || Math.abs(brought(near) - near) <= SAME_MOMENT) sx = 1;
 
   return rows.flatMap(({ row, keys, chosen, range, clip, round }, n) =>
     keys.flatMap((k, i) => {
       if (!chosen.has(k.id)) return [];
       const span = spans[n]![i];
-      const t = sx === 1 || !span ? k.t : clamp(frameOf(about + (k.t - about) * sx), ...span) / fps;
+      const t = sx === 1 || !span ? k.t : clamp(brought(k.t), ...span);
       const y = shareOf(range, k.v);
       const scaled = aboutY + (y - aboutY) * sy;
       let v = Math.abs(scaled - y) < 1e-9 ? k.v : round(range.low + scaled * (range.high - range.low));

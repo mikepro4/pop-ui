@@ -28,6 +28,7 @@ import { bezierOf, kindOf, spell } from '../time/ease.ts';
 import { applyMoves, commitMoves } from '../time/moves.ts';
 import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
+import { SAME_MOMENT } from '../time/track.ts';
 import type { Bezier, Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
@@ -378,7 +379,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const spread = boxOf(live.current?.rows ?? rows);
   const sides = HANDLES.filter((at) => {
     const { x, y } = pullOf(at);
-    return (!x || spread.to - spread.from > 1e-6) && (!y || (mode === 'value' && spread.high - spread.low > 1e-6));
+    return (!x || spread.to - spread.from > SAME_MOMENT) && (!y || (mode === 'value' && spread.high - spread.low > 1e-6));
   });
   /** Where it is drawn: its sides stand inside the graph for a key at its very start or end too. */
   const boxAt = (of: readonly BoxRow[], f: Frame): { x: number; y: number; width: number; height: number } => {
@@ -719,10 +720,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       const landing = still ? null : pull.land(from + pull.by(at), at);
       const own = !landing || (landing.kind === 'frame' && landing.t === onFrame(from, fps));
       const t = own ? from : onFrame(landing.t, fps);
-      return { t, show: (is) => pull.show(is, !own && Math.abs(is - t) < 1e-6 ? { ...landing, t } : { t: is, kind: 'frame', guide: null }, at) };
+      return { t, show: (is) => pull.show(is, !own && Math.abs(is - t) < SAME_MOMENT ? { ...landing, t } : { t: is, kind: 'frame', guide: null }, at) };
     }
     const { t, x } = still ? { t: from, x: undefined } : snapTime(from + at.dx * secondsPerPx(f), f, at.ctrlKey, moving);
-    return { t, show: (is) => showSnap(f, x !== undefined && Math.abs(is - t) < 1e-6 ? { x } : null) };
+    return { t, show: (is) => showSnap(f, x !== undefined && Math.abs(is - t) < SAME_MOMENT ? { x } : null) };
   };
   /** The read-out beside the pointer, and over it, within what is seen of the graph; none without a word. */
   const tell = (at?: DragAt, said = ''): void => {
