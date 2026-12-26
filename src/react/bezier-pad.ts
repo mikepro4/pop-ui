@@ -15,13 +15,13 @@ import type { MenuEntry } from './menu-lines.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
-import { DialField } from './dial-field.ts';
+import { DialField, type DialFieldProps } from './dial-field.ts';
 import { writeValue } from './sums.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { keepTyped } from './typing.ts';
 import { useLatest, usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type ValueProps } from './value.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value } from './value.ts';
 import { nextGesture } from './gesture.ts';
 import { announce } from './announce.ts';
 
@@ -440,7 +440,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     return spell(next);
   };
   const value4 = (i: number, prefix: string, min: number, max: number) => {
-    const given: ValueProps = {
+    const given: DialFieldProps = {
       label: `${label} ${prefix}`,
       prefix,
       value: handles ? handles[i]! : 0,
