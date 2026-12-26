@@ -359,7 +359,9 @@
     }
 
     .wall-jobs a {
-      padding-block: 11px 12px;
+      align-content: center;
+      min-height: 44px;
+      padding-block: 0;
       font-size: 15px;
     }
 

@@ -71,6 +71,11 @@
     padding: 0 var(--doc-edge) 40px;
   }
 
+  /* A chat folded to its button lies over the corner of the window: the page ends above it. */
+  body:has(> .pu-sheet-layer .pu-chatbutton) .doc {
+    padding-bottom: 104px;
+  }
+
   /* The same bar on every page: the name, what there is, and what acts. It is as wide as the window, and what stands in it as
      the column under it. What has no room on a phone is in one list under Menu. */
   .doc-head {
@@ -835,6 +840,7 @@
   }
 
   .doc-agents .doc-copy {
+    min-height: 24px;
     color: var(--pu-ink-1);
     font-weight: 500;
     white-space: nowrap;
@@ -1083,7 +1089,9 @@
 
     .doc-links a {
       display: inline-block;
-      padding: 10px 0;
+      align-content: center;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .doc-head__in {
@@ -1145,7 +1153,9 @@
     }
 
     .doc-jump a {
-      padding: 10px 0;
+      align-content: center;
+      min-height: 44px;
+      padding: 0;
     }
 
     .doc-find {
