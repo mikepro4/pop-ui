@@ -36,6 +36,11 @@
     opacity: 0.4;
   }
 
+  /* Its numbers are off with it: dimmed once, by the pad. */
+  .pu-bezierpad[data-disabled] :is(.pu-dialfield__readout, .pu-value) {
+    opacity: 1;
+  }
+
   .pu-bezierpad__pad {
     position: relative;
     width: 100%;
@@ -166,49 +171,6 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       min-height: calc(var(--pu-value-height) * 2 + 6px);
     }
-  }
-
-  /* A number under a finger: a readout of the value's height whose tap opens the Dial; at a desk it holds a Value. */
-  .pu-dialfield {
-    display: contents;
-  }
-
-  .pu-dialfield__readout {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    height: var(--pu-value-height);
-    margin: 0;
-    padding: 0 var(--pu-value-pad);
-    border: 0;
-    border-radius: var(--pu-radius-control);
-    corner-shape: superellipse(2);
-    background: var(--pu-well);
-    color: var(--pu-ink-1);
-    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    cursor: default;
-  }
-
-  .pu-dialfield__readout[aria-expanded="true"] {
-    background: var(--pu-well-hover);
-  }
-
-  .pu-dialfield__prefix,
-  .pu-dialfield__unit {
-    color: var(--pu-ink-3);
-  }
-
-  .pu-dialfield__figure {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* The Dial a number opens: the sheet's title names it, so the Dial does not say the name again. */
-  .pu-dialfield__sheet .pu-dial__label {
-    display: none;
   }
 
   .pu-bezierpad__reason {

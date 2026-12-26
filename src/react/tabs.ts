@@ -31,6 +31,9 @@ export type Tab<T extends string = string> = {
   icon?: IconLike;
   /** A number, or one already written for its reader ("1,000"). */
   count?: number | string;
+  /** What the count is of, in words ("3 effects"): its tooltip and a screen reader say this and not the bare number. What is
+   *  drawn stays the number. */
+  countLabel?: string;
   /** Something new or keyed in this view: a dot of the accent or the key colour. */
   dot?: 'accent' | 'key';
   /** Shown in its tooltip: "⌥ 1". */
@@ -64,8 +67,11 @@ export const viewId = (base: string, id: string): string => `${base}-view-${id}`
 
 const isOff = (tab: Tab): boolean => tab.disabled !== undefined && tab.disabled !== false;
 
-/** A tab's name as a reader hears it: the word, then its count and whether it holds keys ("Effects, 1"; "Motion, keyed"). */
-export const saidTab = (tab: Tab, keyed: string): string => [tab.label, tab.count !== undefined ? String(tab.count) : '', tab.dot === 'key' ? keyed : ''].filter(Boolean).join(', ');
+/** What is said of a tab's count: its own words where it has them, else the number; nothing where it counts nothing. */
+const saidCount = (tab: Tab): string => (tab.count === undefined ? '' : tab.countLabel || String(tab.count));
+
+/** A tab's name as a reader hears it: the word, then its count and whether it holds keys ("Effects, 3 effects"; "Motion, keyed"). */
+export const saidTab = (tab: Tab, keyed: string): string => [tab.label, saidCount(tab), tab.dot === 'key' ? keyed : ''].filter(Boolean).join(', ');
 
 /** What hangs off a tab's word at its top end: its count and its dot. */
 export const tabMarks = (tab: Tab): ReactNode[] => [
@@ -208,7 +214,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
       key: tab.id,
       label: reason ?? tab.label,
       ...(tab.keys && !reason ? { keys: tab.keys } : {}),
-      ...(tab.count !== undefined && !reason ? { more: String(tab.count) } : {}),
+      ...(tab.count !== undefined && !reason ? { more: saidCount(tab) } : {}),
       side: 'bottom',
       kind: 'label',
       disabled: !tip && named !== tab.id,

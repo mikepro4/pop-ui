@@ -3,7 +3,7 @@
 import { dom } from './dom.test-helper.ts';
 import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import { Tabs, type Tab } from './tabs.ts';
@@ -278,6 +278,27 @@ test('the list that holds the long press keeps a held finger from selecting its 
   const own = root.split('\n').filter((line) => /^ {4}[a-z-]/.test(line)).join('\n');
   assert.match(own, /^ {4}user-select: none;$/m);
   assert.match(own, /^ {4}-webkit-touch-callout: none;$/m);
+});
+
+test('what a count is of is said in its own words, in the tab’s name and in its tooltip; the badge stays the number', async () => {
+  const effects = (more: Partial<Tab>): Tab => ({ id: 'effects', label: 'Effects', keys: '⌥ 3', count: 3, ...more });
+  const tip = () => [...dom.document.querySelectorAll('[role="tooltip"] .pu-tooltip__more')].map((el) => el.textContent);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  // Without words, and with empty ones, the number alone.
+  for (const [more, says] of [[{ countLabel: '3 effects' }, '3 effects'], [{}, '3'], [{ countLabel: '' }, '3'], [{ count: '1,000', countLabel: '1,000 effects' }, '1,000 effects']] as const) {
+    const m = mount(h(Tabs, { label: 'Views', tabs: [{ id: 'design', label: 'Design' }, effects(more)], defaultValue: 'design' }));
+    const tab$ = m.find('[data-tab="effects"]')!;
+    assert.equal(tab$.getAttribute('aria-label'), `Effects, ${says}`);
+    assert.equal(tab$.querySelector('.pu-tabs__count')!.textContent, String('count' in more ? more.count : 3));
+    await act(async () => void tab$.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+    await act(async () => mock.timers.tick(450));
+    assert.deepEqual(tip(), [says]);
+    m.unmount();
+  }
+  mock.timers.reset();
+  // Words for a count that is not there say nothing.
+  const none = mount(h(Tabs, { label: 'Views', tabs: [{ id: 'a', label: 'All', countLabel: '3 effects' }], defaultValue: 'a' }));
+  assert.deepEqual([none.find('[role="tab"]')!.getAttribute('aria-label'), none.find('.pu-tabs__count')], [null, null]);
 });
 
 test('a count already written for its reader is shown and said as it is', () => {

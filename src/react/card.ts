@@ -1,9 +1,9 @@
 'use client';
 // One thing as a card: its picture flat in a well of 16:10, in its own shape and as large as the well allows; the
-// name and one line of facts under it; a corner badge (a time); chosen with an even ring round the well. The whole card
-// is one target (a button laid over it, named by the name and described by the facts), and its actions are reached by
-// keys: ↵ and Space open it, F2 renames it, ⇧ F10 or the Menu key opens its menu, which joins a context-menu
-// provider's registry when there is one.
+// name and a line or two of facts under it; a corner badge (a time); a tag in a corner of the picture; chosen with an even
+// ring round the well. The whole card is one target (a button laid over it, named by the name and described by the tag and
+// the facts), and its actions are reached by keys: ↵ and Space open it, F2 renames it, ⇧ F10 or the Menu key opens its
+// menu, which joins a context-menu provider's registry when there is one.
 //
 // It draws, fetches and plays nothing itself. Its picture is the consumer's; a function picture is told whether it may
 // play (`live`, inside a LiveLimit, for the card a person is on and the most recently asked) and whether it is near the
@@ -40,11 +40,18 @@ export type CardProps = {
   name: string;
   /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". */
   facts?: string;
+  /** A second line, under that one: "Edited 2 h ago". */
+  moreFacts?: string;
   picture: PictureSlot;
   /** Width over height of the asset. Default 16 / 9. */
   ratio?: number;
   /** In the well's corner: a duration. */
   badge?: ReactNode;
+  /** A word or two in a top corner of the picture, on a ground of its own: "Draft". It stays on the picture whatever its shape,
+   *  cut where that is narrow; without a picture (loading, failed) there is none. */
+  tag?: ReactNode;
+  /** The corner its tag stands in. Default start. */
+  tagAt?: 'start' | 'end';
   selected?: boolean;
   /** A press, or ↵ (and Space: a lone card's press is a button). */
   onOpen?(): void;
@@ -68,18 +75,23 @@ export type CardProps = {
 
 /** Draws a card of one thing. */
 export function Card(props: CardProps): JSX.Element {
-  const { name, facts, picture, ratio, badge, selected = false, onOpen, onDetails, onRename, menu, actions, loading = false, failed, disabled = false, ref, render } = props;
+  const { name, facts, moreFacts, picture, ratio, badge, tag, tagAt = 'start', selected = false, onOpen, onDetails, onRename, menu, actions, loading = false, failed, disabled = false, ref, render } = props;
   const words = useLookingMessages();
   const messages = useMessages();
   const id = useId();
   const article = useRef<HTMLElement | null>(null);
   const nameEl = useRef<HTMLSpanElement | null>(null);
   const factsEl = useRef<HTMLSpanElement | null>(null);
-  /** Which of its lines had no room as the card was last come to: the tooltip says that one whole. */
-  const [cut, setCut] = useState({ name: false, facts: false });
+  const moreEl = useRef<HTMLSpanElement | null>(null);
+  const tagEl = useRef<HTMLSpanElement | null>(null);
+  /** Which of its lines had no room as the card was last come to (and the tag's words, where they had none): the tooltip says
+   *  those whole. */
+  const [cut, setCut] = useState({ name: false, facts: false, more: false, tag: '' });
   const look = (): void => {
     const short = ({ current: el }: { current: HTMLElement | null }): boolean => Boolean(el && el.scrollWidth > el.clientWidth);
-    setCut({ name: short(nameEl), facts: short(factsEl) });
+    // On a picture too small for a tag it is not drawn, and has no width at all.
+    const word = tagEl.current;
+    setCut({ name: short(nameEl), facts: short(factsEl), more: short(moreEl), tag: word && (short(tagEl) || !word.clientWidth) ? (word.textContent ?? '') : '' });
   };
   const touch = useTouchScope(() => article.current);
   const [on, setOn] = useState({ hover: false, focus: false, tapped: false });
@@ -118,6 +130,9 @@ export function Card(props: CardProps): JSX.Element {
 
   const nameId = `${id}-name`;
   const factsId = `${id}-facts`;
+  const moreId = `${id}-more`;
+  const tagId = `${id}-tag`;
+  const tagged = !loading && !failed && Boolean(tag);
   const press = renderPart(
     render,
     'button',
@@ -125,7 +140,7 @@ export function Card(props: CardProps): JSX.Element {
       className: 'pu-card__press',
       type: render ? undefined : 'button',
       'aria-labelledby': nameId,
-      'aria-describedby': [facts ? factsId : '', reason ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined,
+      'aria-describedby': [tagged ? tagId : '', facts ? factsId : '', moreFacts ? moreId : '', reason ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined,
       'aria-disabled': off || loading || undefined,
       'aria-busy': loading || undefined,
       onClick: (event: ReactMouseEvent<HTMLElement>) => {
@@ -165,6 +180,7 @@ export function Card(props: CardProps): JSX.Element {
           failed,
         )
       : null,
+    tagged ? createElement('div', { className: 'pu-card__over', 'data-at': tagAt }, createElement('span', { ref: tagEl, id: tagId, className: 'pu-card__tag' }, tag)) : null,
     badge !== undefined && badge !== null && !loading ? createElement('span', { className: 'pu-card__badge' }, badge) : null,
   );
 
@@ -185,15 +201,17 @@ export function Card(props: CardProps): JSX.Element {
       { className: 'pu-card__text' },
       loading ? createElement('span', { className: 'pu-card__line pu-skeleton', 'aria-hidden': true }) : null,
       loading ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
+      loading && moreFacts ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
       createElement('span', { ref: nameEl, id: nameId, className: 'pu-card__name', hidden: loading || undefined }, name),
       facts ? createElement('span', { ref: factsEl, id: factsId, className: 'pu-card__facts', hidden: loading || undefined }, facts) : null,
+      moreFacts ? createElement('span', { ref: moreEl, id: moreId, className: 'pu-card__facts', hidden: loading || undefined }, moreFacts) : null,
     ),
     createElement('div', { className: 'pu-card__actions' }, more),
   );
 
-  // The name, where it is cut, with the facts; the facts alone where only they are.
-  const whole = cut.name || !facts ? { label: name, ...(facts ? { more: facts } : {}) } : { label: facts };
-  const tip = off && reason ? createElement(Tooltip, { label: reason, kind: 'label', children: press }) : createElement(Tooltip, { ...whole, kind: 'label', ...(cut.name || cut.facts ? {} : { open: false }), children: press });
+  // The name, where it is cut, with the facts; where it is not, what is: a line of facts, the tag. Each on a line.
+  const [whole, ...rest] = [cut.name && name, cut.tag, (cut.name || cut.facts) && facts, (cut.name || cut.more) && moreFacts].filter((line): line is string => Boolean(line));
+  const tip = off && reason ? createElement(Tooltip, { label: reason, kind: 'label', children: press }) : createElement(Tooltip, { label: whole ?? name, more: rest, kind: 'label', ...(whole ? {} : { open: false }), children: press });
 
   return createElement(
     'article',

@@ -1,9 +1,10 @@
 // Card and its budget of live pictures: at most `most` live inside a LiveLimit (the latest asked), none outside one or
 // under reduced motion, near within 240 px; the whole card one target (a press opens, F2 renames), its menu by a right
-// click or ⇧ F10, joining a provider's registry; the states drawn; the picture flat and the name's room kept.
+// click or ⇧ F10, joining a provider's registry; its second line and its tag; the states drawn; the picture flat and the
+// name's room kept.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
@@ -205,6 +206,21 @@ test('one target: a button over the card named by the name and described by the 
   assert.equal(renamed, 1);
 });
 
+test('a second line of facts under the first, and a tag over the picture, in its corner: the button is described by all three', () => {
+  mount(h('div', null,
+    h('div', { 'data-name': 'A' }, h(Card, { name: 'A', facts: 'Film · 16:9', moreFacts: 'Edited 2 h ago', tag: 'Draft', badge: '0:12', picture: h('i') })),
+    h('div', { 'data-name': 'B' }, h(Card, { name: 'B', moreFacts: 'Edited now', tag: h('b', null, 'Shared'), tagAt: 'end', picture: h('i') })),
+    h('div', { 'data-name': 'C' }, h(Card, { name: 'C', picture: h('i'), tag: '', moreFacts: '' })),
+  ));
+  const about = (name: string) => (card(name).querySelector('.pu-card__press')!.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => dom.document.getElementById(id)?.textContent);
+  assert.deepEqual([about('A'), about('B'), about('C')], [['Draft', 'Film · 16:9', 'Edited 2 h ago'], ['Shared', 'Edited now'], []]);
+  assert.deepEqual([...card('A').querySelectorAll('.pu-card__facts')].map((el) => el.textContent), ['Film · 16:9', 'Edited 2 h ago']);
+  const over = (name: string) => card(name).querySelector('.pu-card__over');
+  assert.deepEqual([over('A')!.getAttribute('data-at'), over('B')!.getAttribute('data-at'), over('C')], ['start', 'end', null]);
+  assert.ok(over('A')!.previousElementSibling!.classList.contains('pu-card__picture'), 'straight over the picture, whose size it has');
+  assert.equal(card('C').querySelectorAll('.pu-card__facts').length, 0);
+});
+
 test('its menu by a right click and by ⇧ F10: its own lines (Open, Details, Rename), then the consumer’s', () => {
   let ran = '';
   mount(h('div', { 'data-name': 'Item 2' }, h(Card, { name: 'Item 2', picture: h('i'), onOpen() {}, onDetails() {}, onRename() {}, menu: [{ id: 'dup', label: 'Duplicate', onSelect: () => (ran = 'dup') }] })));
@@ -255,6 +271,18 @@ test('the states: loading (two skeleton lines, no press), failed (the reason in 
   press(off);
   assert.equal(opened, 0);
   assert.match(dom.document.getElementById((off.getAttribute('aria-describedby') ?? '').split(' ').pop() ?? '')?.textContent ?? '', /Locked/);
+});
+
+test('while it loads there is a still line for each line that is coming, and no tag; a picture that failed has none either', () => {
+  const more = { facts: 'Film', moreFacts: 'Edited 2 h ago', tag: 'Draft', picture: h('i') };
+  mount(h('div', null,
+    h('div', { 'data-name': 'L' }, h(Card, { name: 'L', ...more, loading: true })),
+    h('div', { 'data-name': 'F' }, h(Card, { name: 'F', ...more, failed: 'Not drawn' })),
+  ));
+  assert.equal(card('L').querySelectorAll('.pu-card__line').length, 3);
+  for (const name of ['L', 'F']) assert.equal(card(name).querySelector('.pu-card__tag'), null, name);
+  // Nothing describes it that is not there.
+  for (const name of ['L', 'F']) for (const id of card(name).querySelector('.pu-card__press')!.getAttribute('aria-describedby')!.split(' ')) assert.ok(dom.document.getElementById(id), `${name}: ${id}`);
 });
 
 test('the stylesheet: no shadow under the picture in any state; the actions keep their room hidden', () => {
@@ -327,22 +355,39 @@ test('a click on the name opens at once; a double-click there opens once and ren
   assert.deepEqual(log.at(-1), 'rename');
 });
 
-test('the tooltip shows only where a line is cut: the name with the facts, or the facts alone; by the keyboard too', async () => {
+test('the tooltip shows only where a line is cut: the name with the facts, or what is cut alone; by the keyboard too', async () => {
   let short = '';
   const sizes = ['scrollWidth', 'clientWidth'].map((name) => [name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name)] as const);
-  Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 100 });
-  Object.defineProperty(dom.HTMLElement.prototype, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return short && this.matches(short) ? 200 : 100; } });
-  const { host } = mount(h(Card, { name: 'Evening over the harbour', facts: 'Film', picture: 'a.webp' }));
-  const target = host.querySelector<HTMLElement>('.pu-card__press')!;
-  const tips = () => [...dom.document.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent);
-  const came = (type: string) => fire(target, new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
-  for (const [cut, says] of [['', []], ['.pu-card__name', ['Evening over the harbourFilm']], ['.pu-card__facts', ['Film']]] as const) {
-    short = cut;
-    came('pointerover');
-    await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
-    assert.deepEqual(tips(), says, cut);
-    came('pointerout');
-    await act(async () => void (await new Promise((done) => setTimeout(done, 300))));
+  // A tag on a picture too small for one is not drawn: it has no width at all.
+  Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return short === 'gone' && this.matches('.pu-card__tag') ? 0 : 100; } });
+  Object.defineProperty(dom.HTMLElement.prototype, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return short === 'gone' ? (this.matches('.pu-card__tag') ? 0 : 100) : short && this.matches(short) ? 200 : 100; } });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { host } = mount(h(Card, { name: 'Evening over the harbour', facts: 'Film', moreFacts: 'Edited now', tag: 'Draft', picture: 'a.webp' }));
+    const target = host.querySelector<HTMLElement>('.pu-card__press')!;
+    const tips = () => [...dom.document.querySelectorAll('[role="tooltip"]')].map((tip) => [...tip.querySelectorAll('.pu-tooltip__name, .pu-tooltip__more')].map((line) => line.textContent).join('|'));
+    const came = (type: string) => fire(target, new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
+    const lines: [string, string[]][] = [
+      ['', []],
+      ['.pu-card__name', ['Evening over the harbour|Film|Edited now']],
+      ['.pu-card__name + .pu-card__facts', ['Film']],
+      ['.pu-card__facts + .pu-card__facts', ['Edited now']],
+      ['.pu-card__facts', ['Film|Edited now']],
+      ['.pu-card__tag', ['Draft']],
+      ['gone', ['Draft']],
+      ['.pu-card__tag, .pu-card__name', ['Evening over the harbour|Draft|Film|Edited now']],
+    ];
+    for (const [cut, says] of lines) {
+      short = cut;
+      came('pointerover');
+      await act(async () => mock.timers.tick(450));
+      assert.deepEqual(tips(), says, cut);
+      came('pointerout');
+      await act(async () => mock.timers.tick(300));
+    }
+  } finally {
+    cleanup();
+    mock.timers.reset();
+    for (const [name, had] of sizes) had ? Object.defineProperty(dom.HTMLElement.prototype, name, had) : delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
   }
-  for (const [name, had] of sizes) had ? Object.defineProperty(dom.HTMLElement.prototype, name, had) : delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
 });

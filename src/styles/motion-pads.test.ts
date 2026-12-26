@@ -75,6 +75,15 @@ test('a pad that is off is dimmed whole: what it draws and what it says; its con
   assert.equal(decl('.pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__mixed, .pu-staggerpad__read)', 'opacity'), '0.4');
 });
 
+test('the numbers of a pad that is off are dimmed once: by the pad, and no more by themselves', () => {
+  const all = sheets.flatMap((s) => s.blocks);
+  const opacity = (selector: string): string | undefined => all.find((b) => selectors(b.prelude).includes(selector) && b.decls.some((d) => d.prop === 'opacity'))?.decls.find((d) => d.prop === 'opacity')?.value;
+  // Alone each dims itself.
+  assert.deepEqual([opacity('.pu-dialfield__readout[aria-disabled="true"]'), opacity('.pu-value[data-state="disabled"]')], ['0.4', '0.4']);
+  assert.equal(opacity('.pu-bezierpad[data-disabled]'), '0.4');
+  assert.equal(opacity('.pu-bezierpad[data-disabled] :is(.pu-dialfield__readout, .pu-value)'), '1');
+});
+
 test('nothing that follows the hand eases or scales', () => {
   for (const part of ['.pu-springpad__curve', '.pu-springpad__dot', '.pu-springpad__feels', '.pu-springpad__settles', '.pu-staggerpad__bar', '.pu-staggerpad__spread', '.pu-staggerpad__tag', '.pu-staggerpad__ticks']) assert.equal(decl(part, 'transition'), undefined, part);
   assert.ok(blocks.every((b) => b.decls.every((d) => d.prop !== 'scale' && d.prop !== 'transform' && d.prop !== 'animation')));

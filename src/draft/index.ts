@@ -3,6 +3,8 @@
 // react entry, unchanged in behaviour, in the release that brings what it still lacks.
 export { Value } from '../react/value.ts';
 export type { Controlled, Keyed, ValueProps, ValueState } from '../react/value.ts';
+export { DialField } from '../react/dial-field.ts';
+export type { DialFieldProps } from '../react/dial-field.ts';
 export { ValueRow } from '../react/value-row.ts';
 export type { CustomRowProps, HeldValue, RowParts, ValueRowProps } from '../react/value-row.ts';
 export { HELD_MESSAGES } from '../react/held-messages.ts';

@@ -59,7 +59,7 @@ export const TILES: Readonly<Record<string, Tile>> = {
   'colour-picker': one('Press the field for strength and light, a strip for the hue. The code is typed in the same place.', { tall: true }),
   'colour-value': one('Press the field and the picker opens beside it. The chain says it follows a named colour.'),
   palette: one('Double-click a name to change it, drag a row to move it, press a swatch for its colour.'),
-  stops: one('Press the bar for a new stop, drag one along it, pull it off to take it away.'),
+  stops: two('Press the bar for a new stop, drag one along it, pull it off to take it away.', { width: 560 }),
   swatch: one('A colour as a small shape. Rest on it for its name and code.'),
   segmented: one('Press a word, or use the arrows: one of a few, all of them in sight.'),
   select: one('Rest on a line to see it at work. Leave, and what was chosen comes back.'),
@@ -71,8 +71,9 @@ export const TILES: Readonly<Record<string, Tile>> = {
   'icon-button': one('Press it. Rest on it, and its name and its key are said.'),
   'text-field': one('Type. Enter keeps the words, Esc puts back the ones before.'),
   card: one('Press to open it. Rest on it for what else can be done.'),
-  dial: one('Pull the ruler under the line: one value at a time, for a thumb.'),
   'library-browser': one('Press for the whole library: kinds at the side, and every tile live as you rest on it.'),
+  dial: two('Pull the ruler under the line: one value at a time, for a thumb.', { width: 560 }),
+  'dial-field': one('Type in it, or scrub its letter. Under a finger, a press opens the dial.'),
   'rest-options': three('Rest on one to see it at work, leave and it is gone, press to keep it.'),
 
   // Labels

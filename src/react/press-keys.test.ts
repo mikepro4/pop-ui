@@ -145,7 +145,7 @@ const LINES: readonly Line[] = [
   { of: 'angle', at: '.pu-value-row__readout', part: inRow(h(Angle, number)), touch: true },
   { of: 'value-range', at: '.pu-value-row__readout', part: inRow(h(ValueRange, { ...number, min: 0, max: 9, defaultValue: [2, 4], resetValue: [0, 9] })), touch: true },
   { of: 'pair', at: '.pu-pair__row, .pu-pair__link', part: h(Pair, { label: 'Size', defaultValue: [1, 2], sides, linked: true, onLink: tell, onCommit: tell }), touch: true },
-  { of: 'dial-field', at: '.pu-dialfield__readout', part: h(DialField, number), touch: true },
+  { of: 'dial-field', at: '.pu-dialfield__readout', part: h(DialField, { label: 'Width', value: 4, step: 1, resetValue: 0, onCommit: tell }), touch: true },
   { of: 'dial', at: '.pu-dial__figure, .pu-dial__step, .pu-dial__reset', part: h(Dial, number) },
   { of: 'dial', at: '.pu-pad__key', part: h(Dial.Pad, { open: true, label: 'Width', value: 4, step: 1, onDone: tell, onClose: tell }) },
   { of: 'canvas-rulers', at: 'button.pu-rulers__ruler', part: h(CanvasView, { frame: { width: 1920, height: 1080 }, rulers: true, guides: [], onGuidesCommit: tell }) },

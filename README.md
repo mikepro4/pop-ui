@@ -14,7 +14,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 - **The parts** (`/react`): `Button`, `IconButton`, `Tooltip`, `Menu` and `Popover` (a sheet under a finger); `Sheet` and `SafeArea`; `Panel` and `Section`; the `Dial`; the easing parts, `EaseGlyph`, `EaseRow`, `EaseLibrary`, `BezierPad` and `CurveEditor`; the controls on the picture, `Frame`, `Handle`, `Lights` and its renderer `PlainLights`. The lights' geometry and drawing also have an entry with no React (`/lights`), for a server, a worker or Node.
 - **Drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond; the timeline (`Timeline` and its pieces, `Transport`, `KeyPopover`, `FoldStrip`); the editor's frame (`EditorShell`, `PanelGroup`, `Tabs`, `TopBar`, and `ContextMenuProvider` with its registry of menus), whose phone form draws no docked panel, only the strips you give it. And 154 icons drawn for editors, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`). They work and are tested, and may change in any release.
 
-Try it at [ui.poppp.design](https://ui.poppp.design): a small editor made of the parts, and all 126 parts on one page, 123 of them live (`/components`). To build it yourself:
+Try it at [ui.poppp.design](https://ui.poppp.design): a small editor made of the parts, and all 127 parts on one page, 124 of them live (`/components`). To build it yourself:
 
 ```sh
 npm ci

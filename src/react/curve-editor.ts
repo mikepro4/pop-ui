@@ -68,7 +68,7 @@ import { choicesOf, namedEases } from './ease-choices.ts';
 import { EaseLibrary, focusFind, type EaseChoices, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
 import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, pasteEase } from './ease-menu.ts';
 import { densityAt } from './density.ts';
-import { DialField } from './dial-field.ts';
+import { DialField, type DialFieldProps } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
@@ -89,7 +89,7 @@ import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
 import { useTrackpad } from './use-trackpad.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type MenuPlace, type ValueProps } from './value.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type MenuPlace } from './value.ts';
 
 export type CurveTrack = {
   id: string;
@@ -1366,7 +1366,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
   const numberField = (key: string, p: { label: string; prefix?: string; unit?: string; value: number; min?: number; max?: number; step: number; precision?: number; reset: number; moved: 'out' | 'in'; make: (h: Bezier, v: number, s: NonNullable<typeof seg>) => Bezier; off?: string | boolean }) => {
     const { reset, moved, make, off, ...own } = p;
-    const given: ValueProps = {
+    const given: DialFieldProps = {
       ...own,
       resetValue: reset,
       onInput: (v, gesture) => latest.current.onInput?.(movesFor(segmentFrom(gesture), (hh, s) => make(hh, v, s), moved), gesture),

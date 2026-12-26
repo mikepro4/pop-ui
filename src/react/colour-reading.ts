@@ -40,6 +40,10 @@ export function readingIn(text: string): Reading | null {
   return { hex, a: read.a, hsv: heldHsv(hex, BLACK), lch, share: shareOf(lch, 0) };
 }
 
+/** A code that was typed: a # left standing before it, of the code that was there, is not its own ("##1d2a26",
+ *  "#rgb(29 42 38)"). */
+export const readingTyped = (text: string): Reading | null => readingIn(text.replace(/^\s*#(?=[\s#]|[a-z]+\()/i, ''));
+
 /** The reading of a colour given: the one kept while it is that same colour, else a new one (black for a text that is
  *  not a colour). */
 export function readingOf(text: string, kept: Reading | null): Reading {

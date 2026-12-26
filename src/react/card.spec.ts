@@ -15,13 +15,14 @@ export const SPEC: Spec = {
     'BeforeAfter',
     'BeforeAfterProps',
   ],
-  purpose: 'An asset as a card: its picture flat in a well, in its own shape, the name and a line of facts under it, a corner badge (a time), selected with a ring all round; at most a few cards play live at once, the rest are stills.',
+  purpose: 'An asset as a card: its picture flat in a well, in its own shape, with a tag on it where there is something to say of it, the name and a line or two of facts under it, a corner badge (a time), selected with a ring all round; at most a few cards play live at once, the rest are stills.',
   anatomy: [
     { part: 'Card', measure: 'A column, 8 px between the well and the foot, 4 px of room round both; as wide as its grid cell' },
     { part: 'Well', measure: '16:10, radius 10, the ink at 3.5% (6% on hover); a container (size)', note: 'Selected: an even 2 px accent ring inside the well’s edge' },
     { part: 'Picture', measure: 'In its own ratio (`ratio`, 16:9 by default), as large as the well allows less 12 px each side, radius 4; flat: no shadow' },
+    { part: 'Tag', measure: 'In a top corner of the picture itself, start or end, 6 px in (6% of a picture narrower than 100 px, at least 2; on a low one the middle of its height): 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, white; one line, cut where the picture is narrower', note: 'None is drawn on a picture under 28 px wide or 17 px tall; the card still says it' },
     { part: 'Badge', measure: 'The bottom end corner, 8 px in: 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, tabular, white' },
-    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and the facts at 11 px in ink 3, each one line, cut; at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown' },
+    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and a line or two of facts at 11 px in ink 3, each cut; at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // MenuEntry: see Menu.
@@ -43,11 +44,18 @@ export type CardProps = {
   name: string;
   /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". */
   facts?: string;
+  /** A second line, under that one: "Edited 2 h ago". */
+  moreFacts?: string;
   picture: PictureSlot;
   /** Width over height of the asset. Default 16 / 9. */
   ratio?: number;
   /** In the well's corner: a duration. */
   badge?: ReactNode;
+  /** A word or two in a top corner of the picture, on a ground of its own: "Draft". It stays on the picture whatever its shape,
+   *  cut where that is narrow; without a picture (loading, failed) there is none. */
+  tag?: ReactNode;
+  /** The corner its tag stands in. Default start. */
+  tagAt?: 'start' | 'end';
   selected?: boolean;
   /** A press, or ↵ (and Space: a lone card's press is a button). */
   onOpen?(): void;
@@ -120,8 +128,9 @@ export type BeforeAfterProps = {
     'A press, ↵ or Space calls onOpen; the second click of a double-click does nothing more. onDetails is a line of its menu; F2 calls onRename.',
     'Its menu, on a right click, ⇧ F10 or the ⋯, holds Open, Details and Rename, each where you give its handler, then the lines of `menu`; with menu={false} it has none of its own.',
     'The picture lies flat in its well: no shadow under it in any state. Shadows are for what floats.',
+    'The tag lies wholly on the picture, whatever its ratio, in the corner `tagAt` says as the page reads, and over all that the picture stacks in itself. It has a ground of its own, so that it is read on a white picture as on a black one.',
     'Selected is an even 2 px accent ring inside the well’s edge, never a line along one side; nothing moves between states (the ⋯ keeps its room while hidden).',
-    'The name and the facts are one line each, cut with an ellipsis; the whole name is in the card’s accessible name. The tooltip shows only where one is cut: the name with the facts, or the facts alone.',
+    'The name, each line of facts and the tag are one line, cut with an ellipsis; the whole name is in the card’s accessible name, the rest in its description. The tooltip shows only where one is cut: the name with the facts, else what is cut alone.',
     'BeforeAfter, for a picture that compares two: the line between `before` and `after` goes where it is pressed or dragged, and by ← → one per cent (⇧ ten), PageUp and PageDown ten, Home and End to the ends. With `follow` it has no handle, follows the pointer over a card and leaves the press to it.',
     'Never: draws, fetches or plays anything itself; plays more pictures than its LiveLimit allows.',
   ],
@@ -131,8 +140,8 @@ export type BeforeAfterProps = {
     { state: 'pressed', shows: 'The well gives to 0.97 in 90 ms.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring 2 px outside the well (inside the card’s box), apart from selected’s ring inside it; the ⋯ shown; live as on hover.' },
     { state: 'disabled', shows: 'At 40%, the reason in its tooltip; no press.' },
-    { state: 'loading', shows: 'The well breathing, two skeleton lines for the name and facts, no badge; no press.' },
-    { state: 'error', shows: 'The picture could not be drawn: a 6 px danger dot and the words of `failed` in 11 px ink 3 in the well’s middle; the name and facts stand, and it still opens.' },
+    { state: 'loading', shows: 'The well breathing, a skeleton line for the name, for the facts and for a second line of them where there is one; no badge, no tag; no press.' },
+    { state: 'error', shows: 'The picture could not be drawn: a 6 px danger dot and the words of `failed` in 11 px ink 3 in the well’s middle, and no tag; the name and facts stand, and it still opens.' },
     { state: 'live', shows: 'The picture playing (data-live), while its LiveLimit allows.' },
   ],
   keys: [
@@ -151,7 +160,7 @@ export type BeforeAfterProps = {
   ],
   a11y: {
     role: 'An article holding a button (the card’s press; another element with `render`) named by the name; the ⋯ a button with its menu, not a stop of ⇥, as ⇧ F10 opens the same.',
-    name: 'The name; the facts, and the reason it is off, as its description.',
+    name: 'The name; the tag, the facts, and the reason it is off, as its description.',
     says: 'Nothing of its own. While `loading` its press is aria-busy.',
     notes: [
       'The picture is aria-hidden; the card’s name says what it is.',
@@ -170,6 +179,8 @@ export type BeforeAfterProps = {
     '--pu-duration-press',
     '--pu-duration-pulse',
     '--pu-focus-ring',
+    '--pu-over-ground',
+    '--pu-over-ink',
     '--pu-card-well',
     '--pu-card-well-hover',
     '--pu-card-ratio',
@@ -183,6 +194,7 @@ export type BeforeAfterProps = {
   ],
   doDont: [
     { do: 'Lay the picture flat in its well.', dont: 'Put a shadow under an asset’s picture.' },
+    { do: 'Keep a tag to a word or two: “Draft”, “Shared”.', dont: 'Say in it what is wrong with the picture: that is `failed`, in its place.' },
     { do: 'Let a few pictures play, the rest stills.', dont: 'Play every card of a grid at once: the page runs out of graphics memory.' },
     { do: 'Keep the ⋯’s room while it is hidden.', dont: 'Let the name widen and shrink as the ⋯ comes and goes.' },
   ],
