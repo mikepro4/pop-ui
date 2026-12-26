@@ -29,6 +29,7 @@ import { CloseIcon, ExpandIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useStanding, whyTip } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { fieldLines } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
@@ -42,7 +43,7 @@ import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
 import type { RowAround } from './row-context.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { keepsKey } from './text-keys.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -220,7 +221,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
   const onKeyDown = (event: ReactKeyboardEvent<Typed>): void => {
     const element = event.currentTarget;
     const { key } = event;
-    if (isMethodKey(event.nativeEvent) || session.isComposing()) {
+    if (isComposed(event.nativeEvent) || session.isComposing()) {
       goesNoFurther(event);
       return;
     }

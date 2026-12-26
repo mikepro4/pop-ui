@@ -5,6 +5,7 @@
 import { createElement as h, useId, useRef, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { HashIcon, SearchIcon } from '../icons/icons.ts';
 import { Button, pressKeys } from './button.ts';
+import { isComposed } from './composed.ts';
 import { lengthWords } from './film-words.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
 import { keyboardOf } from './match-keys.ts';
@@ -45,7 +46,7 @@ export function FindField(props: FindFieldProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
     const native = event.nativeEvent;
     // Letters still being composed are the keyboard's own, its ↵ and Esc with them.
-    if (native.isComposing || event.keyCode === 229) return goesNoFurther(event);
+    if (isComposed(native)) return goesNoFurther(event);
     const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
     const act = plain ? { Enter: props.onGo, Escape: props.onLeave, ArrowUp: () => props.onWalk(-1), ArrowDown: () => props.onWalk(1) }[event.key] : undefined;
     if (act) {

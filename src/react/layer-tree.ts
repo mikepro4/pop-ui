@@ -19,6 +19,7 @@ import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } fr
 import { announce } from './announce.ts';
 import { Button, pressKeys } from './button.ts';
 import { sameData } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
@@ -1266,7 +1267,7 @@ function FindBar(props: FindBarProps): JSX.Element {
           // Prevented either way: a browser empties a search field by itself at Esc, also during a composition, whose
           // Esc is the input method's.
           event.preventDefault();
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isComposed(event.nativeEvent)) return;
           event.stopPropagation();
           props.close();
         },

@@ -27,6 +27,7 @@ import { CloseIcon, MoreIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { cutName } from './cut-name.ts';
 import { PANEL_MENU } from './dock-slot.ts';
 import { FoundContext } from './found-words.ts';
@@ -431,7 +432,7 @@ function FindField(props: { find: Find; query: string; words: InspectorMessages 
         // Prevented either way: a browser empties a search field at Esc, also at the one that ends an input method's
         // word, which is that word's alone.
         event.preventDefault();
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (isComposed(event.nativeEvent)) return;
         event.stopPropagation();
         find.close('opener');
       },

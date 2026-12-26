@@ -24,6 +24,7 @@ import {
   type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { isComposed } from './composed.ts';
 import { useMenuProvider } from './context-menu.ts';
 import { densityAt } from './density.ts';
 import { PHONE_UNDER } from './dock-room.ts';
@@ -472,8 +473,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
         onInput: (event: { currentTarget: HTMLInputElement; nativeEvent: Event }) => listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          // The ↵ that confirms a composition (Japanese, Chinese, Korean input) is the input method's, not a rename.
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isComposed(event.nativeEvent)) return;
           if (event.key === 'Enter') {
             event.preventDefault();
             rename(true, event.currentTarget.value, true);

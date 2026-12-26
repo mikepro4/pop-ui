@@ -28,6 +28,7 @@ import { EASE_GROUPS, PRESETS } from '../time/presets.ts';
 import type { Ease, EaseGroup, EasePreset } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { lessMotion } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
@@ -303,7 +304,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     return Math.max(1, n);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (naming) return;
+    if (naming || isComposed(event.nativeEvent)) return;
     const at = activeItem ? flat.indexOf(activeItem) : -1;
     const go = (index: number): void => {
       event.preventDefault();
@@ -489,6 +490,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
               typing.begin(event.target, (event.nativeEvent as InputEvent).isComposing);
             },
             onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+              if (isComposed(event.nativeEvent)) return;
               if (event.key === 'Enter') {
                 event.preventDefault();
                 finishNaming(true);

@@ -3,6 +3,7 @@
 // with the whole of it chosen. ↵, leaving it or a press elsewhere keeps what is typed; Esc puts the name back, and so does
 // an empty one, unless an empty one is a name too. Drawn while its owner says so, it says how each typing ended.
 import { createElement as h, useEffect, useRef, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { isComposed } from './composed.ts';
 import { keyboardOf } from './match-keys.ts';
 import { goesNoFurther, useBrowserLayoutEffect } from './parts.ts';
 import { keepsKey } from './text-keys.ts';
@@ -115,7 +116,7 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       const { key, currentTarget: el, nativeEvent: press } = event;
       // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
-      const composing = press.isComposing || event.keyCode === 229;
+      const composing = isComposed(press);
       const chord = press.metaKey || press.ctrlKey;
       // The keys of what it stands in are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text
       // keeps (⌘ S) is the application's, and goes on; so does ⇥, which a window holds inside it.

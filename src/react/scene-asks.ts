@@ -3,6 +3,7 @@
 // scene, and each one commit; ↵ answers it, and the popover goes. Under a finger it is a sheet: the length's holds its
 // dial, and the name's raises the keyboard, for there is nothing else to do there.
 import { createElement as h, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { isComposed } from './composed.ts';
 import { Dial } from './dial.ts';
 import { useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
@@ -79,7 +80,7 @@ export function SceneAsk(props: SceneAskProps): JSX.Element {
         },
         onKeyDownCapture: (event: ReactKeyboardEvent) => {
           const field = event.target as HTMLInputElement;
-          answered.current = event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229 && field.localName === 'input' && reads(field.value);
+          answered.current = event.key === 'Enter' && !isComposed(event.nativeEvent) && field.localName === 'input' && reads(field.value);
         },
         onKeyUp: (event: ReactKeyboardEvent) => {
           if (event.key === 'Enter' && answered.current) props.onClose();

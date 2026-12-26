@@ -31,6 +31,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isComposed } from './composed.ts';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchPlace } from './float.ts';
 import { focusIsIn, hadKeyboard, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
@@ -265,7 +266,7 @@ function MenuList(props: ListProps): JSX.Element {
     } else if (event.key === outward) {
       take();
       if (level > 0) back();
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !isComposed(event.nativeEvent)) {
       // Disabled lines are found too, to hear their reason.
       take();
       const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);

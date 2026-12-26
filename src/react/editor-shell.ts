@@ -26,6 +26,7 @@ import {
 import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
 import { askedLayoutOf, askedOf, useAsked } from './asked.ts';
+import { isComposed } from './composed.ts';
 import { densityAt } from './density.ts';
 import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
 import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
@@ -354,7 +355,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     if (!el || !view) return;
     const platform = keyboardOf(el.ownerDocument);
     const onKey = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || inField(event.target)) return;
+      if (event.defaultPrevented || isComposed(event) || inField(event.target)) return;
       const at = event.target as Node | null;
       const doc = el.ownerDocument;
       // Keys reach this shell from inside it, or from the page's body (nothing focused).

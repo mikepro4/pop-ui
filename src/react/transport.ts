@@ -21,6 +21,7 @@ import {
 import type { TimeClock } from '../time/types.ts';
 
 import { pressKeys } from './button.ts';
+import { isComposed } from './composed.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu } from './menu.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
@@ -214,6 +215,7 @@ function Clock(props: ClockProps): JSX.Element {
     drag.press(event.nativeEvent, event.currentTarget);
   };
   const onClockKey = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    if (isComposed(event.nativeEvent)) return;
     const el = event.currentTarget;
     const { time: now, fps: rate$, length: total } = latest.current;
     const current = latest.current.tl?.bus.now() ?? now;

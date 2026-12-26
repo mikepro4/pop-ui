@@ -33,6 +33,7 @@ import { GripIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { HOLD_MOST, useCommitHold } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
@@ -632,7 +633,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const hit = at(event.target);
     // The keys are the item's and its grip's; its control and its buttons keep their own.
-    if (event.defaultPrevented || !hit || (hit.part !== 'row' && hit.part !== 'grip') || event.nativeEvent.isComposing) return;
+    if (event.defaultPrevented || !hit || (hit.part !== 'row' && hit.part !== 'grip') || isComposed(event.nativeEvent)) return;
     settling.stop();
     const { key } = event;
     const { id } = hit;

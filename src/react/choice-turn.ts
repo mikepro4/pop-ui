@@ -25,6 +25,7 @@ import { ExpandIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { useChatMessages } from './chat-messages.ts';
 import { keepFit } from './choice-fit.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, watchSize } from './float.ts';
 import { focusIsIn, hadKeyboard, holdTab, rememberOpener, returnFocus, type Opener } from './focus.ts';
@@ -291,7 +292,7 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
             const { nativeEvent: press } = event;
-            if (!some || event.defaultPrevented || event.repeat || press.isComposing || typedFieldAt(event.target as Element)) return;
+            if (!some || event.defaultPrevented || event.repeat || isComposed(press) || typedFieldAt(event.target as Element)) return;
             if (!matchKeys(press, 'F', keyboardOf(event.currentTarget.ownerDocument))) return;
             event.preventDefault();
             event.stopPropagation();
