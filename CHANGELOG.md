@@ -272,8 +272,8 @@ A prerelease of everything below is tagged `v0.2.0-rc.15`, its package attached 
 - After `v0.2.0-rc.12`: `keyed` of `ShadowList` (draft), also in `LookEditor`'s `shadows`, says which shadows have a value that moves in time. Such a shadow has the key's diamond on its own line, as any `ListItem` with keys, and a screen reader hears it, so it is known without opening its rows.
 
 - After `v0.2.0-rc.13`: `Inspector.Found` (draft) takes `found`, the words that were looked for. In the names of its `ValueRow`s, whatever their control (a number, a `Segmented`, a `Select`, your own), each stands in ink 1 and the rest of the name in ink 3, with no fill; a name that holds none of them looks as ever. To a screen reader the name is one name still. Its type is `InspectorFoundProps`. Left out, nothing is marked.
-- After `v0.2.0-rc.13`: `TopBar`'s `add` (draft) takes `more`, what it adds, said in the button's tooltip in the place of its label, with its key, while the word itself is in the button. Once the word has left the bar the tooltip is the label.
 - After `v0.2.0-rc.15`: `ChatButton` (draft) takes `more`, one sentence said in its tooltip under its name, as an `IconButton`'s, and its description for a screen reader: that it can be dragged, where the page lets it be.
+- After `v0.2.0-rc.13`: `TopBar`'s `add` (draft) takes `more`, what it adds, said in the button's tooltip in the place of its label, with its key, while the word itself is in the button. Once the word has left the bar the tooltip is the label.
 
 ### Changed
 
