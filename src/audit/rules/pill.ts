@@ -73,6 +73,8 @@ export function pills(t: Tools) {
           break;
         }
       }
+      // One laid at a place of its own is a mark on a picture, the number of a ruler or a chart, and no word of the box's.
+      if (box && [...t.upFrom(el)].some((one) => t.holds(box!, one) && one !== box && /absolute|fixed/.test(getComputedStyle(one).position))) continue;
       // One word and nothing beside it but a sign.
       const words = el.innerText.trim();
       if (!box || box.innerText.trim() !== words || !LETTERS.test(words) || box.querySelector('input, textarea, select')) continue;

@@ -58,9 +58,10 @@ export function targets(t: Tools) {
     return seen.left > box.left + 1 || seen.top > box.top + 1 || seen.right < box.right - 1 || seen.bottom < box.bottom - 1;
   };
 
+  const least = ({ left, top, right, bottom }: Box): number => Math.min(right - left, bottom - top);
   /** The area that answers for a control, as far as it can be followed; null where nothing of it can be pressed, or it is cut off.
-   *  Followed past its drawing it is known to a pixel. */
-  const areaOf = (el: Element): (Box & { slack: number }) | null => {
+   *  Where another lies over a part of it, the largest that is left. Followed past its drawing it is known to a pixel. */
+  const areaOf = (el: Element, needs = 0): (Box & { slack: number }) | null => {
     const areas: (Box & { isDrawn: boolean })[] = [];
     // A label beside it is pressed as well as it is: the better of the two is its size.
     for (const face of [el, ...((el as HTMLInputElement).labels ?? [])]) {
@@ -71,15 +72,6 @@ export function targets(t: Tools) {
         box = largest(face);
       }
       if (isCut(face, box) || t.isUnderPinned(face)) continue;
-      let from: [number, number] | null = null;
-      for (const [across, down] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.1, 0.5], [0.9, 0.5]] as const) {
-        const [x, y] = [box.left + box.width * across, box.top + box.height * down];
-        if (!answers(el, x, y)) continue;
-        from = [x, y];
-        break;
-      }
-      if (!from) continue;
-      const [x, y] = from;
       /** Where it stops answering, from its edge on: out of it, or back into it. */
       const edge = (start: number, middle: number, step: 1 | -1, there: (at: number) => boolean): number => {
         let at = start - step / 2;
@@ -88,13 +80,17 @@ export function targets(t: Tools) {
         // A pixel more or less is how the page rounds the place it is asked about: then it is as large as it is drawn.
         return Math.abs(at + step / 2 - start) <= 1 ? start : at + step / 2;
       };
-      const left = edge(box.left, x, -1, (at) => answers(el, at, y));
-      const right = edge(box.right, x, 1, (at) => answers(el, at, y));
-      const top = edge(box.top, y, -1, (at) => answers(el, x, at));
-      const bottom = edge(box.bottom, y, 1, (at) => answers(el, x, at));
-      areas.push({ left, right, top, bottom, isDrawn: left === box.left && right === box.right && top === box.top && bottom === box.bottom });
+      for (const [across, down] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.1, 0.5], [0.9, 0.5]] as const) {
+        const [x, y] = [box.left + box.width * across, box.top + box.height * down];
+        if (!answers(el, x, y)) continue;
+        const left = edge(box.left, x, -1, (at) => answers(el, at, y));
+        const right = edge(box.right, x, 1, (at) => answers(el, at, y));
+        const top = edge(box.top, y, -1, (at) => answers(el, x, at));
+        const bottom = edge(box.bottom, y, 1, (at) => answers(el, x, at));
+        areas.push({ left, right, top, bottom, isDrawn: left === box.left && right === box.right && top === box.top && bottom === box.bottom });
+        if (least(areas.at(-1)!) >= needs) break;
+      }
     }
-    const least = ({ left, top, right, bottom }: Box): number => Math.min(right - left, bottom - top);
     const [best] = areas.sort((a, b) => least(b) - least(a));
     if (!best) return null;
     const reach = reachOf(el);
@@ -133,32 +129,45 @@ export function targets(t: Tools) {
     const all = t.everything(root).filter((el) => el.matches(t.CONTROLS) && !t.isOff(el) && el.checkVisibility({ visibilityProperty: true }) && getComputedStyle(el).pointerEvents !== 'none');
     const small: Pressed['small'] = [];
     /** Those too small by WCAG's first number, with their middles: two of them ask for room from each other. */
-    const middles = all.map((el) => {
-      const box = largest(el);
-      return { el, box, x: box.left + scrollX + box.width / 2, y: box.top + scrollY + box.height / 2, isSmall: box.width < LEAST_AT_A_DESK || box.height < LEAST_AT_A_DESK };
-    });
+    const measured = () =>
+      all.map((el) => {
+        const box = largest(el);
+        return { el, box, x: box.left + scrollX + box.width / 2, y: box.top + scrollY + box.height / 2, isSmall: box.width < LEAST_AT_A_DESK || box.height < LEAST_AT_A_DESK };
+      });
+    let middles = measured();
     /** WCAG 2.5.8: a circle of 24 px on its middle that meets no other target, nor the circle of another small one. */
     const hasRoom = (el: Element, area: Box): boolean => {
       const [x, y] = [(area.left + area.right) / 2 + scrollX, (area.top + area.bottom) / 2 + scrollY];
-      return !middles.some((one) => {
-        if (one.el === el || t.holds(one.el, el) || t.holds(el, one.el) || one.box.width < 2 || one.box.height < 2) return false;
-        if (one.isSmall && Math.hypot(one.x - x, one.y - y) < LEAST_AT_A_DESK) return true;
-        const across = Math.max(Math.abs(one.x - x) - one.box.width / 2, 0);
-        const down = Math.max(Math.abs(one.y - y) - one.box.height / 2, 0);
-        return Math.hypot(across, down) < LEAST_AT_A_DESK / 2;
-      });
+      const isFree = (): boolean =>
+        !middles.some((one) => {
+          if (one.el === el || t.holds(one.el, el) || t.holds(el, one.el) || one.box.width < 2 || one.box.height < 2) return false;
+          const across = Math.max(Math.abs(one.x - x) - one.box.width / 2, 0);
+          const down = Math.max(Math.abs(one.y - y) - one.box.height / 2, 0);
+          const isNear = (one.isSmall && Math.hypot(one.x - x, one.y - y) < LEAST_AT_A_DESK) || Math.hypot(across, down) < LEAST_AT_A_DESK / 2;
+          // What passes by under a bar that stays is near it for as long as nobody scrolls.
+          return isNear && t.pinnedOf(one.el) === t.pinnedOf(el);
+        });
+      if (isFree()) return true;
+      // What loads as it is reached moves what is under it: asked once more of the page as it stands now.
+      middles = measured();
+      return isFree();
     };
 
     for (const el of all) {
       if (t.isInSentence(el) || isBrowsers(el)) continue;
       // Nobody aims at what is not seen, itself or by its label.
       if (![el, ...((el as HTMLInputElement).labels ?? [])].some((one) => t.shown(one))) continue;
-      const area = areaOf(el);
-      if (!area) continue;
-      const [width, height] = [area.right - area.left, area.bottom - area.top];
       const scope = scopeOf(el);
       const needs = scope || (finger ? LEAST_FOR_A_FINGER : LEAST_AT_A_DESK);
-      if (width >= needs - area.slack && height >= needs - area.slack) continue;
+      const isShort = (one: Box & { slack: number }): boolean => least(one) < needs - one.slack;
+      let area = areaOf(el, needs);
+      // By the edge of the window its room ends where the window does: looked at once more in the middle of it.
+      if (area && isShort(area)) {
+        t.bring(el);
+        area = areaOf(el, needs);
+      }
+      if (!area || !isShort(area)) continue;
+      const [width, height] = [area.right - area.left, area.bottom - area.top];
       if (!scope && !finger && hasRoom(el, area)) continue;
       small.push({ at: t.placeOf(el), make: t.makeOf(el), width, height, needs, by: scope ? (scope >= 44 ? 'touch' : scope >= 32 ? 'comfortable' : 'compact') : finger ? 'finger' : 'desk' });
     }
