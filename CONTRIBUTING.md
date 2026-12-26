@@ -26,7 +26,7 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
    ```sh
    npm ci
    npm run hooks    # sets git's core.hooksPath to .githooks, so the guard reads each commit you make
-   npm run check    # the guard over every file, the type check, the tests
+   npm run check    # the guard over every file, the type check, the tests, the build
    ```
 
    Run the tests alone with `npm test`, or one file with `npm test -- <file>`; never with a bare `node --test`. When an assertion on a value too large to print fails (a DOM element, an event, a React element, a large object, a long string), Node prints both values in full and compares the printouts, with memory beyond its heap limit, gigabytes a second. `npm test` runs [scripts/test.mjs](scripts/test.mjs), which loads [scripts/bounded-assert.mjs](scripts/bounded-assert.mjs) into every test process: its equality functions (also on `new assert.Assert()` and `t.assert`), `throws` and `rejects` with an object to match, `fail` with two values, `ifError` and `match` then say one short line on such a value, with Node's own verdict, and `partialDeepStrictEqual` on a large value that is not a plain object or array fails with one line asking for its parts. The walk that decides "too large" counts values, depth, items, strings, symbol descriptions, keys, error messages and stacks, function and constructor names and `Symbol.toStringTag`, but it cannot foresee everything Node prints, and an `AssertionError` a test builds itself with large values is not bounded: the runner's caps catch what it misses, which is why they stay. It stops a test process that holds over 2,048 MB, or all of them together over three times that (never more than the memory there is) (`POP_UI_TEST_MEMORY_MB` and `POP_UI_TEST_TOTAL_MB` change the caps), and a sentinel stops the tests if the runner itself is killed. Compare elements with `same()` from `src/react/safe-assert.test-helper.ts`, `assert.ok(a === b)`, or one of their properties.
@@ -64,10 +64,12 @@ A component may be merged before it is done; it then lives in a draft entry poin
 6. On Windows and Linux its scrollbars and its key hints are right.
 7. It keeps the craft rules: targets never touch; nothing moves under the pointer; circles are true circles; no coloured line runs along one edge of a rounded shape; a word sits in the middle of its pill; every menu option fits on one line.
 8. Its API is documented, it has a written spec (`<part>.spec.ts`, beside its code), and a page of the docs shows it live.
-9. Every state has a render test, and the audit finds nothing on its page.
+9. Every state has a render test, and the audit finds nothing on its page (`npm run site`, then `npm run audit:docs -- /components/<part>`).
 10. It is used in at least one real editor.
 
-Points that need tools not built yet (the render tests, the audit) apply from the release that brings those tools; until then, say in the pull request how the point was checked by hand.
+What of this a tool can tell, the audit tells: `npm run audit:docs` opens every page of the built site at a desk and at 360, 390 and 430 pixels wide, light and dark, and CI runs it on every pull request. It looks for ten things: the keyboard stuck or nowhere to be seen, a control with no name, role or value, a page that scrolls sideways, words too pale for their size, targets that are too small or touch, a right click that brings the browser's menu over a part with its own, an option on two lines, a word out of the middle of its pill, a circle that is not one, and a coloured line along one edge of a rounded shape. It says nothing it is not sure of: where it is silent, the point is still yours to look at. Where it speaks and is wrong, the rule is mended, never passed over. A rule is a file in `src/audit/rules`, with a real fault of its kind in `src/audit/fixtures/faults.html`, the same page mended in `clean.html`, and what only looks like the fault in `alike.html`.
+
+Render tests in real browsers are not built yet; until they are, say in the pull request how the states were looked at.
 
 ## Promises about the API
 

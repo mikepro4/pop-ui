@@ -8,6 +8,8 @@ import { px, type Fault } from './rule.ts';
 export type Oval = { at: Place; make: string; width: number; height: number; is: 'oval' | 'squarish' | 'stretched' };
 
 export function circles(t: Tools) {
+  /** Chrome tells `round` as the superellipse of 1. */
+  const ROUND = /^(?:round|superellipse\(1\))(?: (?:round|superellipse\(1\)))*$/;
   return (within?: number): Oval[] => {
     const root = within === undefined ? document : t.give(within);
     if (!root) return [];
@@ -41,8 +43,8 @@ export function circles(t: Tools) {
       if (isNear && isMeant && off > 0.6) return [{ at: t.placeOf(el), make: t.makeOf(el), width: wide, height: tall, is: 'oval' }];
       // The kit gives every part of its own a superellipse's corners, so a round one of them has to say that it is round. Elsewhere
       // who asks for both means both.
-      const shape = style.getPropertyValue('corner-shape');
-      if (off < 0.6 && /(?:^| )pu-/.test(el.className) && shape && !/^round(?: round)*$/.test(shape.trim())) return [{ at: t.placeOf(el), make: t.makeOf(el), width: wide, height: tall, is: 'squarish' }];
+      const shape = style.getPropertyValue('corner-shape').trim();
+      if (off < 0.6 && /(?:^| )pu-/.test(el.className) && shape && !ROUND.test(shape)) return [{ at: t.placeOf(el), make: t.makeOf(el), width: wide, height: tall, is: 'squarish' }];
       return [];
     });
   };
@@ -54,7 +56,7 @@ export const circleFaults = (ovals: readonly Oval[]): Fault[] =>
     kind: `${make} ${is}`,
     at,
     says: is === 'squarish' ? `a circle of ${px(width)} px drawn with a superellipse’s corners` : `a circle of ${px(width)} × ${px(height)} px`,
-    needs: is === 'squarish' ? 'round corners' : 'as wide as it is tall',
+    needs: null,
     todo: is === 'squarish' ? 'corner-shape: round' : is === 'stretched' ? 'keep the drawing’s proportions (preserveAspectRatio)' : 'give both sides one size, and flex: none in a row',
     off: is === 'squarish' ? 0.3 : Math.abs(width - height) / Math.max(width, height) * 4,
   }));

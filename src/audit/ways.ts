@@ -16,6 +16,13 @@ export function ways(t: Tools) {
   /** What says that it opens a menu or a list, and is no list of the browser's own (which it draws itself, out of the page). */
   const OPENERS = '[aria-haspopup="menu"], [aria-haspopup="true"], [aria-haspopup="listbox"], [role="combobox"]:not(input)';
 
+  /** The most looked at of things made alike, and of all. */
+  const [ALIKE, ALL] = [3, 60];
+  // Where the page goes to is where it is, at once.
+  const atOnce = new CSSStyleSheet();
+  atOnce.replaceSync('* { scroll-behavior: auto !important }');
+  document.adoptedStyleSheets.push(atOnce);
+
   return {
     /** Fonts there, pictures drawn, nothing changing. */
     async settle(): Promise<void> {
@@ -38,11 +45,20 @@ export function ways(t: Tools) {
       t.still();
       await t.drawn();
     },
-    title: (): string => document.title,
-    where: (): string => location.href,
+    /** How much there is to look at. */
+    counts(): { controls: number; texts: number } {
+      const all = t.everything().filter((el) => t.shown(el));
+      return { controls: all.filter((el) => el.matches(t.CONTROLS)).length, texts: all.filter((el) => [...el.childNodes].some((node) => node instanceof Text && t.WORDS.test(node.data))).length };
+    },
     /** What opens a menu or a list when it is pressed. */
-    openers: (): { id: number; at: Place; make: string }[] =>
-      t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]')).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) })),
+    openers(): { id: number; at: Place; make: string }[] {
+      const met = new Map<string, number>();
+      return t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]')).filter((el) => {
+        const make = t.makeOf(el);
+        met.set(make, (met.get(make) ?? 0) + 1);
+        return met.get(make)! <= ALIKE;
+      }).slice(0, ALL).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) }));
+    },
     /** The middle of it, in the window; null where something else stands there. */
     middle(id: number): { x: number; y: number } | null {
       const el = t.give(id);
@@ -85,6 +101,11 @@ export function ways(t: Tools) {
       return over === under ? { left, top, right, bottom } : { left, top: top + over, right, bottom: bottom - under };
     },
     /** A thing the browser names by its own number is held by ours. */
-    heldBy: (el: Element): { id: number; at: Place; make: string; isShown: boolean } => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el), isShown: el.isConnected && t.around(el, '[inert]') === null }),
+    heldBy: (el: Element): { id: number; at: Place; make: string; isShown: boolean } => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el), isShown: el.isConnected && t.around(el, '[inert]') === null && !t.isAway(el) }),
+    /** Whether one of them stands in the other. */
+    isIn(outer: number, inner: number): boolean {
+      const [out, el] = [t.give(outer), t.give(inner)];
+      return out !== undefined && el !== undefined && t.holds(out, el);
+    },
   };
 }

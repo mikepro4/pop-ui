@@ -18,6 +18,7 @@ export type Run = {
   /** What bears the words: the element's own text, or a field's. */
   of: 'text' | 'field' | 'placeholder';
   at: Place;
+  make: string;
   size: number;
   weight: number;
   needs: number;
@@ -136,6 +137,7 @@ export function runs(t: Tools, { contrast }: ReturnType<typeof sums>) {
         id: t.hold(el),
         of,
         at: t.placeOf(el),
+        make: t.makeOf(el),
         size,
         weight,
         needs: size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5,
@@ -149,18 +151,18 @@ export function runs(t: Tools, { contrast }: ReturnType<typeof sums>) {
 }
 
 const hex = (colour: Colour): string => `#${colour.map((one) => Math.round(one).toString(16).padStart(2, '0')).join('')}`;
-/** Two places, or one where that says as much: never 4.5 where 4.5 is asked for. */
-const ratioText = (ratio: number): string => (Math.abs(ratio - Math.round(ratio * 10) / 10) < 0.005 ? String(Math.round(ratio * 10) / 10) : (Math.floor(ratio * 100) / 100).toFixed(2));
+/** Never rounded up: 4.496 is not 4.5. */
+const ratioText = (ratio: number): string => (Math.floor(ratio * 100 + 1e-6) / 100).toFixed(2);
 
 export function contrastFault(run: Run, seen: { ratio: number; ink: Colour; ground: Colour }): Fault {
   const [ink, ground] = [hex(seen.ink), hex(seen.ground)];
   const isLarge = run.needs === 3;
   return {
     rule: 'contrast',
-    kind: `${ink} ${ground} ${run.of === 'placeholder'} ${isLarge}`,
+    kind: `${run.known || run.of === 'placeholder' ? `${ink} ${ground}` : run.make} ${run.of} ${isLarge}`,
     at: run.at,
-    says: `${ratioText(seen.ratio)} to 1 (${ink} on ${ground})${run.of === 'placeholder' ? ', the placeholder' : ''}`,
-    needs: isLarge ? '3 for large text' : `4.5 at ${Math.round(run.size * 10) / 10} px`,
+    says: `${run.of === 'placeholder' ? 'the placeholder is ' : ''}${ratioText(seen.ratio)} to 1 (${ink} on ${ground})`,
+    needs: isLarge ? '3 for large text (WCAG AA)' : `4.5 at ${Math.round(run.size * 10) / 10} px (WCAG AA)`,
     todo: light(seen.ink) > light(seen.ground) ? 'a lighter colour, or a darker ground' : 'a darker colour, or a lighter ground',
     off: (run.needs - seen.ratio) / run.needs,
   };

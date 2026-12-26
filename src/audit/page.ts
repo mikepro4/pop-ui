@@ -1,6 +1,6 @@
 // One page in one view, as somebody has it before them: opened, waited for until it stands, asked, pressed and photographed.
 import { CannotRun, type Chrome } from './chrome.ts';
-import { KEPT, KIT, type Kit } from './kit.ts';
+import { KEPT, kit, type Kit } from './kit.ts';
 import type { Rect } from './pictures.ts';
 import { readPng, type Picture } from './png.ts';
 import type { Heard } from './protocol.ts';
@@ -28,12 +28,18 @@ put(Document.prototype, 'execCommand', function (name, ...more) { return /^(?:co
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Mobile Safari/537.36';
 
-export type PageOptions = { cookies?: readonly { name: string; value: string }[]; /** How the page keeps its theme, where it does not ask the system: an attribute of its root, or `class`. */ theme?: string };
+export type PageOptions = {
+  cookies?: readonly { name: string; value: string }[];
+  /** How the page keeps its theme, where it does not ask the system: an attribute of its root, or `class`. */
+  theme?: string;
+  /** What is left alone (options.ts). */
+  passes?: readonly { rule: string | null; selector: string | null }[];
+};
 
 export type Page = {
   readonly view: View;
-  /** Opens it and waits until it stands. Says what it answered with, where that is not well. */
-  open(address: string): Promise<{ status: number }>;
+  /** Opens it and waits until it stands. Says what it answered with, and where it led. */
+  open(address: string): Promise<{ status: number; led: string }>;
   ask<K extends keyof Kit>(name: K, ...given: Parameters<Kit[K]>): Promise<Awaited<ReturnType<Kit[K]>>>;
   /** Everything as assistive technology is told of it. */
   heard(): Promise<readonly Heard[]>;
@@ -85,7 +91,8 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
     send('Network.enable', {}),
     send('Page.setInterceptFileChooserDialog', { enabled: true }),
     send('Page.addScriptToEvaluateOnNewDocument', { source: GUARD }),
-    send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: view.scale, mobile: view.finger }),
+    // Not `mobile`: a phone draws a page that is too wide small enough to fit, and then nothing is where it says it is.
+    send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: view.scale, mobile: false }),
     send('Emulation.setTouchEmulationEnabled', { enabled: view.finger, maxTouchPoints: view.finger ? 5 : 1 }),
     send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: view.theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] }),
     send('Emulation.setFocusEmulationEnabled', { enabled: true }),
@@ -118,15 +125,19 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
       const { frameId, errorText } = await send('Page.navigate', { url: address });
       document = frameId;
       if (errorText) throw new CannotRun(`${address} did not answer (${errorText.replace('net::ERR_', '').toLowerCase().replaceAll('_', ' ')}).`);
-      await Promise.race([loaded, new Promise((done) => setTimeout(done, LOAD))]);
+      const late = setTimeout(() => onLoad?.(), LOAD);
+      await loaded;
+      clearTimeout(late);
       await settled();
       world = (await send('Page.createIsolatedWorld', { frameId, worldName: 'POP UI audit' })).executionContextId;
-      await evaluate(KIT);
+      for (const { selector } of options.passes ?? [])
+        if (selector && !(await evaluate(`(() => { try { return document.querySelector(${JSON.stringify(selector)}), true; } catch { return false; } })()`))) throw new CannotRun(`--ignore ${selector}: this is no selector, and no rule.`);
+      await evaluate(kit(options.passes));
       await page.ask('settle');
       await page.ask('through');
       await settled();
       await page.ask('settle');
-      return { status };
+      return { status, led: String(await evaluate('location.href')) };
     },
     ask: async (name, ...given) => (await evaluate(`globalThis.${KEPT}[${JSON.stringify(name)}](${given.map((one) => JSON.stringify(one) ?? 'undefined').join(', ')})`)) as never,
     heard: async () => (await send('Accessibility.getFullAXTree', {})).nodes,
@@ -141,7 +152,7 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
       const picture = readPng(Buffer.from(data, 'base64'));
       return { ...picture, scale: picture.width / (of?.width ?? view.width) };
     },
-    rescale: async (scale) => void (await send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: scale, mobile: view.finger })),
+    rescale: async (scale) => void (await send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: scale, mobile: false })),
     async key(key, shift = false) {
       const one = { key, code: key, windowsVirtualKeyCode: KEYS[key], modifiers: shift ? 8 : 0 };
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...one });

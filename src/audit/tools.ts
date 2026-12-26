@@ -7,9 +7,14 @@ export type Place = {
   selector: string;
   /** The words on it, or what it is called where it has none. */
   words: string;
+  /** Where it has neither: the words it stands beside. */
+  by?: string;
+  /** The rules that whoever asked told us to leave it alone by. */
+  left?: string[];
 };
 
-export function tools() {
+/** `passes` are what is left alone: every rule (null) or one, in the places a selector names. */
+export function tools(passes: readonly { rule: string | null; selector: string | null }[] = []) {
   const WORDS = /[\p{L}\p{N}]/u;
   /** What a person presses. */
   const CONTROLS = ['a[href]', 'button', 'input:not([type="hidden"])', 'select', 'textarea', 'summary', ...['button', 'link', 'checkbox', 'switch', 'radio', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'slider', 'spinbutton', 'combobox', 'textbox', 'searchbox', 'treeitem'].map((role) => `[role="${role}"]`)].join(', ');
@@ -29,11 +34,17 @@ export function tools() {
     return false;
   };
 
+  /** No part of the page: what a framework or a tool lays over it while it is being made. And all that we were told to leave alone. */
+  const AWAY = ['nextjs-portal', '#__next-build-watcher', 'vite-error-overlay', '#webpack-dev-server-client-overlay', 'astro-dev-toolbar', '#nuxt-devtools-container', 'nuxt-devtools-frame', '.tsqd-parent-container', '.TanStackRouterDevtools', '#svelte-inspector-host', 'vercel-live-feedback', '#react-scan-root', ...passes.flatMap(({ rule, selector }) => (rule === null && selector ? [selector] : []))].join(', ');
+  const isAway = (el: Element): boolean => around(el, AWAY) !== null;
+
   /** Every element under `root`, in the order of the document, through the shadow trees that are open. */
   const everything = (root: ParentNode = document): Element[] => {
     const out: Element[] = [];
     const walk = (at: ParentNode): void => {
+      const away = at.querySelector(AWAY) !== null;
       for (const el of at.querySelectorAll('*')) {
+        if (away && el.closest(AWAY)) continue;
         out.push(el);
         if (el.shadowRoot) walk(el.shadowRoot);
       }
@@ -118,27 +129,42 @@ export function tools() {
         const both = own.map((inner) => `${outer} ${inner}`).find(only);
         if (both) return both;
       }
-    // Nothing on it tells it from its neighbours: it is told by its place among them.
-    const parent = el.parentElement;
-    if (!parent) return el.localName;
-    const same = [...parent.children].filter((one) => one.localName === el.localName);
-    const last = same.length > 1 ? `${el.localName}:nth-of-type(${same.indexOf(el) + 1})` : el.localName;
-    return `${within(parent, root)} > ${last}`;
+    // Nothing on it tells it from its neighbours: it is told by its place among them, as far up as it takes.
+    const steps: string[] = [];
+    for (let one: Element | null = el; one; one = one.parentElement) {
+      const beside = [...(one.parentElement?.children ?? [one])];
+      const [first, tag] = [namesOf(one).find((name) => /^[.#][\w-]+$/.test(name)) ?? one.localName, one.localName];
+      const [alike, same] = [beside.filter((other) => other.matches(first)), beside.filter((other) => other.localName === tag)];
+      steps.unshift(alike.length === 1 ? first : `${first}:nth-of-type(${same.indexOf(one) + 1})`);
+      if (only(steps.join(' > '))) break;
+    }
+    return steps.join(' > ');
   };
 
   const LONGEST = 42;
   const cut = (text: string): string => {
-    const one = text.replace(/\s+/g, ' ').trim();
+    // Without what has no width: such a letter is there for the line, and is no word.
+    const one = text.replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
     return one.length > LONGEST ? `${one.slice(0, LONGEST - 1).trimEnd()}…` : one;
   };
   const wordsOf = (el: Element): string => {
     const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? (/^(?:checkbox|radio|range|color|file|image)$/.test(el.type) ? '' : el.value || el.placeholder) : '';
-    const seen = field || (el instanceof HTMLElement ? el.innerText : el.textContent) || '';
-    if (seen.trim()) return cut(seen);
+    const seen = cut(field || (el instanceof HTMLElement ? el.innerText : el.textContent) || '');
+    if (seen) return seen;
     const label = el instanceof HTMLInputElement ? el.labels?.[0]?.innerText : '';
     return cut(el.getAttribute('aria-label') || label || el.getAttribute('title') || el.getAttribute('alt') || el.querySelector('img[alt]')?.getAttribute('alt') || '');
   };
-  const placeOf = (el: Element): Place => ({ selector: selectorOf(el), words: wordsOf(el) });
+  const placeOf = (el: Element): Place => {
+    const left = passes.flatMap(({ rule, selector }) => (rule !== null && selector && around(el, selector) ? [rule] : []));
+    const words = wordsOf(el);
+    let by = '';
+    if (!words)
+      for (const one of upFrom(parentOf(el))) {
+        by = one instanceof HTMLElement ? one.innerText.trim() : '';
+        if (by) break;
+      }
+    return { selector: selectorOf(el), words, ...(by && by.length < 80 ? { by: cut(by) } : {}), ...(left.length ? { left } : {}) };
+  };
   /** The same for things made alike: a list's rows, the buttons of a bar. */
   const makeOf = (el: Element): string => [el.localName, el.getAttribute('role') ?? '', el.getAttribute('type') ?? '', [...el.classList].sort().join('.')].join(' ');
 
@@ -185,7 +211,7 @@ export function tools() {
   /** The kit's own, or in a place whose sizes the kit was told to set. */
   const isKits = (el: Element): boolean => around(el, '[class^="pu-"], [class*=" pu-"], [data-density]') !== null;
 
-  return { WORDS, CONTROLS, parentOf, upFrom, around, holds, everything, shown, isOff, at, bring, pixels, selectorOf, wordsOf, placeOf, makeOf, hold, give, still, isRestless, drawn, isKits };
+  return { WORDS, CONTROLS, parentOf, upFrom, around, holds, isAway, everything, shown, isOff, at, bring, pixels, selectorOf, wordsOf, placeOf, makeOf, hold, give, still, isRestless, drawn, isKits };
 }
 
 export type Tools = ReturnType<typeof tools>;

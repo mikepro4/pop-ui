@@ -1,5 +1,5 @@
-// A word sits in the middle of its pill: of a button, a badge, a tab, whatever has a ground or a line of its own and holds one
-// word or one line of them.
+// A word sits in the middle of its pill: of a button, a badge, a tab, whatever is pressed or rounded, has a ground or a line of
+// its own, and holds one word or one line of them.
 //
 // What is held to the middle is what the eye takes for the word: from the line it stands on to the top of its capitals, or of
 // its small letters; either will do. The place of its ink is read from the drawn pixels, never from the line's box, which says
@@ -25,8 +25,8 @@ export type Pill = {
 
 /** What the page's own lines say is off by this much may be off by a pixel. */
 export const DOUBT = 0.45;
-/** Off by more than this is seen. */
-const MOST = 1;
+/** Off by more than this is seen: a pixel, and in a tall one a little more. */
+const mostOf = (height: number): number => Math.max(1, height * 0.03);
 
 export function pills(t: Tools) {
   const draw = new OffscreenCanvas(1, 1).getContext('2d')!;
@@ -42,6 +42,15 @@ export function pills(t: Tools) {
     // A line drawn as a shadow: no blur, and as wide on every side.
     return /(?:^|, )(?:rgb|oklab|oklch|color|lab|lch)[^)]*\) 0px 0px 0px [1-9.]/.test(style.boxShadow);
   };
+
+  /** Something beside the word that no element is: a sign a rule puts before or after it, or a picture for a ground. */
+  const hasSign = (el: Element): boolean =>
+    /url\(/.test(getComputedStyle(el).backgroundImage) ||
+    ['::before', '::after'].some((which) => {
+      const { content, display, position, width } = getComputedStyle(el, which);
+      return content !== 'none' && content !== 'normal' && display !== 'none' && position !== 'absolute' && t.pixels(width) > 1;
+    });
+  const isRounded = (style: CSSStyleDeclaration): boolean => [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius].every((one) => t.pixels(one) >= 2);
 
   return (within?: number): Pill[] => {
     const root = within === undefined ? document : t.give(within);
@@ -78,10 +87,14 @@ export function pills(t: Tools) {
       const middle = (outer.top + outer.bottom) / 2;
       const base = line.top + Math.round(word.fontBoundingBoxAscent);
       const guess = Math.max(base - cap / 2 - middle, middle - (base - small / 2), 0);
-      const signs = [...box.querySelectorAll('svg, img, canvas, i, [role="img"]')].some((one) => t.shown(one));
+      const boxStyle = getComputedStyle(box);
+      if (!box.matches(t.CONTROLS) && !isRounded(boxStyle) && !boxStyle.display.startsWith('inline')) continue;
+      // What else is drawn in it: beside the word it is a sign; over it or under it, the word shares the height, and has no middle.
+      const others = t.everything(box).filter((one) => one !== el && !t.holds(one, el) && t.shown(one)).map((one) => one.getBoundingClientRect());
+      if (others.some((one) => one.top >= line.bottom - 2 || one.bottom <= line.top + 2)) continue;
+      const signs = others.length > 0 || [...t.upFrom(el)].some((one) => t.holds(box, one) && hasSign(one));
       // Meant to be in the middle across: it says so, or its box is no wider than it asks for.
       const [left, right] = [line.left - outer.left, outer.right - line.right];
-      const boxStyle = getComputedStyle(box);
       const saysSo = style.textAlign === 'center' || (/flex|grid/.test(boxStyle.display) && /center/.test(boxStyle.justifyContent));
       const isCentred = !signs && (saysSo || Math.abs(left - right) < 3);
       out.push({ id: t.hold(el), box: t.hold(box), at: t.placeOf(box), make: t.makeOf(box), cap, small, over: word.actualBoundingBoxAscent, under: word.actualBoundingBoxDescent, isCentred, guess: Math.max(guess, isCentred ? Math.abs(left - right) / 2 : 0) });
@@ -95,24 +108,24 @@ type Edges = { left: number; top: number; right: number; bottom: number };
 /** How far the word is from the middle, by where its ink is; null where the ink is not this word's alone. */
 export function offMiddle(pill: Pill, ink: Edges, box: Edges): { down: number; across: number } | null {
   const [fromTop, fromFoot] = [ink.top + pill.over, ink.bottom - pill.under];
-  if (Math.abs(fromTop - fromFoot) > 1.2) return null;
+  if (Math.abs(fromTop - fromFoot) > 1.6) return null;
   const base = (fromTop + fromFoot) / 2;
   const middle = (box.top + box.bottom) / 2;
   const [high, low] = [base - pill.cap / 2 - middle, base - pill.small / 2 - middle];
   return { down: high > 0 ? high : low < 0 ? low : 0, across: pill.isCentred ? (ink.left + ink.right) / 2 - (box.left + box.right) / 2 : 0 };
 }
 
-export function pillFault(pill: Pill, { down, across }: { down: number; across: number }): Fault | null {
+export function pillFault(pill: Pill, { down, across }: { down: number; across: number }, height: number): Fault | null {
   const isDown = Math.abs(down) >= Math.abs(across);
   const far = Math.abs(isDown ? down : across);
-  if (far <= MOST) return null;
+  if (far <= mostOf(height)) return null;
   const way = isDown ? (down > 0 ? 'low' : 'high') : across > 0 ? 'far right' : 'far left';
   return {
     rule: 'pill',
     kind: `${pill.make} ${way}`,
     at: pill.at,
     says: `its word is ${px(far)} px too ${way}`,
-    needs: 'the middle, to a pixel',
+    needs: null,
     todo: isDown ? 'the same room over and under, with a line height of 1' : 'the same room at both sides (letter spacing adds some after the last letter)',
     off: far / 4,
   };

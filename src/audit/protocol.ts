@@ -44,7 +44,7 @@ type Protocol = {
   'Accessibility.disable': [None, None];
   'Accessibility.getFullAXTree': [None, { nodes: readonly Heard[] }];
   'Accessibility.getPartialAXTree': [{ objectId: string; fetchRelatives: boolean }, { nodes: readonly Heard[] }];
-  'Emulation.setDeviceMetricsOverride': [{ width: number; height: number; deviceScaleFactor: number; mobile: boolean }, None];
+  'Emulation.setDeviceMetricsOverride': [{ width: number; height: number; deviceScaleFactor: number; mobile: false }, None];
   'Emulation.setTouchEmulationEnabled': [{ enabled: boolean; maxTouchPoints: number }, None];
   'Emulation.setEmulatedMedia': [{ features: readonly { name: string; value: string }[] }, None];
   'Emulation.setUserAgentOverride': [{ userAgent: string; platform?: string; userAgentMetadata?: { platform: string; platformVersion: string; architecture: string; model: string; mobile: boolean } }, None];

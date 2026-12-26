@@ -11,14 +11,14 @@ export type Wide = {
   /** How many others stand out too. */
   others: number;
   /** A phone draws it as a desk's page, made small: it names no width of its own (no viewport in its head). */
-  laidOut: number | null;
+  isSmall: boolean;
 };
 
 export function sideways(t: Tools) {
-  return (width: number): Wide | null => {
+  return (): Wide | null => {
     const page = document.scrollingElement ?? document.documentElement;
     const wide = document.documentElement.clientWidth;
-    if (wide > width * 1.2 && !document.querySelector('meta[name="viewport"]')) return { far: 0, by: null, others: 0, laidOut: wide };
+    if (matchMedia('(pointer: coarse)').matches && !/width\s*=/.test(document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '')) return { far: 0, by: null, others: 0, isSmall: true };
     const was = page.scrollLeft;
     const isBack = getComputedStyle(document.documentElement).direction === 'rtl';
     page.scrollTo({ left: isBack ? -1e5 : 1e5, behavior: 'instant' });
@@ -51,23 +51,23 @@ export function sideways(t: Tools) {
     }
     out.sort((a, b) => b.past - a.past);
     const [first] = out;
-    return { far, by: first ? { at: t.placeOf(first.el), width: first.box.width, out: first.past, isText: first.isText } : null, others: Math.max(0, out.length - 1), laidOut: null };
+    return { far, by: first ? { at: t.placeOf(first.el), width: first.box.width, out: first.past, isText: first.isText } : null, others: Math.max(0, out.length - 1), isSmall: false };
   };
 }
 
 export function sidewaysFaults(wide: Wide | null, width: number): Fault[] {
   if (!wide) return [];
   const page: Place = { selector: 'html', words: '' };
-  if (wide.laidOut !== null)
-    return [{ rule: 'sideways', kind: 'no viewport', at: page, says: `a phone lays it out ${wide.laidOut} px wide and draws it small`, needs: `${width} px`, todo: '<meta name="viewport" content="width=device-width, initial-scale=1">', off: 1 }];
+  if (wide.isSmall)
+    return [{ rule: 'sideways', kind: 'no viewport', at: page, says: 'the page names no width, so a phone draws it as a desk would and makes it small', needs: null, todo: '<meta name="viewport" content="width=device-width, initial-scale=1">', off: 3 }];
   const { by, far, others } = wide;
-  const how = !by ? '' : by.isText ? '; its words stand out by ' + px(by.out) : by.width > width ? `; this is ${px(by.width)} px wide` : `; this stands ${px(by.out)} px past the edge`;
+  const how = !by ? '' : by.isText ? `: its words stand out by ${px(by.out)} px` : by.width > width ? `: this is ${px(by.width)} px wide` : `: this stands ${px(by.out)} px past the edge`;
   return [{
     rule: 'sideways',
     kind: by ? by.at.selector : 'page',
     at: by?.at ?? page,
-    says: `the page scrolls sideways by ${px(far)} px${how}${others ? `, and ${others} more stand out` : ''}`,
-    needs: `${width} px`,
+    says: `at ${width} px the page scrolls sideways by ${px(far)}${how}${others ? `, and ${others} more stand out` : ''}`,
+    needs: null,
     todo: !by ? 'find what is wider than the window' : by.isText ? 'overflow-wrap: anywhere' : by.width > width ? 'max-width: 100%, or a scroller of its own round it' : 'move it in, or cut it off (overflow: clip)',
     off: 1 + far / width,
   }];

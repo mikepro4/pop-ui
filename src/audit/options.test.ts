@@ -1,0 +1,64 @@
+// What is typed after `pop-ui audit`: addresses as people say them, and options that say what is wrong with them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CannotRun, findChrome } from './chrome.ts';
+import { addressOf, HELP, readOptions } from './options.ts';
+import { RULES } from './rules/rule.ts';
+
+test('an address may be a port, a host with one, a file, or the whole of it', () => {
+  assert.equal(addressOf('3000'), 'http://localhost:3000');
+  assert.equal(addressOf('3000/pricing'), 'http://localhost:3000/pricing');
+  assert.equal(addressOf('localhost:5173/a?b=c'), 'http://localhost:5173/a?b=c');
+  assert.equal(addressOf('127.0.0.1:8080'), 'http://127.0.0.1:8080');
+  assert.equal(addressOf('app.localhost'), 'http://app.localhost');
+  assert.equal(addressOf('box:8080'), 'http://box:8080');
+  assert.equal(addressOf('example.com/pricing'), 'https://example.com/pricing');
+  assert.equal(addressOf('https://example.com'), 'https://example.com');
+  assert.match(addressOf('package.json'), /^file:\/\/.*\/package\.json$/);
+  assert.throws(() => addressOf('what?'), CannotRun);
+});
+
+test('every rule is looked by, or those that are named', () => {
+  assert.deepEqual([...readOptions(['3000']).rules], [...RULES]);
+  assert.deepEqual([...readOptions(['3000', '--only', 'name,target']).rules], ['name', 'target']);
+  assert.deepEqual([...readOptions(['--only=menu', '3000']).rules], ['menu']);
+  assert.throws(() => readOptions(['3000', '--only', 'names']), /there is no such rule/);
+});
+
+test('what is left alone: a rule, a place, or a rule in a place', () => {
+  const { rules, passes } = readOptions(['3000', '--ignore', 'pill,edge', '--ignore', '.ad, footer', '--ignore', 'contrast:.map a:hover']);
+  assert.ok(!rules.has('pill') && !rules.has('edge') && rules.has('contrast'));
+  assert.deepEqual(passes, [{ rule: null, selector: '.ad, footer' }, { rule: 'contrast', selector: '.map a:hover' }]);
+});
+
+test('views by their size, their theme or both', () => {
+  const names = (text: string) => readOptions(['3000', '--views', text]).views.map((one) => `${one.size}-${one.theme}`);
+  assert.equal(readOptions(['3000']).views.length, 8);
+  assert.deepEqual(names('desk'), ['desk-light', 'desk-dark']);
+  assert.deepEqual(names('390-dark,desk-light'), ['desk-light', '390-dark']);
+  assert.throws(() => names('ipad'), /There is no view “ipad”/);
+  assert.throws(() => names('desk-390'), /is no view/);
+});
+
+test('what cannot be meant is said, and nothing is guessed', () => {
+  assert.throws(() => readOptions([]), /Which page/);
+  assert.throws(() => readOptions(['3000', '--fix']), /There is no --fix/);
+  assert.throws(() => readOptions(['3000', '--chrome']), /asks for something after it/);
+  assert.throws(() => readOptions(['3000', '--cookie', 'session']), /name=value/);
+  assert.throws(() => readOptions(['3000', '--jobs', '0']), /whole number/);
+  assert.deepEqual(readOptions(['3000', '--cookie', 'session=a=b']).cookies, [{ name: 'session', value: 'a=b' }]);
+});
+
+test('the help names every rule', () => {
+  for (const rule of RULES) assert.match(HELP, new RegExp(`^  ${rule} +\\S`, 'm'));
+});
+
+test('the Chrome that is named, then the first where one usually is', () => {
+  const on = (...files: string[]) => (file: string) => files.includes(file);
+  assert.equal(findChrome('/mine', {}, 'linux', on('/mine')), '/mine');
+  assert.equal(findChrome(undefined, { CHROME: '/its' }, 'linux', on('/its')), '/its');
+  assert.throws(() => findChrome('/none', {}, 'linux', on()), /no Chrome to run at \/none \(--chrome\)/);
+  assert.equal(findChrome(undefined, { PATH: '/a:/b' }, 'linux', on('/b/chromium')), '/b/chromium');
+  assert.equal(findChrome(undefined, {}, 'darwin', on('/Applications/Chromium.app/Contents/MacOS/Chromium')), '/Applications/Chromium.app/Contents/MacOS/Chromium');
+  assert.throws(() => findChrome(undefined, { PATH: '/a' }, 'linux', on()), /No Chrome was found/);
+});

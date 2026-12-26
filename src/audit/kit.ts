@@ -31,8 +31,8 @@ type Prefixed<P extends string, T> = { [K in keyof T & string as `${P}.${K}`]: T
 /** Where it is kept, in a world of its own beside the page's. */
 export const KEPT = '__popUiAudit';
 
-export const KIT = `(() => {
-const t = (${tools})();
+export const kit = (passes: Parameters<typeof tools>[0] = []): string => `(() => {
+const t = (${tools})(${JSON.stringify(passes)});
 const sum = (${sums})();
 const named = (name, of) => Object.fromEntries(Object.entries(of).map(([key, one]) => [name + '.' + key, one]));
 globalThis.${KEPT} = {

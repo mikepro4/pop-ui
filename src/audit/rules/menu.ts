@@ -1,7 +1,8 @@
 // A right click on a part that has a menu of its own opens that menu, and never the browser's over it or in its place.
 //
-// Which part says that it has one: one that names it (data-menu), and every part of the kit but words and a field that is typed
-// in, where the browser's own (Paste, the spelling) is the better one. The rest of a page is the browser's.
+// Which part says that it has one: every part of the kit with lines of its own writes data-menu-own, and what is named to the menus
+// writes data-menu, in the kit or out of it. A field that is typed in is the browser's (Paste, the spelling), and so is the rest of
+// a page.
 //
 // The click is made in the page: what the browser would do after it (open its menu) does not happen, and whether the page has
 // kept it from doing so is what is read.
@@ -18,13 +19,12 @@ export type Asked = {
 export function rightClicks(t: Tools) {
   const TYPED = 'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="file"], [type="color"], [type="image"]), textarea, [contenteditable=""], [contenteditable="true"]';
   const MENUS = '[role="menu"], [role="listbox"], [role="dialog"]';
-  const isPart = (el: Element): boolean => [...el.classList].some((one) => /^pu-[a-z-]+$/.test(one));
   const menus = (): Element[] => t.everything().filter((el) => el.matches(MENUS) && t.shown(el));
   let before = new Set<Element>();
   return {
-    /** What to click: each thing that names its menu, and each part and control of the kit, by its number. */
+    /** What to click: each thing that has a menu or names one, by its number. */
     spots: (): { id: number; at: Place; make: string }[] =>
-      t.everything().filter((el) => (el.hasAttribute('data-menu') || (t.around(el, '[class^="pu-"], [class*=" pu-"]') && (isPart(el) || el.matches(t.CONTROLS)))) && !el.matches(TYPED) && !t.around(el, MENUS) && t.shown(el)).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) })),
+      t.everything().filter((el) => el.matches('[data-menu], [data-menu-own]') && !el.matches(TYPED) && !t.around(el, '[role="menu"]') && t.shown(el)).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) })),
     /** A right click in the middle of it, on whatever stands there. */
     async click(id: number): Promise<Asked | null> {
       const el = t.give(id);
@@ -58,7 +58,7 @@ export const menuFault = (at: Place, make: string, asked: Asked): Fault => ({
   kind: make,
   at,
   says: asked.menu === null ? 'a right click opens the browser’s menu' : 'a right click opens the browser’s menu over its own',
-  needs: 'its own menu, or none',
+  needs: null,
   todo: asked.menu === null ? 'a menu for it, or preventDefault() on contextmenu' : 'preventDefault() on contextmenu',
   off: 1,
 });

@@ -1,7 +1,7 @@
 // One page in one view, gone over by the rules: first as it stands, then each menu that opens in it, then by the keyboard.
 import type { Page } from './page.ts';
 import type { Rect } from './pictures.ts';
-import type { Picture } from './png.ts';
+import { at as placeIn, type Picture } from './png.ts';
 import { circleFaults } from './rules/circle.ts';
 import { contrast, contrastFault, type Colour, type Run } from './rules/contrast.ts';
 import { edgeFaults } from './rules/edge.ts';
@@ -25,8 +25,9 @@ type Taken = Picture & { scale: number };
 /** Two pictures of the window, as it is and with its words see-through. */
 type Pair = { as: Taken; bare: Taken };
 
-/** The least a channel differs where there is ink. */
+/** The least a channel differs where there is ink; and as a share of what it differs by where there is most of it. The edge of a round corner may be drawn a shade otherwise the second time. */
 const INK = 10;
+const PART = 0.2;
 
 /** Goes over the pixels of a place in both pictures that words have changed. */
 function inkIn({ as, bare }: Pair, places: readonly Rect[], each: (x: number, y: number, inked: Colour, under: Colour, far: number) => void): void {
@@ -34,14 +35,15 @@ function inkIn({ as, bare }: Pair, places: readonly Rect[], each: (x: number, y:
   for (const place of places)
     for (let y = Math.max(0, Math.floor(place.y * scale)); y < Math.min(height, Math.ceil((place.y + place.height) * scale)); y += 1)
       for (let x = Math.max(0, Math.floor(place.x * scale)); x < Math.min(width, Math.ceil((place.x + place.width) * scale)); x += 1) {
-        const at = (y * width + x) * 3;
-        const inked: Colour = [as.rgb[at]!, as.rgb[at + 1]!, as.rgb[at + 2]!];
-        const under: Colour = [bare.rgb[at]!, bare.rgb[at + 1]!, bare.rgb[at + 2]!];
+        const at = placeIn(as, x, y);
+        const inked: Colour = [as.bytes[at]!, as.bytes[at + 1]!, as.bytes[at + 2]!];
+        const under: Colour = [bare.bytes[at]!, bare.bytes[at + 1]!, bare.bytes[at + 2]!];
         const far = Math.max(Math.abs(inked[0] - under[0]), Math.abs(inked[1] - under[1]), Math.abs(inked[2] - under[2]));
         if (far >= 3) each(x / scale, y / scale, inked, under, far);
       }
 }
 
+const grown = ({ x, y, width, height }: Rect, by: number): Rect => ({ x: x - by, y: y - by, width: width + 2 * by, height: height + 2 * by });
 const middleOf = <T>(all: T[], by: (one: T) => number): T => all.sort((a, b) => by(a) - by(b))[Math.floor(all.length / 2)]!;
 
 /** What the pictures say of the words' contrast; null where no ink of theirs is seen. */
@@ -90,7 +92,7 @@ async function photographed(page: Page, ids: readonly number[], read: (id: numbe
 async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number): Promise<Fault[]> {
   const faults: Fault[] = [];
   await page.ask('still');
-  if (rules.has('sideways') && within === undefined) faults.push(...sidewaysFaults(await page.ask('sideways', page.view.width), page.view.width));
+  if (rules.has('sideways') && within === undefined) faults.push(...sidewaysFaults(await page.ask('sideways'), page.view.width));
   if (rules.has('circle')) faults.push(...circleFaults(await page.ask('circles', within)));
   if (rules.has('edge')) faults.push(...edgeFaults(await page.ask('edges', within)));
   if (rules.has('option')) faults.push(...optionFaults(await page.ask('options', within)));
@@ -108,9 +110,12 @@ async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number):
     const pill = pills.get(id);
     const box = pill && (await page.ask('box', pill.box));
     if (!pill || !box) return;
+    const near = lines.map((one) => grown(one, 2));
+    let most = 0;
+    inkIn(pair, near, (_x, _y, _inked, _under, far) => (most = Math.max(most, far)));
     const ink = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-    inkIn(pair, [{ x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top }], (x, y, _inked, _under, far) => {
-      if (far < INK) return;
+    inkIn(pair, near, (x, y, _inked, _under, far) => {
+      if (far < Math.max(INK, most * PART)) return;
       const one = 1 / pair.as.scale;
       ink.left = Math.min(ink.left, x);
       ink.top = Math.min(ink.top, y);
@@ -118,17 +123,18 @@ async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number):
       ink.bottom = Math.max(ink.bottom, y + one);
     });
     const off = ink.right > ink.left ? offMiddle(pill, ink, box) : null;
-    const fault = off && pillFault(pill, off);
+    const fault = off && pillFault(pill, off, box.bottom - box.top);
     if (fault) faults.push(fault);
   });
   return faults;
 }
 
-async function names(page: Page): Promise<Fault[]> {
+/** What has no name, on the whole page or in what opened in it. */
+async function names(page: Page, within?: number): Promise<Fault[]> {
   const faults: Fault[] = [];
   for (const { node, role } of nameless(await page.heard())) {
     const one = await page.hold(node);
-    if (one?.isShown) faults.push(nameFault(one.at, one.make, role));
+    if (one?.isShown && !one.make.startsWith('option ') && (within === undefined || (await page.ask('isIn', within, one.id)))) faults.push(nameFault(one.at, one.make, role));
   }
   return faults;
 }
@@ -145,7 +151,7 @@ async function menus(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]>
     }
   };
   const look = async (id: number): Promise<void> => {
-    faults.push(...(await still(page, inside, id)));
+    faults.push(...(await still(page, inside, id)), ...(inside.has('name') ? await names(page, id) : []));
   };
 
   const seen = new Set<string>();
@@ -175,15 +181,38 @@ async function menus(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]>
   return faults;
 }
 
-/** The most presses of Tab on one page. */
-const FAR = 400;
+/** The most presses of Tab on one page, and on one thing before it is held to be stuck: a field for a date takes a few, a film many. */
+const FAR = 600;
+const [LONG, DEEP] = [12, 60];
+/** How many of things made alike are looked at with the keyboard on them. */
+const ALIKE = 4;
 
-/** Whether two pictures of the same place differ in it by more than a pixel's noise. */
-export function differs(a: Taken, b: Taken, { x, y, width, height }: Rect): boolean {
-  let count = 0;
-  for (let row = Math.floor(y * a.scale); row < Math.min(a.height, Math.ceil((y + height) * a.scale)); row += 1)
-    for (let at = (row * a.width + Math.floor(x * a.scale)) * 3; at < (row * a.width + Math.min(a.width, Math.ceil((x + width) * a.scale))) * 3; at += 3)
-      if (Math.abs(a.rgb[at]! - b.rgb[at]!) + Math.abs(a.rgb[at + 1]! - b.rgb[at + 1]!) + Math.abs(a.rgb[at + 2]! - b.rgb[at + 2]!) > 24 && (count += 1) > 3) return true;
+/** How many pixels in a row, across or down, differ where a person sees a change. The edge of a round corner may differ in a few, each by itself. */
+const RUN = 4;
+/** Whether two pictures of the window differ to the eye, in a part of it or in all but a part. */
+export function differs(a: Taken, b: Taken, within: Rect | null, but: Rect | null = null): boolean {
+  const { x, y, width, height } = within ?? { x: 0, y: 0, width: a.width / a.scale, height: a.height / a.scale };
+  const [left, right] = [Math.max(0, Math.floor(x * a.scale)), Math.min(a.width, Math.ceil((x + width) * a.scale))];
+  /** How many have differed so far, down each column. */
+  const down = new Uint8Array(a.width);
+  for (let row = Math.max(0, Math.floor(y * a.scale)); row < Math.min(a.height, Math.ceil((y + height) * a.scale)); row += 1) {
+    const isBeside = but === null || row < but.y * a.scale || row >= (but.y + but.height) * a.scale;
+    let across = 0;
+    for (let col = left; col < right; col += 1) {
+      if (!isBeside && col >= but.x * a.scale && col < (but.x + but.width) * a.scale) {
+        const end = Math.ceil((but.x + but.width) * a.scale);
+        down.fill(0, col, end);
+        across = 0;
+        col = end - 1;
+        continue;
+      }
+      const at = placeIn(a, col, row);
+      const isOther = Math.abs(a.bytes[at]! - b.bytes[at]!) + Math.abs(a.bytes[at + 1]! - b.bytes[at + 1]!) + Math.abs(a.bytes[at + 2]! - b.bytes[at + 2]!) > 24;
+      across = isOther ? across + 1 : 0;
+      down[col] = isOther ? down[col]! + 1 : 0;
+      if (across >= RUN || down[col]! >= RUN) return true;
+    }
+  }
   return false;
 }
 
@@ -192,68 +221,99 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault
   await page.rescale(1);
   await page.ask('settle');
   const all = await page.ask('keys.all');
-  type Past = { stop: Stop; picture: Taken };
+  type Past = { stop: Stop; picture: Taken | null; isNew: boolean };
+  /** The last three places it was in. */
   const past: Past[] = [];
-  const came = new Map<number, number>();
-  /** It is seen when its place is another with the keyboard there than before it came or after it went. */
-  const unseen = (i: number): boolean | null => {
-    const one = past[i];
-    if (!one || one.stop.id === null) return false;
-    const { round } = one.stop;
-    if (!round) return true;
-    const beside = [past[i - 1], past[i + 1]].filter((other): other is Past => other !== undefined && other.stop.scrolled.split(' ').slice(0, 2).join() === one.stop.scrolled.split(' ').slice(0, 2).join() && other.stop.id !== one.stop.id);
-    if (!beside.length) return null;
-    return beside.some((other) => !differs(one.picture, other.picture, round));
+  const came = new Set<number>();
+  /** How many of a make were looked at, and which makes were not seen: of things made alike a few say that they are well. */
+  const looked = new Map<string, number>();
+  const unseen = new Set<string>();
+  /** The one before the last, now that it is known what the window is like with the keyboard gone on. */
+  const judge = (last?: Past): void => {
+    const [before, one] = last ? [past.at(-2), past.at(-1)] : [past.at(-3), past.at(-2)];
+    const after = last ? undefined : past.at(-1);
+    if (!one || one.stop.id === null || one.stop.isTyped || one.stop.isDeep || one.stop.isAway) return;
+    const { stop: { round, scrolled, id }, picture } = one;
+    if (!picture) return;
+    // Seen, where anything changed as it came or as it went: on itself, or elsewhere, but for the place it came from or went to.
+    const beside = [before, after].flatMap((other) => (other?.picture && other.stop.scrolled === scrolled && other.stop.id !== id ? [{ picture: other.picture, round: other.stop.round }] : []));
+    const isSeen = round !== null && (!beside.length || beside.some((other) => differs(picture, other.picture, round) || differs(picture, other.picture, null, other.round && grown(other.round, 24))));
+    if (isSeen) return;
+    faults.push(unseenFault(one.stop));
+    unseen.add(one.stop.make);
   };
-  const judge = (i: number): void => {
-    const stop = past[i]?.stop;
-    if (stop && unseen(i)) faults.push(unseenFault(stop));
+  const take = async (): Promise<Past> => {
+    const make = await page.ask('keys.make');
+    const isNew = (looked.get(make) ?? 0) < ALIKE || unseen.has(make);
+    looked.set(make, (looked.get(make) ?? 0) + 1);
+    // The one after it is taken too: what the window is like with the keyboard gone on.
+    const wants = isNew || past.at(-1)?.isNew === true;
+    const one = { stop: await page.ask('keys.now', wants), picture: wants ? await page.picture() : null, isNew };
+    past.push(one);
+    if (past.length > 3) past.shift();
+    return one;
+  };
+  /** The next in the page that it has not been to: from there it goes on. */
+  const goOn = async (from: number): Promise<boolean> => {
+    const next = all.slice(all.indexOf(from) + 1).find((one) => !came.has(one));
+    if (next !== undefined) await page.ask('keys.put', next);
+    return next !== undefined;
   };
 
-  const take = async (): Promise<Past> => ({ stop: await page.ask('keys.now'), picture: await page.picture() });
-  past.push(await take());
+  await take();
+  let [isPut, again] = [false, 0];
   for (let i = 1; i <= FAR; i += 1) {
-    await page.key('Tab');
-    const now = await take();
-    past.push(now);
-    if (i > 1) judge(i - 1);
-    const { id, isKept, at, isSilent, isPlain } = now.stop;
+    if (!isPut) await page.key('Tab');
+    isPut = false;
+    const last = past.at(-1)!.stop.id;
+    const { stop } = await take();
+    const { id, at, isKept, isDeep } = stop;
+    if (id !== last) judge();
     if (id === null) {
       // The end of the page: the key goes on to the browser's own, and comes back at the top.
       if (i > 1) break;
       continue;
     }
-    const before = came.get(id);
-    if (before === undefined) {
-      came.set(id, i);
-      if (rules.has('name') && isSilent) faults.push(silentFault(now.stop));
-      else if (rules.has('name') && isPlain) faults.push(plainFault(now.stop));
+    if (!came.has(id)) {
+      came.add(id);
+      again = 0;
+      if (stop.isSilent && !stop.isAway) faults.push(silentFault(stop));
+      else if (stop.isPlain && !stop.isAway) faults.push(plainFault(stop));
       continue;
     }
     // Here again. Round the whole page, or held inside a dialog that is open, is as it should be.
-    const missed = all.filter((one) => !came.has(one));
-    if (isKept || !missed.length) break;
-    const round = [...came].filter(([, when]) => when >= before).map(([one]) => one);
-    await page.key('Escape');
-    await page.key('Tab');
-    const after = await page.ask('keys.now');
-    if (after.id !== null && !round.includes(after.id) && !came.has(after.id)) {
-      came.set(after.id, i);
-      continue;
+    if (id === last && (again += 1) < (isDeep ? DEEP : LONG)) continue;
+    const missed = all.find((one) => !came.has(one));
+    if (isKept) break;
+    if (id === last && !isDeep) {
+      await page.key('Escape');
+      await page.key('Tab');
+      if ((await page.ask('keys.now', true)).id === id) faults.push(stuckFault(at, 0));
+    } else if (id !== last && missed !== undefined) {
+      const round = [id];
+      for (let far = 0; far < came.size; far += 1) {
+        await page.key('Tab');
+        const next = (await page.ask('keys.now', false)).id;
+        if (next === null || next === id) break;
+        if (!round.includes(next)) round.push(next);
+      }
+      await page.key('Escape');
+      await page.key('Tab');
+      const after = (await page.ask('keys.now', true)).id;
+      if (after !== null && round.includes(after) && (await page.ask('keys.takesBack', missed, round))) faults.push(stuckFault(at, round.length - 1));
     }
-    const isHeld = round.length === 1 && before === i - 1 ? after.id === id : await page.ask('keys.takesBack', missed[0]!, round);
-    if (isHeld) faults.push(stuckFault(at, round.length - 1));
-    break;
+    if (!(await goOn(id))) break;
+    [isPut, again] = [true, 0];
   }
   await page.rescale(page.view.scale);
-  return rules.has('keyboard') ? faults : faults.filter((one) => one.rule !== 'keyboard');
+  return faults.filter((one) => rules.has(one.rule));
 }
 
 /** Everything that breaks a rule on the page as it stands open. */
 export async function look(page: Page, { rules, menus: withMenus, keyboard: withKeys }: Asks): Promise<Fault[]> {
   const faults = await still(page, rules);
   if (rules.has('name')) faults.push(...(await names(page)));
-  if (withKeys && (rules.has('keyboard') || rules.has('name'))) faults.push(...(await keyboard(page, rules)));
-  if (withMenus) faults.push(...(await menus(page, rules)));
-  return faults;
+  if (withKeys && (rules.has('keyboard') || rules.has('name'))) for (const one of await keyboard(page, rules)) faults.push({ ...one, met: 'by keyboard' });
+  if (withMenus) for (const one of await menus(page, rules)) faults.push({ ...one, met: 'in a menu' });
+  return faults.filter(({ at, rule }) => !at.left?.includes(rule));
 }

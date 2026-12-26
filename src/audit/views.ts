@@ -14,9 +14,9 @@ export type View = {
 
 const SIZES: readonly Omit<View, 'theme'>[] = [
   { size: 'desk', width: 1280, height: 800, scale: 2, finger: false },
-  { size: '360', width: 360, height: 780, scale: 3, finger: true },
-  { size: '390', width: 390, height: 844, scale: 3, finger: true },
-  { size: '430', width: 430, height: 932, scale: 3, finger: true },
+  { size: '360', width: 360, height: 780, scale: 2, finger: true },
+  { size: '390', width: 390, height: 844, scale: 2, finger: true },
+  { size: '430', width: 430, height: 932, scale: 2, finger: true },
 ];
 
 /** The eight views, a desk first. */

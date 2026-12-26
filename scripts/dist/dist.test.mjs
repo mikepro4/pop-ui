@@ -106,6 +106,17 @@ test('every address in package.json’s exports is there; react and react-dom ar
   assert.equal(pkg.private, true, 'not published to a registry yet');
 });
 
+test('the command is there, is run by Node, and says its name, its number and its rules', () => {
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.bin, { 'pop-ui': './dist/cli.js' });
+  assert.ok(read('cli.js').startsWith('#!/usr/bin/env node\n'));
+  const say = (/** @type {string[]} */ ...words) => execFileSync(process.execPath, [path.join(dist, 'cli.js'), ...words], { encoding: 'utf8' });
+  assert.equal(say('--version'), `${pkg.version}\n`);
+  assert.match(say('audit', '--help'), /^pop-ui audit <address>…\n[\s\S]*\n {2}keyboard {3}Tab goes through the whole page/);
+  // What is read in the page is written out from these very files, so it may hold nothing that TypeScript puts beside a file.
+  for (const f of built.filter((one) => one.startsWith('audit/') && one.endsWith('.js'))) assert.ok(!/\b__\w+\(/.test(read(f)), `dist/${f} asks for a helper`);
+});
+
 test('the packed tarball holds dist/ and the package’s own papers only', () => {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const [packed] = JSON.parse(out);
@@ -114,7 +125,7 @@ test('the packed tarball holds dist/ and the package’s own papers only', () =>
   assert.ok(files.includes('dist/react/value.js'));
   for (const part of ['sheet', 'safe-area', 'panel', 'section', 'dial', 'density']) assert.ok(files.includes(`dist/react/${part}.js`), part);
   for (const sheet of ['sheet', 'panel', 'dial']) assert.ok(files.includes(`dist/styles/components/${sheet}.css`), sheet);
-  assert.ok(files.includes('dist/styles/index.css'));
+  assert.ok(files.includes('dist/styles/index.css') && files.includes('dist/cli.js') && files.includes('dist/audit/audit.js'));
   assert.ok(files.includes('dist/icons/index.js') && files.includes('dist/icons/paths.js'));
   for (const f of ['lights/index', 'lights/field']) assert.ok(files.includes(`dist/${f}.js`) && files.includes(`dist/${f}.d.ts`), f);
   for (const f of ['frame', 'frame-view', 'handle', 'lights', 'lights-edit', 'lights-live', 'picture-messages', 'plain-lights']) assert.ok(files.includes(`dist/react/${f}.js`) && files.includes(`dist/react/${f}.d.ts`), f);

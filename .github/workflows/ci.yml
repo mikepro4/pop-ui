@@ -81,3 +81,31 @@ jobs:
       # here it fails, so that it is seen before.
       - name: The site
         run: npm ci --prefix site --ignore-scripts && npm run site
+
+  # Every page of the documentation, opened in the runner's own Chrome as a reader has it, at a desk and on a phone, light and
+  # dark, and held to the craft rules (src/audit). Four side by side, a quarter of the pages each.
+  audit:
+    name: audit (${{ matrix.share }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        share: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: The site
+        run: npm ci --prefix site --ignore-scripts && npm run site
+
+      - name: The audit, over a quarter of its pages
+        run: npm run audit:docs -- --share ${{ matrix.share }}

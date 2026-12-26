@@ -42,7 +42,7 @@ export const nameFault = (at: Place, make: string, role: string): Fault => {
     kind: `nameless ${make}`,
     at,
     says: `no name: a screen reader says “${CONTROLS[role] ?? role}”, and no more`,
-    needs: 'a name',
+    needs: null,
     todo: isField ? 'a <label> for it, or aria-label' : 'words in it, or aria-label',
     off: 1,
   };
@@ -54,7 +54,7 @@ export const stateFaults = (all: readonly Stateless[]): Fault[] =>
     kind: `stateless ${make} ${lacks}`,
     at,
     says: lacks === 'aria-valuenow' ? `a ${role} that says no value` : lacks === 'aria-expanded' ? 'a list to choose from that does not say whether it is open' : `a ${CONTROLS[role] ?? role} that does not say whether it is on`,
-    needs: lacks,
+    needs: null,
     todo: lacks === 'aria-valuenow' ? 'aria-valuenow, and aria-valuetext with the unit' : `${lacks}="true" or "false", as it is`,
     off: 0.8,
   }));

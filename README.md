@@ -6,7 +6,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, the opening of the documentation, the audit and runs on real phones are still to come. What it holds:
+**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, the opening of the documentation and runs on real phones are still to come. What it holds:
 
 - **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the type roles, the kind hues, motion's durations and curves, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
 - **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
@@ -84,7 +84,26 @@ keepEdits(); // Each is one commit, told and drawn by the time this returns.
 choose(next);
 ```
 
-What is not there yet: the parts are not at the definition of done (no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+What is not there yet: the drafts are not at the definition of done, there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+
+## The audit
+
+The rules the parts are made by can be asked of any page, whatever it is made with. With the page running, and the package installed:
+
+```sh
+npx pop-ui audit http://localhost:3000
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/audit-dark.svg">
+  <img alt="What the command says of a page with a fault of each kind: ten faults, the worst first, each with the place it is in, how far off it is and what mends it." src="docs/pictures/audit-light.svg">
+</picture>
+
+It opens the page in the Chrome that is on your computer, without a window, at a desk and at 360, 390 and 430 pixels wide, light and dark, and goes through it as a person would: it reads what is drawn, walks it with the Tab key, opens its menus, and makes a right click where a part says that it has a menu of its own. What it finds it says once, the worst first: what is wrong, where (a selector you can paste, and the words on it), by how much, and what mends it. It holds sizes and contrast to WCAG 2.2, and the kit's own parts to the density they stand in. It speaks only of what it is sure of.
+
+`pop-ui audit --help` lists the ten rules and the options: `--only` and `--ignore` for rules and places, `--views`, `--all`, `--json` for a program, `--cookie` for a page behind a sign-in. It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look, so it can stand in your CI. It adds no dependency, sends nothing anywhere, and keeps the page away from your clipboard, your printer and your files while it looks.
+
+It is in the package after `v0.2.0-rc.16`; in this repository it is `npm run audit -- http://localhost:3000`.
 
 ## Undo, and words still being typed
 

@@ -5,14 +5,16 @@
 //
 // Held to: the kit's scope where the thing stands in one (--pu-target: 20 px compact, 32 comfortable, 44 touch); elsewhere
 // WCAG 2.2, which at a desk asks for 24 px or that much room round the middle (2.5.8), and under a finger for 44 (2.5.5).
-// Left out, as WCAG leaves them out: a link inside a sentence, and what cannot be used now.
+// Left out, as WCAG leaves them out: a link inside a sentence, a box or a dot as the browser itself draws it, and what cannot be
+// used now. That two may not touch is the kit's own rule, and is asked of the kit's parts alone; that one may not lie over the
+// middle of another is asked of all.
 import type { Place, Tools } from '../tools.ts';
 import { px, type Fault } from './rule.ts';
 
 export type Pressed = {
   small: { at: Place; make: string; width: number; height: number; needs: number; by: 'compact' | 'comfortable' | 'touch' | 'desk' | 'finger' }[];
-  /** `gap` is 0 where they touch; `over` is how much of the first one's drawing presses the second. */
-  close: { at: Place; other: Place; make: string; over: number }[];
+  /** Two that touch, or (`isOver`) one whose middle is the other's to press. */
+  close: { at: Place; other: Place; make: string; isOver: boolean }[];
 };
 
 export function targets(t: Tools) {
@@ -57,12 +59,10 @@ export function targets(t: Tools) {
       /** Where it stops answering, from its edge on: out of it, or back into it. */
       const edge = (start: number, middle: number, step: 1 | -1, there: (at: number) => boolean): number => {
         let at = start - step / 2;
-        if (there(at)) {
-          for (let out = 0; out < FAR && there(at + step); out += 1) at += step;
-          return at + step / 2;
-        }
-        while ((middle - at) * step < 0 && !there(at)) at -= step;
-        return at + step / 2;
+        if (there(at)) for (let out = 0; out < FAR && there(at + step); out += 1) at += step;
+        else while ((middle - at) * step < 0 && !there(at)) at -= step;
+        // A pixel more or less is how the page rounds the place it is asked about: then it is as large as it is drawn.
+        return Math.abs(at + step / 2 - start) <= 1 ? start : at + step / 2;
       };
       return {
         left: edge(box.left, x, -1, (at) => answers(el, at, y)),
@@ -73,6 +73,9 @@ export function targets(t: Tools) {
     }
     return null;
   };
+
+  /** A box or a dot as the browser draws it, whose size nobody chose. */
+  const isBrowsers = (el: Element): boolean => el.matches('input[type="checkbox"], input[type="radio"]') && getComputedStyle(el).appearance !== 'none' && (el as HTMLElement).offsetWidth <= 13;
 
   /** A link among the words of a sentence: its height is the line's. */
   const isInSentence = (el: Element): boolean => {
@@ -132,7 +135,9 @@ export function targets(t: Tools) {
     };
 
     for (const el of all) {
-      if (isInSentence(el)) continue;
+      if (isInSentence(el) || isBrowsers(el)) continue;
+      // Nobody aims at what is not seen, itself or by its label.
+      if (![el, ...((el as HTMLInputElement).labels ?? [])].some((one) => t.shown(one))) continue;
       const area = areaOf(el);
       if (!area) continue;
       const [width, height] = [area.right - area.left, area.bottom - area.top];
@@ -153,16 +158,24 @@ export function targets(t: Tools) {
         // Side by side, or one under the other, with less than a pixel between; or one partly over the other.
         if (Math.min(across, down) <= -1 || Math.max(across, down) < 4) continue;
         const isOver = across > 2 && down > 2;
+        if (!isOver && !(t.isKits(a.el) && t.isKits(b.el))) continue;
         const contains = (outer: DOMRect, inner: DOMRect): boolean => outer.left <= inner.left + 1 && outer.top <= inner.top + 1 && outer.right >= inner.right - 1 && outer.bottom >= inner.bottom - 1;
         if (contains(a.box, b.box) || contains(b.box, a.box) || t.holds(a.el, b.el) || t.holds(b.el, a.el)) continue;
         if (areOfOneSet(a.el, b.el) || isNoMatter(a.el, b.el) || isInSentence(a.el) || isInSentence(b.el)) continue;
         if (pinned(a.el) !== pinned(b.el)) continue;
-        if (!isOver && !finger && !(t.isKits(a.el) && t.isKits(b.el))) continue;
         t.bring(a.el);
+        if (isOver) {
+          const under = [[a.el, b.el], [b.el, a.el]].find(([low, high]) => {
+            const box = largest(low!);
+            return answers(high!, box.left + box.width / 2, box.top + box.height / 2);
+          });
+          if (under) close.push({ at: t.placeOf(under[0]!), other: t.placeOf(under[1]!), make: `${t.makeOf(under[0]!)} under ${t.makeOf(under[1]!)}`, isOver });
+          continue;
+        }
         const [one, other] = [areaOf(a.el), areaOf(b.el)];
         if (!one || !other) continue;
         const between = Math.max(Math.max(one.left, other.left) - Math.min(one.right, other.right), Math.max(one.top, other.top) - Math.min(one.bottom, other.bottom));
-        if (between < 1) close.push({ at: t.placeOf(a.el), other: t.placeOf(b.el), make: `${t.makeOf(a.el)} + ${t.makeOf(b.el)}`, over: isOver ? Math.min(across, down) : 0 });
+        if (between < 1) close.push({ at: t.placeOf(a.el), other: t.placeOf(b.el), make: `${t.makeOf(a.el)} + ${t.makeOf(b.el)}`, isOver });
       }
     return { small, close };
   };
@@ -172,8 +185,8 @@ const HELD_TO = {
   compact: (needs: number) => `${needs} in the compact scope`,
   comfortable: (needs: number) => `${needs} in the comfortable scope`,
   touch: (needs: number) => `${needs} in the touch scope`,
-  desk: (needs: number) => `${needs}, or that much room round its middle (WCAG 2.5.8)`,
-  finger: (needs: number) => `${needs} under a finger (WCAG 2.5.5)`,
+  desk: (needs: number) => `${needs}, or that much room round its middle (WCAG 2.5.8, AA)`,
+  finger: (needs: number) => `${needs} under a finger (WCAG 2.5.5, AAA)`,
 } as const;
 
 export function targetFaults({ small, close }: Pressed): Fault[] {
@@ -182,7 +195,7 @@ export function targetFaults({ small, close }: Pressed): Fault[] {
       const least = Math.min(width, height);
       return {
         rule: 'target',
-        kind: `small ${make} ${by}`,
+        kind: `small ${make}`,
         at,
         says: `${px(width)} × ${px(height)} px to press`,
         needs: HELD_TO[by](needs),
@@ -190,14 +203,14 @@ export function targetFaults({ small, close }: Pressed): Fault[] {
         off: (needs - least) / needs,
       };
     }),
-    ...close.map(({ at, other, make, over }): Fault => ({
+    ...close.map(({ at, other, make, isOver }): Fault => ({
       rule: 'target',
       kind: `close ${make}`,
       at,
-      says: over ? `${px(over)} px of it lie under ${named(other)}` : `it touches ${named(other)}`,
-      needs: over ? 'no control over another' : 'room between two that do different things',
-      todo: over ? 'move them apart' : 'leave a gap between them',
-      off: over ? 1 : 0.4,
+      says: isOver ? `its middle lies under ${named(other)}: a press there is the other’s` : `it touches ${named(other)}`,
+      needs: null,
+      todo: isOver ? 'move them apart' : 'leave a gap between them',
+      off: isOver ? 1 : 0.4,
     })),
   ];
 }

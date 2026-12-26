@@ -1,6 +1,6 @@
 // No coloured line runs along one edge of a rounded shape: it bends round two corners and breaks off, and says nothing that the
 // shape itself could not. A grey hairline between two things is no such line, nor is one the colour of what it stands on, nor
-// one that measures something (a progress, a slider).
+// one that measures something (a progress, a slider), nor a ring that is coloured in part (what turns while one waits).
 import type { Place, Tools } from '../tools.ts';
 import { px, type Fault } from './rule.ts';
 
@@ -45,6 +45,8 @@ export function edges(t: Tools) {
       const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
       if (box.width < 12 || box.height < 12 || !SIDES.some((side) => isRounded(style, side)) || t.around(el, MEASURES)) return [];
+      const isRing = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].every((one) => (one.endsWith('%') ? t.pixels(one) >= 45 : t.pixels(one) >= Math.min(box.width, box.height) / 2 - 1)) && Math.abs(box.width - box.height) < 2;
+      if (isRing) return [];
       const found = (side: Side, width: number, by: Line['by']): Line[] => [{ at: t.placeOf(el), make: t.makeOf(el), side, width, by }];
 
       const lines = SIDES.map((side) => ({ side, width: style.getPropertyValue(`border-${side}-style`) === 'none' ? 0 : t.pixels(style.getPropertyValue(`border-${side}-width`)), colour: style.getPropertyValue(`border-${side}-color`) }));
@@ -92,8 +94,8 @@ export const edgeFaults = (lines: readonly Line[]): Fault[] =>
     rule: 'edge',
     kind: `${make} ${side}`,
     at,
-    says: `a coloured line of ${px(width)} px along its ${side} edge alone${by === 'border' ? '' : by === 'shadow' ? ' (a shadow)' : ' (a strip)'}`,
-    needs: 'none on a rounded shape',
+    says: `a coloured line of ${px(width)} px along the ${side} edge of a rounded shape${by === 'border' ? '' : by === 'shadow' ? ' (a shadow)' : ' (a strip)'}`,
+    needs: null,
     todo: 'say it with the ground, a dot or a sign, or go all the way round',
     off: width / 4,
   }));

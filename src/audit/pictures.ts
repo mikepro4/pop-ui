@@ -32,6 +32,20 @@ export function words(t: Tools) {
     });
   };
 
+  /** Whether something that has a ground lies over the words: a bar that stays while the page goes by under it. They are not seen there as they are meant. */
+  const isUnder = (el: Element, lines: readonly DOMRect[]): boolean =>
+    lines.some((line) =>
+      [0.02, 0.5, 0.98].some((across) => {
+        const over = (el.getRootNode() as Document | ShadowRoot).elementsFromPoint(line.left + line.width * across, line.top + line.height / 2);
+        const at = over.findIndex((one) => t.holds(el, one));
+        return over.slice(0, Math.max(at, 0)).some((one) => {
+          if (t.holds(one, el)) return false;
+          const { backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(one);
+          return backgroundImage !== 'none' || backdropFilter !== 'none' || !/^(?:transparent|rgba\(.*, 0\))$|\/ 0\)$/.test(backgroundColor) || /^(?:img|video|canvas|iframe)$/i.test(one.localName);
+        });
+      }),
+    );
+
   return {
     /** Everything still, for as long as pictures are taken. */
     calm: (on: boolean): void => put(calm, on),
@@ -48,7 +62,7 @@ export function words(t: Tools) {
         const lines = textOf(el).filter((one) => one.width > 0 && one.height > 0);
         const isWhole = lines.length > 0 && lines.every((one) => one.left >= 0 && one.top >= 0 && one.right <= innerWidth && one.bottom <= innerHeight);
         // One that is larger than the window is seen as far as it goes.
-        if (!isWhole && i > 0) return [];
+        if ((!isWhole && i > 0) || isUnder(el, lines)) return [];
         return [{ id, lines: lines.map(({ x, y, width, height }) => ({ x, y, width, height })) }];
       });
     },
