@@ -204,6 +204,7 @@
     "--pu-dialog-pad",
     "--pu-dialog-why",
     "--pu-dialog-wide",
+    "--pu-dock-open",
     "--pu-dock-size",
     "--pu-duration-close",
     "--pu-duration-fast",

@@ -308,6 +308,7 @@ test('the fold button folds to a rail whose first button opens it again, focus g
   act(() => fold.click());
   assert.ok(folded('layers'));
   assert.ok(slot('layers').querySelector('.pu-dock__body')?.hasAttribute('inert'), 'the folded body is inert');
+  assert.deepEqual([sizeOf('layers'), slot('layers').style.getPropertyValue('--pu-dock-open')], ['var(--pu-rail)', '240px'], 'what it holds keeps the width it has open');
   const open = slot('layers').querySelector<HTMLButtonElement>('.pu-dock__rail .pu-dock__toggle')!;
   assert.equal(open.getAttribute('aria-label'), 'Open the layers', 'a rail always does something');
   same(dom.document.activeElement, open);
@@ -464,7 +465,7 @@ test('PanelGroup.Dock carries the dock itself: a server draws the region docked,
     ],
   });
   const html = renderToString(tree);
-  assert.match(html, /class="pu-dock"[^>]*style="--pu-dock-size:240px"/);
+  assert.match(html, /class="pu-dock"[^>]*style="--pu-dock-size:240px;--pu-dock-open:240px"/);
   assert.match(html, /role="separator"[^>]*aria-label="Width of the layers"/);
   assert.ok(!/data-loose/.test(html));
 });

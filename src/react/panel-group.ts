@@ -565,7 +565,7 @@ function Dock(props: DockProps): JSX.Element {
           'data-side': loose ? undefined : dock.side,
           'data-direction': direction,
           'data-folded': (!loose && shape.folded) || undefined,
-          style: loose ? undefined : ({ '--pu-dock-size': shape.folded ? 'var(--pu-rail)' : `${shape.size}px` } as Record<string, string>),
+          style: loose ? undefined : ({ '--pu-dock-size': shape.folded ? 'var(--pu-rail)' : `${shape.size}px`, '--pu-dock-open': `${shape.size}px` } as Record<string, string>),
         },
         h('div', { className: 'pu-dock__body', inert: (!loose && shape.folded) || undefined }, node),
         loose ? null : rail,

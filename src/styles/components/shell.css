@@ -4,9 +4,10 @@
  * panel) over the dock, a column group's foot. Panels look afloat (their own corners and the air) but stay docked.
  *
  * A docked panel stands in a slot whose size is --pu-dock-size, written by the group (and, during a drag, by the
- * edge at most once a frame, outside React). Folded, the slot is a rail of the panel's own surface whose first button
- * stands where the panel's fold button stood. The edge is a 6 px target (24 under touch) centred in the gap, 12 px
- * short of each end; its 2 px accent line shows on hover, focus and drag, with a tag of the size at the pointer.
+ * edge at most once a frame, outside React); --pu-dock-open is its size open, folded or not. Folded, the slot is a rail
+ * of the panel's own surface whose first button stands where the panel's fold button stood. The edge is a 6 px target
+ * (24 under touch) centred in the gap, 12 px short of each end; its 2 px accent line shows on hover, focus and drag,
+ * with a tag of the size at the pointer.
  *
  *   rest       the edge invisible in the air; the panels at their sizes
  *   hover      the edge's line, and the resize cursor
@@ -234,6 +235,7 @@
 
   .pu-dock {
     --pu-dock-size: 240px;
+    --pu-dock-open: 240px;
 
     position: relative;
     display: flex;
@@ -287,6 +289,41 @@
     visibility: hidden;
   }
 
+  /* What a side panel holds keeps the width it has open, folded and all the way there and back: its words stand where they
+     will, covered and uncovered by the edge, and nothing in it is laid out again in every frame. It reaches past the
+     panel's inner side, by a margin that is there no longer than the way takes. */
+  .pu-dock[data-direction="row"][data-side="start"] > .pu-dock__body > .pu-panel > * {
+    animation: pu-dock-holds-start var(--pu-duration-open);
+  }
+
+  .pu-dock[data-direction="row"][data-side="end"] > .pu-dock__body > .pu-panel > * {
+    animation: pu-dock-holds-end var(--pu-duration-open);
+  }
+
+  .pu-dock[data-direction="row"][data-side="start"][data-folded] > .pu-dock__body > .pu-panel > * {
+    margin-inline-end: calc(100% - var(--pu-dock-open));
+    animation: none;
+  }
+
+  .pu-dock[data-direction="row"][data-side="end"][data-folded] > .pu-dock__body > .pu-panel > * {
+    margin-inline-start: calc(100% - var(--pu-dock-open));
+    animation: none;
+  }
+
+  @keyframes pu-dock-holds-start {
+    from,
+    to {
+      margin-inline-end: calc(100% - var(--pu-dock-open));
+    }
+  }
+
+  @keyframes pu-dock-holds-end {
+    from,
+    to {
+      margin-inline-start: calc(100% - var(--pu-dock-open));
+    }
+  }
+
   /* The fold button at the head's outer edge, centred where the rail's first button will stand. */
   .pu-panel__head > .pu-panel__fold {
     display: flex;
@@ -317,17 +354,18 @@
     rotate: y 180deg;
   }
 
+  /* All of its dock: once that is folded, the rail's own width. On the way there the rail is the panel's ground, closing, so
+     that what stands beside it follows an edge that is seen, and what is in it has its place at the outer edge already. */
   .pu-dock__rail {
     --pu-iconbutton: max(28px, var(--pu-target));
 
     position: absolute;
-    inset-block: 0;
+    inset: 0;
     display: none;
     flex-direction: column;
     align-items: center;
     gap: 4px;
     box-sizing: border-box;
-    inline-size: var(--pu-rail);
     padding-block: calc((max(var(--pu-panel-head), var(--pu-target)) - var(--pu-iconbutton)) / 2) 8px;
     overflow: hidden;
     border-radius: var(--pu-radius-asset);
@@ -337,11 +375,11 @@
   }
 
   .pu-dock[data-side="start"] > .pu-dock__rail {
-    inset-inline-start: 0;
+    padding-inline-end: calc(100% - var(--pu-rail));
   }
 
   .pu-dock[data-side="end"] > .pu-dock__rail {
-    inset-inline-end: 0;
+    padding-inline-start: calc(100% - var(--pu-rail));
   }
 
   .pu-dock[data-folded] > .pu-dock__rail,
@@ -349,13 +387,21 @@
     display: flex;
   }
 
-  /* A foot's rail runs along it: its first button at the end, where the head's fold button stood. */
+  /* A foot's rail runs along it: its first button at the end, where the head's fold button stood. As tall as its dock on
+     the way there, it keeps what is in it at its top, as the head was. */
   .pu-dock[data-direction="column"] > .pu-dock__rail {
-    inset: 0;
     flex-direction: row-reverse;
-    inline-size: auto;
+    align-items: flex-start;
     padding-block: 0;
     padding-inline: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2);
+
+    & > .pu-dock__toggle {
+      margin-block: calc((var(--pu-rail) - var(--pu-iconbutton)) / 2);
+    }
+
+    & > .pu-dock__rail-body {
+      block-size: var(--pu-rail);
+    }
   }
 
   .pu-dock__rail-body {
