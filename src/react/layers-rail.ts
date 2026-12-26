@@ -434,8 +434,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               scale: el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1,
             };
           },
-          onPointerOver: (event: { target: EventTarget }) => latest.current.onHover?.(tileOf(event.target)),
-          onPointerLeave: () => latest.current.onHover?.(null),
+          onPointerOver: ({ target }: { target: EventTarget }) => settling.tell(() => latest.current.onHover?.(tileOf(target))),
+          onPointerLeave: () => settling.tell(() => latest.current.onHover?.(null)),
         },
         vr.indices.map((i) => {
           const node = nodes[i]!;

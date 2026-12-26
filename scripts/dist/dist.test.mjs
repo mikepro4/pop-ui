@@ -1446,8 +1446,9 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling was a tenth over when it was set.
   const ceilings = {
     // CurveEditor, which it is in a Timeline's lanes: 83669 by itself, 90176 measured with what joins the two, the box that
-    // scales several keyframes among it; beside a Timeline and a CurveEditor 794. Held close under what it was given.
-    CurvesView: 90250,
+    // scales several keyframes among it; beside a Timeline and a CurveEditor 794. Held close under what it was given. Raised
+    // by a line, as a tooltip asks whether the row it stands on is on its way: 90257.
+    CurvesView: 90400,
     // EaseRow with its library, the kinds' Select, the length's ValueRow, the menu, the card and the tooltip: 89388
     // measured; beside a ScenesView and those 12430. Raised with the shelf a team keeps its easings on: 90826.
     TransitionLane: 92600,

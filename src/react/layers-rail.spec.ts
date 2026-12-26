@@ -74,7 +74,7 @@ export type LayersRailProps = {
   ],
   states: [
     { state: 'rest', shows: 'The tools, the rule, the tiles in their hues; chosen tiles ringed.' },
-    { state: 'hover', shows: 'The tile’s well fill in 140 ms; the name in a tooltip at its end side after 350 ms; onHover(id) at once.' },
+    { state: 'hover', shows: 'The tile’s well fill in 140 ms; the name in a tooltip at its end side after 350 ms; onHover(id) at once, and after a drop once every tile stands.' },
     { state: 'pressed', shows: 'The tile gives to 0.97 in 90 ms (under touch it does not give).' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the edge of the focused tile’s target (keyboard only).' },
     { state: 'dragging', shows: 'The carried tile lifted on the raised ground with a shadow; the straight drop line between tiles.' },

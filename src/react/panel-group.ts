@@ -606,8 +606,9 @@ function Edge(props: EdgeProps): JSX.Element {
   const { id, dock, title } = docked;
   const edge = useRef<HTMLDivElement | null>(null);
   const tag = useRef<HTMLSpanElement | null>(null);
-  // What the slot showed when the drag began, put back on Esc; the drag's sign along its axis; the size it shows now.
-  const drag = useRef<{ size: string; from: number; sign: number; now: number; folding: boolean; marked: Element[] } | null>(null);
+  // What the slot showed when the drag began, put back on Esc; its size open then, put back however it ends (what is kept is
+  // written by the group); the drag's sign along its axis; the size it shows now.
+  const drag = useRef<{ size: string; open: string; from: number; sign: number; now: number; folding: boolean; marked: Element[] } | null>(null);
 
   const show = (raw: number): void => {
     const s = drag.current;
@@ -622,6 +623,8 @@ function Edge(props: EdgeProps): JSX.Element {
       else el.removeAttribute('data-folding');
     }
     el.style.setProperty('--pu-dock-size', folding ? 'var(--pu-rail)' : `${size}px`);
+    // Under the rail's size what it holds stays as it was seen last.
+    if (!folding) el.style.setProperty('--pu-dock-open', `${size}px`);
     if (tag.current) tag.current.textContent = folding ? words.foldTag : String(size);
   };
 
@@ -630,6 +633,7 @@ function Edge(props: EdgeProps): JSX.Element {
     if (!s) return;
     for (const el of s.marked) el.removeAttribute(el === el.ownerDocument.documentElement ? 'data-pu-gesture' : 'data-dragging');
     slot.current?.removeAttribute('data-folding');
+    slot.current?.style.setProperty('--pu-dock-open', s.open);
     drag.current = null;
   };
   const putBack = (): void => {
@@ -663,6 +667,7 @@ function Edge(props: EdgeProps): JSX.Element {
       }
       drag.current = {
         size: el.style.getPropertyValue('--pu-dock-size'),
+        open: el.style.getPropertyValue('--pu-dock-open'),
         // A folded panel's edge starts from the rail it stands at, so the panel follows the pointer out of it.
         from: shape.folded ? (row ? el.offsetWidth : el.offsetHeight) : shape.size,
         sign,

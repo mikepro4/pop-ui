@@ -274,6 +274,30 @@ test('a fallback side in place of the side facing the one asked for', () => {
   n.unmount();
 });
 
+test('along rows on their way after a drop the next one waits as the first does, one having just shown or not', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const m = row();
+    const [one, two] = [m.find('#one')!, m.find('#two')!];
+    hover(one);
+    act(() => mock.timers.tick(30));
+    assert.ok(tip());
+    leave(one);
+    two.setAttribute('data-settling', '');
+    hover(two);
+    same(tip(), null, 'it only goes by');
+    act(() => mock.timers.tick(30));
+    assert.equal(tip()?.textContent, 'Delete', 'the pointer has rested on it');
+    leave(two);
+    two.removeAttribute('data-settling');
+    hover(one);
+    assert.ok(tip(), 'at once, as ever');
+    m.unmount();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('what comes under a pointer that has only pressed says nothing; pointed at, it does', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

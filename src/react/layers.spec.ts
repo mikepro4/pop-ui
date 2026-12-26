@@ -311,7 +311,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     'Press the twist: open or fold; ⌥: every group inside.',
     'Press the eye: hide or show; ⌥: solo. Press the lock: lock or unlock.',
     'Right click a row: it is chosen first, unless it is one of the chosen, then its menu: Rename, Hide, Lock, Solo and Delete, each where you handle it, and inside a context-menu provider the registry’s lines for a layer after them. The browser’s menu never shows on a row.',
-    'Over a row: onHover at once. Rest 350 ms on a name of more than 16 letters: the whole name in a tooltip; on the lock or the eye: what it does and its key.',
+    'Over a row: onHover at once; what is under the pointer while rows come to their places after a drop, once all of them stand. Rest 350 ms on a name of more than 16 letters: the whole name in a tooltip; on the lock or the eye: what it does and its key.',
   ],
   touch: [
     'Rows 52 px, the twist a 44 px target, the eye always shown and the lock only when closed, as 44 px targets 8 px apart; locking is in the row’s menu.',

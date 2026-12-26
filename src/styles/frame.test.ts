@@ -34,11 +34,15 @@ test('on the way to it the rail is all of its slot, a ground that closes; what i
 });
 
 test('what a side panel holds keeps the width it has open, folded and on the way there and back, and is as wide as its panel at rest', () => {
+  // What the slot lacks of that width: the slot's own, not the room in a panel that may have padding or a border.
+  assert.equal(decl('.pu-dock[data-direction="row"][data-side] > .pu-dock__body', 'container-type'), 'inline-size');
   for (const [side, inner] of [['start', 'end'], ['end', 'start']]) {
     const slot = `.pu-dock[data-direction="row"][data-side="${side}"]`;
     const held = '> .pu-dock__body > .pu-panel > *';
-    const beyond = 'calc(100% - var(--pu-dock-open))';
-    assert.deepEqual([decl(`${slot}[data-folded] ${held}`, `margin-inline-${inner}`), decl(`${slot}[data-folded] ${held}`, 'animation')], [beyond, 'none'], side);
+    const beyond = 'calc(100cqi - var(--pu-dock-open))';
+    // Folded, and dragged to where it would fold.
+    const shut = `${slot}:is([data-folded], [data-folding]) ${held}`;
+    assert.deepEqual([decl(shut, `margin-inline-${inner}`), decl(shut, 'animation')], [beyond, 'none'], side);
     assert.deepEqual([decl(`${slot} ${held}`, 'animation'), decl(`${slot} ${held}`, `margin-inline-${inner}`)], [`pu-dock-holds-${side} var(--pu-duration-open)`, undefined], side);
     assert.deepEqual(blocks.filter((b) => b.path.includes(`@keyframes pu-dock-holds-${side}`) && b.decls.length).map((b) => [b.prelude.replace(/\s+/g, ' '), ...b.decls.map((d) => `${d.prop}: ${d.value}`)]), [['from, to', `margin-inline-${inner}: ${beyond}`]], side);
   }

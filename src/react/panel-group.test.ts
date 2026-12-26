@@ -181,6 +181,35 @@ test('a drag of 30 moves: the size follows outside React, the group commits at m
   assert.ok(!dom.document.querySelector('.pu-group')?.hasAttribute('data-dragging'));
 });
 
+test('an edge that is dragged writes the size open as well, and none under 120 px: what it holds stays as it was seen last, and is as wide as before however the drag ends', async () => {
+  undo.push(measure('pu-dock__edge', 6, 500));
+  group();
+  const open = (): string => slot('layers').style.getPropertyValue('--pu-dock-open');
+  const edge = edgeOf('layers');
+  const to = async (x: number): Promise<void> => {
+    pointer(edge, 'pointermove', x);
+    await act(async () => frame());
+  };
+  pointer(edge, 'pointerdown', 100);
+  await to(120);
+  assert.equal(open(), '260px');
+  await to(-10);
+  assert.deepEqual([sizeOf('layers'), open()], ['200px', '200px'], 'its least');
+  await to(-40);
+  assert.deepEqual([slot('layers').hasAttribute('data-folding'), sizeOf('layers'), open()], [true, 'var(--pu-rail)', '200px']);
+  await to(-10);
+  assert.deepEqual([sizeOf('layers'), open()], ['200px', '200px'], 'nothing in it changes its width as it comes back');
+  await to(-40);
+  act(() => void dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  assert.deepEqual([sizeOf('layers'), open()], ['240px', '240px']);
+  act(() => pointer(edge, 'pointerup', -40));
+  // Let go there it folds, and opens at the size it had before.
+  await drag(edge, 4, -31);
+  assert.deepEqual([folded('layers'), open()], [true, '240px']);
+  act(() => slot('layers').querySelector<HTMLElement>('.pu-dock__rail .pu-dock__toggle')!.click());
+  assert.deepEqual([sizeOf('layers'), open()], ['240px', '240px']);
+});
+
 test('Esc in the middle of a drag puts the size back and tells nothing', async () => {
   undo.push(measure('pu-dock__edge', 6, 500));
   const { calls } = group();

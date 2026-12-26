@@ -265,9 +265,10 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
 test('a tile let go is seen on its way, and those between close up; the next drag and a key find every tile in its place', async () => {
   layout();
   const settled = watchSettling('.pu-layersrail__tile', 29);
+  const hovered: (string | null)[] = [];
   function Kept() {
     const [order, setOrder] = useState(['a', 'b', 'c', 'd']);
-    return h(LayersRail, { nodes: order.map((id) => ({ id, kind: 'text', name: id })), kinds: KINDS, selected: [], onSelect() {}, onOpen() {}, onMove: (c) => setOrder((now) => {
+    return h(LayersRail, { nodes: order.map((id) => ({ id, kind: 'text', name: id })), kinds: KINDS, selected: [], onSelect() {}, onOpen() {}, onHover: (id) => void hovered.push(id), onMove: (c) => setOrder((now) => {
       const next = now.filter((id) => id !== c.value[0]!.id);
       next.splice(c.value[0]!.index, 0, c.value[0]!.id);
       return next;
@@ -275,10 +276,16 @@ test('a tile let go is seen on its way, and those between close up; the next dra
   }
   try {
     mount(h(Kept));
+    const over = (id: string): void => act(() => void tile(id).dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
     await drag('a', [20, 40, 3 * 28]);
     assert.deepEqual([settled.going(), settled.held()], [{ b: 29, c: 29, a: -58 }, ['a']]);
+    // What goes by under the pointer is not told.
+    over('b');
+    over('c');
+    assert.deepEqual(hovered, []);
     await drag('d', [80], false);
     assert.deepEqual([settled.going(), settled.held()], [{}, []]);
+    assert.deepEqual(hovered, ['c'], 'the last of them, once every tile stands');
     act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointermove', 20, { y: 0 }));
     await frame();
     act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointerup', 20, { y: 0 }));

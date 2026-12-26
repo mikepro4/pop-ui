@@ -98,6 +98,67 @@ test('a store that answers late is waited for as long as a commit is held, and n
   assert.deepEqual(rows.going(), {});
 });
 
+test('answered late, what was carried comes from its old place, and not from beside it: it has stood there meanwhile', () => {
+  mount(h(List, { order: 'abc' }));
+  dom.document.querySelector<HTMLElement>('[data-id="a"]')!.style.translate = '4px';
+  settling.drop(only('a'));
+  dom.document.querySelector<HTMLElement>('[data-id="a"]')!.style.translate = '';
+  // Drawn, and not answered yet.
+  put('abcd');
+  put('bacd');
+  assert.deepEqual([rows.going(), rows.runs.map((run) => run.frames[0]!.translate)], [{ b: 28, a: -28 }, ['none', 'none']]);
+});
+
+test('only what is seen on its way travels: in the window, and in every box round the list that cuts its height', () => {
+  const ids = 'abcdefghijklmnopqrstuvwxyz'.split('');
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect(): DOMRect };
+  const had = proto.getBoundingClientRect;
+  // A box of 98 px from 21 on, in it the list, whose eleventh row begins at 20.
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const [top, tall] = this.dataset.id !== undefined ? [20 - 280 + this.offsetTop, 28] : this.id === 'box' ? [21, 98] : [20 - 280, 28 * ids.length];
+    return { top, bottom: top + tall, left: 0, right: 0, width: 0, height: tall, x: 0, y: top, toJSON: () => null };
+  };
+  try {
+    mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(List, { order: ids.join('') })));
+    // From the first place to the last: nobody sees where it begins, all see it pass, and those that make room in the box.
+    settling.drop(only('a'));
+    put([...ids.slice(1), 'a'].join(''));
+    assert.equal(Object.keys(rows.going()).sort().join(''), 'aklmno');
+    assert.deepEqual(rows.held(), ['a']);
+    rows.finish();
+    assert.deepEqual([rows.going(), rows.held()], [{}, []]);
+    // Two that change places far below it: nothing goes, and nothing is left on its way.
+    settling.drop(only('y'));
+    put([...ids.slice(1, 24), 'z', 'y', 'a'].join(''));
+    assert.deepEqual([rows.going(), rows.held()], [{}, []]);
+  } finally {
+    proto.getBoundingClientRect = had;
+  }
+});
+
+test('what is told of the pointer while rows go by under it waits until they stand, and only the last is told', () => {
+  const heard: string[] = [];
+  const tell = (word: string): void => settling.tell(() => void heard.push(word));
+  mount(h(List, { order: 'abc' }));
+  tell('a');
+  assert.deepEqual(heard, ['a'], 'at once, with every row in its place');
+  settling.drop(only('a'));
+  put('bca');
+  tell('b');
+  tell('c');
+  tell('a');
+  assert.deepEqual(heard, ['a']);
+  rows.finish();
+  assert.deepEqual(heard, ['a', 'a']);
+  settling.drop(only('a'));
+  put('abc');
+  tell('b');
+  act(() => settling.stop());
+  assert.deepEqual(heard, ['a', 'a', 'b'], 'ended before its time as well');
+  act(() => settling.stop());
+  assert.equal(heard.length, 3, 'once');
+});
+
 test('with less motion asked for the time is 0: nothing goes, nothing is marked; nor where a page has no animations', () => {
   mount(h(List, { order: 'abc' }));
   rows.takes(0);

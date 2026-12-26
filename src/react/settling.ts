@@ -16,15 +16,30 @@ const ANSWER_MS = 400;
 export type Settling = {
   /** Before anyone is told of a drop: where every row stands now. `held`: by its id, whether a row was carried. */
   drop(held: (id: string) => boolean): void;
+  /** `say`, at once; or, while rows go by under a pointer that may stand still, when all of them stand: the last such word. */
+  tell(say: () => void): void;
   /** Nothing is on its way any more. */
   stop(): void;
 };
+
+/** What is seen of a list, from the top of the window: the window's height, within every box round it that cuts its own. */
+function seenOf(list: HTMLElement): { top: number; bottom: number } {
+  const { defaultView: view, body } = list.ownerDocument;
+  let [top, bottom] = [0, view!.innerHeight];
+  for (let at: HTMLElement | null = list; at && at !== body; at = at.parentElement) {
+    if (!/auto|scroll|hidden|clip/.test(view!.getComputedStyle(at).overflowY)) continue;
+    const box = at.getBoundingClientRect();
+    [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+  }
+  return { top, bottom };
+}
 
 /** `rows`: a selector of what stands one under another in the list, each with its id in `data-id` (one with none, a
  *  heading, is known by its element). */
 export function useSettling(list: RefObject<HTMLElement | null>, rows: string): Settling {
   const stood = useRef<{ places: Map<unknown, { top: number; translate: string }>; held(id: string): boolean; until: number } | null>(null);
   const going = useRef<{ row: HTMLElement; top: number; run: Animation }[]>([]);
+  const waits = useRef<(() => void) | null>(null);
   const all = (): HTMLElement[] => Array.from(list.current?.querySelectorAll<HTMLElement>(rows) ?? []);
   const keyOf = (row: HTMLElement): unknown => row.dataset.id ?? row;
   const stop = (): void => {
@@ -34,6 +49,9 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string): 
       row.removeAttribute('data-settling');
     }
     going.current = [];
+    const say = waits.current;
+    waits.current = null;
+    say?.();
   };
   // Its place as laid out (offsetTop): no transform counts, its own or one round the list.
   useBrowserLayoutEffect(() => {
@@ -46,26 +64,39 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string): 
       return from && from.top !== row.offsetTop ? [{ row, top: row.offsetTop, from }] : [];
     });
     const late = performance.now() > was.until;
-    // Not answered yet: the next drawing may be the answer.
-    if (!moved.length && !late) return;
+    if (!moved.length && !late) {
+      // Not answered yet: the next drawing may be the answer. What was carried stands in its old place until then, not beside it.
+      for (const place of was.places.values()) place.translate = 'none';
+      return;
+    }
     stood.current = null;
     const duration = durationOf(el, '--pu-duration-fast');
     if (late || !(duration > 0) || typeof el.animate !== 'function') return;
     const view = el.ownerDocument.defaultView!;
     const easing = view.getComputedStyle(el).getPropertyValue('--pu-ease-out').trim() || 'ease-out';
-    going.current = moved.map(({ row, top, from }) => {
-      row.setAttribute('data-settling', was.held(row.dataset.id ?? '') ? 'held' : '');
+    const seen = seenOf(el);
+    going.current = moved.flatMap(({ row, top, from }) => {
       // From no farther than the window is tall: what was carried across a long list is seen coming in, not flying by.
       const by = Math.max(-view.innerHeight, Math.min(view.innerHeight, from.top - top));
+      // What nobody sees on any part of its way is there at once.
+      const box = row.getBoundingClientRect();
+      return Math.max(box.bottom, box.bottom + by) < seen.top || Math.min(box.top, box.top + by) > seen.bottom ? [] : [{ row, top, by, from }];
+    }).map(({ row, top, by, from }) => {
+      row.setAttribute('data-settling', was.held(row.dataset.id ?? '') ? 'held' : '');
       return { row, top, run: row.animate([{ transform: `translateY(${by}px)`, translate: from.translate }, { transform: 'none', translate: 'none' }], { duration, easing }) };
     });
-    going.current[0]!.run.onfinish = stop;
+    if (going.current[0]) going.current[0].run.onfinish = stop;
   });
   return {
     drop(held) {
       stop();
-      const places = new Map(all().map((row) => [keyOf(row), { top: row.offsetTop, translate: getComputedStyle(row).translate || 'none' }]));
+      // (Beside its place is only what was carried.)
+      const places = new Map(all().map((row) => [keyOf(row), { top: row.offsetTop, translate: (held(row.dataset.id ?? '') && getComputedStyle(row).translate) || 'none' }]));
       stood.current = { places, held, until: performance.now() + ANSWER_MS };
+    },
+    tell(say) {
+      if (going.current.length) waits.current = say;
+      else say();
     },
     stop,
   };

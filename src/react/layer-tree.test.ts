@@ -1257,6 +1257,33 @@ test('let go, a row is seen on its way and those between close up, a group with 
   }
 });
 
+test('rows that go by under the pointer after a drop are not told as hovered: what it is over is told once all of them stand', async () => {
+  layout();
+  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  const hovered: (string | null)[] = [];
+  function Kept() {
+    const [nodes, setNodes] = useState(TREE);
+    return h(Host, { got: heard(), nodes, more: { onHover: (id) => void hovered.push(id), onMove: () => setNodes(moveLayers(TREE, ['a'], { target: 'b', where: 'after' })!) } });
+  }
+  const over = (id: string): void => act(() => void rowEl(id)!.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  try {
+    mount(h(Kept));
+    over('a');
+    assert.deepEqual(hovered, ['a']);
+    await drag('a', [20, 1 * 28 + 20]);
+    assert.ok(Object.keys(settled.going()).length > 0);
+    over('b');
+    over('G');
+    assert.deepEqual(hovered, ['a']);
+    settled.finish();
+    assert.deepEqual(hovered, ['a', 'G']);
+    over('c');
+    assert.deepEqual(hovered, ['a', 'G', 'c']);
+  } finally {
+    settled.stop();
+  }
+});
+
 test('a drag that lands where the row already stands commits nothing', async () => {
   layout();
   const got = heard();
