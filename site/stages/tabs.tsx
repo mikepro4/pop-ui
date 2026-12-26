@@ -7,7 +7,14 @@ type View = 'design' | 'motion' | 'effects';
 const tabs: Tab<View>[] = [
   { id: 'design', label: 'Design', icon: SlidersIcon },
   { id: 'motion', label: 'Motion', icon: CurveIcon, dot: 'key' },
-  { id: 'effects', label: 'Effects', icon: SparkleIcon, count: 1 },
+  {
+    id: 'effects',
+    label: 'Effects',
+    icon: SparkleIcon,
+    count: 3,
+    countLabel: '3 effects',
+    keys: '⌥ 3',
+  },
 ];
 
 export default function Views() {
