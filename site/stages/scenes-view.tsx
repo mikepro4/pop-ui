@@ -23,12 +23,19 @@ const grounds: Record<string, string> = {
   credits: 'linear-gradient(#23232b, #5a5a6a)',
 };
 
-const picture = (scene: Scene) => (
+const still = (scene: Scene) => (
   <div style={{ height: '100%', background: grounds[scene.id] }} />
 );
 
+const arriving = {
+  interview: { state: 'loading', share: 0.4 },
+  group: 'loading',
+  demo: 'waiting',
+  credits: { state: 'failed', reason: 'The font did not come' },
+} as const;
+
 export default function Film() {
-  const knobs = useKnobs();
+  const knobs = useKnobs({ still, arriving });
   const [open, setOpen] = useKnob<string>('open');
   const [time, setTime] = useKnob<number>('time');
   const [scenes, setScenes] = useState(start);
@@ -41,7 +48,6 @@ export default function Film() {
       {...knobs}
       scenes={scenes}
       acts={acts}
-      picture={picture}
       open={open}
       onOpen={setOpen}
       time={time}
@@ -55,10 +61,10 @@ export default function Film() {
 }
 
 export const stage: StageOf = {
-  start: { open: 'interview', time: 1 },
-  first: ['open', 'time', 'overlap', 'names', 'find', 'least', 'fps', 'label'],
+  start: { open: 'interview', time: 1, picture: { named: 'still' } },
+  first: ['open', 'time', 'picture', 'ready', 'names', 'overlap', 'find', 'least', 'fps', 'label'],
   defaults: { names: 'over', fps: 30, find: 'auto' },
-  knobs: { open: { options: ['interview', 'reception', 'group', 'demo', 'credits'] }, time: { min: 0, max: 12, step: 0.1, unit: 's' }, least: { min: 0, max: 120, step: 1, unit: 'px' }, fps: { options: [24, 25, 30, 60] } },
-  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', scenes: 'Each scene: its name and its seconds.', acts: 'Runs of scenes with a name.', ready: 'How ready each scene is.', selected: 'The scenes chosen together; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', snap: 'What a cut or the playhead is drawn to.', tempo: 'The film’s beat.', clock: 'A player’s moment.', children: 'A TransitionLane, or a Minimap.' },
+  knobs: { picture: { named: ['still'] }, ready: { named: ['arriving'] }, open: { options: ['interview', 'reception', 'group', 'demo', 'credits'] }, time: { min: 0, max: 12, step: 0.1, unit: 's' }, least: { min: 0, max: 120, step: 1, unit: 'px' }, fps: { options: [24, 25, 30, 60] } },
+  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', scenes: 'Each scene: its name and its seconds.', acts: 'Runs of scenes with a name.', selected: 'The scenes chosen together; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', snap: 'What a cut or the playhead is drawn to.', tempo: 'The film’s beat.', clock: 'A player’s moment.', children: 'A TransitionLane, or a Minimap.' },
   wide: true,
 };

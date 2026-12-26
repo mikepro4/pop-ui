@@ -12,7 +12,8 @@
  *   the keys    an even 1.5 px accent ring inside it, on the tile they are on
  *   left out    by Find: at 22%
  *   carried     lifted with a shadow over the others, which make room in 140 ms
- *   not ready   a whole ring in its corner; a failure a round dot there: never a line along an edge
+ *   not ready   a whole ring in its corner, over its still as soon as there is one, breathing on the open one; a failure
+ *               a round dot there: never a line along an edge
  *
  * In a low timeline the strip comes first: the map gives its height to it, then the acts.
  */
@@ -695,10 +696,35 @@
   /* A whole ring at every share: the part that is here in ink, the rest a fill, never a gap. */
   .pu-scenes__share {
     --pu-scenes-share: 0;
+  }
+
+  .pu-scenes__share::before {
+    display: block;
     width: 12px;
     height: 12px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
     background: conic-gradient(var(--pu-ink-2) calc(var(--pu-scenes-share) * 1turn), var(--pu-fill-3) 0);
     mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
+    content: "";
+  }
+
+  /* Over a still it is white, on the shade the words stand on, 3 px round it. */
+  .pu-scenes__tile[data-pictured] .pu-scenes__share {
+    margin: -3px;
+    padding: 3px;
+    background: var(--pu-scenes-shade);
+  }
+
+  /* On the whitest picture the ring is seen on that ground by itself, as it is where no share is known, and the share on
+     the ring: 3 : 1 each. */
+  .pu-scenes__tile[data-pictured] .pu-scenes__share::before {
+    background: conic-gradient(var(--pu-over-ink) calc(var(--pu-scenes-share) * 1turn), rgb(255 255 255 / 0.415) 0);
+  }
+
+  /* The open scene is the one that is waited for. */
+  .pu-scenes__tile[data-open] .pu-scenes__share::before {
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
   }
 
   .pu-scenes__failed {
@@ -1044,7 +1070,8 @@
       forced-color-adjust: none;
     }
 
-    .pu-scenes__share {
+    .pu-scenes__share::before,
+    .pu-scenes__tile[data-pictured] .pu-scenes__share::before {
       background: conic-gradient(CanvasText calc(var(--pu-scenes-share) * 1turn), GrayText 0);
       forced-color-adjust: none;
     }

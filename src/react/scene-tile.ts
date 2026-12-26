@@ -1,8 +1,9 @@
 'use client';
 // A scene on the film's strip: the consumer's picture, flat, under its number, its name and its length, each written
 // only where the tile has room for it. What is open, chosen or kept by Find is an even ring round it or its weight,
-// never a line along an edge; how ready its picture is, a whole ring in its corner. An option of the strip's list: it
-// holds no control of its own, so its ⋯ and its ends are the pointer's alone (the keys have their own ways to both).
+// never a line along an edge; how ready it is, a whole ring in its corner, over its still as soon as there is one. An
+// option of the strip's list: it holds no control of its own, so its ⋯ and its ends are the pointer's alone (the keys
+// have their own ways to both).
 import { createElement as h, memo, useCallback, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { MoreIcon } from '../icons/icons.ts';
 import { lengthWords } from './film-words.ts';
@@ -64,7 +65,10 @@ export type SceneTileProps = {
 export const SceneTile = memo(function SceneTile(props: SceneTileProps): JSX.Element {
   const { stage, places, scene, i, count, open, chosen, near, ready, picture, words } = props;
   const [over, setOver] = useState(false);
-  const { live, ref: liveRef } = useLive(open || over, { near });
+  const { state, share } = readinessOf(ready);
+  // On its way: only its still can be here, so it does not play, nor take the place of one that would.
+  const coming = state !== 'ready' && state !== 'failed';
+  const { live, ref: liveRef } = useLive(open || over, { near: near && !coming });
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       if (!el) return;
@@ -78,8 +82,7 @@ export const SceneTile = memo(function SceneTile(props: SceneTileProps): JSX.Ele
     [stage, i, liveRef],
   );
   const at = tileAt(places, i, props.holds, stage.seam);
-  const { state, share } = readinessOf(ready);
-  const drawn = picture && (state === 'ready' || state === 'failed') ? picture(scene, { live, near, width: Math.round(at.width) }) : null;
+  const drawn = picture?.(scene, { live, near, width: Math.round(at.width) });
   const shown = drawn !== null && drawn !== undefined && drawn !== false;
   const about = [readySaid(ready, words), at.widened ? words.widened : undefined].filter(Boolean).join(', ');
   return h(
@@ -116,11 +119,12 @@ export const SceneTile = memo(function SceneTile(props: SceneTileProps): JSX.Ele
       h('span', { className: 'pu-scenes__title' }, h('span', { className: 'pu-scenes__said' }, h('span', { className: 'pu-scenes__number' }, i + 1), h('span', { className: 'pu-scenes__name', dir: 'auto' }, scene.name))),
       h('span', { className: 'pu-scenes__length' }, lengthWords(scene.seconds, props.second, props.language)),
     ),
-    state === 'loading' || state === 'preparing'
+    // A blank tile says by itself that its turn is still to come; one with its still would pass for ready.
+    coming && (shown || state !== 'waiting')
       ? h(
           'span',
           { className: 'pu-scenes__mark', 'aria-hidden': true },
-          state === 'loading' && share === undefined ? h(Spinner, { size: 'sm' }) : h('span', { className: 'pu-scenes__share', 'data-pu-round': '', style: { '--pu-scenes-share': state === 'preparing' ? 1 : Math.min(1, Math.max(0, share ?? 0)) } as CSSProperties }),
+          state === 'loading' && share === undefined && !shown ? h(Spinner, { size: 'sm' }) : h('span', { className: 'pu-scenes__share', 'data-pu-round': '', style: { '--pu-scenes-share': state === 'preparing' ? 1 : Math.min(1, Math.max(0, share ?? 0)) } as CSSProperties }),
         )
       : state === 'failed'
         ? h('span', { className: 'pu-scenes__mark', 'aria-hidden': true }, h('span', { className: 'pu-scenes__failed', 'data-pu-round': '' }))
