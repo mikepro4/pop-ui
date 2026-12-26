@@ -611,6 +611,20 @@ test('a scene on its way keeps its still, as soon as there is one, under a ring;
   assert.equal(app.tile(3).querySelector('.pu-scenes__mark'), null);
 });
 
+test('a scene on its way takes no place among the live ones: with room for one, a scene that was rested on plays while the open one is waited for', () => {
+  const live = new Map<string, boolean>();
+  const picture = (scene: Scene, state: { live: boolean }) => {
+    live.set(scene.id, state.live);
+    return h('i');
+  };
+  const app = openFilm({ open: 'scene-3', view: { ready: HALFWAY, picture }, wrap: (view) => h(LiveLimit, { most: 1 }, view) });
+  const now = () => [1, 3].map((n) => live.get(`scene-${n}`));
+  for (const type of ['pointerover', 'pointerout']) act(() => void app.tile(1).dispatchEvent(new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse' })));
+  assert.deepEqual(now(), [true, false]);
+  app.set({ ready: { ...HALFWAY, 'scene-3': 'ready' } });
+  assert.deepEqual(now(), [false, true], 'come, the open one goes first');
+});
+
 test('rested on for 350 ms, a scene too narrow for its name says it whole; one with all of it written says nothing', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
