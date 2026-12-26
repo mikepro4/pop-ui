@@ -53,6 +53,7 @@ import { isMenuKey, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-
 import { cx, goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RenameField } from './rename-field.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
+import { useSettling } from './settling.ts';
 import { Swatch } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
@@ -350,6 +351,8 @@ export function Palette(props: PaletteProps): JSX.Element {
     aim();
     c.frame = c.view.requestAnimationFrame(autoscroll);
   };
+  // The heads and the word of an empty group go with the rows.
+  const settling = useSettling(list, '.pu-palette__row, .pu-palette__head, .pu-palette__none');
   const drag = usePointerDrag<HTMLDivElement>({
     afterHold: true,
     // Not from a swatch: a swipe that begins on one is that of what they stand in.
@@ -364,6 +367,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       const el = list.current;
       const view = el?.ownerDocument.defaultView;
       if (!el || !view || !editable || one === null || !find(one)) return false;
+      settling.stop();
       const { height } = el.getBoundingClientRect();
       const scale = el.offsetHeight > 0 && height > 0 ? height / el.offsetHeight : 1;
       const edge = parseFloat(view.getComputedStyle(el).getPropertyValue('--pu-listitem-scroll-edge')) || 24;
@@ -383,6 +387,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       if (!c || !moved) return;
       swallow.current = true;
       const { id: one, to } = c;
+      if (to) settling.drop((id) => id === one);
       endCarry();
       move(one, to, point.gesture);
     },
@@ -451,6 +456,7 @@ export function Palette(props: PaletteProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // One gesture at a time: while a colour is carried the keys are not the list's.
     if (event.defaultPrevented || event.target !== event.currentTarget || event.nativeEvent.isComposing || carry.current) return;
+    settling.stop();
     const { key, altKey: alt, repeat } = event;
     const here = inHand;
     const stop = (): void => {

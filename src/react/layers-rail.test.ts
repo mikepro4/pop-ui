@@ -6,6 +6,7 @@ import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
+import { watchSettling } from './settling.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -259,6 +260,34 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
   assert.equal(g.move.length, 1, 'Esc: none');
   await drag('L', [3 * 28, 20]);
   assert.equal(g.move.length, 1, 'a locked tile drags nowhere');
+});
+
+test('a tile let go is seen on its way, and those between close up; the next drag and a key find every tile in its place', async () => {
+  layout();
+  const settled = watchSettling('.pu-layersrail__tile', 29);
+  function Kept() {
+    const [order, setOrder] = useState(['a', 'b', 'c', 'd']);
+    return h(LayersRail, { nodes: order.map((id) => ({ id, kind: 'text', name: id })), kinds: KINDS, selected: [], onSelect() {}, onOpen() {}, onMove: (c) => setOrder((now) => {
+      const next = now.filter((id) => id !== c.value[0]!.id);
+      next.splice(c.value[0]!.index, 0, c.value[0]!.id);
+      return next;
+    }) });
+  }
+  try {
+    mount(h(Kept));
+    await drag('a', [20, 40, 3 * 28]);
+    assert.deepEqual([settled.going(), settled.held()], [{ b: 29, c: 29, a: -58 }, ['a']]);
+    await drag('d', [80], false);
+    assert.deepEqual([settled.going(), settled.held()], [{}, []]);
+    act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointermove', 20, { y: 0 }));
+    await frame();
+    act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointerup', 20, { y: 0 }));
+    assert.deepEqual(settled.going(), { d: 87, b: -29, c: -29, a: -29 });
+    act(() => void tile('d').dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' })));
+    assert.deepEqual(settled.going(), {});
+  } finally {
+    settled.stop();
+  }
 });
 
 test('the tile carried taken away: its line goes, and none comes back on the next move', async () => {

@@ -8,6 +8,7 @@ import { cleanup, fire, hover, mount, press, rightClick, type Mounted } from './
 import { frame, runFrame, useTestClock } from './clock.test-helper.ts';
 import { CONSUMERS, equalData, holds, inHold, judge, judgeTwo, newProbe, settle, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
+import { watchSettling } from './settling.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Fragment, StrictMode, useState, type ReactNode } from 'react';
@@ -955,6 +956,31 @@ test('a colour goes over into another group, and into one that holds nothing, by
   assert.equal(app.value().find((colour) => colour.id === 'a')!.group, 'z');
   assert.equal(names(), 'Navy Wheat Brick Sky');
   assert.equal(app.commits.length, 2);
+});
+
+test('let go, a colour is seen on its way to its place, in another group too, whose head moves up with the rows', async () => {
+  const settled = watchSettling('.pu-palette__head, .pu-palette__row, .pu-palette__none', null);
+  try {
+    show({ groups: GROUPS }, { start: GROUPED });
+    // Grounds 0, Wheat 24, Navy 52, Accents 80, Sky 104, Brick 132, Spare 160, none 184.
+    await grab('Wheat');
+    await carry(130);
+    await release(130);
+    assert.deepEqual([names(), settled.going(), settled.held()], ['Navy Sky Wheat Brick', { c: 28, Accents: 28, a: 28, b: -80 }, ['b']]);
+    toList();
+    hit('ArrowDown');
+    assert.deepEqual([settled.going(), settled.held()], [{}, []], 'a key acts at once');
+    // Grounds 0, Navy 24, Accents 52, Sky 76, Wheat 104, Brick 132, Spare 160, none 184.
+    await grab('Brick');
+    await carry(20);
+    await release(20);
+    assert.deepEqual([names(), settled.going()], ['Brick Navy Sky Wheat', { d: 108, c: -28, Accents: -28, a: -28, b: -28 }]);
+    await grab('Sky');
+    await carry(150);
+    assert.deepEqual([settled.going(), lifted()], [{}, 'Sky'], 'nor does the next carry wait');
+  } finally {
+    settled.stop();
+  }
 });
 
 test('in a page drawn at another size a colour still lands under the pointer', async () => {

@@ -103,7 +103,8 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       translate var(--pu-duration-fast) var(--pu-ease-out);
 
-    &:hover {
+    /* Not what passes under a pointer that stands still, on its way after a drop. */
+    &:hover:where(:not([data-settling])) {
       background: var(--pu-well);
     }
 
@@ -125,10 +126,20 @@
       translate: 0 3px;
     }
 
+    /* Held; and let go, over the others until it is in its place: nothing shows through it from the first frame on. */
     &[data-dragging],
-    &[data-dragging]:is(:hover, :active) {
+    &[data-dragging]:is(:hover, :active),
+    &[data-settling="held"],
+    &[data-settling="held"]:is(:hover, :active) {
       z-index: var(--pu-z-raised);
       background: var(--pu-ground-raised);
+    }
+
+    &[data-settling="held"] {
+      transition: none;
+    }
+
+    &[data-dragging] {
       box-shadow: var(--pu-shadow-float);
     }
   }
@@ -237,7 +248,7 @@
     }
   }
 
-  .pu-palette__row:hover > .pu-palette__more {
+  .pu-palette__row:hover:where(:not([data-settling])) > .pu-palette__more {
     opacity: 1;
   }
 

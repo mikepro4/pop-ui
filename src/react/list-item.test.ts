@@ -8,6 +8,7 @@ import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { HOLD_MOST } from './commit-hold.ts';
 import { same } from './safe-assert.test-helper.ts';
+import { watchSettling } from './settling.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -186,6 +187,40 @@ test('the grip dragged two places down: a line where it lands, the item lifted, 
   assert.equal(g.moves.length, 1);
   assert.deepEqual([drawn(), lifted(), line().hidden], ['bcade', [], true]);
   assert.equal(said(), 'Alpha moved to 3 of 5');
+});
+
+test('let go, every chosen item is seen on its way and those between close up; a refused drop, a move by the keys and what comes next move nothing', async () => {
+  const settled = watchSettling('.pu-listitem');
+  try {
+    let may = true;
+    mount(h(List, { got: got(), selected: ['a', 'b'], list: { mayMove: () => may || 'It stays' } }));
+    await down(grip('a'), 14);
+    await to(20);
+    await to(106);
+    await up(106);
+    assert.deepEqual([drawn(), settled.going(), settled.held()], ['cdabe', { c: 56, d: 56, a: -56, b: -56 }, ['a', 'b']]);
+    // The next one is lifted before they are there.
+    await down(grip('e'), 126);
+    await to(120);
+    assert.deepEqual([settled.going(), settled.held(), lifted()], [{}, [], ['Echo']]);
+    await to(3);
+    await up(3);
+    assert.deepEqual([drawn(), settled.going()], ['ecdab', { e: 112, c: -28, d: -28, a: -28, b: -28 }]);
+    act(() => row('e').focus());
+    press('ArrowDown');
+    assert.deepEqual([settled.going(), dom.document.activeElement === row('c')], [{}, true], 'a key acts at once');
+    const runs = settled.runs.length;
+    press('ArrowDown', { altKey: true });
+    assert.deepEqual([drawn(), settled.runs.length], ['edcab', runs]);
+    may = false;
+    await down(grip('b'), 126);
+    await to(120);
+    await to(3);
+    await up(3);
+    assert.deepEqual([drawn(), settled.runs.length], ['edcab', runs]);
+  } finally {
+    settled.stop();
+  }
 });
 
 test('a move the application refuses: its words where the line would be, asked once a place, no commit; by the keys alike', async () => {

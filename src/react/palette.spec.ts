@@ -150,6 +150,7 @@ export type PaletteMessages = {
     { state: 'pressed', shows: 'A row chosen on the press (under a finger, on the tap), in the accent’s soft fill.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the row; one tab stop for the whole list.' },
     { state: 'dragging', shows: 'A row lifted with a shadow, the others making room, a 2 px accent line where it will land (straight, across the whole width).' },
+    { state: 'let go', shows: 'Every row in its new place at once, seen on its way there for 140 ms (none under reduced motion), the carried one over the others.' },
     { state: 'disabled', shows: 'Not editable: rows show and choose, and a code can be copied; nothing is added, renamed, recoloured, moved or deleted.' },
     { state: 'empty', shows: '“No colours yet” and, when editable, what to do about it over the button that adds the first.' },
     { state: 'linked', shows: 'A row that values follow: its count of uses.' },
