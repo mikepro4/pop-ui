@@ -87,6 +87,8 @@ export type MenuProps = {
   anchor?: Anchor;
   /** Its accessible name; on a phone, the sheet's title. */
   label?: string;
+  /** On a phone, the sheet's title where that is another: the name of the thing it is the menu of ("Glow", of "Glow menu"). */
+  title?: string;
   side?: Side;
   align?: Align;
   open?: boolean;
@@ -115,7 +117,7 @@ export type IconLike = ReactElement | ComponentType<Record<never, never>>;`,
     'It is closed at once, and what is seen to go is a picture of it: an inert copy, hidden from a reader (`data-pu-leaving`), which fades for --pu-duration-close. With less motion asked for there is none.',
     'A right click on an open menu’s line does what a press on it does.',
     'It sits on the layer stack: Esc reaches only the top layer; a menu over a modal is itself on top.',
-    'Under the touch scope it is a Sheet fitted to its lines (detent fit), titled by `label` (else the trigger’s own name); submenus become pages of the sheet’s stack.',
+    'Under the touch scope it is a Sheet fitted to its lines (detent fit), titled by `title`, else by `label`, else by the trigger’s own name; a first line of type label that says the same is left out there. The menu of a part of the kit is headed by the thing’s own name (“Glow”), and a reader hears it as its menu (“Glow menu”). Submenus become pages of the sheet’s stack.',
     'The keys’ writing (⌘ on a Mac, Ctrl elsewhere) is done by the same small formatter KeyHint uses.',
     'Never: the browser’s menu over its own lines; a label on two lines; one line lit by the pointer and another by the keys.',
   ],

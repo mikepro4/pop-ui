@@ -56,6 +56,8 @@ export type MenuProps = {
   anchor?: Anchor;
   /** Its accessible name; on a phone, the sheet's title. */
   label?: string;
+  /** On a phone, the sheet's title where that is another: the name of the thing it is the menu of ("Glow", of "Glow menu"). */
+  title?: string;
   side?: Side;
   align?: Align;
   open?: boolean;
@@ -583,12 +585,14 @@ export function Menu(props: MenuProps): JSX.Element {
     : null;
 
   // The phone's form: the sheet of lines.
+  const named = open && touch ? (label ?? triggerEl.current?.getAttribute('aria-label') ?? triggerEl.current?.textContent?.trim() ?? '') : '';
   const asSheet =
     open && touch
       ? createElement(MenuSheet, {
           key: round,
           items,
-          title: label ?? triggerEl.current?.getAttribute('aria-label') ?? triggerEl.current?.textContent?.trim() ?? '',
+          label: named,
+          title: props.title ?? named,
           menuId,
           landing: trigger ? (landing === 'none' ? 'menu' : landing) : atAnchorLanding.current === 'none' ? 'menu' : atAnchorLanding.current,
           loading,

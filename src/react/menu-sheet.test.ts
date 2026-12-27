@@ -44,6 +44,17 @@ test('a Popover under the touch scope: its trigger’s aria-controls names the s
   assert.equal(dom.document.querySelectorAll(`[id="${id}"]`).length, 1);
 });
 
+test('the sheet of a thing’s menu is headed by the thing’s own name, and read as its menu; a first line that says the name again is left out there', () => {
+  const items = [{ type: 'label' as const, label: 'Glow' }, { id: 'reset', label: 'Reset' }];
+  const m = mount(touch(h(Menu, { label: 'Glow menu', title: 'Glow', items, trigger: h('button', { type: 'button', id: 'trigger' }, 'More') })));
+  press(m.find('#trigger')!, { pointerType: 'touch' });
+  const drawn = sheet()!;
+  assert.equal(drawn.querySelector('.pu-sheet__title')!.textContent, 'Glow');
+  assert.equal(drawn.querySelector('[role="menu"]')!.getAttribute('aria-label'), 'Glow menu');
+  assert.deepEqual([...drawn.querySelectorAll('.pu-sheetmenu__group')].map((el) => el.textContent), []);
+  assert.deepEqual([...drawn.querySelectorAll('.pu-sheetmenu__line')].map((el) => el.textContent), ['Reset']);
+});
+
 test('the menu’s two forms share menu-lines.ts and import neither the other: no cycle', () => {
   const imports = (file: string): string[] =>
     [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(/^(?:import|export)\b[^;]*?from '\.\/([^']+)'/gm)].map((m) => m[1] ?? '');

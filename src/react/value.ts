@@ -27,8 +27,8 @@ import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { joinRefs } from './parts.ts';
 import { typedFieldAt } from './menu-host.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
-export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
+export { isMenuKey, menuNamed, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValueInside, type ValueCore, type ValueInside } from './use-value.ts';
 
 /** The states. What the value is stands on the element as data-state (hover, pressed and focus are the stylesheet's to

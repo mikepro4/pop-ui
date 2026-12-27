@@ -33,7 +33,7 @@ import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
 import { useTrackpad } from './use-trackpad.ts';
-import { isMenuKey, partMenu, placeAt, useMenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, useMenuPlace } from './value.ts';
 
 export type { Mods, View } from './frame-view.ts';
 export { useFrame } from './frame-view.ts';
@@ -443,7 +443,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
       well,
       reason ? h('p', { className: 'pu-frame__reason' }, reason) : null,
       foot ? h('div', { className: 'pu-frame__foot' }, foot) : null,
-      menuAt.place && lines ? partMenu(lines, menuAt.place, messages.menuOf(label ?? title), box.current, menuAt.close) : null,
+      menuAt.place && lines ? partMenu(lines, menuAt.place, menuNamed(messages, label ?? title), box.current, menuAt.close) : null,
     ),
   );
 }
