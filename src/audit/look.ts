@@ -9,7 +9,7 @@ import { plainFault, silentFault, stuckFault, unseenFault, type Stop } from './r
 import { menuFault } from './rules/menu.ts';
 import { nameFault, nameless, stateFaults } from './rules/name.ts';
 import { optionFaults } from './rules/option.ts';
-import { DOUBT, offMiddle, pillFault, type Pill } from './rules/pill.ts';
+import { DOUBT, offMiddle, pillFault, type Edges, type Pill } from './rules/pill.ts';
 import type { Fault, RuleName } from './rules/rule.ts';
 import { sidewaysFaults } from './rules/sideways.ts';
 import { targetFaults } from './rules/target.ts';
@@ -68,6 +68,27 @@ export function readRun(run: Run, pair: Pair, lines: readonly Rect[]): { ratio: 
   return bySums >= byPixels && bySums / byPixels < 1.6 ? { ratio: bySums, ink: laid(known.under), ground: known.under } : { ratio: byPixels, ink: seen.inked, ground: seen.under };
 }
 
+/** Where the ink of a word lies in its pill; null where there is none. What is under the pill shows beside its round corners, and a word there is no ink of this one. */
+export function inkOf(pair: Pair, places: readonly Rect[], box: Edges, round: number): Edges | null {
+  const one = 1 / pair.as.scale;
+  const isBeside = (x: number, y: number): boolean => {
+    const [across, down] = [Math.min(x - box.left, box.right - x), Math.min(y - box.top, box.bottom - y)];
+    return across >= 0 && down >= 0 && across < round && down < round && Math.hypot(round - across, round - down) > round - one;
+  };
+  const all: { x: number; y: number; far: number }[] = [];
+  inkIn(pair, places, (x, y, _inked, _under, far) => {
+    if (!isBeside(x + one / 2, y + one / 2)) all.push({ x, y, far });
+  });
+  const most = all.reduce((so, { far }) => Math.max(so, far), 0);
+  let ink: Edges | null = null;
+  for (const { x, y, far } of all) {
+    if (far < Math.max(INK, most * PART)) continue;
+    ink ??= { left: x, top: y, right: x, bottom: y };
+    ink = { left: Math.min(ink.left, x), top: Math.min(ink.top, y), right: Math.max(ink.right, x + one), bottom: Math.max(ink.bottom, y + one) };
+  }
+  return ink;
+}
+
 type Seen = { id: number; lines: readonly Rect[]; isVeiled: boolean; isAcross: boolean };
 
 /** Words that need a picture: to be sure of their contrast, or of their place in a pill. */
@@ -122,19 +143,8 @@ async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number):
     const pill = pills.get(id);
     const box = pill && (await page.ask('box', pill.box));
     if (!pill || !box || isAcross) return;
-    const near = lines.map((one) => grown(one, 2));
-    let most = 0;
-    inkIn(pair, near, (_x, _y, _inked, _under, far) => (most = Math.max(most, far)));
-    const ink = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-    inkIn(pair, near, (x, y, _inked, _under, far) => {
-      if (far < Math.max(INK, most * PART)) return;
-      const one = 1 / pair.as.scale;
-      ink.left = Math.min(ink.left, x);
-      ink.top = Math.min(ink.top, y);
-      ink.right = Math.max(ink.right, x + one);
-      ink.bottom = Math.max(ink.bottom, y + one);
-    });
-    const off = ink.right > ink.left ? offMiddle(pill, ink, box) : null;
+    const ink = inkOf(pair, lines.map((one) => grown(one, 2)), box, pill.round);
+    const off = ink && offMiddle(pill, ink, box);
     const fault = off && pillFault(pill, off, box.bottom - box.top);
     if (fault) faults.push(fault);
   });
