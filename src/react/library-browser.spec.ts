@@ -281,7 +281,7 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *  typed (default under a finger, whose screen keyboard would come up over what it opens at). */
   opensOn?: 'search' | 'grid';
   /** A phone's sheet that is lower than this at its full height (a phone turned) keeps only the search over its grid. Default
-   *  480 px. */
+   *  480 px, as for a tablet's window over its keyboard. */
   lowUnder?: number;
 };
 
@@ -444,9 +444,9 @@ type Closed = 'escape' | 'button' | 'outside';`,
   touch: [
     'On a phone a Sheet that opens full, on its title and not in the search, so the keyboard stays down: the kinds as a sideways row of 44 px chips over the search, cards two a row, a tap shows the details with the item large, Add (44 px) there.',
     'Done at the end of its head closes it (onOpenChange(false, "button")), and so do a pull down, a press on the dimmed page and the system’s Back.',
-    'On a tablet (640 px and wider, 500 and higher) the window, clear of the screen’s edges and of its keyboard: the rail’s rows 44 px, a narrow rail 84 px with each kind’s name under its icon, as many cards in a row as the room holds. Its Close, a press on the dimmed page and the system’s Back close it; Back closes the details first.',
+    'On a tablet (640 px and wider, 500 and higher) the window, clear of the screen’s edges and of its keyboard: the rail’s rows 44 px, a narrow rail 84 px with each kind’s name under its icon, as many cards in a row as the room holds. Its Close, a tap on the dimmed page and the system’s Back close it; Back closes the details first.',
     'With tap="add" a tap adds at once; the details are under a tap on the name and in the menu.',
-    'In a sheet lower than 480 px (a phone turned; `lowUnder`) the title with Done, the kinds and the chips scroll away with the grid; the search stays.',
+    'In a sheet lower than 480 px (a phone turned; `lowUnder`), and in a tablet’s window that its keyboard leaves lower than that, the title with Done, the kinds and the chips scroll away with the grid; the search stays.',
     'Live: only the details’ picture (no hover); the grid is stills.',
     'A long press on a card opens its menu as a sheet of lines.',
   ],

@@ -29,8 +29,9 @@ export function LayerRow(props: LayerRowProps): JSX.Element;
 
 /**
  * A long name cut in the middle: past 16 letters the end keeps 11, or 7 in a narrow place (\`keeps\`), or it begins with a word
- * near there, so a number or a year stays whole; the start gives way. Null when the name is short enough to stand whole, or
- * has no place near its end where it can be cut: it then gives way at its end.
+ * near there, so a number or a year stays whole; the start gives way. Of letters as wide as they are tall (Chinese, Japanese,
+ * Korean) it keeps 7, and 4. Null when the name is short enough to stand whole, or has no place near its end where it can be
+ * cut: it then gives way at its end.
  */
 export function middleCut(name: string, keeps?: 11 | 7): {
   head: string;

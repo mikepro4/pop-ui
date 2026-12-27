@@ -33,8 +33,8 @@
  *   details   in place of the grid: Back, where the thing is from and its bookmark; the thing large (16:9, radius 10),
  *             its name, all that is said of it and its facts, then the consumer's own part. What can be done with it, Add
  *             last in the accent, stands at the end of the browser's foot, where the keys were
- *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
- *             search and the foot stay
+ *   low       a sheet of less than 480 px, or a tablet's window over its keyboard: the title, the kinds and those lines
+ *             scroll away with the grid, and the search and the foot stay
  *   foot      40 px at least: the consumer's foot at the start, the keys at the end
  *   popover   320 px with the popover's 8 px round everything: its title and Close when it has a title, the search, the
  *             chips, cards two a row whose name has the whole line, the consumer's foot
@@ -67,6 +67,7 @@
     /* The page under it never scrolls with it: a wheel or a swipe over the dimmed page stays here, as under a sheet. */
     overflow: hidden;
     overscroll-behavior: contain;
+    touch-action: none;
   }
 
   .pu-librarybrowser__dim {
@@ -75,7 +76,6 @@
     background: var(--pu-librarybrowser-dim);
     -webkit-backdrop-filter: blur(var(--pu-librarybrowser-blur));
     backdrop-filter: blur(var(--pu-librarybrowser-blur));
-    touch-action: none;
   }
 
   /* Clear of a tablet's edges, and of its keyboard while something is typed: the window is then as high as what is seen. */
@@ -1239,14 +1239,18 @@
     padding-top: 8px;
   }
 
-  /* A low sheet: all of it scrolls, to its edges, and the search and the foot stay over the grid. */
+  /* A low sheet, or a tablet's window over its keyboard: all of it scrolls, a sheet's to its edges, and the search and the
+     foot stay over the grid. */
   .pu-librarybrowser__body[data-low] .pu-librarybrowser__main {
     display: block;
-    margin-inline: calc(-1 * var(--pu-edge));
-    padding-inline: var(--pu-edge);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .pu-librarybrowser__body[data-low][data-sheet] .pu-librarybrowser__main {
+    margin-inline: calc(-1 * var(--pu-edge));
+    padding-inline: var(--pu-edge);
   }
 
   .pu-librarybrowser__body[data-low] .pu-librarybrowser__scroll {
@@ -1261,6 +1265,10 @@
   .pu-librarybrowser__body[data-low] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
     position: sticky;
     z-index: var(--pu-z-raised);
+    background: var(--pu-ground-panel);
+  }
+
+  .pu-librarybrowser__body[data-low][data-sheet] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
     background: var(--pu-ground-sheet);
   }
 

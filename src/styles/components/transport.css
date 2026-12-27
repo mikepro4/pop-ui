@@ -123,7 +123,6 @@
     display: inline-grid;
     flex: none;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    column-gap: var(--pu-space-0-5);
     align-items: center;
     box-sizing: border-box;
     min-width: var(--pu-transport-clock);
@@ -193,6 +192,7 @@
   }
 
   .pu-transport__suffix {
+    margin-inline-start: var(--pu-space-0-5);
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
   }

@@ -267,7 +267,8 @@ function Clock(props: ClockProps): JSX.Element {
         onBlur: () => write(latest.current.tl?.bus.now() ?? latest.current.time),
       }),
     ),
-    h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `/ ${seconds(length)}`),
+    // The same space on both sides of the stroke, in every typeface.
+    h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `\u00a0/ ${seconds(length)}`),
     h('span', { className: 'pu-transport__suffix', 'aria-hidden': true }, words.secondsShort),
   );
 }

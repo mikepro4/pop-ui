@@ -735,11 +735,11 @@ function SheetBase(props: SheetProps): JSX.Element | null {
 }
 
 /**
- * A finger's or a pen's contextmenu on the grabber or the scrim (a phone's own long press, told by the event's
- * pointerType, as the long press and the provider tell it): prevented, so the phone shows no menu there and a provider
- * opens none either. A mouse's right click is left as it is: the provider's rule answers it, or the browser.
+ * A finger's or a pen's contextmenu on the grabber, the scrim or a library's dimmed page (a phone's own long press, told
+ * by the event's pointerType, as the long press and the provider tell it): prevented, so the phone shows no menu there and
+ * a provider opens none either. A mouse's right click is left as it is: the provider's rule answers it, or the browser.
  */
-const preventMenu = (event: { nativeEvent: Event; preventDefault(): void }): void => {
+export const preventMenu = (event: { nativeEvent: Event; preventDefault(): void }): void => {
   const kind = (event.nativeEvent as Event & { pointerType?: string }).pointerType;
   if (kind === 'touch' || kind === 'pen') event.preventDefault();
 };

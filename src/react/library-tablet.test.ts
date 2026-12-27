@@ -6,7 +6,8 @@ import { act, createElement as h } from 'react';
 import { afterEach, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { active, all, BOXES, field, got, item, key, Page, q, quiet, room, tile, type, watchedSizes, type Got, type Props } from './library-page.test-helper.ts';
-import { cleanup, mount, press, sizeWindow } from './render.test-helper.ts';
+import { pressDown, pressWhere } from './press-where.test-helper.ts';
+import { cleanup, fire, mount, press, sizeWindow } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 
 const [WIDTH, HEIGHT] = [dom.innerWidth, dom.innerHeight];
@@ -106,6 +107,32 @@ test('on a tablet the system’s Back closes the details, and then the window; a
   assert.throws(back, /somebody listens/);
 });
 
+test('a finger beside a tablet’s window closes it by its tap, told once: not as it lands or swipes, nor held there, which brings no menu; nor does a mouse that went down in the window', () => {
+  sizeWindow(1024, 768);
+  const g = got();
+  mount(h(Page, { got: g, touch: true, startOpen: false }));
+  press(q('#opener')!);
+  const beside = q('.pu-librarybrowser')!;
+  const tell = (type: string, on: Element = beside): Event => {
+    const event = new dom.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1 });
+    fire(on, event);
+    return event;
+  };
+  // A swipe is the browser's from its first pixels on, and ends in no click; nor does a hold.
+  for (const goesOn of ['pointercancel', 'contextmenu']) {
+    pressDown(beside, 'touch');
+    const event = tell(goesOn);
+    if (goesOn === 'contextmenu') assert.ok(event.defaultPrevented, 'no menu of the system’s');
+    assert.deepEqual([drawn(), g.opens], ['the window', []], goesOn);
+  }
+  pressDown(field(), 'mouse');
+  fire(beside, new dom.MouseEvent('click', { bubbles: true, detail: 1 }));
+  assert.deepEqual([drawn(), g.opens], ['the window', []], 'text drawn over with a mouse, past the window’s edge');
+  pressWhere(beside, 'touch');
+  assert.deepEqual([drawn(), g.opens], ['nothing', [false]]);
+  same(active(), q('#opener'));
+});
+
 test('as it opens the keyboard is in the search at a desk and on the grid under a finger, where the arrows walk at once; opensOn says otherwise, in every form', () => {
   sizeWindow(1024, 768);
   show({}, false);
@@ -134,11 +161,12 @@ test('as it opens the keyboard is in the search at a desk and on the grid under 
   same(active(), field());
 });
 
-test('a phone’s sheet is low under 480 px of its own, or under what lowUnder says; a tablet’s window never is', () => {
+test('a phone’s sheet is low under 480 px of its own, or under what lowUnder says; a tablet’s window never is but over its keyboard, whatever lowUnder says', (t) => {
+  const isLow = (): boolean => q('.pu-librarybrowser__body')!.hasAttribute('data-low');
   const low = (height: number, more: Props = {}): boolean => {
     sizeWindow(390, height);
     show(more);
-    const is = q('.pu-librarybrowser__body')!.hasAttribute('data-low');
+    const is = isLow();
     cleanup();
     return is;
   };
@@ -146,7 +174,34 @@ test('a phone’s sheet is low under 480 px of its own, or under what lowUnder s
   assert.deepEqual([low(411, { lowUnder: 400 }), low(412, { lowUnder: 400 }), low(700, { lowUnder: 720 })], [true, false, true]);
   sizeWindow(1024, 500);
   show({ lowUnder: 900 });
-  assert.deepEqual([drawn(), q('.pu-librarybrowser__body')!.hasAttribute('data-low')], ['the window', false]);
+  assert.deepEqual([drawn(), isLow()], ['the window', false]);
+  cleanup();
+
+  // What a browser says of the screen's keyboard: the visual viewport is lower by it, the window as it was.
+  const seen = Object.assign(new dom.EventTarget(), { height: 746, offsetTop: 0, width: 1180 });
+  const had = Object.getOwnPropertyDescriptor(dom, 'visualViewport');
+  Object.defineProperty(dom, 'visualViewport', { configurable: true, value: seen });
+  t.after(() => (had ? Object.defineProperty(dom, 'visualViewport', had) : delete (dom as { visualViewport?: unknown }).visualViewport));
+  const keyboard = (tall: number): void => act(() => {
+    seen.height = 746 - tall;
+    seen.dispatchEvent(new dom.Event('resize'));
+  });
+  sizeWindow(1180, 746);
+  for (const touch of [true, false]) {
+    seen.height = 746;
+    show({ lowUnder: 100 }, touch);
+    const typed = field();
+    act(() => typed.focus());
+    const said = touch ? 'under a finger' : 'at a desk';
+    assert.equal(isLow(), false, said);
+    keyboard(408);
+    assert.deepEqual([drawn(), isLow(), all('.pu-librarybrowser__titlerow').length], ['the window', touch, 0], said);
+    same(active(), typed, 'what is typed in is left as it was');
+    keyboard(0);
+    assert.equal(isLow(), false, said);
+    same(active(), typed);
+    cleanup();
+  }
 });
 
 test('a kind that holds nothing shows what the page has for it, while nothing is typed and nothing of it is hidden by a choice; what is still coming is not nothing', () => {

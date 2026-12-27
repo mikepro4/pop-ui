@@ -17,8 +17,8 @@
 // library-tile.ts and a thing's details in library-details.ts; what is shown is worked out in library-model.ts, which rows
 // are drawn in library-window.ts, and the second press of a double press is stopped in second-press.ts.
 //
-// In a sheet too low for all of it (a phone turned) the title, the kinds and those lines scroll away with the grid, and
-// the search stays over it.
+// Where there is too little height for all of it (a phone turned, a tablet with its keyboard up) the title, the kinds and those
+// lines scroll away with the grid, and the search stays over it.
 import {
   createElement,
   Fragment,
@@ -70,7 +70,7 @@ import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
 import type { Typed } from './rename-field.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
-import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
+import { preventMenu, Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import type { Commit } from './types.ts';
 import { keepTyped } from './typing.ts';
 
@@ -283,7 +283,7 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *  typed (default under a finger, whose screen keyboard would come up over what it opens at). */
   opensOn?: 'search' | 'grid';
   /** A phone's sheet that is lower than this at its full height (a phone turned) keeps only the search over its grid. Default
-   *  480 px. */
+   *  480 px, as for a tablet's window over its keyboard. */
   lowUnder?: number;
 };
 
@@ -355,7 +355,8 @@ const SAY_MS = 500;
 /** A sheet that at its full height is lower than this keeps only the search over its grid (px). */
 const LOW = 480;
 
-/** Whether a full sheet is low there: what the visual viewport leaves it, under the safe top and the 12 px over it. */
+/** Whether a full sheet is low there, or a tablet's window over its keyboard: what the visual viewport leaves, under the safe
+ *  top and the 12 px over a sheet. */
 const isLow = (insets: Insets, under: number): boolean => {
   const height = insets.height || (typeof window === 'undefined' ? 0 : window.innerHeight);
   return height > 0 && height - insets.top - 12 < under;
@@ -416,7 +417,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
     [props.opensOn],
   );
   const insets = useInsets(open && touch);
-  const low = open && asSheet && isLow(insets, props.lowUnder ?? LOW);
+  const low = open && touch && isLow(insets, (asSheet ? props.lowUnder : undefined) ?? LOW);
   const title = props.title ?? name;
   // Under a finger the sheet's resting height is the browser's to keep (full as it opens; half when dragged there).
   const [detent, setDetent] = useState<'half' | 'full'>('full');
@@ -492,7 +493,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
     Fragment,
     null,
     createElement('span', { ref: home, hidden: true, 'data-pu-library-home': '' }),
-    open && client ? createElement(Over<T>, { props, words, touch, home, close, chosen, name }) : null,
+    open && client ? createElement(Over<T>, { props, words, touch, low, home, close, chosen, name }) : null,
   );
 }
 
@@ -500,6 +501,7 @@ type OverProps<T extends LibraryItem> = {
   props: LibraryBrowserProps<T>;
   words: LookingMessages;
   touch: boolean;
+  low: boolean;
   home: { current: HTMLSpanElement | null };
   close(how: Closed): void;
   chosen: Kept;
@@ -517,6 +519,8 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   const [opener] = useState<Opener>(() => rememberOpener(typeof document === 'undefined' ? null : hadKeyboard(o.home.current?.ownerDocument ?? document)));
   const escapeRef = useRef<() => boolean>(() => false);
   const backRef = useRef<() => boolean>(() => false);
+  /** Whether the last press went down on the dimmed page. */
+  const onDim = useRef(false);
   const latest = useRef(o);
   latest.current = o;
   // Under a finger the system's Back closes the details, and then the window. (One that is used is spent: the next is heard anew.)
@@ -531,6 +535,24 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     });
   }, [o.touch, backs]);
   useLeaving(layer, { part: o.home, goes: OVER_GOES });
+  // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it, and so
+  // does this one when what stands over it is to stay open.
+  const outside = (event: PointerEvent): void => {
+    const el = sheet.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view || pressedAway(event)) return;
+    // Its end is not a press on what lay under the dim. On what stands live beside the browser (a message with a button) it
+    // is a press as any other.
+    const on = event.target as Node | null;
+    swallowNextClick(view, event.pointerId, { when: () => !el.isConnected && !on?.isConnected, on });
+    // What is being typed in its foot is left first, so it is kept.
+    leaveFocus(el);
+    o.close('outside');
+    // The press goes on, and a mouse's takes the keyboard from what it was given back to.
+    setTimeout(() => {
+      if (!el.isConnected && focusIsIn(view.document, null)) returnFocus(view.document, opener);
+    }, 0);
+  };
   useLayer(true, {
     modal: true,
     holds: (node) => Boolean(sheet.current?.contains(node)),
@@ -541,24 +563,9 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     escape: () => {
       if (!escapeRef.current()) o.close('escape');
     },
-    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it, and
-    // so does this one when what stands over it is to stay open.
-    outside: (event) => {
-      const el = sheet.current;
-      const view = el?.ownerDocument.defaultView;
-      if (!el || !view || pressedAway(event)) return;
-      // Its end is not a press on what lay under the dim. On what stands live beside the browser (a message with a button)
-      // it is a press as any other.
-      const on = event.target as Node | null;
-      swallowNextClick(view, event.pointerId, { when: () => !el.isConnected && !on?.isConnected, on });
-      // What is being typed in its foot is left first, so it is kept.
-      leaveFocus(el);
-      o.close('outside');
-      // The press goes on, and a mouse's takes the keyboard from what it was given back to.
-      setTimeout(() => {
-        if (!el.isConnected && focusIsIn(view.document, null)) returnFocus(view.document, opener);
-      }, 0);
-    },
+    // On a tablet the tap closes it (onClick), as it does a sheet: a finger may also land beside it to hold the tablet by its
+    // edge, or to swipe.
+    ...(o.touch ? {} : { outside }),
   });
   // It takes the scope of where it stands (and keeps it while open).
   useBrowserLayoutEffect(() => {
@@ -588,7 +595,17 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       // A press on the dimmed page leaves the keyboard where it is: it may only close what stands over the browser.
       // (The dim is inert, as all beside the sheet: a press on it lands here.)
       onMouseDown: (event: ReactMouseEvent) => {
-        if (event.target === event.currentTarget) event.preventDefault();
+        onDim.current = event.target === event.currentTarget;
+        if (onDim.current) event.preventDefault();
+      },
+      // (One that went down in the window and is lifted beside it is a click on what holds both.)
+      onClick: (event: ReactMouseEvent) => {
+        if (!o.touch || !onDim.current || event.target !== event.currentTarget) return;
+        leaveFocus(sheet.current);
+        o.close('outside');
+      },
+      onContextMenu: (event: ReactMouseEvent) => {
+        if (event.target === event.currentTarget) preventMenu(event);
       },
       onKeyDown: endKey,
     },
@@ -599,7 +616,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       createElement(
         'div',
         { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, ...ownEvents({ onKeyDown }) },
-        createElement(Browse<T>, { props: o.props, words: o.words, touch: o.touch, asSheet: false, form: 'window', low: false, title: null, close: o.close, chosen: o.chosen, escapeRef, backRef }),
+        createElement(Browse<T>, { props: o.props, words: o.words, touch: o.touch, asSheet: false, form: 'window', low: o.low, title: null, close: o.close, chosen: o.chosen, escapeRef, backRef }),
       ),
     ),
   );
@@ -613,7 +630,8 @@ type BrowseProps<T extends LibraryItem> = {
   touch: boolean;
   asSheet: boolean;
   form: 'window' | 'popover';
-  /** The sheet is low: its title is drawn here, and scrolls away with the grid. */
+  /** There is little height: what stands over the grid scrolls away with it, but for the search; so does a sheet's title, which
+   *  is drawn here then. */
   low: boolean;
   title: ReactNode;
   close(how: Closed): void;
@@ -646,7 +664,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const id = useId();
   const ownField = useRef<HTMLInputElement | null>(null);
   const field = b.fieldRef ?? ownField;
-  // What holds the grid, and what scrolls it: that pane, or in a low sheet all that stands over it with it.
+  // What holds the grid, and what scrolls it: that pane, or in a low place all that stands over it with it.
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [main, setMain] = useState<HTMLDivElement | null>(null);
   const scroller = low ? main : pane;
@@ -1546,7 +1564,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const bar = !alone && (strip || tools || viewsInBar) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, viewsInBar) : null;
   const cuts = !alone && filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, folded: asSheet && filters.length > 1, words, onChoose: chooseFilter }) : null;
   const controls = props.controls?.items.length && !everywhere ? createElement(Controls, { key: `${kind} controls`, own: props.controls }) : null;
-  const titleRow = low
+  const titleRow = low && asSheet
     ? createElement(
         'div',
         { className: 'pu-librarybrowser__titlerow' },
