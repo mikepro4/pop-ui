@@ -12,6 +12,7 @@ import {
   Fragment,
   createElement as h,
   isValidElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -36,7 +37,9 @@ import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import type { PanelDock, PanelProps } from './panel.ts';
 import { neverTheBrowsers, typedFieldAt, useHostedMenu } from './menu-host.ts';
+import { useOutOfSight } from './out-of-sight.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
+import { sameFields } from './same.ts';
 import { Tooltip } from './tooltip.ts';
 import { usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { PanelBottomIcon, PanelLeftIcon, PanelRightIcon } from '../icons/icons.ts';
@@ -157,9 +160,9 @@ function writeStore(key: string, step: number, layout: PanelLayout): void {
   }
 }
 
-function sameDock(a: PanelDock, b: PanelDock): boolean {
-  return a.side === b.side && a.min === b.min && a.max === b.max && a.rest === b.rest && a.size === b.size && a.folded === b.folded && a.rail === b.rail;
-}
+/** One docked panel as it was. (Its callbacks are the group's to ask for, which has the last ones.) */
+const kept = (): boolean => true;
+const sameInfo = (a: DockInfo | null, b: DockInfo | null): boolean => a === b || (a !== null && b !== null && sameFields(a, b, { dock: (x: PanelDock, y: PanelDock) => sameFields(x, y, { onSize: kept, onFold: kept }) }));
 
 function sameLayout(a: PanelLayout, b: PanelLayout): boolean {
   const ids = Object.keys(a);
@@ -202,7 +205,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
             const { [key]: _gone, ...rest } = now;
             return rest;
           }
-          if (was && was.id === info.id && was.title === info.title && was.menu === info.menu && sameDock(was.dock, info.dock)) return now;
+          if (sameInfo(was ?? null, info)) return now;
           return { ...now, [key]: info };
         });
       };
@@ -473,18 +476,20 @@ type DockProps = {
 };
 
 const LOOSE: DockInfo = { id: '', title: '', dock: { side: 'start', min: 0, max: 0, rest: 0 } };
+const sameDock = (was: DockProps, now: DockProps): boolean => sameFields(was, now, { info: sameInfo, shape: sameFields });
 
 /** One region: a docked panel's slot (whose size the edge writes), the panel, its rail and its edge; or, while nothing
  *  in it has said it is a docked panel, the same elements holding it as it is (so it is not mounted again when it
- *  registers). */
-function Dock(props: DockProps): JSX.Element {
+ *  registers). Of the panel and its rail one is seen: the other is drawn after it (out-of-sight.ts). */
+const Dock = memo(function Dock(props: DockProps): JSX.Element {
   const { info, node, register, shape, direction, words, keys, group, apply } = props;
   const docked = info ?? LOOSE;
   const { id, dock, title } = docked;
   const loose = info === null;
   const row = direction === 'row';
   const slot = useRef<HTMLDivElement | null>(null);
-  const fold = (folded: boolean): void => apply(id, { folded }, true);
+  const fold = useCallback((folded: boolean): void => apply(id, { folded }, true), [apply, id]);
+  const away = useOutOfSight(dock.rail, !shape.folded);
   const icon = !row ? PanelBottomIcon : dock.side === 'start' ? PanelLeftIcon : PanelRightIcon;
 
   // After a person folds or opens the panel with focus inside it, focus goes to the button that stands where the
@@ -503,12 +508,10 @@ function Dock(props: DockProps): JSX.Element {
     next?.focus({ preventScroll: true });
   }, [shape.folded]);
 
-  // A region whose panel has just said it is docked (a wrapped one registering, however late) is drawn at its own size
-  // at once, not grown to it from the loose region's: no transition for the two frames after it arrives.
-  const wasLoose = useRef(loose);
+  // A region stands at its own size at once as it comes: with the group, or into one that stands already; docked from its
+  // first drawing, or once its panel has said it is (a wrapped one registering, however late). What the room and a kept
+  // choice make of it in that turn is where it begins, not a fold to be seen: no transition for two frames.
   useBrowserLayoutEffect(() => {
-    if (wasLoose.current === loose) return;
-    wasLoose.current = loose;
     const el = slot.current;
     const view = el?.ownerDocument.defaultView;
     if (loose || !el || !view) return;
@@ -522,12 +525,12 @@ function Dock(props: DockProps): JSX.Element {
     };
   }, [loose]);
 
-  const foldButton = h(
-    'span',
-    { className: 'pu-panel__fold' },
-    h(IconButton, { icon, label: words.fold(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(true) }),
-  );
-  const slotValue = useMemo<DockSlot>(() => ({ id, side: dock.side, direction, folded: shape.folded, foldButton }), [id, dock.side, direction, shape.folded, words, keys]);
+  const [foldButton, openButton] = useMemo(() => {
+    const button = (folded: boolean): JSX.Element =>
+      h(IconButton, { icon, label: folded ? words.fold(title) : words.open(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(folded) });
+    return [h('span', { className: 'pu-panel__fold' }, button(true)), button(false)];
+  }, [icon, words, title, keys, fold]);
+  const slotValue = useMemo<DockSlot>(() => ({ id, side: dock.side, direction, folded: shape.folded, foldButton }), [id, dock.side, direction, shape.folded, foldButton]);
 
   // The rail's menu (the panel's own, or fold and rest) is given to a context-menu provider when there is one; with
   // none, a right click on the rail is for what is round the group, and never opens the browser's.
@@ -541,12 +544,14 @@ function Dock(props: DockProps): JSX.Element {
       className: 'pu-dock__rail',
       inert: !shape.folded || undefined,
       'data-pu-surface': '',
+      onFocus: away.onFocus,
+      onBlur: away.onBlur,
       onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
         if (!railHost && !typedFieldAt(event.target as Element)) neverTheBrowsers(event, true);
       },
     },
-    h(IconButton, { icon, label: words.open(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(false) }),
-    dock.rail ? h('div', { className: 'pu-dock__rail-body' }, h(DockRailContext.Provider, { value: true }, dock.rail)) : null,
+    openButton,
+    away.drawn ? h('div', { className: 'pu-dock__rail-body' }, h(DockRailContext.Provider, { value: true }, away.drawn)) : null,
   );
 
   const resizable = dock.min < dock.max;
@@ -569,11 +574,11 @@ function Dock(props: DockProps): JSX.Element {
         },
         h('div', { className: 'pu-dock__body', inert: (!loose && shape.folded) || undefined }, node),
         loose ? null : rail,
-        !loose && resizable ? h(Edge, { docked, shape, row, words, keys, slot, group, apply }) : null,
+        !loose && resizable ? h(Edge, { id, title, side: dock.side, min: dock.min, max: dock.max, rest: dock.rest, ...shape, row, words, keys, slot, group, apply }) : null,
       ),
     ),
   );
-}
+}, sameDock);
 
 /** The lines of an edge's own menu (and of a rail's, when its panel has none): fold or open, back to rest. */
 function edgeLines(words: FrameMessages, title: string, rest: number, folded: boolean, toggle: () => void, toRest: () => void, keys: string | undefined): readonly MenuEntry[] {
@@ -583,9 +588,13 @@ function edgeLines(words: FrameMessages, title: string, rest: number, folded: bo
   ];
 }
 
-type EdgeProps = {
-  docked: DockInfo;
-  shape: DockShape;
+type EdgeProps = DockShape & {
+  id: string;
+  title: string;
+  side: 'start' | 'end';
+  min: number;
+  max: number;
+  rest: number;
   row: boolean;
   words: FrameMessages;
   keys: string | undefined;
@@ -601,9 +610,9 @@ type EdgeProps = {
  * (the fold button, ↵ on the edge and a double click do the same things), and the browser's own menu has nothing for
  * an edge.
  */
-function Edge(props: EdgeProps): JSX.Element {
-  const { docked, shape, row, words, keys, slot, group, apply } = props;
-  const { id, dock, title } = docked;
+const Edge = memo(function Edge(props: EdgeProps): JSX.Element {
+  const { id, title, side, min, max, rest, size, folded, row, words, keys, slot, group, apply } = props;
+  const [dock, shape] = [{ side, min, max, rest }, { size, folded }];
   const edge = useRef<HTMLDivElement | null>(null);
   const tag = useRef<HTMLSpanElement | null>(null);
   // What the slot showed when the drag began, put back on Esc; its size open then, put back however it ends (what is kept is
@@ -780,7 +789,7 @@ function Edge(props: EdgeProps): JSX.Element {
       children: element,
     }),
   );
-}
+});
 
 /** The part that takes the rest: the picture. */
 export function PanelGroupFill(props: { children: ReactNode; label?: string; className?: string }): JSX.Element {

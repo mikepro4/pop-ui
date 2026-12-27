@@ -148,10 +148,26 @@
     -webkit-user-select: none;
   }
 
+  /* Written at each frame as it plays, so it is laid out and painted alone. What stands straight in a grid or a flex row is
+     laid out with all of it, whatever contains it: the field stands over a box of its own there, a line of figures tall. */
+  .pu-transport__field {
+    position: relative;
+    display: block;
+
+    &::before {
+      content: "0";
+      visibility: hidden;
+    }
+  }
+
   .pu-transport__time {
+    position: absolute;
+    inset: 0;
     box-sizing: border-box;
     width: 100%;
-    min-width: 0;
+    /* As tall as its words. Given a height, Chrome stands them a point under the line of the length beside them. */
+    height: auto;
+    contain: strict;
     margin: 0;
     padding: 0;
     border: 0;

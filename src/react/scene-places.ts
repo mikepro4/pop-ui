@@ -21,6 +21,10 @@ export type Act = { id: string; name: string; first: string; last: string; about
  */
 export type ScenePlaces = { x: readonly number[]; w: readonly number[]; total: number; pps: number; widened: number };
 
+/** Scenes that stand in the same places, whoever worked them out. */
+export const samePlaces = (a: ScenePlaces, b: ScenePlaces): boolean =>
+  a === b || (a.x.length === b.x.length && a.x.every((x, i) => Math.abs(x - b.x[i]!) + Math.abs(a.w[i]! - b.w[i]!) < 0.01));
+
 /** A scene's length, as a drag of its end leaves it. */
 export type SceneLength = { scene: string; seconds: number };
 

@@ -254,11 +254,9 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     touch-action: pan-y;
-    transition:
-      background-color var(--pu-duration-fast) var(--pu-ease-colour),
-      color var(--pu-duration-fast) var(--pu-ease-colour);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
 
-    /* Not what passes under a pointer that stands still, on its way after a drop. */
+    /* Not what passes under a pointer that stands still, on its way to its place. */
     &:hover:not([data-disabled]):where(:not([data-settling] > .pu-listitem__row)) {
       background: var(--pu-well);
       color: var(--pu-ink-1);
@@ -268,10 +266,13 @@
       background: var(--pu-press);
     }
 
+    /* What is chosen is so at once, and at once no longer: only the hand's own ground fades. (An image is no part of
+       the ground's transition, and the colour under it is none.) */
     &[data-chosen],
     &[data-chosen]:is(:hover, :active) {
-      background: var(--pu-accent-soft);
+      background: linear-gradient(var(--pu-accent-soft) 0 0);
       color: var(--pu-ink-1);
+      transition: none;
     }
 
     &[data-off],
@@ -310,8 +311,8 @@
     }
   }
 
-  /* The first has no line above it; its room is kept, so every one is as tall. */
-  .pu-listitem:first-child > .pu-listitem__row {
+  /* The first has no line above it, and one that goes takes its own away; the room is kept, so every one is as tall. */
+  .pu-listitem:is(:first-child, [data-pu-leaving]) > .pu-listitem__row {
     border-color: transparent;
   }
 
@@ -514,13 +515,15 @@
       background: CanvasText;
     }
 
-    .pu-listitem:first-child > .pu-listitem__row {
+    .pu-listitem:is(:first-child, [data-pu-leaving]) > .pu-listitem__row {
       border-color: Canvas;
     }
 
-    .pu-listitem__row[data-chosen] {
+    .pu-listitem__row[data-chosen],
+    .pu-listitem__row[data-chosen]:is(:hover, :active) {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+      background: none;
     }
 
     .pu-listitem__row[data-chosen]:focus-visible {

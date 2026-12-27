@@ -11,7 +11,6 @@
 // - Where a floating window stands and how large it is are the person's, and are kept by chat-window.ts, outside React.
 // - Under a finger it is a sheet: folded, it rests at the sheet's lowest height (chat-sheet.ts).
 import {
-  Component,
   createElement as h,
   Fragment,
   useEffect,
@@ -39,6 +38,7 @@ import type { ComposerHousing } from './composer-housing.ts';
 import { useTouchScope } from './density.ts';
 import { focusables } from './focus.ts';
 import { IconButton } from './icon-button.ts';
+import { JustBefore } from './just-before.ts';
 import { openedFrom } from './layers.ts';
 import { controlAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
@@ -277,19 +277,6 @@ export function Chat(props: ChatProps): JSX.Element {
 }
 
 // --------------------------------------------------------------------------------------------- at a desk
-
-/** Told just before the page changes, when `of` has: nothing but a class component is. */
-class JustBefore extends Component<{ of: string; tell(): void }> {
-  override getSnapshotBeforeUpdate(before: { of: string }): null {
-    if (before.of !== this.props.of) this.props.tell();
-    return null;
-  }
-  // (React asks for one beside the other.)
-  override componentDidUpdate(): void {}
-  override render(): ReactNode {
-    return null;
-  }
-}
 
 /** The chat as a column, a window, or folded: one box, whose place chat-window.ts writes. */
 function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' }): JSX.Element {

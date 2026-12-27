@@ -51,6 +51,22 @@ test('every scope sets the row’s measures: 28, 32 and 52 px rows; 20, 20 and 4
   }
 });
 
+test('a layer, or an item of a list, is chosen at once and at once no longer: only the ground under a hand fades', () => {
+  const lists = sheets.find((s) => s.file === 'components/lists.css')!.blocks;
+  for (const [of, row, states] of [[blocks, '.pu-layerrow', ['[data-chosen]', '[data-holds]']], [lists, '.pu-listitem__row', ['[data-chosen]']]] as const) {
+    const contrast = '@media (forced-colors: active)';
+    const said = (prop: string, found: (b: Block) => boolean): string[] => of.filter(found).flatMap((b) => b.decls.filter((d) => d.prop === prop).map((d) => d.value));
+    assert.deepEqual(said('transition', (b) => b.prelude === row && !b.path.includes(contrast)), ['background-color var(--pu-duration-fast) var(--pu-ease-colour)']);
+    for (const state of states) {
+      const own = (b: Block): boolean => b.path.at(-2) === row && selectors(b.prelude).includes(`&${state}`);
+      assert.deepEqual(said('transition', own), ['none'], row + state);
+      assert.match(said('background', own).join(), /^linear-gradient\(/, `${row}${state}: an image, which no transition of the ground holds back as it goes`);
+      // An image is not among what a contrast theme takes away by itself.
+      assert.match(said('background', (b) => selectors(b.prelude).includes(row + state) && b.path.includes(contrast)).join(), /^(none|Highlight)$/, `${row}${state} in a contrast theme`);
+    }
+  }
+});
+
 test('the actions keep their room at every state: hidden by visibility, never taken out of the flow', () => {
   assert.equal(decl('.pu-layerrow__act', 'visibility'), 'var(--pu-layerrow-acts)');
   for (const b of blocks) if (b.path.some((p) => p.includes('__act'))) assert.ok(!b.decls.some((d) => d.prop === 'display' && d.value === 'none'), b.prelude);

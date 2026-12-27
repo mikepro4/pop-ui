@@ -1259,6 +1259,80 @@ test('let go, a row is seen on its way and those between close up, a group with 
   }
 });
 
+test('a layer taken out fades where it stood with all it holds, as those under it close up; ⌫ again goes on from there; back by an undo, it comes in', async () => {
+  layout();
+  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  settled.takes(140, 200, 100);
+  const got = heard();
+  let put: (nodes: LayerNode[]) => Promise<void> = async () => undefined;
+  function Kept() {
+    const [nodes, setNodes] = useState(TREE);
+    put = (to) => act(async () => setNodes(to));
+    return h(Host, { got, nodes, selected: ['b'], more: { onDelete: (all) => setNodes((now) => now.filter(({ id }) => !all.includes(id))) } });
+  }
+  const pictures = (): string[] => [...dom.document.querySelectorAll('[data-pu-leaving]')].map((row) => row.querySelector('.pu-layerrow__name')!.textContent!);
+  try {
+    mount(h(Kept));
+    focusRow('b');
+    press(rowEl('b')!, 'Delete');
+    await frame();
+    assert.deepEqual([ids().join(''), pictures()], ['aGcdHef', ['Bravo']]);
+    assert.deepEqual(settled.going(), { G: 28, c: 28, d: 28, H: 28, e: 28, f: 28 });
+    assert.deepEqual(Object.values(settled.fades()), ['out, after 0, in 100']);
+    assert.equal(dom.document.querySelectorAll('[role="treeitem"]').length, 7, 'a reader hears nothing of the picture');
+    // Half of the way, and the key again, on the row that has the keyboard now.
+    for (const run of settled.runs) run.gone = 0.5;
+    focusRow('G');
+    press(rowEl('G')!, 'Backspace');
+    assert.deepEqual(Object.keys(settled.going()).length, 6, 'the key itself ends nothing');
+    await put(TREE.filter(({ id }) => id === 'a' || id === 'f'));
+    assert.deepEqual([ids().join(''), settled.going()], ['af', { f: 5 * 28 + 14 }]);
+    assert.deepEqual(pictures(), ['Bravo', 'Group', 'Charlie', 'Delta', 'Inner', 'Echo']);
+    settled.finish();
+    assert.deepEqual([settled.going(), pictures()], [{}, []]);
+    await put(TREE);
+    assert.deepEqual([ids().join(''), settled.going()], ['abGcdHef', { f: -6 * 28 }]);
+    assert.deepEqual([...new Set(Object.values(settled.fades()))], ['in, after 100, in 140']);
+    // What a fold and a find leave out was not taken out.
+    const runs = settled.runs.length;
+    focusRow('G');
+    press(rowEl('G')!, 'ArrowLeft');
+    await frame();
+    assert.deepEqual([ids().join(''), settled.going(), settled.fades(), settled.runs.length], ['abGf', {}, {}, runs]);
+    press(rowEl('G')!, 'f', { metaKey: true });
+    await typeInto(dom.document.querySelector<HTMLInputElement>('.pu-layers__input')!, 'Al');
+    await frame();
+    assert.deepEqual([ids().join(''), settled.runs.length], ['a', runs]);
+  } finally {
+    settled.stop();
+  }
+});
+
+test('of a long tree only the rows in view are seen to close up, those come into it as well', async () => {
+  layout(28, 280);
+  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  settled.takes(140, 200, 100);
+  const many = Array.from({ length: 100 }, (_, i) => leaf(`n${i}`));
+  let put: (nodes: LayerNode[]) => Promise<void> = async () => undefined;
+  function Kept() {
+    const [nodes, setNodes] = useState(many);
+    put = (to) => act(async () => setNodes(to));
+    return h(Host, { got: heard(), nodes });
+  }
+  try {
+    mount(h(Kept));
+    dom.document.querySelector<HTMLElement>('.pu-layers__scroller')!.style.overflowY = 'auto';
+    await frame();
+    assert.equal(ids().at(-1), 'n15');
+    // The first eight of the ten in view: the last of those in view now were not drawn before.
+    await put(many.slice(8));
+    assert.deepEqual(settled.going(), Object.fromEntries([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((i) => [`n${i}`, 8 * 28])));
+    assert.equal(Object.keys(settled.fades()).length, 8);
+  } finally {
+    settled.stop();
+  }
+});
+
 test('rows that go by under the pointer after a drop are not told as hovered: what it is over then is told once all of them stand', async (t) => {
   layout();
   const rows = '.pu-layerrow[role="treeitem"]';
@@ -1789,6 +1863,51 @@ test('a list that is shown again is drawn where it was scrolled to by the time i
   assert.deepEqual(painted, [true]);
   await stand();
   assert.ok(ids().includes('r220') && !ids().includes('r5'), ids().join(' '));
+});
+
+test('a tree that the box round it scrolls, held by a stylesheet to a height of its own, and let go again: painted with the rows in view in the very frame', async (t) => {
+  const sizes = fakeResize();
+  t.after(sizes.undo);
+  // As tall as its five hundred rows: the box round it scrolls them, 600 px at a time.
+  let held = 500 * 28;
+  layout(28, () => held);
+  const m = mount(boxed(h(Host, { nodes: plain(500), got: heard() })));
+  const [box, own, tree] = [byId('box'), m.find('.pu-layers__scroller')!, m.find('.pu-layers__tree')!];
+  Object.defineProperty(box, 'clientHeight', { value: 600 });
+  const laid = tree.getBoundingClientRect.bind(tree);
+  tree.getBoundingClientRect = () => Object.assign(laid(), { top: -box.scrollTop - own.scrollTop });
+  await stand();
+  // Its first size, which a browser tells of whatever is watched.
+  sizes.fire(own);
+  await frame();
+  const scrollTo = async (el: HTMLElement, px: number): Promise<void> => {
+    act(() => {
+      el.scrollTop = px;
+      el.dispatchEvent(new dom.Event('scroll'));
+    });
+    await frame();
+  };
+  await scrollTo(box, 6000);
+  assert.ok(ids().includes('r220') && !ids().includes('r5') && !own.hasAttribute('data-scrolls'), ids().join(' '));
+  // What is drawn as the tellers of sizes have been heard is what the browser paints. The size of the box round it is what
+  // it was, so nobody tells of that one.
+  const painted: string[] = [];
+  const Observer = (dom as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
+  new Observer(() => painted.push(`${own.hasAttribute('data-scrolls') ? 'its own' : 'the box round it'}: ${ids().filter((id) => ['r0', 'r14', 'r21'].includes(id!)).join(' ')}`)).observe(own);
+  // Held to 400 px it scrolls by itself, from its top; what is round it has nothing left to scroll.
+  held = 400;
+  box.scrollTop = 0;
+  sizes.fire(own);
+  assert.deepEqual(painted, ['its own: r0 r14']);
+  await stand();
+  await frame();
+  await scrollTo(own, 3000);
+  assert.ok(ids().includes('r110') && !ids().includes('r14'), ids().join(' '));
+  // Let go, at a height that shows all of them again.
+  held = 500 * 28;
+  own.scrollTop = 0;
+  sizes.fire(own);
+  assert.deepEqual(painted.slice(1), ['the box round it: r0 r14 r21']);
 });
 
 test('a tree in a box whose height is its page’s own state: as it comes to scroll by itself and no longer does, and hidden and shown, no size is changed while sizes are being told', async (t) => {

@@ -435,7 +435,8 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
     // of themselves: 25583, 25282 before. With what a scroll is to a menu: 26783, 26271 before.
     // With one answer to a finger held still, and keys that end at a button: 27627.
-    Panel: 29350,
+    // With its body's overflow told by its size and what stands in it, and no longer read at each drawing: 29530.
+    Panel: 29900,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -529,7 +530,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // With rows that come to their place after a drop: 46897 for the tree, 35597 for the rail.
     // With the page read once after a drawing (after-drawing.ts), and the row under the pointer said when rows stand:
     // 47603 for the tree, 35956 for the rail.
-    'draft/index.js': { LayerRow: 34000, Layers: 48100, LayersRail: 36400 },
+    // With rows kept, each drawn again for what is its own: 48547 for the tree.
+    // With rows that are seen to go and to come: 50249 for the tree, 37952 for the rail.
+    'draft/index.js': { LayerRow: 34000, Layers: 52000, LayersRail: 39400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -574,8 +577,8 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const ceilings = {
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018. With a menu that says where it is
-    // (data-menu), for the audit and for a program: 49215.
-    Inspector: 49700,
+    // (data-menu), for the audit and for a program: 49215. With a Panel that is told of its body's overflow: 49493.
+    Inspector: 49900,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
       InspectorRail: 34950,
@@ -617,8 +620,8 @@ test('looks, from dist: they are read, checked and written with no page and no R
   // Looks made by hand, the last five: 4601, 6493, 54794, 85983 and 107119 measured. LookTiles is StyleTiles and Label;
   // ShadowList is ListItem's list, the colour's picker, Pair and ValueRow (3.7 kB its own); LookEditor is that, Stops and
   // Label (3.2 kB its own). With the words of a find marked in a row's name, and a field's menu that pastes as the keys do:
-  // 89079 and 111811.
-  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 90500, LookEditor: 113500 };
+  // 89079 and 111811. With items that are seen to go and to come: 91872 and 114693.
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 95200, LookEditor: 118800 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -780,10 +783,10 @@ test('several at once and an item of a list, from dist: the parts render on a se
   // carries the same, ListItem adds 7383). They have grown since, to 28207 and 33499; with what a scroll is to a menu and a
   // tooltip: 28567 and 33987. With one answer to a finger held still, and keys that end at a button: 29585 for Chips.
   // With a move that can be refused in words, shown and said: 36850 for ListItem. With items that come to their place after
-  // a drop: 37542.
+  // a drop: 37542; and are seen to go and to come: 39783.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 31300, ListItem: 38100 };
+  const ceilings = { Chips: 31300, ListItem: 41300 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1041,13 +1044,14 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
   // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file): 74484 with the keys' names, under a ceiling
   // set a tenth over the first measure. It opens ColourPicker and Confirm; beside those, ListItem, EmptyState and the
-  // provider (73643 by themselves) it adds 7.0 kB. With rows that come to their place after a drop: 79277.
+  // provider (73643 by themselves) it adds 7.0 kB. With rows that come to their place after a drop: 79277; with what ListItem
+  // has of rows that go and come: 81489.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
   const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
   const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-  assert.ok(bytes < 80100, `Palette: ${bytes} bytes gzip`);
+  assert.ok(bytes < 84500, `Palette: ${bytes} bytes gzip`);
 });
 
 test('keys, from dist: a table is data, what binds it and shows it renders on a server, and each is within its ceiling (React outside)', async () => {
@@ -1284,8 +1288,9 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
-  // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
-  const ceilings = { Composer: 46000, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
+  // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over. With a box that
+  // opens with its row: 46380 for the Composer.
+  const ceilings = { Composer: 48200, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1354,7 +1359,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
   // With what the markers read of the page, read once after a drawing, and with a mouse's reach beside a marker (the nearest,
   // as far as its scope asks of a target): 80451.
-  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // With a timeline whose rows are kept, and what it gives its parts parted by how often it changes: 124467 of the three.
+  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 125000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1426,8 +1432,8 @@ test('the whole film, from dist: its scenes in a timeline and a map render on a 
   const ceilings = {
     // The strip, its ruler, its acts, its hands and its words, 20 kB of it; the rest is the menu with its sheet of lines,
     // the popover, a value and a text field for what a menu asks, the tooltip, the folded strip. 80330 measured; beside a
-    // Timeline, which holds most of those, 27000.
-    ScenesView: 88000,
+    // Timeline, which holds most of those, 27000. With scenes that make room for another: 88256.
+    ScenesView: 91700,
     // 11869 measured: the hand, the pinch and the trackpad's engines; beside a Timeline 4662.
     Minimap: 12850,
     // Where scenes stand, and nothing of React: 439 measured.

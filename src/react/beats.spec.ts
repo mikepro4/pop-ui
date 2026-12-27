@@ -118,5 +118,5 @@ export type BeatsProps = {
     { do: 'Pass the film’s tempo and the scene’s start as offset, so beats keep the film’s numbers in every scene.', dont: 'Restart the beats at each scene’s 0: a scene cut off the beat would look on it.' },
     { do: 'Say on and off the beat by a dot and the words.', dont: 'Underline a rounded chip to say it.' },
   ],
-  size: 35313,
+  size: 8320,
 };

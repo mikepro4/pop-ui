@@ -34,6 +34,18 @@ test('the names’ column: 64 px under 252 px of the inspector’s own width, th
   for (const b of of('inspector')) for (const p of b.path) if (p.startsWith('@media')) assert.match(p, /pointer: coarse|forced-colors/);
 });
 
+test('docked at a side the names’ column is that of the width it has open, by the same two steps, however far its box has folded', () => {
+  const docked = '.pu-dock[data-direction="row"][data-side] > .pu-dock__body > .pu-inspector';
+  assert.equal(decl('inspector', `${docked} .pu-inspector__view`, '--pu-row-name'), 'var(--pu-inspector-name)');
+  const raw = props(blockOf(sheets, PRELUDE.raw));
+  /** What the sum comes to, in px, in a dock that is so wide open. */
+  const column = (open: number): number => {
+    const sum = decl('inspector', docked, '--pu-inspector-name')!.replace(/var\((--[\w-]+)\)/g, (_, name: string) => (name === '--pu-dock-open' ? String(open) : raw.get(name)!)).replaceAll('px', '');
+    return new Function('max', 'min', 'clamp', `return ${sum}`)(Math.max, Math.min, (least: number, n: number, most: number) => Math.max(least, Math.min(n, most))) as number;
+  };
+  assert.deepEqual([200, 251.9, 252, 264, 319.9, 320, 400].map(column), [64, 64, 76, 76, 76, 96, 96]);
+});
+
 test('a found name is not cut: the results’ names share a column as wide as the longest, up to 62% of the row and never under the row’s own', () => {
   const rows = '.pu-inspector__rows:where(:has(> .pu-value-row))';
   assert.match(decl('inspector', rows, 'grid-template-columns') ?? '', /^fit-content\(calc\(62% \+/);
