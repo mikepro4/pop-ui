@@ -15,8 +15,8 @@ import { Keyframe } from './keyframe.ts';
 import type { MenuEntry } from './menu.ts';
 import type { TimelineWords } from './timeline-messages.ts';
 import { renderPart, type RenderProp } from './parts.ts';
-import { sameFields, sameIcon } from './same.ts';
-import type { Gathered } from './timeline-groups.ts';
+import { keepSame, sameFields, sameIcon } from './same.ts';
+import type { Gathered, TimelineGroup } from './timeline-groups.ts';
 import { canFollow, inFigures, runsOf, seconds, shapeOf, sortedKeys, valuePath, type KeyShape } from './timeline-math.ts';
 import { LaneContext, type BarRow, type GroupRow, type TimelineLane, type TimelinePicks, type TimelineRow, type TrackRow } from './timeline-context.ts';
 import type { Keyed } from './value.ts';
@@ -406,9 +406,14 @@ export function picksOf(all: TimelinePicks, rowOfKey: (key: string) => string | 
 }
 
 const sameRow = (a: TimelineRow, b: TimelineRow): boolean => sameFields(a, b, { keys: sameData, icon: sameIcon });
+const sameRows = (a: readonly TimelineRow[], b: readonly TimelineRow[]): boolean => a.length === b.length && a.every((row, i) => sameRow(row, b[i]!));
+const sameGroup = (a: TimelineGroup, b: TimelineGroup): boolean => sameFields(a, b, { ids: sameData, icon: sameIcon });
+const sameMoving = (a: Gathered['moving'], b: Gathered['moving']): boolean => sameRows(a.bars, b.bars) && sameRows(a.tracks, b.tracks);
+const sameGathered = (a: Gathered | undefined, b: Gathered | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && sameFields(a, b, { group: sameGroup, times: sameData, bars: sameRows, spanning: sameRows, moving: sameMoving }));
 const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id));
 const samePicks = (a: TimelinePicks, b: TimelinePicks): boolean => sameFields(a, b, { chosen: sameIds, apart: sameIds });
-const sameProps = (was: RowProps, now: RowProps): boolean => sameFields(was, now, { row: sameRow, below: sameData, picks: samePicks });
+const sameProps = (was: RowProps, now: RowProps): boolean => sameFields(was, now, { row: sameRow, below: sameData, gathered: sameGathered, picks: samePicks });
 
 /** What was given before, while what is given now says the same: what was worked out from it stands. */
 function useSame<T>(given: T, same: (a: T, b: T) => boolean): T {
@@ -417,13 +422,24 @@ function useSame<T>(given: T, same: (a: T, b: T) => boolean): T {
   return kept.current;
 }
 
+const NONE: readonly TimelineGroup[] = [];
+
+/** What a timeline is given, each row and each group the object it was while it says what it said: a page may make them all
+ *  anew at each drawing, and the rows are worked out again only when one of them is another. */
+export function useKept(rows: readonly TimelineRow[], groups: readonly TimelineGroup[] = NONE): { rows: readonly TimelineRow[]; groups: readonly TimelineGroup[] } {
+  const kept = useRef({ rows, groups });
+  kept.current = { rows: keepSame(kept.current.rows, rows, sameRow), groups: keepSame(kept.current.groups, groups, sameGroup) };
+  return kept.current;
+}
+
 /** One row: its name cell over the column and its lane. Drawn again only when something of its own changes: not as the
  *  timeline plays, nor at a step or a press that is another row's. */
 export const RowView = /* @__PURE__ */ memo(function RowView(props: RowProps): JSX.Element {
   const titleId = useId();
-  const { index, top, height, begins, open, hue, gathered, custom, lane: from, keyed } = props;
+  const { index, top, height, begins, open, hue, custom, lane: from, keyed } = props;
   const row = useSame(props.row, sameRow);
   const below = useSame(props.below, sameData);
+  const gathered = useSame(props.gathered, sameGathered);
   const picks = useSame(props.picks, samePicks);
   const tl = useMemo(() => ({ ...from, ...picks }), [from, picks]);
   const hidden = row.kind === 'bar' && row.hidden;
