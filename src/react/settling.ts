@@ -92,6 +92,8 @@ function holdBox(box: HTMLElement, word: HeldWord): () => void {
   const words = held.get(box) ?? {};
   held.set(box, words);
   const one = (words[word] ??= { had: box.style[word], by: 0 });
+  // (What the page has written there since the first of them began is its own word now.)
+  if (one.by && box.style[word] !== HELD[word]) one.had = box.style[word];
   one.by += 1;
   box.style[word] = HELD[word];
   return () => {

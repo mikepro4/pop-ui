@@ -475,6 +475,15 @@ test('two lists in one box: the first that is done does not give it back over th
   assert.deepEqual(says(), ['auto', 'none']);
   done(second!);
   assert.deepEqual(says(), ['auto', '']);
+  // What the page writes there meanwhile is its own word from then on, also for a list that begins after it.
+  await both!('ab', 'x');
+  assert.deepEqual(says(), ['auto', 'none']);
+  box.style.overflowAnchor = 'auto';
+  await both!('ab', 'xy');
+  assert.deepEqual(says(), ['auto', 'none']);
+  done(first!);
+  done(second!);
+  assert.deepEqual(says(), ['auto', 'auto']);
 });
 
 test('in a page that is not in front, where no animation ends, a row is gone at once and leaves nothing', async () => {
