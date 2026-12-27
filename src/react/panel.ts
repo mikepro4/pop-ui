@@ -164,7 +164,7 @@ export function Panel(props: PanelProps): JSX.Element {
   // ground: on a control inside it, what the registry says of the control answers.
   const owned = useOwnMenu(surfaceRef, menu === false ? false : (lines ?? []), 'panel', {
     name: name ?? id,
-    accepts: (target, how) => how !== 'touch' || heldOnGround(target, surface()),
+    accepts: (target, how) => how !== 'hold' || heldOnGround(target, surface()),
     from: surface,
   });
   const hasMenu = lines !== null || (owned.joined && menu === false);
@@ -173,7 +173,7 @@ export function Panel(props: PanelProps): JSX.Element {
   // own, inside a provider or not: no tick, no swallowed click (the control's press runs), and a provider may answer.
   const { handlers: hold } = useLongPress((at) => owned.show(placeOf(at), at.target), {
     yieldInside: true,
-    accept: (at: LongPressAt) => hasMenu && owned.opens('touch', at.target),
+    accept: (at: LongPressAt) => hasMenu && owned.opens('hold', at.target),
   });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (hasMenu) owned.handlers.onContextMenu(event);

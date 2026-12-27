@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Segmented, ShadowList, ValueRow } from '@mikepro4/pop-ui/draft';
+import { ShadowList } from '@mikepro4/pop-ui/draft';
 import type { ListedShadow, LookColourRow, LookShadow, ShadowRow } from '@mikepro4/pop-ui/draft';
 import { ChainIcon } from '@mikepro4/pop-ui/icons';
-import { IconButton } from '@mikepro4/pop-ui/react';
+import { IconButton, Segmented, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 const shadows: ListedShadow[] = [

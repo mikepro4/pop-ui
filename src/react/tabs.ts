@@ -47,7 +47,7 @@ export type TabsProps<T extends string = string> = ({ value: T; defaultValue?: u
   label: string;
   tabs: readonly Tab<T>[];
   /** A view changed: not a document change, so not a commit. */
-  onChange?(id: NoInfer<T>): void;
+  onSelect?(id: NoInfer<T>): void;
   /** The base of the ids that join each tab to its Tabs.Panel. */
   id?: string;
   /** The icon form: 'auto' (default) when the words do not fit, always, or never. */
@@ -80,7 +80,7 @@ export const tabMarks = (tab: Tab): ReactNode[] => [
 ];
 
 function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
-  const { label, tabs, onChange, icons = 'auto', className } = props;
+  const { label, tabs, onSelect, icons = 'auto', className } = props;
   const words = useFrameMessages();
   const made = useId();
   const base = props.id ?? `pu-tabs${made.replace(/:/g, '')}`;
@@ -127,7 +127,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
 
   const choose = (id: T): void => {
     if (props.value === undefined) setOwn(id);
-    if (id !== chosen) onChange?.(id);
+    if (id !== chosen) onSelect?.(id);
   };
 
   /** The focused tab shown whole inside the list, clear of the fade, scrolling the list alone and never the page. */

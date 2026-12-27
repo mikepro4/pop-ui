@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Timeline, type TimelineRow } from '@mikepro4/pop-ui/draft';
-import { Button } from '@mikepro4/pop-ui/react';
+import { Button, Timeline, type TimelineRow } from '@mikepro4/pop-ui/react';
 import { applyMoves, type KeyMove } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

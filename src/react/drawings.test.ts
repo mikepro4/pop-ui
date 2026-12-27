@@ -194,7 +194,7 @@ function docked(wrapped: boolean) {
     app.fold = setFolded;
     app.dialog = () => setDialog(true);
     return h(PanelGroup, {
-      auto: false,
+      autoFold: false,
       children: [
         h(wrapped ? Own : Panel, {
           key: 'p',

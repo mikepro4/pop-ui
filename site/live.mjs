@@ -44,7 +44,7 @@ export async function bundled(file, define = {}) {
 }
 
 /** Where each name an entry of the package gives is written: the entry's file, and the names with their own files. */
-const NAMES = new Map(Object.values(alias).map((file) => [file, new Map([...readFileSync(file, 'utf8').matchAll(/^export (?:type )?\{([^}]*)\} from '([^']+)'/gm)].flatMap(([, names = '', from = '']) => names.split(',').map((name) => /** @type {const} */ ([name.trim().replace(/^type /, ''), path.join(path.dirname(file), from)]))))]));
+const NAMES = new Map(Object.values(alias).map((file) => [file, new Map([...readFileSync(file, 'utf8').matchAll(/^export (?:type )?\{([^}]*)\} from '([^']+)'/gm)].flatMap(([, names = '', from = '']) => names.replace(/\/\*[^]*?\*\//g, '').split(',').map((name) => /** @type {const} */ ([name.trim().replace(/^type /, ''), path.join(path.dirname(file), from)]))))]));
 
 /**
  * Brings what a page's own code names from an entry of the package out of the file it is written in. Parted into chunks, an entry

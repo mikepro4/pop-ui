@@ -1,8 +1,9 @@
 /*
- * EaseRow: name · the picture (the control) · the easing's name · its numbers, 8 px between. The name column is
- * --pu-row-name wide, as a value row's, and --pu-row-name-wide once the row is 320 px wide: the row is its own
- * container with no padding, so 320 px is the row's own width. At least a row's height (28 px at a desk, 52 under a
- * finger). The numbers are cut at the end, never wrapped.
+ * EaseRow: name · the picture (the control) · the easing's name · its numbers, 8 px between. The name and the picture
+ * stand in line with those of the value rows beside it: the name in by the row's inset, its column --pu-row-name wide,
+ * and --pu-row-name-wide once the row is 320 px wide. The row is its own container with no padding (the inset is the
+ * name's), so 320 px is the row's own width. At least a row's height (28 px at a desk, 52 under a finger). The numbers
+ * stand whole or not at all: never cut, never wrapped.
  *
  *   rest       the picture in its well in ink 2; the name in ink 1; the numbers in ink 3
  *   hover      the well one step up in 140 ms; the picture in ink 1, its dot running
@@ -38,7 +39,9 @@
   }
 
   .pu-easerow__label {
-    width: var(--pu-row-name);
+    /* Up to where a value row's control begins, less the 8 px that stand between here. */
+    width: calc(var(--pu-row-inset) + var(--pu-row-name) + var(--pu-row-gap) - 8px);
+    padding-inline-start: var(--pu-row-inset);
     overflow: hidden;
     color: var(--pu-ink-2);
     font-size: var(--pu-type);
@@ -52,7 +55,7 @@
 
   @container (min-width: 320px) {
     .pu-easerow__label {
-      width: var(--pu-row-name-wide);
+      width: calc(var(--pu-row-inset) + var(--pu-row-name-wide) + var(--pu-row-gap) - 8px);
     }
   }
 
@@ -106,17 +109,27 @@
     white-space: nowrap;
   }
 
-  /* Numbers read left to right in every direction: ".16 1 .30 1" is never reordered. */
+  /* Numbers read left to right in every direction: ".16 1 .30 1" is never reordered. Where they have no room beside the
+     name they go to a line under it that is not drawn: a curve's four with two of them cut off would be another curve. */
   .pu-easerow__numbers {
     direction: ltr;
     unicode-bidi: isolate;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 1.2em;
+    margin-inline-end: var(--pu-row-inset);
     overflow: hidden;
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
-    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .pu-easerow__numbers::before {
+    content: "";
+    height: 1.2em;
   }
 
   .pu-easerow[data-state="mixed"] .pu-easerow__name {

@@ -59,7 +59,13 @@ ${RULES.map((rule) => `  ${rule.padEnd(10)} ${RULE_WORDS[rule]}`).join('\n')}
   --jobs <number>       how many views are looked at side by side
 
 It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look.
-The audit itself sends nothing to anybody, and leaves no file behind; the page asks for whatever it asks for.`;
+The audit itself sends nothing to anybody, and leaves no file behind; the page asks for whatever it asks for.
+
+pop-ui upgrade <folder>…
+
+Brings code written for an earlier version to this one: what is imported from where, and props that are called otherwise. It
+writes the files; with --dry it only says what it would change. It ends with 2 where a file could not be read or written: that one
+is named, and left as it is.`;
 
 const isRule = (word: string): word is RuleName => (RULES as readonly string[]).includes(word);
 const list = (text: string): string[] => text.split(',').map((one) => one.trim()).filter(Boolean);

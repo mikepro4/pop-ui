@@ -9,7 +9,7 @@ import { useTestClock, wait } from './clock.test-helper.ts';
 import { AREA, down, drawnAt, FRAME, layArea, move, onPage, press, up, type With } from './canvas.test-helper.ts';
 import { fakeResize } from './frame.test-helper.ts';
 import type { Guide } from './canvas-guides.ts';
-import type { Box, Look, Point } from './canvas-math.ts';
+import type { Box, FramePlace, Point } from './canvas-math.ts';
 import { CanvasRulers, type CanvasRulersProps } from './canvas-rulers-alone.ts';
 import { CanvasView } from './canvas-view.ts';
 import { typeInto } from './consumers.test-helper.ts';
@@ -30,7 +30,7 @@ afterEach(() => {
   dom.document.querySelector('[data-pop-ui-announcer]')?.remove();
 });
 
-const LOOK: Look = { scale: 0.5, x: 20, y: 30 };
+const LOOK: FramePlace = { scale: 0.5, x: 20, y: 30 };
 const GUIDES: readonly Guide[] = [{ id: 'up', axis: 'x', at: 1000 }, { id: 'flat', axis: 'y', at: 600 }];
 type Told = {
   inputs: string[][];
@@ -39,7 +39,7 @@ type Told = {
   now: readonly Guide[];
   /** What the application round it hears of its presses. */
   heard: string[];
-  look(next: Look): Promise<void>;
+  look(next: FramePlace): Promise<void>;
 };
 /** An application with a zoom of its own, which hears presses round its picture as well. */
 function stage(more: Partial<CanvasRulersProps> = {}): Told {
@@ -47,7 +47,7 @@ function stage(more: Partial<CanvasRulersProps> = {}): Told {
   function Page(): ReactNode {
     const [look, setLook] = useState(LOOK);
     const [guides, setGuides] = useState(GUIDES);
-    Object.assign(told, { now: guides, look: (next: Look) => act(async () => setLook(next)) });
+    Object.assign(told, { now: guides, look: (next: FramePlace) => act(async () => setLook(next)) });
     const hear = (event: { type: string }): void => void told.heard.push(event.type);
     return h(
       'div',
@@ -55,7 +55,7 @@ function stage(more: Partial<CanvasRulersProps> = {}): Told {
       h('i', { className: 'picture' }),
       h(CanvasRulers, {
         frame: FRAME,
-        look,
+        place: look,
         guides,
         onGuidesInput: (next) => (told.inputs.push(places(next)), setGuides(next)),
         onGuidesCommit: (c) => (told.commits.push(c), setGuides(c.value)),
@@ -71,7 +71,7 @@ const places = (guides: readonly Guide[]): string[] => guides.map((one) => one.a
 const own = (): HTMLElement => dom.document.querySelector<HTMLElement>('.pu-canvas-rulers')!;
 const strip = (axis: 'x' | 'y'): HTMLElement => dom.document.querySelector<HTMLElement>(`.pu-canvas-rulers__strip[data-axis="${axis}"]`)!;
 const line = (id: string): HTMLElement => dom.document.querySelector<HTMLElement>(`[data-guide="${id}"]`)!;
-const at = (x: number, y: number, look: Look = LOOK): Point => onPage({ x, y }, AREA, look);
+const at = (x: number, y: number, look: FramePlace = LOOK): Point => onPage({ x, y }, AREA, look);
 const onRuler = (axis: 'x' | 'y', of: number): Point => (axis === 'x' ? { x: at(of, 0).x, y: AREA.top + 10 } : { x: AREA.left + 10, y: at(0, of).y });
 /** A press on one element, and wherever the hand goes with it then. */
 async function drag(on: Element, to: readonly Point[], more: With = {}, release = true): Promise<void> {
@@ -85,7 +85,7 @@ test('told the same view, it draws what a CanvasView draws', () => {
   mount(h(CanvasView, { frame: FRAME, defaultView: { zoom: 1.7, x: 0.4, y: 0.6 }, rulers: true, guides: GUIDES, selection: chosen, onGuidesCommit() {} }));
   const [look, drawn] = [drawnAt(), dom.document.querySelector('.pu-rulers')!.innerHTML];
   cleanup();
-  mount(h(CanvasRulers, { frame: FRAME, look, guides: GUIDES, selection: chosen, onGuidesCommit() {} }));
+  mount(h(CanvasRulers, { frame: FRAME, place: look, guides: GUIDES, selection: chosen, onGuidesCommit() {} }));
   assert.equal(dom.document.querySelector('.pu-rulers')!.innerHTML, drawn);
   assert.ok(own().hasAttribute('data-placed'));
 });
@@ -132,9 +132,9 @@ test('as the application moves its picture, the rulers and the guides are where 
 
 test('what is chosen is marked on both rulers, and nothing is where nothing is', () => {
   const bands = (): (string | null)[] => [...dom.document.querySelectorAll<HTMLElement>('.pu-rulers__chosen')].map((one) => (one.hidden ? null : one.style.translate + ' ' + (one.style.width || one.style.height)));
-  const root = mount(h(CanvasRulers, { frame: FRAME, look: LOOK, selection: { x: 200, y: 100, w: 400, h: 60 } }));
+  const root = mount(h(CanvasRulers, { frame: FRAME, place: LOOK, selection: { x: 200, y: 100, w: 400, h: 60 } }));
   assert.deepEqual(bands(), ['120px 0 200px', '0 80px 30px']);
-  root.render(h(CanvasRulers, { frame: FRAME, look: LOOK }));
+  root.render(h(CanvasRulers, { frame: FRAME, place: LOOK }));
   assert.deepEqual(bands(), [null, null]);
 });
 
@@ -174,7 +174,7 @@ test('a drag given up by Esc leaves no click behind, wherever it is let go of an
       let clicks = 0;
       const guides = { guides: GUIDES, onGuidesCommit() {} };
       mount(
-        h('div', { className: 'app', onClick: () => void (clicks += 1) }, h('i', { className: 'picture' }), inView ? h(CanvasView, { frame: FRAME, defaultView: { zoom: 1, x: 0.5, y: 0.5 }, rulers: true, ...guides }) : h(CanvasRulers, { frame: FRAME, look: LOOK, ...guides })),
+        h('div', { className: 'app', onClick: () => void (clicks += 1) }, h('i', { className: 'picture' }), inView ? h(CanvasView, { frame: FRAME, defaultView: { zoom: 1, x: 0.5, y: 0.5 }, rulers: true, ...guides }) : h(CanvasRulers, { frame: FRAME, place: LOOK, ...guides })),
       );
       const on = inView ? dom.document.querySelector<HTMLElement>('.pu-canvas')! : own();
       const round = dom.document.querySelector<HTMLElement>('.app')!;

@@ -149,7 +149,7 @@ const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h
 const PICTURE = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own' }, h(CanvasView.Zoom), h(SelectionBox, { ...CHOSEN, turn: true }));
 /** Laid out, so that a finger at 20 px is on its guide. */
 after(sizeAll('pu-canvas-rulers', 300, 100));
-const TOLD = (): ReactNode => h(CanvasRulers, { frame: { width: 100, height: 100 }, look: { scale: 0.4, x: 0, y: 0 }, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
+const TOLD = (): ReactNode => h(CanvasRulers, { frame: { width: 100, height: 100 }, place: { scale: 0.4, x: 0, y: 0 }, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
 const GUIDED = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own', rulers: true, guides: [{ id: 'a', axis: 'x', at: 50 }], onGuidesCommit: acts });
 function Says(): ReactNode {
   const { show } = useToast();

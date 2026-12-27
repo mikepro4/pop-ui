@@ -474,7 +474,7 @@ export function useValueMenu(props: ValueProps, control: ValueControl, ref: Ref<
     ownFields: true,
     accepts: () => !props.loading,
     before: (how) => {
-      if (how === 'touch') control.v.cancel();
+      if (how === 'hold') control.v.cancel();
     },
     from: focusable,
   });

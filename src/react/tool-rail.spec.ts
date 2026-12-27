@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'ToolRail',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'ToolRail',
     'Tool',

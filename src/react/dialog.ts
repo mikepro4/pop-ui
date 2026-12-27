@@ -64,11 +64,11 @@ export type DialogProps = {
   /** What it is about, in a few words. Its accessible name. */
   title: string;
   /** The sentence under the title. */
-  description?: ReactNode;
+  text?: ReactNode;
   /** What stands between the sentence and the buttons: made anew at each opening, gone once it has closed. */
   children?: ReactNode;
   /** Its buttons: the quiet ones first, the one that does it last. */
-  footer?: ReactNode;
+  foot?: ReactNode;
   /** Why the last try did not work, over the buttons in the danger colour; read out once as it comes. */
   error?: ReactNode;
   /** 400, 480 or 640 px, and never more than the window less 32. Default medium. */
@@ -209,7 +209,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   // While it closes it goes on saying what it said: an application often lets go of the question as it closes it.
   const kept = useRef(props);
   if (open) kept.current = props;
-  const { title, description, children, footer, error, width = 'medium', dismissible = true, role = 'dialog', way, again = false, whole, ref } = kept.current;
+  const { title, text, children, foot, error, width = 'medium', dismissible = true, role = 'dialog', way, again = false, whole, ref } = kept.current;
   const now = useLatest(props);
 
   // What had the focus, read while the page is still as it was: what opens a dialog may close (a popover) or be taken
@@ -364,7 +364,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   }, [open, form]);
 
   const why = Boolean(error);
-  const foot = Boolean(footer) || why;
+  const hasFoot = Boolean(foot) || why;
   // Whether it scrolls, and on which side there is more; and how much of a sheet its buttons cover: a field brought into
   // view stops short of them, and where they would leave it no room (a phone on its side, its keyboard up) they scroll
   // with the rest. And the room of what says why a try failed: it comes over the buttons, which stay under the pointer as
@@ -395,13 +395,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       box.removeEventListener('scroll', measure);
       stop();
     };
-  }, [open, form, foot, why]);
+  }, [open, form, hasFoot, why]);
 
   // Its own menu, where there is a provider: the way out, or that there is none now. Not the window's, whose commands
   // act on the page that waits.
   const wayOut = way ?? words.close;
   useHostedMenu(surface, form ? [{ id: 'close', label: wayOut, keys: 'Esc', onSelect: () => asked('close'), ...(dismissible ? {} : { disabled: true }) }] : [], 'dialog', title, {
-    accepts: (_, how) => how !== 'touch',
+    accepts: (_, how) => how !== 'hold',
   });
 
   /** A key that would scroll the page scrolls the dialog, or nothing. What is opened from it answers for its own. */
@@ -484,7 +484,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     role,
     'aria-label': whole ? title : undefined,
     'aria-labelledby': whole ? undefined : `${id}-title`,
-    'aria-describedby': description === undefined ? undefined : `${id}-text`,
+    'aria-describedby': text === undefined ? undefined : `${id}-text`,
     'data-state': open ? 'open' : 'closed',
     'data-pu-dialog': '',
   };
@@ -504,17 +504,17 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       createElement(
         'div',
         { className: 'pu-dialog__inner' },
-        description === undefined ? null : createElement('div', { id: `${id}-text`, className: 'pu-dialog__text', dir: 'auto' }, description),
+        text === undefined ? null : createElement('div', { id: `${id}-text`, className: 'pu-dialog__text', dir: 'auto' }, text),
         children,
       ),
     ),
-    foot
+    hasFoot
       ? createElement(
           'div',
           { key: 'foot', className: 'pu-dialog__foot' },
           // Another element for each try: the same words after it are news again to a reader.
           why ? createElement('div', { key: again ? 'room' : 'why', className: 'pu-dialog__error', dir: 'auto', ...(again ? { 'aria-hidden': true } : { role: 'alert' }) }, error) : null,
-          footer ? createElement('div', { className: 'pu-dialog__actions' }, footer) : null,
+          foot ? createElement('div', { className: 'pu-dialog__actions' }, foot) : null,
         )
       : null,
   ];

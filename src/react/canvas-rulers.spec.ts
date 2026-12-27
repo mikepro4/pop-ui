@@ -16,7 +16,7 @@ export const SPEC: Spec = {
     { part: 'What takes a press', measure: 'The two rulers, and 4 px at each side of a guide for a pointer that hovers; under a finger the guide’s end on its ruler, 14 px at each side', note: 'All the rest of it lets a press through to your picture' },
   ],
   api: `import type { JSX, Ref } from 'react';
-// Box, Look, Size: see Hit-test interface.
+// Box, FramePlace, Size: see Hit-test interface.
 // Commit: see useValue.
 // Guide: see View.
 
@@ -31,7 +31,7 @@ export type CanvasRulersProps = {
   frame: Size;
   /** Where the frame is drawn now, in the pixels of the area the rulers lie over: how many of them one unit takes, and
    *  where the frame's corner stands. Give it anew in the same drawing that moves the picture. */
-  look: Look;
+  place: FramePlace;
   /** The rulers along the top and the left. Default true; false leaves the guides alone. */
   rulers?: boolean;
   /** Lines across the picture, in the frame's units. */
@@ -48,7 +48,7 @@ export type CanvasRulersProps = {
 };`,
   contract: [
     'Put it last in the element your picture is drawn in, which is positioned (position: relative will do) and as large as what is seen of the picture. It fills that element.',
-    '`look` is where the frame is drawn now: `scale`, the pixels one unit of the frame takes, and `x` and `y`, where the frame’s corner stands in that element. Any scale and any place will do: it is never fitted, held or changed here. Give it in the same drawing that moves the picture, and the rulers and guides move with it; under a guide in the hand too, which stays under the hand.',
+    '`place` is where the frame is drawn now: `scale`, the pixels one unit of the frame takes, and `x` and `y`, where the frame’s corner stands in that element. Any scale and any place will do: it is never fitted, held or changed here. Give it in the same drawing that moves the picture, and the rulers and guides move with it; under a guide in the hand too, which stays under the hand.',
     '`guides`, onGuidesInput, onGuidesCommit and onGuidesCancel are as a CanvasView’s: at most one input a frame, then one commit, or one cancel (Esc, a lost pointer, a second finger, a guide you take away meanwhile). Without onGuidesCommit the guides are only shown.',
     'A guide in the hand is held within 6 px by the frame’s edges and its middle, and else stands on whole units; with ⌃ it goes freely, by tenths. It never leaves the frame, however far the hand goes.',
     'A guide goes when it is let go of on the ruler it came from; with rulers={false}, out of the element.',
@@ -58,7 +58,7 @@ export type CanvasRulersProps = {
     'Never: takes a press on your picture beside a guide; zooms, pans or answers the wheel; draws anything into the picture.',
   ],
   states: [
-    { state: 'rest', shows: 'The rulers at the look it is told, and the guides.' },
+    { state: 'rest', shows: 'The rulers at the place they are told, and the guides.' },
     { state: 'hover', shows: 'A guide under the mouse: 3 px, its number, the cursor of the way it goes. A ruler: the cursor of the guide it gives.' },
     { state: 'active', shows: 'A guide in the hand: the same, following it. Over its ruler it is faint, and its pill says “Take the guide away”.' },
     { state: 'focus', shows: 'A ruler: its ring. A guide: 3 px and its number.' },
@@ -102,7 +102,7 @@ export type CanvasRulersProps = {
   ],
   doDont: [
     { do: 'Use CanvasView with `rulers` where POP UI may fit, zoom and pan the picture.', dont: 'Lay this over a CanvasView.' },
-    { do: 'Give `look` in the drawing that moves the picture.', dont: 'Give it a frame later: the rulers would trail the picture.' },
+    { do: 'Give `place` in the drawing that moves the picture.', dont: 'Give it a frame later: the rulers would trail the picture.' },
   ],
   size: 40168,
 };

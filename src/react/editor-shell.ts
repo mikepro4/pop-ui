@@ -77,7 +77,7 @@ export type EditorShellProps = {
   defaultLayout?: PanelLayout;
   onLayout?(layout: PanelLayout, why: LayoutWhy): void;
   /** Fold by its own room. Default true. */
-  auto?: boolean;
+  autoFold?: boolean;
   /** Only the picture. */
   bare?: boolean;
   onBare?(bare: boolean): void;
@@ -147,7 +147,7 @@ function inField(target: EventTarget | null): boolean {
 type Room = { form: ShellForm; tight: boolean; turned: boolean };
 
 export function EditorShell(props: EditorShellProps): JSX.Element {
-  const { bar, start, end, bottom, children, over, phone, layout, defaultLayout, onLayout, auto = true, storageKey, keys = true, label, className } = props;
+  const { bar, start, end, bottom, children, over, phone, layout, defaultLayout, onLayout, autoFold: auto = true, storageKey, keys = true, label, className } = props;
   const words = useFrameMessages();
   const root = useRef<HTMLDivElement | null>(null);
   const picture = useRef<HTMLDivElement | null>(null);
@@ -490,7 +490,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     {
       direction: 'row',
       className: 'pu-shell__middle',
-      auto,
+      autoFold: auto,
       ...(layout ? { layout } : {}),
       ...(defaultLayout ? { defaultLayout } : {}),
       onLayout: joinedLayout,
@@ -516,7 +516,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     {
       direction: 'column',
       className: 'pu-shell__body',
-      auto,
+      autoFold: auto,
       ...(layout ? { layout } : {}),
       ...(defaultLayout ? { defaultLayout } : {}),
       onLayout: joinedLayout,

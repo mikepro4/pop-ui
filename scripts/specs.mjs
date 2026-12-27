@@ -2,7 +2,8 @@
 // holds the two together with this; run by itself it mends the specs:
 //
 //   npm run build && node scripts/specs.mjs     (or npm run specs) writes into each `api` the declarations that have changed,
-//                                               and into `size` what the part weighs now, where that has moved
+//                                               and into `size` what the part weighs now, where that has moved;
+//                                               and into the README its table of what is settled and what is a draft
 //
 // It writes what a declaration says, comments and all, and nothing else. A name new to the package, a type a declaration has
 // come to name, and what a change means for the rest of the spec (its contract, its states, its keys) are a person's to write:
@@ -14,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { JOBS, SITE } from '../site/src/sections.ts';
 import { declarationsIn } from './words.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,6 +32,9 @@ for (const file of globSync('src/**/*.spec.ts', { cwd: root }).sort()) {
   specs.push({ file: file.split(path.sep).join('/'), spec: module.SPEC });
 }
 
+/** What stands in the braces of an import or an export, name by name, without what is remarked of each. */
+const namesIn = (/** @type {string} */ list) => list.replace(/\/\*[^]*?\*\//g, '').split(',').map((one) => one.trim().replace(/^type\s+/, '')).filter(Boolean);
+
 const place = (/** @type {string} */ from, /** @type {string} */ to) => (to.startsWith('.') ? path.posix.join(path.posix.dirname(from), to).replace(/\.js$/, '') : to);
 
 /** @type {Map<string, Module>} */
@@ -40,7 +45,7 @@ for (const file of globSync('**/*.d.ts', { cwd: dist })) {
   /** @type {Module['from']} */
   const from = new Map();
   for (const [, list = '', target = ''] of text.matchAll(/^(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]([^'"]+)['"]/gm)) {
-    for (const one of list.split(',').map((part) => part.trim().replace(/^type\s+/, '')).filter(Boolean)) {
+    for (const one of namesIn(list)) {
       const [there = '', here = there] = one.split(/\s+as\s+/);
       from.set(here, { module: place(name, target), name: there });
     }
@@ -63,7 +68,7 @@ export const given = new Map(
     const module = modules.has(`${entry}/index`) ? `${entry}/index` : entry;
     const text = readFileSync(path.join(dist, `${module}.d.ts`), 'utf8');
     if (/^export \*(?! from '\.\/icons\.js')/m.test(text)) throw new Error(`${module} passes on a whole module: it has to name what it gives`);
-    const names = [...text.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}/gm)].flatMap(([, list = '']) => list.split(',').map((one) => one.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) ?? '')).filter(Boolean);
+    const names = [...text.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}/gm)].flatMap(([, list = '']) => namesIn(list).map((one) => one.split(/\s+as\s+/).at(-1) ?? ''));
     const own = (modules.get(module)?.said ?? []).filter((one) => one.exported).map((one) => one.name);
     // The icons alone are passed on as a whole.
     const icons = text.includes("from './icons.js'") ? (modules.get('icons/icons')?.said ?? []).map((one) => one.name) : [];
@@ -191,6 +196,20 @@ export async function weighed() {
 /** Whether a weight a spec gives still says what the part weighs: a part all others stand on may change by a few bytes and not touch them all. */
 export const stillWeighs = (/** @type {number | undefined} */ said, /** @type {number | undefined} */ is) => said === is || (said !== undefined && is !== undefined && Math.abs(said - is) <= is * 0.03);
 
+/** The README's table of the parts: those an application may stand on, and those that may still change. Between two remarks, for it to be found by. */
+export const TABLE = /(?<=<!-- parts:[^\n]*-->\n)[^]*?(?=<!-- \/parts -->)/;
+export function partsTable() {
+  const cell = (/** @type {readonly string[]} */ families, /** @type {boolean} */ isDraft) =>
+    specs
+      .filter(({ spec }) => families.includes(spec.family) && (spec.entry === '/draft') === isDraft)
+      .map(({ file, spec }) => ({ name: spec.name, line: `[${spec.name}](${SITE}/components/${path.basename(file, '.spec.ts')})` }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+      .map(({ line }) => line)
+      .join(', ');
+  const rows = JOBS.map(({ name, families }) => `| **${name}** | ${cell(families, false)} | ${cell(families, true)} |`);
+  return ['| | Settled, from `/react` | Drafts, from `/draft` |', '|---|---|---|', ...rows, ''].join('\n');
+}
+
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   /** As the text stands inside the backticks of a spec's file. */
   const quoted = (/** @type {string} */ text) => text.replace(/[\\`]|\$(?=\{)/g, '\\$&');
@@ -216,6 +235,13 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     writeFileSync(at, now);
     if (now !== before && !spoken) console.log(`${file}: it weighs ${weighs} now, and not ${spec.size}.`);
     else console.log(`${file}: written anew from the code. Read what changed, and say in the rest of the spec what it means.`);
+  }
+  const readme = path.join(root, 'README.md');
+  const was = readFileSync(readme, 'utf8');
+  const is = was.replace(TABLE, () => partsTable());
+  if (is !== was) {
+    writeFileSync(readme, is);
+    console.log('README.md: its table of the parts is written anew.');
   }
   if (left) process.exitCode = 1;
 }

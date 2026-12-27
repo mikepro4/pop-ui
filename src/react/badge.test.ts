@@ -74,21 +74,21 @@ test('a tone or a kind, never both; words and counts are neutral unless they are
   const marks = (props: BadgeProps) => ['data-form', 'data-tone', 'data-pu-kind-hue', 'data-on'].map((name) => one(props)!.getAttribute(name));
   assert.deepEqual(marks({ children: 'Draft' }), ['word', 'neutral', null, null]);
   assert.deepEqual(marks({ count: 3, tone: 'danger' }), ['count', 'danger', null, null]);
-  assert.deepEqual(marks({ children: 'Shape', kind: 2, tone: 'danger' }), ['word', null, '2', null]);
-  assert.deepEqual(marks({ dot: true, kind: 'group', on: true }), ['dot', null, 'group', '']);
+  assert.deepEqual(marks({ children: 'Shape', hue: 2, tone: 'danger' }), ['word', null, '2', null]);
+  assert.deepEqual(marks({ dot: true, hue: 'group', hung: true }), ['dot', null, 'group', '']);
 });
 
 test('a count that is not known yet: a still well in its place, of which nothing is said', () => {
-  const badge = one({ loading: true, count: 3, on: true, label: '3 unread' })!;
+  const badge = one({ loading: true, count: 3, hung: true, label: '3 unread' })!;
   assert.equal(badge.getAttribute('data-form'), 'loading');
   assert.equal(badge.getAttribute('data-on'), '');
   assert.equal(badge.textContent, '');
   const well = badge.firstElementChild!;
   assert.deepEqual([badge.children.length, well.getAttribute('data-shape'), well.getAttribute('aria-hidden')], [1, 'round', 'true']);
   // The count comes where the well stood, in the same element: what it hangs off is not drawn anew.
-  const m = mount(h('span', null, 'Chat', h(Badge, { loading: true, on: true })));
+  const m = mount(h('span', null, 'Chat', h(Badge, { loading: true, hung: true })));
   const chat = m.host.firstElementChild!;
-  m.render(h('span', null, 'Chat', h(Badge, { count: 3, on: true })));
+  m.render(h('span', null, 'Chat', h(Badge, { count: 3, hung: true })));
   assert.ok(m.host.firstElementChild === chat);
   assert.deepEqual(read(chat.querySelector('.pu-badge')), { seen: '3', heard: '3' });
 });
@@ -149,7 +149,7 @@ test('the page’s language is watched once for all who write by it, and no long
 });
 
 test('a server, which does not know the page’s language, and the browser draw the same first markup, without a word', async () => {
-  const tree = h('p', null, h(Badge, { count: 2839, max: Infinity }), h(Badge, { count: 120, on: true }), h(Badge, { dot: true, label: 'new' }), h(Badge, { children: 'Draft', kind: 3 }), h(Badge, { loading: true }), h(Badge, { count: 0 }));
+  const tree = h('p', null, h(Badge, { count: 2839, max: Infinity }), h(Badge, { count: 120, hung: true }), h(Badge, { dot: true, label: 'new' }), h(Badge, { children: 'Draft', hue: 3 }), h(Badge, { loading: true }), h(Badge, { count: 0 }));
   const html = renderToString(tree);
   assert.match(html, /2,839/);
   assert.match(html, /<span class="pu-badge" data-form="count" data-tone="neutral" data-on=""><span class="pu-badge__word" dir="ltr" aria-hidden="true">99\+<\/span><span class="pu-badge__said">120<\/span><\/span>/);

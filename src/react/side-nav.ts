@@ -557,7 +557,7 @@ function SideNavPart(props: SideNavProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------- the side's own menu
   const linksKeep = useLinksKeepMenu();
-  const ground = useOwnMenu(nav, props.menu?.length ? props.menu : false, 'side', { name: label, accepts: (target, how) => how !== 'touch' || !controlAt(target) });
+  const ground = useOwnMenu(nav, props.menu?.length ? props.menu : false, 'side', { name: label, accepts: (target, how) => how !== 'hold' || !controlAt(target) });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (!linksKeep(event) && !typedFieldAt(event.target as Element)) ground.handlers.onContextMenu(event);
   };

@@ -14,7 +14,7 @@ export type KeyHintProps = {
   /** The Mac's way: its signs, a space between tiles, ⌃ ⌥ ⇧ ⌘ then the key: "⌥ ⌘ 1". */
   keys: string;
   /** Its spelling on Windows and Linux when it is not the one the rule gives: "Ctrl Shift [". */
-  other?: string;
+  otherKeys?: string;
   /** tiles (default), or text: the keys as quiet letters, as at the end of a menu's line. */
   look?: 'tiles' | 'text';
   /** Default: the page's (data-os on <html>, else the browser's). */
@@ -30,7 +30,7 @@ export const drawTiles = (tiles: readonly string[], said: string): JSX.Element[]
 ];
 
 export function KeyHint(props: KeyHintProps): JSX.Element {
-  const { keys, other, look = 'tiles', showOnTouch = false } = props;
+  const { keys, otherKeys: other, look = 'tiles', showOnTouch = false } = props;
   const names = useKeyMessages();
   const unmarked = useUnmarkedPlatform();
   const only = props.platform ?? unmarked;

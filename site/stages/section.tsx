@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ValueRow } from '@mikepro4/pop-ui/draft';
-import { Section } from '@mikepro4/pop-ui/react';
+import { Section, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Group() {

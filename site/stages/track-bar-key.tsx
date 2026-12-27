@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Timeline, type TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline, type TimelineRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Rows() {

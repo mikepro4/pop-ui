@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { ValueRow } from '@mikepro4/pop-ui/draft';
 import { ResetIcon } from '@mikepro4/pop-ui/icons';
-import { IconButton, Panel, Section } from '@mikepro4/pop-ui/react';
+import { IconButton, Panel, Section, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Light() {

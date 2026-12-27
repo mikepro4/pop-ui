@@ -1,4 +1,4 @@
-import { Segmented } from '@mikepro4/pop-ui/draft';
+import { Segmented } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Fit() {
@@ -18,7 +18,7 @@ export default function Fit() {
 
 export const stage: StageOf = {
   start: { label: 'Fit', value: 'Fit' },
-  first: ['label', 'value', 'fill', 'mixed', 'loading', 'disabled'],
+  first: ['label', 'value', 'wide', 'mixed', 'loading', 'disabled'],
   knobs: { value: { options: ['Fill', 'Fit', 'Stretch'] } },
   inCode: { options: 'Two to five, each a word or an icon with its name.' },
 };

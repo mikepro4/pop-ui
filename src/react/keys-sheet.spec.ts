@@ -8,7 +8,6 @@ export const SPEC: Spec = {
   exports: [
     'KeysSheet',
     'KeysSheetProps',
-    'KEYS_MESSAGES',
   ],
   purpose: 'Every key of the application in one sheet over the editor’s foot: grouped as the table groups them, searchable by key or by words, narrowed to a place, with a keyboard drawn beside it that lights the keys of the row in hand. Opened by ? and closed by it.',
   anatomy: [
@@ -21,7 +20,6 @@ export const SPEC: Spec = {
   ],
   api: `import type { JSX } from 'react';
 // KeyTable: see KeyTable.
-// KeyMessages: see KeyHint.
 
 export function KeysSheet(props: KeysSheetProps): JSX.Element;
 
@@ -44,9 +42,7 @@ export type KeysSheetProps = {
   label?: string;
   /** Under the touch scope too (a tablet with a keyboard), as a full sheet. Default false: a phone has no keys. */
   showOnTouch?: boolean;
-};
-
-export const KEYS_MESSAGES: KeyMessages;`,
+};`,
   contract: [
     'It lists the table’s rows of the chosen place with the everywhere rows, grouped in the table’s order of groups, rows in the table’s order; with no place chosen, those of every place offered. A place left out of `places` has neither a chip nor its rows.',
     'Find filters as each letter is typed, by words (any case) and by keys, written as glyphs or as this platform writes them (“ctrl d” finds ⌘ D on Windows); a group with nothing left goes; nothing found says messages.keys.noKey(words). The columns stay as wide as they were with every row in them.',

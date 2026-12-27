@@ -1,4 +1,4 @@
-import { Tabs, type Tab } from '@mikepro4/pop-ui/draft';
+import { Tabs, type Tab } from '@mikepro4/pop-ui/react';
 import { CurveIcon, SlidersIcon, SparkleIcon } from '@mikepro4/pop-ui/icons';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
@@ -26,7 +26,7 @@ export default function Views() {
         {...knobs}
         id="views"
         value={view}
-        onChange={setView}
+        onSelect={setView}
         tabs={tabs}
       />
       <Tabs.Panel of="views" id={view}>

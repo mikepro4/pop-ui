@@ -1,4 +1,4 @@
-import { TabBar } from '@mikepro4/pop-ui/draft';
+import { TabBar } from '@mikepro4/pop-ui/react';
 import { ClockIcon, LayersIcon, SlidersIcon } from '@mikepro4/pop-ui/icons';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

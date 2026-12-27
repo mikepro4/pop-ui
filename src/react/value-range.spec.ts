@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'ValueRange',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'ValueRange',
     'ValueRangeProps',
