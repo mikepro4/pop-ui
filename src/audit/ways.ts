@@ -60,14 +60,18 @@ export function ways(t: Tools) {
         frames: all.filter((el) => el.matches('iframe, frame')).length,
       };
     },
-    /** What opens a menu or a list when it is pressed. */
-    openers(): { id: number; at: Place; make: string }[] {
+    /** What opens a menu or a list when it is pressed; and those that say so and are not pressed, for they lead to another page. */
+    openers(): { pressed: { id: number; at: Place; make: string }[]; passed: Place[] } {
       const met = new Map<string, number>();
-      return t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]') && !isLeading(el)).filter((el) => {
-        const make = t.makeOf(el);
-        met.set(make, (met.get(make) ?? 0) + 1);
-        return met.get(make)! <= ALIKE;
-      }).slice(0, ALL).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) }));
+      const all = t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]'));
+      return {
+        pressed: all.filter((el) => !isLeading(el)).filter((el) => {
+          const make = t.makeOf(el);
+          met.set(make, (met.get(make) ?? 0) + 1);
+          return met.get(make)! <= ALIKE;
+        }).slice(0, ALL).map((el) => ({ id: t.hold(el), at: t.placeOf(el), make: t.makeOf(el) })),
+        passed: all.filter(isLeading).map(t.placeOf),
+      };
     },
     /** The middle of it, in the window; null where something else stands there. */
     middle(id: number): { x: number; y: number } | null {

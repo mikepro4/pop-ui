@@ -447,7 +447,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
             };
           },
           onPointerOver: (event: ReactPointerEvent) => settling.tell(event.target, event),
-          onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'touch' ? null : event),
+          onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'mouse' ? event : null),
         },
         vr.indices.map((i) => {
           const node = nodes[i]!;

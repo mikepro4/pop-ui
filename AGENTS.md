@@ -22,6 +22,7 @@ This repository is public, and its history cannot be taken back.
 - **No size props.** A component never takes a `size` or density prop. Its measures come from the density scope it sits in, and every part has a measure in all three.
 - **Themes are an attribute too.** `data-theme` on any element; dark is the default, and a light theme comes with it.
 - **Plain CSS in `@layer pop-ui`.** Native nesting and custom properties, in the layers `reset`, `tokens`, `base` and `components` inside `pop-ui`. Tokens are prefixed `--pu-`: raw values, then roles, then a component's own. No Sass, no CSS-in-JS, nothing to configure to get the look.
+- **`:hover` is a pointer's.** Write it plainly: the build holds it to `(any-hover: hover)`, so that nothing stays lit where a finger has tapped (`scripts/styles/hover.mjs`). What only a pointer brings out has another way under a finger.
 - **Zero runtime dependencies.** React 19 or later is an optional peer: the time model (keys and easing) works without React, in Node and in a page.
 - **Every interactive component is a client component** and starts with `"use client"`. Tokens, icons and the time model work on the server. A part renders on the server to the same markup as its first render in the browser.
 - **Built file by file.** TypeScript writes one `.js` and one `.d.ts` per source file, never a bundle, so `"use client"` survives at the head of each file.

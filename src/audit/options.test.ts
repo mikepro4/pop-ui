@@ -58,6 +58,7 @@ test('Chrome itself is told to ask nobody for anything', () => {
   assert.deepEqual(more, []);
   for (const one of ['NetworkTimeServiceQuerying', 'AimEnabled', 'SafeBrowsingHashPrefixRealTimeLookups', 'PreconnectToSearch', 'OptimizationHints']) assert.ok(off.split(/[=,]/).includes(one), one);
   assert.ok(FLAGS.includes('--gaia-url=http://localhost:9') && FLAGS.includes('--disable-background-networking'));
+  assert.ok(FLAGS.includes('--disable-updater-scheduler'), 'and it does not wake the updater of whoever runs it');
 });
 
 test('wherever it is said how to run it, it is the one that is installed', () => {
@@ -67,6 +68,10 @@ test('wherever it is said how to run it, it is the one that is installed', () =>
 
 test('the help names every rule', () => {
   for (const rule of RULES) assert.match(HELP, new RegExp(`^  ${rule} +\\S`, 'm'));
+});
+
+test('the help says that things of the page are really pressed, and which', () => {
+  assert.match(HELP, /really presses whatever says\s+that it opens a menu or a list \(aria-haspopup\)/);
 });
 
 test('the Chrome that is named, then the first where one usually is', () => {

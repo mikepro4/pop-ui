@@ -72,10 +72,8 @@
       -webkit-touch-callout: none;
     }
 
-    @media (hover: hover) {
-      &:hover {
-        color: var(--pu-ink-2);
-      }
+    &:hover {
+      color: var(--pu-ink-2);
     }
 
     &:is([data-chosen], [data-open]) {

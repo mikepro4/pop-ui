@@ -11,6 +11,8 @@ const LETTER = /\p{L}/u;
 const DIGIT = /^\p{Nd}/u;
 const IN_NUMBER = /^[-+.,:/]$/;
 const SPACE = /^\s+$/;
+/** Letters as wide as they are tall, each in the room of two others: Chinese, Japanese, Korean, pictures. */
+const WIDE = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{Emoji_Presentation}\uFF01-\uFF60]/u;
 
 /** Letters as they are counted, where the browser cannot say: a pair for a flag, a syllable of Hangul, or anything with what stands
  *  on it, joined to it or tints it. */
@@ -51,11 +53,15 @@ function against(letters: readonly string[]): boolean[] {
 const WHOLE = 16;
 const LEAST = 5;
 const MOST = 18;
+/** How many the end keeps, and from how many to how many where a word begins near there: in a wide place; in a narrow one, or of
+ *  wide letters; in a narrow one of wide letters. */
+const ENDS = [[11, 8, 14], [7, LEAST, 8], [4, 2, LEAST]] as const;
 
 /**
  * A long name cut in the middle: past 16 letters the end keeps 11, or 7 in a narrow place (`keeps`), or it begins with a word
- * near there, so a number or a year stays whole; the start gives way. Null when the name is short enough to stand whole, or
- * has no place near its end where it can be cut: it then gives way at its end.
+ * near there, so a number or a year stays whole; the start gives way. Of letters as wide as they are tall (Chinese, Japanese,
+ * Korean) it keeps 7, and 4. Null when the name is short enough to stand whole, or has no place near its end where it can be
+ * cut: it then gives way at its end.
  */
 export function middleCut(name: string, keeps: 11 | 7 = 11): { head: string; tail: string } | null {
   if (name.length <= WHOLE) return null;
@@ -71,10 +77,12 @@ export function middleCut(name: string, keeps: 11 | 7 = 11): { head: string; tai
     return HOLDS.test(before) || (JOINS.test(before) && JOINS.test(after)) ? 0 : 1;
   };
   const cut = (keep: number): { head: string; tail: string } => ({ head: letters.slice(0, -keep).join(''), tail: letters.slice(-keep).join('') });
+  // (A picture or two after a name of other letters are in the room there is.)
+  const isWide = letters.slice(-11).filter((letter) => WIDE.test(letter)).length > 3;
+  const [end, ...words] = ENDS[(keeps === 7 ? 1 : 0) + (isWide ? 1 : 0)]!;
   // A word that starts near that cut: the tail begins with it. Else there; else the nearest sound place.
-  const words = keeps === 7 ? [LEAST, 8] : [8, 14];
-  for (const [from, to, least] of [[...words, 2], [keeps, keeps, 1], [LEAST, MOST, 1]] as [number, number, number][])
+  for (const [from, to, least] of [[...words, 2], [end, end, 1], [LEAST, MOST, 1]] as [number, number, number][])
     for (let by = 0; by < MOST; by += 1)
-      for (const keep of [keeps + by, keeps - by]) if (keep >= from && keep <= to && place(keep) >= least) return cut(keep);
+      for (const keep of [end + by, end - by]) if (keep >= from && keep <= to && place(keep) >= least) return cut(keep);
   return null;
 }
