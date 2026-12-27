@@ -34,6 +34,28 @@
     margin-top: 12px;
   }
 
+  /* What was called one thing and is called another. */
+  .doc-was {
+    width: 100%;
+    max-width: 820px;
+    border-collapse: collapse;
+    text-align: start;
+  }
+
+  .doc-was :is(th, td) {
+    padding: 10px 16px 10px 0;
+    border-top: 1px solid var(--pu-line);
+    font-weight: inherit;
+    text-align: inherit;
+    vertical-align: baseline;
+  }
+
+  .doc-was thead th {
+    border-top: 0;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+  }
+
   .doc-counts {
     display: flex;
     flex-wrap: wrap;
