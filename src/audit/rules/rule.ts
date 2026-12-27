@@ -1,8 +1,8 @@
 // What a rule says of a page, one fault at a time.
 import type { Place } from '../tools.ts';
 
-/** The ten, in the order of how much each stands in a person's way. */
-export const RULES = ['keyboard', 'name', 'sideways', 'contrast', 'target', 'menu', 'option', 'pill', 'circle', 'edge'] as const;
+/** The eleven, in the order of how much each stands in a person's way; but first the one that others come of. */
+export const RULES = ['styles', 'keyboard', 'name', 'sideways', 'contrast', 'target', 'menu', 'option', 'pill', 'circle', 'edge'] as const;
 export type RuleName = (typeof RULES)[number];
 
 export type Fault = {

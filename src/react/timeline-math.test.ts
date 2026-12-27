@@ -56,6 +56,14 @@ test('the ruler: at 24, 25, 30 and 60 and zooms of 1, 2.5 and 8 the major step i
   assert.equal(rulerSteps(24 * 6, 24).minor, 1);
 });
 
+test('a short piece in narrow lanes has a second number, as near as 56 px and never nearer; a long one keeps its room', () => {
+  const step = (pps: number, length?: number) => rulerSteps(pps, 30, length).major / 30;
+  // Of 4 seconds on a phone: 0, 2 and 4, where the next number was 5.
+  assert.deepEqual([54, 40, 28, 27].map((pps) => step(pps, 4)), [2, 2, 2, 5]);
+  assert.deepEqual([step(54), step(54, 5), step(54, 60)], [5, 5, 5]);
+  assert.deepEqual([step(100, 1.5), step(10, 20), step(40, 0.8)], [1, 10, 5]);
+});
+
 test('ruler labels: whole seconds, halves, frames, and timecode at 25 (1.52 s reads 00:01:13)', () => {
   const w = { s: 's', f: 'f' };
   assert.equal(rulerLabel(24, 24, 'seconds', w, 'en'), '1s');

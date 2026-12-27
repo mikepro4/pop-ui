@@ -11,7 +11,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'The moment: a line through every lane with a flag on the ruler that says its time, and a grey peek line wherever a mouse rests. Scrubbed or played, it moves by a CSS variable, at most once a frame, without React drawing the page.',
   anatomy: [
-    { part: 'Line', measure: '1 px of ink 1 through every lane, centred on its moment (−0.5 px)' },
+    { part: 'Line', measure: '1 px of ink 1 from the flag’s foot through the ruler and every lane, centred on its moment (−0.5 px)' },
     { part: 'Flag', measure: 'A 16 px pill on the ruler: 10 px weight 650, tabular, in the inverse ink on ink 1, 5 px of padding at the sides, 5 px from the ruler’s top', note: 'Grabbed like the ruler' },
     { part: 'Peek line', measure: '1 px of the ink at 16% through the lanes, its time on the ruler in a pill of the raised ground (10 px weight 500, ink 2)', note: 'Hidden while scrubbing or dragging' },
     { part: 'Placement', measure: 'x = 12 px + t × pixels a second, in the timeline’s own pixels; the pointer’s place divided by the drawn scale' },
