@@ -105,5 +105,6 @@
 @import "./components/canvas-rulers.css";
 @import "./components/selection.css";
 @import "./components/text-in-place.css";
+@import "./components/presence.css";
 @import "./components/loupe.css";
 @import "./components/looks.css";

@@ -64,6 +64,9 @@ export function useCanvasView(): CanvasViewNow {
 const nothing = (): null => null;
 const never = (): (() => void) => () => {};
 
+/** What a picture's own rulers cover of its area, from the top and from the left (px; --pu-rulers-size): nothing is seen there. */
+export const ruledOff = (inside: Element): number => (inside.closest('.pu-canvas')?.querySelector(':scope > .pu-rulers > .pu-rulers__ruler') ? 20 : 0);
+
 /** Drawn over the picture, in its area's own pixels, unscaled: null until there is a view to draw it over. */
 export function OverPicture(props: { children?: ReactNode }): ReactNode {
   const surface = useContext(CanvasContext)?.surface;

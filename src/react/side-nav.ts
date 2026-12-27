@@ -13,6 +13,7 @@ import { announce } from './announce.ts';
 import { Badge } from './badge.ts';
 import { keepPressKeys, pressKeys } from './button.ts';
 import { writeCount } from './count-words.ts';
+import { firstLetter } from './first-letter.ts';
 import { revealIn, watchSize } from './float.ts';
 import { focusables, focusIsIn, inItsPlace, isFocusable } from './focus.ts';
 import { nextGesture } from './gesture.ts';
@@ -148,15 +149,6 @@ function rowsSeen(box: HTMLElement): Omit<Mark, 'wrote'> | null {
   return { rows, first, part: r.height > 0 ? (view.top - r.top) / r.height : 0, last };
 }
 
-let letters: Intl.Segmenter | undefined;
-/** The first letter of a name as it is read: with its accents, an emoji whole. */
-function letterOf(name: string): string {
-  const words = name.trim();
-  if (!('Segmenter' in Intl)) return Array.from(words)[0] ?? '';
-  letters ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  return letters.segment(words)[Symbol.iterator]().next().value?.segment ?? '';
-}
-
 /** What a row asks of its side. The same for good, so that a row is drawn again for its own sake only. */
 type Kit = {
   /** The place as it is given now, if it still is. */
@@ -233,7 +225,7 @@ const Place = memo(function Place(props: PlaceProps): JSX.Element {
   const signNode = h(
     'span',
     { className: 'pu-sidenav__sign', 'data-picture': item.picture ? '' : undefined, 'data-letter': sign !== null ? undefined : props.room ? 'room' : '', 'aria-hidden': true },
-    sign ?? letterOf(label),
+    sign ?? firstLetter(label),
   );
   if (editing)
     return h(

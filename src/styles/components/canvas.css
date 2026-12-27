@@ -63,6 +63,8 @@
   .pu-canvas__over {
     position: absolute;
     inset: 0;
+    /* What stands on the picture is over or under its like here, and over nothing else. */
+    isolation: isolate;
     pointer-events: none;
   }
 
