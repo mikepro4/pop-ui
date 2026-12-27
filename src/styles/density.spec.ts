@@ -157,7 +157,7 @@ export const SPEC: Spec = {
       --pu-handle-hit: 44px;
     }
   }
-  :root, [data-theme], [data-density] {
+  :root, [data-theme], .dark, [data-density] {
     --pu-ink-3: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift)));
     --pu-well: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-well) + var(--pu-well-lift)));
     --pu-well-hover: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-well-hover) + var(--pu-well-lift)));

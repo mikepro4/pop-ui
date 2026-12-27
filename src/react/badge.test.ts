@@ -9,6 +9,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { Badge, type BadgeProps } from './badge.ts';
 import { focusables } from './focus.ts';
+import { Skeleton } from './skeleton.ts';
 
 const doc = dom.document;
 afterEach(() => {
@@ -121,6 +122,8 @@ test('written in the page’s language, and anew when the page changes it', asyn
 
 test('the page’s language is watched once for all who write by it, and no longer than they are there', () => {
   const Real = globalThis.MutationObserver;
+  // The page's theme is watched as well, for as long as any part is there: not what this counts.
+  mount(h(Skeleton, {}));
   const log: string[] = [];
   globalThis.MutationObserver = class {
     observe(target: unknown): void {

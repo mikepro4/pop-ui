@@ -18,6 +18,9 @@ export function scopeAt(from: Element | null | undefined): Record<string, string
     const value = from?.closest(`[${name}]`)?.getAttribute(name);
     if (value != null) scope[name] = value;
   }
+  // A region may be dark by its class alone. On the root it reaches everything by itself.
+  const dark = from?.closest('[data-theme], .dark:not(html)');
+  if (dark && !dark.hasAttribute('data-theme')) scope['data-theme'] = 'dark';
   return scope;
 }
 

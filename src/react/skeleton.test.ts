@@ -40,6 +40,8 @@ test('every breath has begun with the page, whenever its skeleton came, and agai
   const proto = dom.HTMLElement.prototype as unknown as { getAnimations?: () => { startTime: number }[] };
   const breaths = new Map<unknown, { startTime: number }>();
   proto.getAnimations = function (this: HTMLElement) {
+    // The page is asked for its own too, by what looks at its theme.
+    if (this === doc.body || this === doc.documentElement) return [];
     if (!breaths.has(this)) breaths.set(this, { startTime: 1234 });
     return [breaths.get(this)!];
   };

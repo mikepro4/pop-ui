@@ -1015,6 +1015,7 @@
      a theme or a scope is declared. */
   :root,
   [data-theme],
+  .dark,
   [data-density] {
     --pu-ink-3: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift)));
     --pu-well: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-well) + var(--pu-well-lift)));
@@ -1045,7 +1046,7 @@
     --pu-font-code: var(--pu-weight-body) var(--pu-type) / 1.6 var(--pu-font-mono);
 
     /* What is made from the theming roles, so that setting --pu-accent or --pu-key-mark on any element with
-       data-theme or data-density redoes it there. */
+       data-theme, the class dark or data-density redoes it there. */
     --pu-accent-soft: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), transparent);
     --pu-accent-line: color-mix(in srgb, var(--pu-accent) 62%, transparent);
     --pu-accent-fill: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-share), #000);

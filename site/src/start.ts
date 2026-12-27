@@ -26,7 +26,7 @@ export function startOf(setup: Setup): string {
     `   ${RESETS} With Tailwind 4, leave out the import above. The project’s stylesheet begins so, and nothing else imports either:`,
     fenced('css', WITH_TAILWIND),
     `   ${KEEP_OPTIONS} ${OWN_RESET}`,
-    '4. The theme is `data-theme`, `dark` or `light`, on the root element, and dark with none. If the project sets it already, leave it. If not, set it to the theme its pages have, and where they follow the system, change it as the system changes: white words are lost on a white page.',
+    '4. The parts follow the page into dark and light: `data-theme`, `dark` or `light`, on any element, or the class `dark`; where its root has neither they look at the page itself. Leave the project’s own way as it is, and give no part a theme of its own. Only a dark page that a server draws needs one of the two on its root, or its first paint is light.',
     '   Set no `data-density` on the root. With none, the parts are as dense as an editor at a desk, and as large as a finger asks where the pointer is one. A density set there takes the second away. No part takes a size.',
     '5. With React Server Components (Next.js), a file that draws a part begins with `\'use client\'`.',
     '## Find the part',

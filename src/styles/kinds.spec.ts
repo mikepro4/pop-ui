@@ -31,7 +31,7 @@ export const SPEC: Spec = {
     --pu-raw-hue-6-deep: #6a6c73;
     --pu-raw-hue-7-deep: #ba5810;
   }
-  :root, [data-theme="dark"] {
+  [data-theme="dark"], .dark {
     --pu-kind-1: var(--pu-raw-hue-1);
     --pu-kind-2: var(--pu-raw-hue-2);
     --pu-kind-3: var(--pu-raw-hue-3);
@@ -42,7 +42,7 @@ export const SPEC: Spec = {
     --pu-kind-group: rgb(var(--pu-ink-rgb) / 0.55);
     --pu-kind-tint: 20%;
   }
-  [data-theme="light"] {
+  :root, [data-theme="light"] {
     --pu-kind-1: var(--pu-raw-hue-1-deep);
     --pu-kind-2: var(--pu-raw-hue-2-deep);
     --pu-kind-3: var(--pu-raw-hue-3-deep);

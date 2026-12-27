@@ -6,6 +6,7 @@
 // It breathes slowly, and every skeleton of a page in step: each one's animation is set to have begun at the page's own
 // start, whenever it was mounted. Under less motion it stands still (the breath's length is 0).
 import { createElement as h, useCallback, type CSSProperties, type JSX } from 'react';
+import { usePageTheme } from './page-theme.ts';
 
 export type SkeletonProps = {
   /** line (default): text; control: a control's well; block: a picture's box; round: a face. */
@@ -33,6 +34,7 @@ function inStep(el: Element): void {
 
 /** On what breathes: in step as it is drawn, and again whenever its animation begins anew (shown after being hidden). */
 function useBreath(): { ref(el: Element | null): void; onAnimationStart(event: { currentTarget: Element }): void } {
+  usePageTheme();
   const ref = useCallback((el: Element | null) => {
     if (el) inStep(el);
   }, []);

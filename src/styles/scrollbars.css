@@ -179,7 +179,9 @@
       [data-os="windows"],
       [data-os="linux"],
       [data-os="windows"] [data-theme],
-      [data-os="linux"] [data-theme] {
+      [data-os="linux"] [data-theme],
+      [data-os="windows"] .dark,
+      [data-os="linux"] .dark {
         scrollbar-color: var(--pu-scrollbar-thumb) transparent;
       }
 

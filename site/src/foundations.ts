@@ -71,10 +71,10 @@ const lines = (all: Readonly<Record<string, string>>): string => Object.entries(
 export const YOURS_CODE = `@import '${PACKAGE}/styles.css';
 
 :root {
-${lines({ ...YOURS.dark, ...YOURS.both })}}
+${lines({ ...YOURS.light, ...YOURS.both })}}
 
-[data-theme='light'] {
-${lines(YOURS.light)}}`;
+[data-theme='dark'], .dark {
+${lines(YOURS.dark)}}`;
 
 const sheet = readFileSync(`${STYLES_DIR}index.css`, 'utf8');
 /** What it names before its own, for a page whose own order comes too late. */
@@ -119,7 +119,7 @@ function build(): Foundation {
     sections: [
       {
         id: 'colour', more: { slug: 'colour', name: 'Colour roles' }, title: 'Colour, dark and light',
-        says: '`data-theme="dark"` or `"light"` on any element sets what is inside it. Dark is the default, so a light page says so at its root.',
+        says: '`data-theme="dark"` or `"light"` on any element sets what is inside it, and so does Tailwind’s class `dark`. A page that says neither is looked at: on a dark one the parts are dark.',
         blocks: [
           { kind: 'text', text: `One ink at a few strengths, on grounds that rise towards you. On a panel, in either theme and any density, their contrast is never under ${least('--pu-ink-1')} : 1 for \`--pu-ink-1\`, ${least('--pu-ink-2')} : 1 for \`--pu-ink-2\` and ${least('--pu-ink-3')} : 1 for \`--pu-ink-3\`.` },
           kept.grounds, kept.inks, kept.fills, kept.lines, kept.accent, kept.key, kept.status, kept.kinds, kept.tint, kept.over, kept.raw,
@@ -218,7 +218,7 @@ function build(): Foundation {
               'Give the accent once for dark and once for light: a colour that reads on black is too bright for paper.',
               'Words never stand on the accent itself but on `--pu-accent-fill`, which is made from it. Check that `--pu-on-accent` reads on it and on `--pu-accent-fill-hover`, at 4.5 : 1 or more.',
               '`--pu-key`, `--pu-key-mark`, `--pu-kind-1` to `--pu-kind-7`, `--pu-radius-base`, `--pu-corner-shape` and `--pu-font-mono` are yours in the same way.',
-              'Set them on `:root`, or on an element with `data-theme` or `data-density` for that element alone. On one that has neither, the role changes and what is made from it does not.',
+              'Set them on `:root`, or on an element with `data-theme`, the class `dark` or `data-density` for that element alone. On any other, the role changes and what is made from it does not.',
             ],
           },
         ],
