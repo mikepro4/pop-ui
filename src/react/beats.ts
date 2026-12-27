@@ -120,7 +120,8 @@ function Cuts({ cuts = [] }: BeatsProps): JSX.Element | null {
 }
 
 // Drawn again for what each is given and for what the Timeline has for it, not with the Timeline.
-const [LanesOf, CutsOf] = [memo(Lanes), memo(Cuts)];
+const LanesOf = /* @__PURE__ */ memo(Lanes);
+const CutsOf = /* @__PURE__ */ memo(Cuts);
 
 /** Inside a Timeline only. */
 export const Beats: (props: BeatsProps) => JSX.Element | null = Object.assign(

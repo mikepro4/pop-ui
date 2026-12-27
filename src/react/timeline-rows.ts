@@ -419,7 +419,7 @@ function useSame<T>(given: T, same: (a: T, b: T) => boolean): T {
 
 /** One row: its name cell over the column and its lane. Drawn again only when something of its own changes: not as the
  *  timeline plays, nor at a step or a press that is another row's. */
-export const RowView = memo(function RowView(props: RowProps): JSX.Element {
+export const RowView = /* @__PURE__ */ memo(function RowView(props: RowProps): JSX.Element {
   const titleId = useId();
   const { index, top, height, begins, open, hue, gathered, custom, lane: from, keyed } = props;
   const row = useSame(props.row, sameRow);

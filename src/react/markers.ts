@@ -1049,7 +1049,9 @@ function Owner(props: MarkersProps): JSX.Element | null {
 }
 
 // What each place draws is drawn again for what it is given and for what the Timeline has for it, not with the Timeline.
-const [OwnerOf, LinesOf, ShadesOf] = [memo(Owner), memo(Lines), memo(Shades)];
+const OwnerOf = /* @__PURE__ */ memo(Owner);
+const LinesOf = /* @__PURE__ */ memo(Lines);
+const ShadesOf = /* @__PURE__ */ memo(Shades);
 
 /** Inside a Timeline only, one to a Timeline: flags on its ruler, lines through its lanes, the span that loops and the
  *  shade over what is outside it. */

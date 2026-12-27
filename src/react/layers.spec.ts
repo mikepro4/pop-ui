@@ -361,5 +361,5 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     { do: 'Map your own kinds to names, icons and the seven hues.', dont: 'Build an editor’s kinds into the tree.' },
     { do: 'Apply onMove and onRename to your document as one step each.', dont: 'Keep a second copy of the tree in the panel.' },
   ],
-  size: 46825,
+  size: 48446,
 };

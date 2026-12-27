@@ -39,7 +39,7 @@ export function momentWords(t: number, fps: number, format: 'seconds' | 'timecod
 
 /** The seconds, the frames and the bars (every `bar` seconds from `first`; 0: none), each at its moment: drawn again as the
  *  scale changes, not as the playhead goes to another moment. */
-const Numbers = memo(function Numbers(props: { pps: number; fps: number; length: number; format: 'seconds' | 'timecode'; words: TimelineWords; bar: number; first: number; music: boolean }): JSX.Element {
+const Numbers = /* @__PURE__ */ memo(function Numbers(props: { pps: number; fps: number; length: number; format: 'seconds' | 'timecode'; words: TimelineWords; bar: number; first: number; music: boolean }): JSX.Element {
   const { pps, fps, length, format, words, bar, first, music } = props;
   const steps = rulerSteps(pps, fps);
   const total = Math.round(length * fps);

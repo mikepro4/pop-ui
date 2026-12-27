@@ -585,5 +585,5 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     { do: 'Leave the line between two rows to the timeline: a straight hairline.', dont: 'Draw a line of your own along one edge of a rounded row, or a coloured bar down a row’s left side.' },
     { do: 'Map your kinds to the seven hues once and use the same in the layers list.', dont: 'Give a row a colour of its own outside the kind hues.' },
   ],
-  size: 97514,
+  size: 100733,
 };
