@@ -2,9 +2,9 @@
 // A small motion editor in one file: layers on a picture, keys over time, the values of what is chosen, undo, a menu on every
 // right click, light and dark, at a desk and on a phone. What is pressed is POP UI's. What is drawn, and what a change means,
 // is written here. Take the file and make it yours.
-import { Fragment, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  BringForwardIcon, ClockIcon, CopyIcon, DiamondIcon, LayersIcon, MoonIcon, PlayIcon, RedoIcon, SendBackwardIcon, SlidersIcon, SparksIcon, SunIcon, TextIcon, TrashIcon, UndoIcon, WaveIcon,
+  BringForwardIcon, ClockIcon, CopyIcon, LayersIcon, MoonIcon, PlayIcon, RedoIcon, SendBackwardIcon, SlidersIcon, SparksIcon, SunIcon, TextIcon, TrashIcon, UndoIcon, WaveIcon,
 } from '@mikepro4/pop-ui/icons';
 import {
   Angle, Button, CanvasView, ContextMenuProvider, createBoxHitTest, defineMenus, EaseRow, EditorShell, IconButton, Layers, Panel, PanelGroup, Section, SelectionBox, Sheet, TabBar, TextInPlace, Timeline, Toaster,
