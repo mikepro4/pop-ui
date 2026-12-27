@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { dom } from '../../src/react/dom.test-helper.ts';
+import { writeFigures } from '../../src/react/figures.ts';
 import { settled } from '../live.mjs';
 import { packed } from '../pages.mjs';
 import { SEEN } from '../stages.mjs';
@@ -54,6 +56,31 @@ test('a timeline drawn here lays its own lanes out, and is written only what its
   assert.match(sheet, /--pu-timeline-pps:calc\(.*100cqi/);
   assert.match(sheet, /--pu-timeline-at:calc\(/);
   assert.match(/class="pu-timeline__ruler"[^>]*/.exec(made)![0], /var\(--pu-timeline-pps\)/);
+});
+
+test('what a row reads is seen before the timeline runs: in the place of the figures it writes itself, and gone as they come', () => {
+  const html = renderToString(createElement(EditorTime, {}));
+  const names = [...html.matchAll(/data-pu-name="([^"]*)"/g)].map((one) => one[1]!);
+  const css = readFileSync(new URL('pages.css', import.meta.url), 'utf8');
+  const [, value, figures, rest] = /\.doc-waits (\S+):has\(> (\S+):empty\)::before \{\s*content: var\(--still-value, ""\);([^}]*)\}/.exec(css)!;
+  const page = dom.document.createElement('div') as unknown as HTMLElement;
+  page.innerHTML = settled(html, Object.fromEntries(names.map((name) => [name, '12px'])));
+  const values = [...page.querySelectorAll<HTMLElement>(value!)];
+  assert.equal(values.length, 2, 'the two keyed values of the layer in hand');
+  // (`:empty` by what is written there: the DOM of the tests counts elements alone.)
+  const shown = (): number => values.filter((one) => [...one.children].some((child) => child.matches(figures!) && !child.textContent)).length;
+  assert.equal(shown(), values.length);
+  // The room it stands in for is unseen (`.pu-figures`), and this is not.
+  assert.match(rest!, /visibility: visible;/);
+  writeFigures(values[0]!, '12 px', true);
+  assert.equal(shown(), values.length - 1);
+});
+
+test('the names of the first page’s timeline are as wide before it runs as after, under a finger too: its width is no more than the most it says there', () => {
+  const rule = /\.home-editor__time \.pu-timeline \{([^}]*)\}/.exec(readFileSync(new URL('home.css', import.meta.url), 'utf8'))![1]!;
+  const [names, most] = ['names', 'names-most'].map((token) => Number(new RegExp(`--pu-timeline-${token}: (\\d+)px;`).exec(rule)?.[1]));
+  assert.ok(names! <= most!, `${names} of ${most}`);
+  assert.match(renderToString(createElement(EditorTime, {})), new RegExp(`--pu-timeline-names:min\\(${names}px, var\\(--pu-timeline-names-most\\)\\)`));
 });
 
 test('the pages lay out no timeline themselves, and read nothing that is not written', () => {

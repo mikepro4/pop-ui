@@ -1,0 +1,16 @@
+// Whether something says what it said before. A page makes much of what it gives anew each time it draws, with the same in
+// it: a part that is kept (memo) looks at what is said, not at whether it is the same object.
+import { isValidElement } from 'react';
+import { sameData } from './commit-hold.ts';
+
+type How = (a: never, b: never) => boolean;
+
+/** Whether every field is the same: by identity, or as `how` says of the field of its name. */
+export function sameFields<T extends object>(a: T, b: T, how: Readonly<Record<string, How>> = {}): boolean {
+  if (a === b) return true;
+  const [mine, others] = [a, b] as [Record<string, unknown>, Record<string, unknown>];
+  return Object.keys({ ...mine, ...others }).every((name) => Object.is(mine[name], others[name]) || (how[name]?.(mine[name] as never, others[name] as never) ?? false));
+}
+
+/** One icon, or two elements of one part with the same props. */
+export const sameIcon = (a: unknown, b: unknown): boolean => a === b || (isValidElement<object>(a) && isValidElement<object>(b) && a.type === b.type && a.key === b.key && sameData(a.props, b.props));

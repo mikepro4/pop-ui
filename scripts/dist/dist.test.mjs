@@ -434,7 +434,8 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
     // of themselves: 25583, 25282 before. With what a scroll is to a menu: 26783, 26271 before.
     // With one answer to a finger held still, and keys that end at a button: 27627.
-    Panel: 29350,
+    // With its body's overflow told by its size and what stands in it, and no longer read at each drawing: 29530.
+    Panel: 29900,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -528,7 +529,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // With rows that come to their place after a drop: 46897 for the tree, 35597 for the rail.
     // With the page read once after a drawing (after-drawing.ts), and the row under the pointer said when rows stand:
     // 47603 for the tree, 35956 for the rail.
-    'draft/index.js': { LayerRow: 34000, Layers: 48100, LayersRail: 36400 },
+    // With rows kept, each drawn again for what is its own: 48547 for the tree.
+    'draft/index.js': { LayerRow: 34000, Layers: 49000, LayersRail: 36400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -573,8 +575,8 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const ceilings = {
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018. With a menu that says where it is
-    // (data-menu), for the audit and for a program: 49215.
-    Inspector: 49700,
+    // (data-menu), for the audit and for a program: 49215. With a Panel that is told of its body's overflow: 49493.
+    Inspector: 49900,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
       InspectorRail: 34950,
@@ -1354,7 +1356,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
   // With what the markers read of the page, read once after a drawing, and with a mouse's reach beside a marker (the nearest,
   // as far as its scope asks of a target): 80451.
-  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // With a timeline whose rows are kept, and what it gives its parts parted by how often it changes: 124467 of the three.
+  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 125000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

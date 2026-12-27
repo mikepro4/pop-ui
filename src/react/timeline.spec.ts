@@ -26,7 +26,7 @@ export const SPEC: Spec = {
     { part: 'Head', measure: '40 px: three columns (1fr · auto · 1fr), 16 px between, 8 px sides; buttons 28 px with 4 px between, the transport’s 8; dividers 1 × 16 px with 6 px each side', note: 'Start: the consumer’s slot. Middle: Transport, always centred. End: the consumer’s slot, Snapping, a divider, Zoom out, the read-out (48 px: Fit or 250%), Zoom in, a divider, Fold' },
     { part: 'Head giving way', measure: 'By its own width (a container query): under 780 px the read-out and the speed go into ⋯ More; under 700 px Snapping and the zoom’s − and + follow. The transport stays centred; nothing in the head changes size or place with a press' },
     { part: 'Corner', measure: 'The top of the name column on the ruler’s row: the label (11 px weight 500, ink 2, cut) and the length (11 px tabular, ink 3; not with cornerLength false)' },
-    { part: 'Name column', measure: '200 px (`namesWidth`), dragged by its edge from 160 to 360 px (a 6 px grip, col-resize, an accent line on hover); sticky at the left, drawn over every lane', note: 'Touch: 128 px, fixed' },
+    { part: 'Name column', measure: '200 px (`namesWidth`), dragged by its edge from 160 px to 360 (--pu-timeline-names-most; a 6 px grip, col-resize, an accent line on hover); sticky at the left, drawn over every lane', note: 'Touch: 128 px, fixed' },
     { part: 'Rows', measure: 'look bars: a bar’s row 24 px, a track’s 20; blocks 32 and 24; dope 20 and 16. Straight (radius 0), a hairline over each: the ink at 4% inside one bar’s rows, the line colour where a new bar begins', note: 'Touch: 44 px every row' },
     { part: 'Name cell', measure: 'Indent 14 px a level; the twist a 20 × 20 target (a 12 px chevron turning 90° in 200 ms); the row’s icon in an 18 × 18 well tinted 16% with its hue; the name 12 px (a bar’s weight 500 in ink 1, a group’s 600, a track’s 11 px in ink 2); a track shows its value at the playhead (11 px tabular, ink 3) and its diamond (Keyframe, 20 × 20)', note: 'Touch: neither the value nor the diamond stands in the column' },
     { part: 'Lane', measure: 'As wide as the room times the zoom, with 12 px kept at each end before 0 and after the length' },
@@ -189,7 +189,7 @@ export type TimelineProps = {
   onSnapping?(on: boolean): void;
   folded?: boolean;
   onFold?(folded: boolean): void;
-  /** The name column's width; told once when its edge is let go. */
+  /** The name column's width at a desk, from 160 px to --pu-timeline-names-most; told once when its edge is let go. */
   namesWidth?: number;
   onNamesWidth?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
@@ -407,6 +407,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'rowsBy="moment" with groups: one row for each group, in the order of their moments (t), with a bar from the first of its layers to the last, a small tick at its head where each of them comes, their keys at its foot, and how many they are in its name cell; its twist unfolds it to them, and what is in no group stands under them all. The rows are the same as by layer: what stands under a row of a group comes with it, an id that two groups name is the earlier one’s, one that is not there is left out. It is unfolded by `open`, or by the Timeline where that is left out; onOpen is told either way.',
     'A group moves as one: its bar is dragged as a bar’s body is, and snaps by its start; onGroupInput(move, gesture) at most once a frame and one onGroupCommit, or onGroupCancel with where it stood. A GroupMove holds every bar and every key where it now stands; none goes past 0 or the length, and all stop together. What is taken away while it is moved is in no input and no commit after that; the group itself gone, it ends as a cancel. A locked layer stays, with its keys. A bar with pinned: "end", for a layer that lasts to the scene’s end, begins later or earlier with its keys while its end stays and holds nothing back, down to a bar of one frame; its keys still hold the group to the length. One with pinned: "both", for what repeats under a layer, stays whole with its keys, and is in neither the count nor the span. By itself a pinned bar is dragged as any other. A group’s own t is best written on the commit, so that the rows keep their order under the hand.',
     'The playhead: a press in the ruler or on its flag scrubs; the line, the flag, the clock and each track’s value move by a CSS variable and a few text writes a frame, outside React; onTimeInput(t) at most once a frame; onTime(t, "scrub") once on release, snapped to a frame. While a clock plays, its listen() moves the playhead the same way; time is where it rests.',
+    'React draws a row again when something of its own changes: its data, what is chosen in it, whether it has a key at the playhead. So a play or a pause draws no row, a step those whose diamond changes, a press the row it chooses in and the one chosen in before. Rows made anew with the same in them count as the same, and a row or a key that you change must be a new object: one changed in place is drawn as it was. A `format`, `actions` or a drawing of renderRow made anew is another one. A track’s value and the flag’s time are written in a box of their own, whose room only grows while the playhead moves, so no name goes to and fro as it plays.',
     'onPeek tells where the peek line stands, over the ruler or the lanes: seconds, a mouse only, at most once a frame and only as it changes; null at once as the mouse leaves, a press begins or the timeline is folded. Nothing is drawn anew for it, and `time` is not touched.',
     'Exactly under the pointer: the playhead, the peek line, a dragged key and the marquee are placed in the Timeline’s own pixels, every distance divided by getBoundingClientRect().width ÷ offsetWidth, so they sit under the pointer at any scale the Timeline is drawn at.',
     'Zoom from 1 (the length fits the lanes) to 16: a pinch or ⌘ with the wheel about the fingers (useTrackpad), − and + by 1.5 and ⇧ 1 back to 1, about the playhead; two fingers sideways pan; a sideways swipe with nowhere to go is swallowed. onZoom once when the gesture ends; a zoom is never a step of history. The lanes’ scroller sets contain: inline-size.',
@@ -473,7 +474,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'A bar: drag the body to move it, the 7 px at either end to trim; ⌥ Click on a row’s name chooses every key of the row, or under it; ⌥ Click on a twist opens or folds every row.',
     'A group’s bar, by moment: a press chooses its layers (⇧ Click or ⌘ Click adds or takes them away), a drag moves all of them. ⌥ Click on its twist unfolds or folds every group.',
     'Double-click a key: its popover.',
-    'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200.',
+    'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200. A width given as `names` stands from the first drawing on, a server’s too.',
     'Right click a key, a bar, a lane, a name, the ruler or the transport: its menu, never the browser’s.',
     'Pinch, or ⌘ with the wheel: zoom about the fingers (over the names and the head, about the playhead). Two fingers sideways: along time. Up and down: the rows.',
     'Rest a mouse over the lanes: the peek line and its time exactly under the pointer; the playhead stays. onPeek is told that moment, and null as it leaves or presses.',
@@ -528,6 +529,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     '--pu-focus-ring',
     '--pu-timeline-head',
     '--pu-timeline-names',
+    '--pu-timeline-names-most',
     '--pu-timeline-inset',
     '--pu-timeline-row',
     '--pu-timeline-sub',
@@ -587,5 +589,5 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     { do: 'Leave the line between two rows to the timeline: a straight hairline.', dont: 'Draw a line of your own along one edge of a rounded row, or a coloured bar down a row’s left side.' },
     { do: 'Map your kinds to the seven hues once and use the same in the layers list.', dont: 'Give a row a colour of its own outside the kind hues.' },
   ],
-  size: 97514,
+  size: 100733,
 };
