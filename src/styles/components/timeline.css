@@ -714,21 +714,19 @@
     direction: ltr;
   }
 
-  /* How many layers a group holds: under a finger too, where there is nothing else beside its name. */
-  /* What tells a row from the others of its name; whatever is cut of the name, this is not. */
-  .pu-timeline__ordinal {
+  /* How many layers a group holds: under a finger too, where there is nothing else beside its name. And what tells a row
+     from the others of its name: whatever is cut of the name, this is not. Both end where the length over them does. */
+  .pu-timeline__ordinal,
+  .pu-timeline__many {
     flex: none;
+    padding-inline-end: 4px;
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
     font-variant-numeric: tabular-nums;
   }
 
   .pu-timeline__many {
-    flex: none;
-    padding-inline: 4px;
-    color: var(--pu-ink-3);
-    font-size: var(--pu-type-sm);
-    font-variant-numeric: tabular-nums;
+    padding-inline-start: 4px;
   }
 
   .pu-timeline__name[data-keyed="some"] .pu-timeline__value {
