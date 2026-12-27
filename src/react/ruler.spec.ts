@@ -12,7 +12,7 @@ export const SPEC: Spec = {
   purpose: 'Time written along the top of the lanes: seconds, and the piece’s own frames when a frame is wide enough to count, at its own rate (24, 25, 30, 60); beats when a tempo is given. A press anywhere on it scrubs the playhead.',
   anatomy: [
     { part: 'Ruler', measure: '28 px tall (32 comfortable, 44 under a finger), sticky at the top of the lanes, on the panel’s ground with a straight hairline under it' },
-    { part: 'Numbers', measure: '10 px weight 500, tabular: whole seconds in ink 2 (“1s”), halves “1.5s”, frames “12f” in ink 3; a number at least 150 px from the next while it counts frames and 110 px while it counts seconds. The last stands before its mark, inside the lanes' },
+    { part: 'Numbers', measure: '10 px weight 500, tabular: whole seconds in ink 2 (“1s”), halves “1.5s”, frames “12f” in ink 3; a number at least 150 px from the next while it counts frames and 110 px while it counts seconds; 56 px where a short piece would end before its second number. The last stands before its mark, inside the lanes' },
     { part: 'Steps', measure: 'Chosen from the divisors of the rate: at 24, 1, 2, 3, 4, 6, 8 or 12 frames, then 1, 2, 5, 10, 30 and 60 seconds and so on up to an hour; never 5 and 15 frames at 24' },
     { part: 'Ticks', measure: '1 px in the disabled ink, 4 px tall at the foot, 8 px under a number; a tick a frame once a frame is 5 px wide or more' },
     { part: 'End', measure: 'A 1 px line in ink 2 with a small notch at the length' },
@@ -32,7 +32,7 @@ export type RulerProps = {
   onFormat?(format: 'seconds' | 'timecode'): void;
 };`,
   contract: [
-    'The steps follow the piece’s rate: a major step is the least divisor of the rate whose numbers stand at least 150 px apart, or else the least step of whole seconds that puts them at least 110 px apart; a minor step is the finest divisor of the major that is 5 px wide or more. A rate such as 23.976 is counted as 24.',
+    'The steps follow the piece’s rate: a major step is the least divisor of the rate whose numbers stand at least 150 px apart, or else the least step of whole seconds that puts them at least 110 px apart. A piece that ends before its second number, as one of 4 seconds does on a phone, counts in the longest step of whole seconds it holds while they stand 56 px apart (not in timecode, whose numbers are wider); a minor step is the finest divisor of the major that is 5 px wide or more. A rate such as 23.976 is counted as 24.',
     'A press anywhere on the ruler is a scrub of the playhead (Playhead’s contract), the same as a press on the flag.',
     'Numbers of seconds are written by Intl.NumberFormat in the browser’s own language; frames and timecode in plain figures. “s” and “f” are messages.',
     'Beats are drawn only; holding a drag to them is the Beats part’s.',

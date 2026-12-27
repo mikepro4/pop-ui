@@ -37,11 +37,14 @@ export function momentWords(t: number, fps: number, format: 'seconds' | 'timecod
   return format === 'timecode' ? timecode(t, fps) : seconds(t);
 }
 
+/** The steps of the numbers and the ticks. (Timecode is too wide to stand any nearer for a short piece.) */
+const stepsOf = (pps: number, fps: number, length: number, format: 'seconds' | 'timecode') => rulerSteps(pps, fps, format === 'seconds' ? length : undefined);
+
 /** The seconds, the frames and the bars (every `bar` seconds from `first`; 0: none), each at its moment: drawn again as the
  *  scale changes, not as the playhead goes to another moment. */
 const Numbers = /* @__PURE__ */ memo(function Numbers(props: { pps: number; fps: number; length: number; format: 'seconds' | 'timecode'; words: TimelineWords; bar: number; first: number; music: boolean }): JSX.Element {
   const { pps, fps, length, format, words, bar, first, music } = props;
-  const steps = rulerSteps(pps, fps);
+  const steps = stepsOf(pps, fps, length, format);
   const total = Math.round(length * fps);
   const rate = nominal(fps);
   const labels = [];
@@ -99,7 +102,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
   const format = props.format ?? tl.rulerFormat;
   const { fps, length, words } = tl;
   const pps = livePps ?? tl.pps;
-  const minorPx = (rulerSteps(pps, fps).minor * pps) / fps;
+  const minorPx = (stepsOf(pps, fps, length, format).minor * pps) / fps;
   // The beats: a Beats part's, with its first beat, its bars and its measures, else the tempo's own from 0.
   const set = tl.beats;
   const beatsOn = (props.beats ?? true) && (set !== null || (tl.tempo !== undefined && tl.tempo > 0));

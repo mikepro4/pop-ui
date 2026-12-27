@@ -80,9 +80,10 @@ export type RulerSteps = { major: number; minor: number; frames: boolean };
 /**
  * The ruler's steps at the piece's own rate. The major step is the least divisor of the rate whose numbers stand at
  * least 150 px apart (counting frames), else the least whole-second step whose numbers stand at least 110 px apart.
- * The minor step is the finest divisor of the major that is at least 5 px wide (a tick a frame once a frame is 5 px).
+ * A piece of a `length` that ends before its second number, as a short one does in a phone's lanes, has them nearer: as
+ * near as 56 px. The minor step is the finest divisor of the major that is at least 5 px wide (a tick a frame once a frame is 5 px).
  */
-export function rulerSteps(pps: number, fps: number): RulerSteps {
+export function rulerSteps(pps: number, fps: number, length = Infinity): RulerSteps {
   const rate = nominal(fps);
   const frame = pps / fps;
   let major = 0;
@@ -97,7 +98,7 @@ export function rulerSteps(pps: number, fps: number): RulerSteps {
   }
   if (!major) {
     const s = SECOND_STEPS.find((n) => n * pps >= 110) ?? SECOND_STEPS[SECOND_STEPS.length - 1]!;
-    major = s * rate;
+    major = ((s > length && SECOND_STEPS.findLast((n) => n <= length && n * pps >= 56)) || s) * rate;
   }
   const minor = divisors(major).find((d) => d * frame >= 5) ?? major;
   return { major, minor, frames };
