@@ -87,7 +87,7 @@ Import the styles once, at the root. What resets bare elements has to come befor
 
 Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3's is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
 
-The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
+The parts follow your page into dark and light. `data-theme="dark"` or `"light"` on any element says the theme of what is inside it, and so does the class `dark`, as Tailwind and shadcn have it. A page that says neither is looked at as the first part comes to stand in it: its `color-scheme` counts, and with none the words round the part, for a dark page is written in light. What a server sends is light until then, so a dark page from a server says so.
 
 A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
 

@@ -70,6 +70,21 @@ export function pointer(target: Element | Window, type: string, x: number, more:
   };
 }
 
+// It hears a media query by the window's own `resize`, which no browser does either: a test that counts who listens on the
+// window would count that.
+{
+  const proto = Object.getPrototypeOf(dom.matchMedia('all')) as MediaQueryList;
+  for (const name of ['addEventListener', 'removeEventListener'] as const) {
+    const [heard, plain] = [proto[name], dom[name]];
+    proto[name] = function (this: MediaQueryList, ...args: Parameters<typeof heard>) {
+      const counted = dom[name];
+      dom[name] = plain;
+      heard.apply(this, args);
+      dom[name] = counted;
+    };
+  }
+}
+
 /** A key event. `code`, the key's place, is said where a sign is typed with ⇧ or the keyboard is not a US one. */
 export function key(target: Element, type: 'keydown' | 'keyup', name: string, more: Keys & { repeat?: boolean; code?: string } = {}): void {
   const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, key: name, ...more });

@@ -4,7 +4,7 @@
 import { dom, key, pointer, wheel } from './dom.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { wait } from './clock.test-helper.ts';
-import { cleanup, mount, rightClick } from './render.test-helper.ts';
+import { cleanup, mount, readings, rightClick } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
@@ -12,7 +12,7 @@ import { Beats } from './beats.ts';
 import { HoldCommits } from './commit-hold.ts';
 import { Markers, type MarkersProps } from './markers.ts';
 import { stageOf } from './markers-drawn.ts';
-import { down, focused, FPS, laid, LENGTH, mark, move, open, PPS, ROWS, said, strike, tap, up, xAt, type Page } from './markers.test-helper.ts';
+import { down, focused, FPS, laid, LENGTH, mark, move, open, PPS, ROWS, said, stood, strike, tap, up, xAt, type Page } from './markers.test-helper.ts';
 import type { TimeBus } from './timeline-context.ts';
 import { Timeline } from './timeline.ts';
 
@@ -422,6 +422,7 @@ test('in the middle of a pinch the names take the room there is, and stand clear
   const aside = (): number => Math.round(parseFloat(flag(p, 'c').style.getPropertyValue('--pu-markers-aside')) * 10) / 10;
   const scaleOf = (page: Page): number => parseFloat(page.m.find('.pu-timeline__sheet')!.style.getPropertyValue('--pu-timeline-pps'));
   const scale = (): number => scaleOf(p);
+  await stood();
   assert.ok(flag(p, 'a').hasAttribute('data-nub'), '28 px to the next');
   assert.equal(aside(), 22.7);
   const pinch = (deltaY: number, times: number): Promise<void> =>
@@ -457,6 +458,7 @@ test('while the playhead is on its way no name steps aside for it; before the en
   t.after(laid());
   const p = open({ markers: [mark('a', 2), mark('c', 3), mark('b', 3.95)], time: 2 });
   const aside = (id: string): string => flag(p, id).style.getPropertyValue('--pu-markers-aside');
+  await stood();
   assert.equal(aside('a'), '19px');
   await down(ruler(p), xAt(2) + 8);
   assert.equal(aside('a'), '', 'as it leaves, and still over it');
@@ -466,6 +468,7 @@ test('while the playhead is on its way no name steps aside for it; before the en
   await up(xAt(3) + 8);
   assert.equal(Math.round(parseFloat(aside('c'))), 27, 'at rest beside it');
   p.set({ time: 3.9 });
+  await stood();
   assert.ok(flag(p, 'b').hasAttribute('data-before'));
   assert.equal(Math.round(parseFloat(aside('b')) * 10) / 10, 28.2);
 });
@@ -486,21 +489,33 @@ test('only a number that something lies over is hidden, of the seconds and of th
   t.after(() => void (range.getBoundingClientRect = before));
   const page = (given: Partial<MarkersProps> | null) =>
     h(Timeline, { length: LENGTH, fps: FPS, time: 0, tempo: 120, onTime: () => undefined, rows: ROWS }, h(Timeline.Ruler), h(Timeline.Playhead), h(Beats), given && h(Markers, { markers: [], onMarkersCommit: () => undefined, onWorkAreaCommit: () => undefined, ...given }));
-  const covered = (m: ReturnType<typeof mount>): string[] => m.all('[data-covered]').map((el) => el.textContent!);
+  const covered = async (m: ReturnType<typeof mount>): Promise<string[]> => {
+    await stood();
+    return m.all('[data-covered]').map((el) => el.textContent!);
+  };
   const m = mount(page({ markers: [mark('a', 1), mark('b', 2)] }));
-  assert.deepEqual(covered(m), ['1s', '2s'], 'a name covers the second under it, and not the bar on the foot');
+  assert.deepEqual(await covered(m), ['1s', '2s'], 'a name covers the second under it, and not the bar on the foot');
   // The end of a long one stands on the foot: over the bar's number, not over the second's.
   m.render(page({ markers: [mark('a', 0.25, { long: 1.75 })] }));
-  assert.deepEqual(covered(m), ['bar 2']);
+  assert.deepEqual(await covered(m), ['bar 2']);
   // The grip of a loop under a finger is as tall as both.
   m.render(page({ workArea: { from: 0.5, to: 2 } }));
-  assert.deepEqual(covered(m), ['2s', 'bar 2']);
+  assert.deepEqual(await covered(m), ['2s', 'bar 2']);
+  // Other markers, and then none: the page is asked nothing in the middle of its drawing.
+  const reads = readings();
+  t.after(reads.stop);
+  m.render(page({ markers: [mark('c', 1), mark('d', 3)], workArea: { from: 0.5, to: 2 } }));
+  assert.deepEqual(reads.take(), []);
+  assert.deepEqual(await covered(m), ['1s', '2s', '3s', 'bar 2']);
+  assert.ok(reads.take().length > 0, 'where they stand is read once they do');
   m.render(page(null));
-  assert.deepEqual(covered(m), []);
+  assert.deepEqual([m.all('[data-covered]').length, reads.take()], [0, []]);
+  await stood();
+  assert.deepEqual(reads.take(), []);
   m.unmount();
   // Under a finger the names stand over the numbers, and cover none.
   top = 16;
-  assert.deepEqual(covered(mount(page({ markers: [mark('a', 1), mark('b', 2)] }))), []);
+  assert.deepEqual(await covered(mount(page({ markers: [mark('a', 1), mark('b', 2)] }))), []);
 });
 
 test('nothing is said of what did not happen, and each thing once', async () => {

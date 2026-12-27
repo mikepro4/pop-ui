@@ -36,8 +36,17 @@ function drawEntry(entry: Entry, pages: Pages, linked = new Set<string>()): Reac
     entry.under.length ? h('ul', { className: 'doc-list' }, entry.under.map((one, i) => h('li', { key: i }, drawEntry(one, pages, linked)))) : null);
 }
 
-const drawBlock = (block: ChangeBlock, pages: Pages): ReactElement =>
-  block.kind === 'text' ? h('p', null, inline(block.text, pages, new Set())) : h('ul', { className: 'doc-changes' }, block.entries.map((one, i) => h('li', { key: i, 'data-find': '' }, drawEntry(one, pages))));
+function drawBlock(block: ChangeBlock, pages: Pages): ReactElement {
+  const words = (text: string): ReactNode => inline(text, pages, new Set());
+  switch (block.kind) {
+    case 'text':
+      return h('p', null, words(block.text));
+    case 'entries':
+      return h('ul', { className: 'doc-changes' }, block.entries.map((one, i) => h('li', { key: i, 'data-find': '' }, drawEntry(one, pages))));
+    case 'table':
+      return h('table', { className: 'doc-was' }, h('thead', null, h('tr', null, block.heads.map((one) => h('th', { key: one, scope: 'col' }, one)))), h('tbody', null, block.rows.map((row, i) => h('tr', { key: i }, row.map((one, j) => h(j ? 'td' : 'th', { key: j, scope: j ? undefined : 'row' }, words(one)))))));
+  }
+}
 
 const dated = (one: Release): string => one.date || 'Not released: some of it is in a prerelease';
 

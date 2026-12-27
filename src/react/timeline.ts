@@ -30,6 +30,7 @@ import { applyMoves } from '../time/moves.ts';
 import { keysNear, speedAt, valueAt } from '../time/track.ts';
 import { easeAt } from '../time/ease.ts';
 import type { Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
+import { afterDrawing } from './after-drawing.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { FoldStrip, type FoldStripProps } from './fold-strip.ts';
@@ -979,18 +980,25 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ----------------------------------------------------------------------------------------------- virtual rows
   const [range, setRange] = useState<[number, number]>(() => rowsInView(tops, 0, 400));
-  const updateRange = useCallback(() => {
-    const sc = scroller.current;
+  // Of up to 40 rows all are drawn, wherever the lanes are scrolled to: nothing is read for that.
+  const few = shown.length <= 40;
+  const inView = useCallback(() => {
+    const sc = few ? null : scroller.current;
     const next = rowsInView(tops, Math.max(0, (sc?.scrollTop ?? 0) - RULER_H), sc?.clientHeight ?? 400);
-    setRange((was) => (was[0] === next[0] && was[1] === next[1] ? was : next));
-  }, [tops]);
-  useBrowserLayoutEffect(updateRange, [updateRange, box.height]);
+    return () => setRange((was) => (was[0] === next[0] && was[1] === next[1] ? was : next));
+  }, [tops, few]);
+  // (At first at once, with the timeline's own size; of other rows later, once they stand.)
+  useBrowserLayoutEffect(() => {
+    if (few || !box.measured) inView()();
+    else afterDrawing(scroller, inView);
+  }, [inView, box.height]);
   useEffect(() => {
     const sc = scroller.current;
-    if (!sc || shown.length <= 40) return;
-    sc.addEventListener('scroll', updateRange, { passive: true });
-    return () => sc.removeEventListener('scroll', updateRange);
-  }, [updateRange, shown.length, bare]);
+    if (!sc || few) return;
+    const scrolled = (): void => inView()();
+    sc.addEventListener('scroll', scrolled, { passive: true });
+    return () => sc.removeEventListener('scroll', scrolled);
+  }, [inView, bare]);
 
   // A pointer resting over the rows while they scroll under it starts a hover's fade on every row that passes: work for
   // the main thread on each frame that cost a fast scroll about a fifth of its frames. For the frames a scroll runs,

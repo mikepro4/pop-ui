@@ -3,6 +3,7 @@
 // units' names, and a family's own words (`ease`, `timeline`, `picture`, `frame`), are joined, not replaced as a whole.
 import { createContext, createElement, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { MESSAGES, type Messages } from './messages.ts';
+import { usePageTheme } from './page-theme.ts';
 
 const MessagesContext = createContext<Messages>(MESSAGES);
 
@@ -50,7 +51,8 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
   return createElement(MessagesContext.Provider, { value: joined }, children);
 }
 
-/** The words in force where a part is drawn. */
+/** The words in force where a part is drawn. Nearly every part has some, so the page's theme is asked after here too. */
 export function useMessages(): Messages {
+  usePageTheme();
   return useContext(MessagesContext);
 }

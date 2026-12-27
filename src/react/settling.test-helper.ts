@@ -20,6 +20,18 @@ export type Settled = {
   stop(): void;
 };
 
+/** What a pointer is over, as a browser answers: of `rows`, the one whose box holds the point. Gives back its end. */
+export function underPointer(rows: string): () => void {
+  const doc = dom.document as unknown as { elementFromPoint?: unknown };
+  const had = Object.getOwnPropertyDescriptor(doc, 'elementFromPoint');
+  doc.elementFromPoint = (_x: number, y: number) =>
+    [...dom.document.querySelectorAll(rows)].find((row) => {
+      const box = row.getBoundingClientRect();
+      return y >= box.top && y < box.bottom;
+    }) ?? null;
+  return () => (had ? Object.defineProperty(doc, 'elementFromPoint', had) : void delete doc.elementFromPoint);
+}
+
 const nameOf = (row: HTMLElement): string => row.dataset.id ?? row.textContent ?? '';
 
 /** `rows`: what stands one under another; `tall`: how tall each is, or null where the test lays them out itself. A row that

@@ -8,6 +8,7 @@ import { createElement as h, useLayoutEffect, useMemo, useRef, useState, type JS
 import { kindOf } from '../time/ease.ts';
 import type { Ease, TimeModel } from '../time/types.ts';
 import { glyphLayout, lessMotion, readerOf, runFrames, watchBox, type GlyphLayout } from './ease-draw.ts';
+import { usePageTheme } from './page-theme.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 
 export type EaseGlyphProps = {
@@ -45,6 +46,7 @@ export function EaseGlyph(props: EaseGlyphProps): JSX.Element {
   const one = useRef<SVGLineElement | null>(null);
   const dot = useRef<HTMLSpanElement | null>(null);
   const [box, setBox] = useState<{ w: number; h: number }>(FIRST);
+  usePageTheme();
   const read = useMemo(() => readerOf(model), [model]);
   const drawn = useMemo(() => glyphLayout(read, ease, box.w, box.h), [read, ease, box.w, box.h]);
   // What the elements show now: the props' drawing, or a drag's.

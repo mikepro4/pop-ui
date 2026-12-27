@@ -114,7 +114,9 @@ test('the changelog: each release has its page, no line of the file is left out,
   for (const release of releases) {
     const html = renderToString(h(ReleasePage, { release, pages }));
     const said = words(drawn(html));
-    for (const line of release.source.split('\n').map((one) => words(one.replace(/^\s*(?:- |### |```\w*)/, '')).trim())) if (line) assert.ok(said.includes(line), `/changelog/${release.slug} leaves out: ${line.slice(0, 100)}`);
+    // Of a table's line each cell, but for those that only make it a table.
+    const lines = release.source.split('\n').flatMap((one) => (one.startsWith('|') ? one.split('|').filter((cell) => !/^-+$/.test(cell)) : [one]));
+    for (const line of lines.map((one) => words(one.replace(/^\s*(?:- |### |```\w*)/, '')).trim())) if (line) assert.ok(said.includes(line), `/changelog/${release.slug} leaves out: ${line.slice(0, 100)}`);
     assert.equal(new Set(release.groups.map((one) => one.id)).size, release.groups.length);
     assert.ok(releaseTwin(release).includes(release.source.split('\n').at(-1) ?? ''));
     for (const [, slug] of html.matchAll(/href="\/components\/([^"]+)"/g)) assert.ok(parts.some((one) => one.slug === slug), slug);
