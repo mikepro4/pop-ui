@@ -309,6 +309,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     {
       ref: joinRefs<HTMLButtonElement | null>(button, drag.ref, props.ref),
       type: 'button',
+      tabIndex: 0,
       className: 'pu-handle',
       role: 'slider',
       'aria-roledescription': words.handle,

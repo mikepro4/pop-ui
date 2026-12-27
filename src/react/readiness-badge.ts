@@ -108,6 +108,7 @@ export function ReadinessBadge(props: ReadinessBadgeProps): JSX.Element {
           {
             ref: button,
             type: 'button',
+            tabIndex: 0,
             className: 'pu-readybadge__button',
             'aria-label': named.current!.name,
             'aria-describedby': about.describedBy,

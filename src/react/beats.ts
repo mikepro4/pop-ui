@@ -1,6 +1,6 @@
 'use client';
 // Beats: a tempo on the timeline. The ruler draws its ticks and numbers its bars (the Timeline reads them from here),
-// one repeating paint carries them faintly through every lane, whatever is dragged holds to them, and each cut given is
+// two dashed lines carry them faintly through every lane, whatever is dragged holds to them, and each cut given is
 // marked on the ruler as on the beat or off it. The mathematics is in time/beats.ts, apart from React and the page;
 // finding a tempo in a sound is the application's.
 import { createElement as h, Fragment, memo, useContext, useRef, type CSSProperties, type JSX } from 'react';
@@ -50,7 +50,7 @@ function Lanes({ lanes = true, snap = true, cuts }: BeatsProps): JSX.Element | n
   const tl = useTimeline()!;
   const words = useMomentsWords();
   const { beats } = tl;
-  const grid = useRef<HTMLDivElement | null>(null);
+  const grid = useRef<SVGSVGElement | null>(null);
   const latest = useLatest({ tl, words, snap, cuts });
   useBrowserLayoutEffect(
     () =>
@@ -94,7 +94,12 @@ function Lanes({ lanes = true, snap = true, cuts }: BeatsProps): JSX.Element | n
   );
   if (!lanes || !beats) return null;
   const { thin, bars, phase } = drawn(tl.pps, beats);
-  return h('div', { ref: grid, className: 'pu-beats__grid', 'data-thin': thin ? '' : undefined, style: { '--pu-beats-bars': bars, '--pu-beats-phase': phase } as CSSProperties });
+  return h(
+    'svg',
+    { ref: grid, className: 'pu-beats__grid', 'aria-hidden': true, 'data-thin': thin ? '' : undefined, style: { '--pu-beats-bars': bars, '--pu-beats-phase': phase } as CSSProperties },
+    h('line', { className: 'pu-beats__line', x2: '100%' }),
+    h('line', { className: 'pu-beats__bar', x2: '100%' }),
+  );
 }
 
 /** The cuts on the ruler, each on the beat or off it: by its colour, by its dot (filled or hollow), and in words. */

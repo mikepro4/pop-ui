@@ -143,6 +143,21 @@ function take(el: Element | null | undefined): boolean {
   return html.ownerDocument.activeElement === html;
 }
 
+/**
+ * What has the keyboard as a part opens, for it to go back to; null where nothing has.
+ *
+ * Safari gives a button no keyboard as it is pressed, unless it has a tabindex of its own (all that the library draws do).
+ * What a page's own plain button opens is opened from its `click`, with the keyboard on the page or on what stands round the
+ * button: then it is the button whose click is being heard, as it is in every other browser.
+ */
+export function hadKeyboard(doc: Document): HTMLElement | null {
+  const at = doc.activeElement;
+  const had = at && at !== doc.body && 'focus' in at ? (at as HTMLElement) : null;
+  const heard = doc.defaultView?.event;
+  const pressed = heard?.type === 'click' ? (heard.target as Partial<Element> | null)?.closest?.(ANY) : null;
+  return isFocusable(pressed) && (!had || had.contains(pressed)) ? pressed : had;
+}
+
 /** What to remember of an opener as a part opens: the opener and the elements it sat in. */
 export type Opener = { element: HTMLElement | null; around: Element[] };
 

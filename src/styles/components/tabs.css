@@ -87,6 +87,7 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
+    -webkit-user-select: none;
     transition:
       color var(--pu-duration-fast) var(--pu-ease-colour),
       background-color var(--pu-duration-fast) var(--pu-ease-colour);

@@ -129,7 +129,7 @@ export function Steps(props: StepsProps): JSX.Element {
           steps.length
             ? h(
                 'button',
-                { key: 'fold', ref: fold, type: 'button', className: 'pu-steps__fold', 'aria-expanded': open, 'aria-controls': open ? `${id}-list` : undefined, onClick: toggle, onKeyDownCapture: pressOnce, onKeyDown: keepPressKeys, onKeyUp: keepPressKeys },
+                { key: 'fold', ref: fold, type: 'button', tabIndex: 0, className: 'pu-steps__fold', 'aria-expanded': open, 'aria-controls': open ? `${id}-list` : undefined, onClick: toggle, onKeyDownCapture: pressOnce, onKeyDown: keepPressKeys, onKeyUp: keepPressKeys },
                 count,
                 h(ChevronDownIcon, { size: 'sm' }),
               )

@@ -38,7 +38,7 @@ import { keyboardPoint, lineOf, useMenusAbove, type MenuRegistry, type MenuTarge
 import { DialogBase } from './dialog.ts';
 import { FIELD_COMMANDS, fieldLines, fieldWords } from './field-commands.ts';
 import { revealIn, scopeAt } from './float.ts';
-import { focusIsIn } from './focus.ts';
+import { focusIsIn, hadKeyboard } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { Glyph } from './glyphs.ts';
 import { saidKeys } from './key-format.ts';
@@ -170,7 +170,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
   const opening = useRef<{ count: number; had: Element | null }>({ count: 0, had: null });
   if (open && !drawn.current && typeof document !== 'undefined') {
     const doc = home.current?.ownerDocument ?? document;
-    opening.current = { count: opening.current.count + 1, had: doc.activeElement ?? doc.body };
+    opening.current = { count: opening.current.count + 1, had: hadKeyboard(doc) ?? doc.body };
   }
 
   // What is to be run once it has closed, and never before: at once with an application that closes it as it is asked to, or as

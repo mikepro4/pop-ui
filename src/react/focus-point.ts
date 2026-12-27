@@ -377,6 +377,7 @@ function Marks(props: MarksProps): JSX.Element {
       ? h('button', {
           ref: joinRefs<HTMLButtonElement | null>(body, drag.ref),
           type: 'button',
+          tabIndex: 0,
           role: 'slider',
           className: 'pu-focuspoint__body',
           hidden: bare,

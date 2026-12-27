@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
 import { MinusIcon, PlusIcon } from '../icons/icons.ts';
@@ -627,6 +628,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     }
   }, [typingNow]);
   const fieldKeys = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    if (isComposed(event.nativeEvent)) return;
     const l = latest.current;
     if (event.key === 'Enter' && !bring) {
       const typed = readTyped(event.currentTarget.value, { current: l.value, unit: l.unit, units, min: l.min, max: l.max });
@@ -892,7 +894,7 @@ function NumberPad(props: NumberPadProps & Pick<DialInside, 'bring'>): JSX.Eleme
         className: 'pu-pad',
         'data-error': outside || undefined,
         onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => {
-          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.metaKey || e.ctrlKey || e.altKey || isComposed(e.nativeEvent)) return;
           let key: PadKey | null = null;
           if (/^[0-9]$/.test(e.key)) key = e.key as PadKey;
           else if (e.key === 'Backspace') key = 'erase';

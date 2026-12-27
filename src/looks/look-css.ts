@@ -167,6 +167,7 @@ export const PLATE_RULES = `@property --pu-plate-step {
 .pu-plate:is(button, a) {
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition: --pu-plate-step var(--pu-duration-fast, 140ms) ease-out, scale var(--pu-duration-press, 90ms) ease-out;
 }

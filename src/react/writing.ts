@@ -4,16 +4,18 @@
 // person types. A right click is the text's menu, never the browser's.
 import { useContext, useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react';
 import { neverTheBrowsers } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { fieldLines } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { controlAt, MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
+import { overIt, useUnderMenu } from './over-menu.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { goesNoFurther } from './parts.ts';
 import type { RowAround } from './row-context.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { keepsKey } from './text-keys.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -56,15 +58,6 @@ type WritingOptions = {
   onLeft?(): void;
 };
 
-/** Whether the keyboard has gone from a text into a menu over it: a list of lines, or the sheet that holds them under a
- *  finger. Any other sheet is elsewhere, the one the text stands in and one beside it or under it alike. */
-function overIt(to: Element | null, text: Element): boolean {
-  if (!to || typeof to.closest !== 'function') return false;
-  const sheet = to.closest('.pu-sheet-layer');
-  const over = to.closest('[data-pu-menu]') ?? (sheet?.querySelector('[data-pu-menu]') ? sheet : null);
-  return Boolean(over && !over.contains(text));
-}
-
 /** A text's session with its keys, its menu and the ways it is left. */
 export function useWriting(props: Controlled<string> & ValueEvents<string> & { label: string; mixed?: boolean }, options: WritingOptions): Writing {
   const { field, row } = options;
@@ -90,30 +83,10 @@ export function useWriting(props: Controlled<string> & ValueEvents<string> & { l
     if (element.ownerDocument.activeElement !== element) latest.current.onLeft?.();
   };
 
-  // A menu opened over the text takes the keyboard and gives it back: the session goes on. Unless a press, or the
-  // keyboard, goes elsewhere meanwhile: then the text was left, and is kept.
-  const waiting = useRef<(() => void) | null>(null);
-  const wait = (element: Typed): void => {
-    waiting.current?.();
-    const doc = element.ownerDocument;
-    const heard = (event: Event): void => {
-      const to = event.target as Element | null;
-      if (event.type === 'pointerdown' && to === element) return;
-      if (overIt(to, element)) return;
-      waiting.current?.();
-      if (to !== element && !latest.current.stays(to)) left(element);
-    };
-    doc.addEventListener('pointerdown', heard, true);
-    doc.addEventListener('focusin', heard, true);
-    waiting.current = () => {
-      doc.removeEventListener('pointerdown', heard, true);
-      doc.removeEventListener('focusin', heard, true);
-      waiting.current = null;
-    };
-  };
+  // A menu opened over the text takes the keyboard and gives it back: the session goes on.
+  const under = useUnderMenu();
   const latest = useRef(options);
   latest.current = options;
-  useEffect(() => () => waiting.current?.(), []);
 
   // A line of the row's menu begins from what was typed: it is kept first. (Read as the line runs.)
   const settle = useRef(session.keep);
@@ -139,7 +112,7 @@ export function useWriting(props: Controlled<string> & ValueEvents<string> & { l
   const onKeyDown = (event: ReactKeyboardEvent<Typed>): void => {
     const element = event.currentTarget;
     const { key } = event;
-    if (isMethodKey(event.nativeEvent) || session.isComposing()) {
+    if (isComposed(event.nativeEvent) || session.isComposing()) {
       goesNoFurther(event);
       return;
     }
@@ -185,16 +158,15 @@ export function useWriting(props: Controlled<string> & ValueEvents<string> & { l
         const element = event.currentTarget;
         session.edit(latest.current.read?.(element) ?? element.value, native.isComposing, undone.current);
         // Filled while nobody is in it (a browser's autofill): there is no leaving to wait for.
-        if (element.ownerDocument.activeElement !== element && !waiting.current) session.keep();
+        if (element.ownerDocument.activeElement !== element && !under.waits()) session.keep();
       },
       onCompositionStart: () => session.composing(true),
       onCompositionEnd: () => session.composing(false),
       onKeyDown,
       onBlur(event) {
         const to = event.relatedTarget as Element | null;
-        if (latest.current.stays(to)) return;
-        if (overIt(to, event.currentTarget)) wait(event.currentTarget);
-        else left(event.currentTarget);
+        const element = event.currentTarget;
+        if (!latest.current.stays(to)) under.leave(element, to, (at) => void (latest.current.stays(at) || left(element)));
       },
     },
     onContextMenu(event) {

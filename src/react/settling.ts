@@ -30,12 +30,16 @@ const MOST = 24;
  *  long as it says the same. */
 export type Shown = { ids: readonly string[]; all: ReadonlySet<string> | ReadonlyMap<string, unknown> };
 
+/** Where a pointer is; null for a finger that has gone, or a pen: it leaves where it was, and is there no more. */
+type Place = { clientX: number; clientY: number } | null;
+
 export type Settling = {
-  /** Before anyone is told of a drop: where every row stands now. `held`: by its id, whether a row was carried. */
-  drop(held: (id: string) => boolean): void;
-  /** `say`, at once, with what a pointer is over (null: it has left); or, while rows go by under one that may stand
-   *  still, when all of them stand, with what of the list is under it then. The last word is the one said. */
-  tell(over: { target: EventTarget; clientX: number; clientY: number } | null, say: (target: Element | null) => void): void;
+  /** Before anyone is told of a drop: where every row stands now. `held`: by its id, whether a row was carried. `at`: where
+   *  the pointer let go. What comes to stand under it is said once the rows stand: not every browser says it by itself. */
+  drop(held: (id: string) => boolean, at?: Place): void;
+  /** What a pointer is over (null: it has left), said at once; or, while rows go by under one that may stand still, when all
+   *  of them stand, by what of the list is at its place then. The last word is the one said. */
+  tell(target: EventTarget | null, at: Place): void;
   /** A key in the list: what goes through its rows finds each in its place. One after another taken out, or brought back
    *  (⌘ Z), goes on from where the rows are seen. */
   key(event: Parameters<typeof isDeleteKey>[0]): void;
@@ -90,6 +94,8 @@ function holdBox(box: HTMLElement, word: HeldWord): () => void {
   const words = held.get(box) ?? {};
   held.set(box, words);
   const one = (words[word] ??= { had: box.style[word], by: 0 });
+  // (What the page has written there since the first of them began is its own word now.)
+  if (one.by && box.style[word] !== HELD[word]) one.had = box.style[word];
   one.by += 1;
   box.style[word] = HELD[word];
   return () => {
@@ -136,9 +142,9 @@ function scrolledIn(list: HTMLElement): number {
 const leftOf = ({ by, run }: Going): number => by * (1 - (run.effect?.getComputedTiming().progress ?? 1));
 
 /** `rows`: a selector of what stands one under another in the list, each with its id in `data-id` (one with none, a
- *  heading, is known by its element). `shown`: what they are, for a list whose rows are seen to go and to come. `pressed`:
- *  what in a row hears its presses, where that is not the row itself. */
-export function useSettling(list: RefObject<HTMLElement | null>, rows: string, shown?: Shown, pressed?: string): Settling {
+ *  heading, is known by its element). `shown`: what they are, for a list whose rows are seen to go and to come. `say` hears
+ *  what of the list a pointer is over; `pressed`: what in a row hears its presses, where that is not the row itself. */
+export function useSettling(list: RefObject<HTMLElement | null>, rows: string, shown?: Shown, { say, pressed }: { say?: (target: Element | null) => void; pressed?: string } = {}): Settling {
   const stood = useRef<{ places: Map<unknown, { top: number; translate: string }>; held(id: string): boolean; until: number } | null>(null);
   const change = useRef<Change | null>(null);
   const going = useRef<Going[]>([]);
@@ -147,7 +153,9 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   /** The boxes round the list that are held (`hold`), each by the call that is done with it: those that keep what is seen where it
    *  is, and the one with nothing to scroll. */
   const holds = useRef<{ anchor: Map<HTMLElement, () => void>; short: (() => void) | null }>({ anchor: new Map(), short: null });
-  const waits = useRef<(() => void) | null>(null);
+  const waits = useRef<{ at: Place; or: Element | null | undefined } | null>(null);
+  const said = useRef(say);
+  said.current = say;
   const drawn = useRef(shown);
   // (A picture of one that goes is none of them.)
   const all = (): HTMLElement[] => Array.from(list.current?.querySelectorAll<HTMLElement>(rows) ?? []).filter((row) => !row.hasAttribute('data-pu-leaving'));
@@ -185,12 +193,25 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       now.short = null;
     }
   };
+  /** Reads what is under the pointer that waits, and gives back its saying. */
+  const under = (): (() => void) | undefined => {
+    const wait = waits.current;
+    waits.current = null;
+    const el = list.current;
+    if (!wait || !el) return undefined;
+    const there = wait.at && (el.getRootNode() as Partial<Document>).elementFromPoint?.(wait.at.clientX, wait.at.clientY);
+    const target = there ? (el.contains(there) ? there : null) : wait.or;
+    return target === undefined ? undefined : () => said.current?.(target);
+  };
+  /** The same, once all that is being drawn stands: for the drop that waits now, and no later one. */
+  const soon = (): void => {
+    const wait = waits.current;
+    if (wait) afterDrawing(waits, () => (waits.current === wait ? under() : undefined));
+  };
   /** Every row in its place. */
   const stand = (): void => {
     halt();
-    const say = waits.current;
-    waits.current = null;
-    say?.();
+    under()?.();
     rest();
   };
   const stop = (): void => {
@@ -228,7 +249,10 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       };
     });
     if (going.current[0]) going.current[0].run.onfinish = stand;
-    else stand();
+    else {
+      soon();
+      rest();
+    }
   };
   const fade = (el: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions, after?: () => void): void => {
     const run = el.animate(frames, { easing: 'ease', ...options });
@@ -330,8 +354,9 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       return;
     }
     stood.current = null;
+    if (late) waits.current = null;
     const duration = durationOf(el, '--pu-duration-fast');
-    if (late || !(duration > 0) || typeof el.animate !== 'function') return;
+    if (late || !(duration > 0) || typeof el.animate !== 'function') return soon();
     const cuts = cutsOf(el);
     const ways = inSight(el, moved, cuts);
     hold(el, cuts);
@@ -345,8 +370,9 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
     [],
   );
   return {
-    drop(held) {
+    drop(held, at = null) {
       stop();
+      waits.current = at && { at, or: undefined };
       const seen = list.current && seenOf(list.current);
       const places = new Map(
         all().map((row) => {
@@ -359,18 +385,11 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       );
       stood.current = { places, held, until: performance.now() + ANSWER_MS };
     },
-    tell(over, say) {
-      const target = (over?.target ?? null) as Element | null;
-      if (!going.current.length) {
-        say(target);
-        return;
-      }
-      const [x, y] = [over?.clientX ?? 0, over?.clientY ?? 0];
-      waits.current = () => {
-        const el = list.current;
-        const there = target && (el?.getRootNode() as Partial<Document> | undefined)?.elementFromPoint?.(x, y);
-        say(!there ? target : el!.contains(there) ? there : null);
-      };
+    tell(target, at) {
+      const over = target as Element | null;
+      // (Between a drop and its answer it is said now, and once more when the rows stand.)
+      waits.current = going.current.length || stood.current ? { at, or: over } : null;
+      if (!going.current.length) said.current?.(over);
     },
     key(event) {
       if (!event.metaKey && !event.ctrlKey && !isDeleteKey(event)) stop();

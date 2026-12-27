@@ -200,6 +200,7 @@ function SectionBase(props: SectionProps): JSX.Element {
     {
       ref: toggleEl,
       type: 'button',
+      tabIndex: 0,
       className: 'pu-section__toggle',
       'aria-expanded': open,
       'aria-controls': bodyId,

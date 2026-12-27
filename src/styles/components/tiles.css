@@ -56,7 +56,7 @@
     margin: 0;
     padding: var(--pu-tiles-pad);
     border: 0;
-    border-radius: var(--pu-tiles-radius);
+    border-radius: calc(var(--pu-tiles-radius) * var(--pu-radius-scale));
     background: transparent;
     color: var(--pu-ink-2);
     font: inherit;
@@ -95,7 +95,7 @@
     width: 100%;
     aspect-ratio: var(--pu-tiles-ratio);
     overflow: hidden;
-    border-radius: var(--pu-tiles-picture-radius);
+    border-radius: calc(var(--pu-tiles-picture-radius) * var(--pu-radius-scale));
     background: var(--pu-well);
     box-shadow: none;
   }

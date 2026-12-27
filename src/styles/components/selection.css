@@ -68,7 +68,7 @@
     width: var(--pu-selection-handle);
     height: var(--pu-selection-handle);
     margin: calc(var(--pu-selection-handle) / -2) 0 0 calc(var(--pu-selection-handle) / -2);
-    border-radius: calc(var(--pu-selection-handle) / 4);
+    border-radius: calc(var(--pu-selection-handle) / 4 * var(--pu-radius-scale));
     corner-shape: var(--pu-corner-shape);
     background: var(--pu-canvas-handle);
     box-shadow:

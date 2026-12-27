@@ -1365,9 +1365,18 @@ test('rows that go by under the pointer after a drop are not told as hovered: wh
   // Gone from the list before they stand: nothing is under it.
   await drag('b', [6, 14 + 28 * 2]);
   over('G', 14 + 28 * 2);
-  act(() => void dom.document.querySelector('.pu-layers__tree')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: dom.document.body })));
+  const leave = (pointerType: string, clientY: number): void => act(() => void dom.document.querySelector('.pu-layers__tree')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType, relatedTarget: dom.document.body, clientX: 20, clientY })));
+  leave('mouse', 5000);
   settled.finish();
   assert.equal(hovered.at(-1), null);
+  // A pen that is lifted leaves where it was, over a row, and is over none: nor is a finger.
+  for (const kind of ['pen', 'touch']) {
+    over('c', 2 * 28 + 6);
+    await drag(ids()[0]!, [6, 14 + 28 * 2]);
+    leave(kind, 14 + 28 * 2);
+    settled.finish();
+    assert.equal(hovered.at(-1), null, kind);
+  }
 });
 
 test('a drag that lands where the row already stands commits nothing', async () => {

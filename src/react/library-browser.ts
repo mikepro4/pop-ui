@@ -41,9 +41,10 @@ import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button, pressKeys } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
-import { focusIsIn, holdTab, inItsPlace, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, hadKeyboard, holdTab, inItsPlace, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
@@ -480,10 +481,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   // What had focus as it opens, read as it first renders (before the search takes focus), to give it back.
-  const [opener] = useState<Opener>(() => {
-    const had = typeof document === 'undefined' ? null : (o.home.current?.ownerDocument ?? document).activeElement;
-    return rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
-  });
+  const [opener] = useState<Opener>(() => rememberOpener(typeof document === 'undefined' ? null : hadKeyboard(o.home.current?.ownerDocument ?? document)));
   const escapeRef = useRef<() => boolean>(() => false);
   useLeaving(layer, { part: o.home, goes: OVER_GOES });
   useLayer(true, {
@@ -1276,9 +1274,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   }, []);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    // A key of an input method's: ↓ and ↵ among its candidates, Esc out of a word half made (Safari sends the key that
-    // ends a word after the word has ended, as key 229).
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.defaultPrevented || isComposed(event.nativeEvent)) return;
     const p = latest.current.props;
     const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
     if (event.key === 'Escape' && (b.form === 'popover' || touch)) {

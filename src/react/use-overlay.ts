@@ -22,7 +22,7 @@
 // Where it stands, what it draws, and where the focus goes as it opens are the application's.
 import { useEffect, useRef, type RefObject } from 'react';
 import { followScope } from './float.ts';
-import { focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, hadKeyboard, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { swallowNextClick } from './hold.ts';
 import { keepFocusIn } from './keep-focus.ts';
 import { layersOpen, useLayer } from './layers.ts';
@@ -49,9 +49,9 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
   const isOpen = useRef(false);
   const pressedOutside = useRef(false);
   // What had the focus as it turns open, read before anything in it can take it.
-  const had = useRef<Element | null>(null);
+  const had = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
-  if (open !== wasOpen.current) had.current = open && typeof document !== 'undefined' ? document.activeElement : null;
+  if (open !== wasOpen.current) had.current = open && typeof document !== 'undefined' ? hadKeyboard(document) : null;
   wasOpen.current = open;
   const opener = useRef<Opener>({ element: null, around: [] });
   const outside = (event: PointerEvent): void => {
@@ -103,7 +103,7 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
     const el = surface.current;
     if (!open || !el) return;
     const page = el.ownerDocument;
-    opener.current = rememberOpener((latest.current.opener?.current ?? (had.current === page.body ? null : had.current)) as HTMLElement | null);
+    opener.current = rememberOpener((latest.current.opener?.current ?? had.current) as HTMLElement | null);
     return () => {
       if (pressedOutside.current) return;
       // In development React takes every effect down and up again at once: an overlay that is still open keeps it.

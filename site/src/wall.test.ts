@@ -55,7 +55,8 @@ test('a timeline drawn here lays its own lanes out, and is written only what its
   const sheet = /class="pu-timeline__sheet"[^>]* style="([^"]*)"/.exec(made)![1]!;
   assert.match(sheet, /--pu-timeline-pps:calc\(.*100cqi/);
   assert.match(sheet, /--pu-timeline-at:calc\(/);
-  assert.match(/class="pu-timeline__ruler"[^>]*/.exec(made)![0], /var\(--pu-timeline-pps\)/);
+  const ticks = /class="pu-timeline__ticks"[^]*?<\/svg>/.exec(made)![0].match(/<line[^>]*>/g)!;
+  assert.ok(ticks.length && ticks.every((line) => /stroke-dasharray:[^;"]*var\(--pu-timeline-pps\)/.test(line)), ticks.join());
 });
 
 test('what a row reads is seen before the timeline runs: in the place of the figures it writes itself, and gone as they come', () => {

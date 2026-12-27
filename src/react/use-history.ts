@@ -5,6 +5,7 @@
 // redo, and a screen reader hears "Undo Glow". A consumer with commands or collaboration keeps its own history.
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { announce } from './announce.ts';
+import { isComposed } from './composed.ts';
 import { textUndoOf } from './fields.ts';
 import { coveredSince, hearKeys, nextTurn } from './layers.ts';
 import { isHushed } from './quiet-keys.ts';
@@ -177,7 +178,7 @@ export function useHistory(options: HistoryOptions = {}): History {
     if (!target) return;
     const doc = 'documentElement' in target ? target : target.ownerDocument;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || isComposed(event)) return;
       const platform = keyboardOf(doc);
       const undo = matchKeys(event, '⌘ Z', platform);
       const redo = !undo && (matchKeys(event, '⇧ ⌘ Z', platform) || (platform !== 'mac' && matchKeys(event, '⌘ Y', platform)));

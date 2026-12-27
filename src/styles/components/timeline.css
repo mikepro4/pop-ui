@@ -339,6 +339,16 @@
     box-shadow: var(--pu-focus-ring);
   }
 
+  /* The ticks, from the lanes' start to the length: dashed lines at the foot, drawn on whole pixels. */
+  .pu-timeline__ticks {
+    position: absolute;
+    top: 0;
+    left: var(--pu-timeline-inset);
+    height: 100%;
+    pointer-events: none;
+    shape-rendering: crispEdges;
+  }
+
   .pu-timeline__counts {
     position: absolute;
     inset: 0;
@@ -517,7 +527,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--pu-radius-scale));
     background: color-mix(in srgb, var(--pu-accent) 10%, transparent);
     box-shadow: 0 0 0 1px var(--pu-accent-line);
   }
@@ -654,7 +664,7 @@
     place-items: center;
     width: 18px;
     height: 18px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--pu-radius-scale));
     background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 16%, transparent);
     color: var(--pu-kind, var(--pu-kind-group));
   }
@@ -671,19 +681,6 @@
     color: var(--pu-ink-2);
     font-size: var(--pu-type);
     container: pu-name / inline-size;
-  }
-
-  /* No room for two halves of it (the column under a finger): its start alone, which says that it is cut also where the
-     start itself is whole. */
-  @container pu-name (max-width: 8em) {
-    .pu-timeline__title > .pu-cut__tail {
-      display: none;
-    }
-
-    .pu-timeline__title > .pu-cut__head:has(+ .pu-cut__tail)::after {
-      content: "…";
-      content: "…" / "";
-    }
   }
 
   /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */
@@ -780,7 +777,7 @@
     bottom: 4px;
     left: var(--pu-timeline-inset);
     width: 40%;
-    border-radius: 4px;
+    border-radius: calc(4px * var(--pu-radius-scale));
     background: var(--pu-fill-2);
     animation: pu-timeline-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1;
   }
@@ -970,7 +967,7 @@
     display: flex;
     align-items: center;
     min-width: 4px;
-    border-radius: var(--pu-timeline-bar-radius);
+    border-radius: calc(var(--pu-timeline-bar-radius) * var(--pu-radius-scale));
     background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-bar-tint), transparent);
     color: var(--pu-ink-1);
     cursor: default;
@@ -1066,7 +1063,7 @@
     position: absolute;
     top: 6px;
     bottom: 6px;
-    border-radius: calc(var(--pu-timeline-bar-radius) - 1px);
+    border-radius: calc((var(--pu-timeline-bar-radius) - 1px) * var(--pu-radius-scale));
     background: var(--pu-fill-2);
   }
 
@@ -1156,7 +1153,7 @@
     position: absolute;
     z-index: 7;
     padding: var(--pu-timeline-loupe-pad);
-    border-radius: var(--pu-timeline-loupe-radius);
+    border-radius: calc(var(--pu-timeline-loupe-radius) * var(--pu-radius-scale));
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
@@ -1208,7 +1205,7 @@
     flex: 1 1 auto;
     min-width: 120px;
     height: var(--pu-foldstrip-height);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--pu-radius-scale));
     cursor: default;
     touch-action: none;
   }
@@ -1230,7 +1227,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    border-radius: 4px;
+    border-radius: calc(4px * var(--pu-radius-scale));
     background: var(--pu-foldstrip-span);
     transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
   }
@@ -1282,7 +1279,7 @@
     bottom: calc(100% + 6px);
     z-index: 2;
     padding: 3px 6px;
-    border-radius: var(--pu-tooltip-radius);
+    border-radius: calc(var(--pu-tooltip-radius) * var(--pu-radius-scale));
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
@@ -1294,7 +1291,11 @@
 
   /* ------------------------------------------------------------------------------------------- the KeyPopover */
 
+  /* Its rows stand under its title and end where the popover does: one inset for all, the popover's or the sheet's, and no
+     room kept for a key's diamond. */
   .pu-keypopover {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1302,10 +1303,12 @@
     font-family: var(--pu-font-sans);
   }
 
-  /* In its sheet it is as wide as the sheet is: one inset, the sheet's, and no room kept for a key's diamond. */
+  .pu-keypopover > .pu-value-row {
+    margin-inline-end: calc(-1 * var(--pu-row-gap));
+  }
+
+  /* In its sheet it is as wide as the sheet is. */
   .pu-sheet .pu-keypopover {
-    --pu-row-inset: 0px;
-    --pu-row-key: 0px;
     width: 100%;
   }
 
@@ -1448,7 +1451,7 @@
     /* The play strip's track: its fill is a tint that a contrast theme turns into the ground, which left only the
        knob. An edge of the text's colour draws it, and each span an edge of the quiet text's. */
     .pu-foldstrip__track {
-      border-radius: 4px;
+      border-radius: calc(4px * var(--pu-radius-scale));
       outline: 1px solid CanvasText;
     }
 

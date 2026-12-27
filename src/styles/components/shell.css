@@ -55,6 +55,7 @@
     box-shadow: var(--pu-shadow-float);
     -webkit-touch-callout: none;
     user-select: none;
+    -webkit-user-select: none;
 
     & > * {
       flex: 1 1 auto;
@@ -441,6 +442,7 @@
     touch-action: none;
     -webkit-touch-callout: none;
     user-select: none;
+    -webkit-user-select: none;
 
     /* The line: 2 px of the accent in the middle of the target, shown on hover, focus and drag. */
     &::before {

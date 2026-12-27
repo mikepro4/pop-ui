@@ -4,13 +4,20 @@
 // own rules, a box of no size and the like are a browser's to show. (Its default style draws no audio at all, with
 // controls or without: an audio with controls, which ⇥ reaches in a browser, is not in the page below.)
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, mount, press, typeKey, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState } from 'react';
-import { focusables, isFocusable } from './focus.ts';
+import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { CommandPalette } from './command-palette.ts';
+import { Dialog } from './dialog.ts';
+import { focusables, hadKeyboard, isFocusable } from './focus.ts';
+import { defineKeys } from './key-table.ts';
+import { KeysSheet } from './keys-sheet.ts';
+import { LibraryBrowser } from './library-browser.ts';
+import { Menu } from './menu.ts';
 import { Popover } from './popover.ts';
 import { Sheet, type Detent } from './sheet.ts';
+import { useOverlay } from './use-overlay.ts';
 
 /** Every kind of element a page holds, each with an id that says what it is. */
 const PAGE = `
@@ -185,3 +192,81 @@ for (const [end, children] of Object.entries(ENDS)) {
     assert.equal(dom.document.activeElement?.id, 'last');
   });
 }
+
+// What had the keyboard as a part opened. Safari gives a button without a tabindex of its own no keyboard as it is pressed: its
+// click is heard with the keyboard on the page, or on what stands round the button and takes it.
+
+/** What `run` does while the page hears a click on `el`: `window.event` is that click then, in every browser. */
+function clicked(el: Element, run: () => void): void {
+  Object.defineProperty(dom, 'event', { configurable: true, value: { type: 'click', target: el } });
+  try {
+    run();
+  } finally {
+    delete (dom as { event?: unknown }).event;
+  }
+}
+
+test('what had the keyboard: what has it, or the control pressed where nothing does or only what holds that control', () => {
+  const root = dom.document.createElement('div');
+  root.innerHTML = '<div id="surface" tabindex="-1"><button id="inside"><span id="word">Open</span></button><p id="plain">Words</p></div><input id="field"><button id="off" disabled><i id="mark"></i></button>';
+  dom.document.body.append(root);
+  const el = (id: string): HTMLElement => dom.document.getElementById(id)!;
+  const had = (id?: string): string | undefined => {
+    let found: HTMLElement | null = null;
+    if (id) clicked(el(id), () => void (found = hadKeyboard(dom.document)));
+    else found = hadKeyboard(dom.document);
+    return (found as HTMLElement | null)?.id;
+  };
+  assert.equal(had(), undefined, 'nothing has it, and nothing is pressed');
+  assert.equal(had('word'), 'inside', 'a button pressed on its word');
+  assert.equal(had('mark'), undefined, 'one that is off takes no keyboard');
+  el('surface').focus();
+  assert.equal(had(), 'surface');
+  assert.equal(had('word'), 'inside', 'the surface has it only for the button in it');
+  assert.equal(had('plain'), 'surface');
+  el('field').focus();
+  assert.equal(had('word'), 'field', 'what was given the keyboard elsewhere keeps its word: a press that leaves a field where it is');
+});
+
+const Own = ({ open, onClose }: { open: boolean; onClose(): void }): ReactNode => {
+  const surface = useRef<HTMLDivElement | null>(null);
+  useOverlay(open, surface, { onClose });
+  return open ? h('div', { ref: surface, role: 'dialog', 'aria-label': 'Own', tabIndex: -1 }, h('input', { autoFocus: true, 'aria-label': 'Name' })) : null;
+};
+const at = { x: 40, y: 40 };
+const table = defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] });
+/** Everything that takes the keyboard as it opens, by an `open` of the application's. */
+const OPENED: Record<string, (open: boolean, set: (open: boolean) => void) => ReactNode> = {
+  Dialog: (open, set) => h(Dialog, { open, onClose: () => set(false), title: 'Leave?', children: 'What was made stays.' }),
+  Sheet: (open, set) => h(Sheet, { title: 'Glow', modal: true, closable: true, detent: open ? 'half' : 'closed', onDetent: (to) => set(to !== 'closed'), children: 'Rows' }),
+  Popover: (open, set) => h(Popover, { label: 'Key', open, onOpenChange: set, anchor: at, children: h('input', { 'aria-label': 'Name' }) }),
+  Menu: (open, set) => h(Menu, { label: 'Layer', open, onOpenChange: set, anchor: at, items: [{ id: 'a', label: 'Rename', onSelect() {} }] }),
+  CommandPalette: (open, set) => h(CommandPalette, { open, onOpenChange: set, sources: [] }),
+  KeysSheet: (open, set) => h(KeysSheet, { open, onOpenChange: set, table }),
+  LibraryBrowser: (open, set) => h(LibraryBrowser, { open, onOpenChange: set, kinds: [{ id: 'one', label: 'Boxes' }], kind: 'one', onKind() {}, items: [{ id: 'i', kind: 'one', name: 'Box' }], renderPicture: () => null, onAdd() {} }),
+  useOverlay: (open, set) => h(Own, { open, onClose: () => set(false) }),
+};
+
+for (const [part, drawn] of Object.entries(OPENED))
+  test(`${part} opened by a page’s own button that was given no keyboard: closed, it gives it to that button`, async () => {
+    const restore = stillMotion();
+    try {
+      let set!: (open: boolean) => void;
+      function Page(): ReactNode {
+        const [open, setOpen] = useState(false);
+        set = setOpen;
+        return h('main', null, h('button', { type: 'button', id: 'opener' }, 'Open'), drawn(open, setOpen));
+      }
+      mount(h(Page));
+      assert.ok(dom.document.activeElement === dom.document.body);
+      clicked(dom.document.getElementById('opener')!, () => act(() => set(true)));
+      await wait(30);
+      const inside = dom.document.activeElement!;
+      assert.ok(inside !== dom.document.body && inside.id !== 'opener', 'opened, the keyboard is in it');
+      typeKey(inside, 'Escape');
+      await wait(400);
+      assert.equal(dom.document.activeElement?.id, 'opener');
+    } finally {
+      restore();
+    }
+  });

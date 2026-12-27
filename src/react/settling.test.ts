@@ -6,7 +6,7 @@
 import { dom } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { useTestClock, wait } from './clock.test-helper.ts';
-import { watchSettling, type Settled } from './settling.test-helper.ts';
+import { underPointer, watchSettling, type Settled } from './settling.test-helper.ts';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,12 +24,14 @@ afterEach(() => {
 
 let put: (order: string) => void;
 let settling: Settling;
+/** What the list has been told a pointer is over: a row's letter, or null. */
+let heard: (string | null)[] = [];
 /** Every letter a row, a capital a heading, which has no id. */
 function List(props: { order: string }) {
   const [order, setOrder] = useState(props.order);
   put = (next) => act(() => setOrder(next));
   const list = useRef<HTMLUListElement | null>(null);
-  settling = useSettling(list, 'li, b');
+  settling = useSettling(list, 'li, b', undefined, { say: (target) => void heard.push(target && ((target as HTMLElement).dataset.id ?? target.textContent)) });
   return h('ul', { ref: list }, [...order].map((id) => (id === id.toUpperCase() ? h('b', { key: id }, id) : h('li', { key: id, 'data-id': id }))));
 }
 const only = (...ids: string[]) => (id: string): boolean => ids.includes(id);
@@ -161,8 +163,8 @@ test('only what is seen on its way travels: in the window, and in every box roun
 });
 
 test('what is told of the pointer while rows go by under it waits until they stand, and only the last is told', () => {
-  const heard: string[] = [];
-  const tell = (word: string): void => settling.tell(null, () => void heard.push(word));
+  heard = [];
+  const tell = (id: string): void => settling.tell(dom.document.querySelector(`[data-id="${id}"]`) as unknown as EventTarget, { clientX: 10, clientY: -1 });
   mount(h(List, { order: 'abc' }));
   tell('a');
   assert.deepEqual(heard, ['a'], 'at once, with every row in its place');
@@ -181,6 +183,72 @@ test('what is told of the pointer while rows go by under it waits until they sta
   assert.deepEqual(heard, ['a', 'a', 'b'], 'ended before its time as well');
   act(() => settling.stop());
   assert.equal(heard.length, 3, 'once');
+});
+
+/** Each row where it stands, 28 px tall, as the pointer finds it. */
+function laidOut(): () => void {
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: unknown };
+  const had = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const at = [...dom.document.querySelectorAll('li')].indexOf(this as never);
+    const [top, height] = at < 0 ? [0, 28 * 9] : [at * 28, 28];
+    return { top, bottom: top + height, height, left: 0, right: 100, width: 100, x: 0, y: top };
+  };
+  const gone = underPointer('li');
+  return () => {
+    gone();
+    proto.getBoundingClientRect = had;
+  };
+}
+
+test('a pointer that stands still as it lets go: what came to stand under it is said once the rows stand, by a browser that says nothing itself', async (t) => {
+  t.after(laidOut());
+  mount(h(List, { order: 'abc' }));
+  const at = { clientX: 10, clientY: 2 * 28 + 5 };
+  heard = [];
+  settling.drop(only('a'), at);
+  put('bca');
+  assert.deepEqual(heard, []);
+  rows.finish();
+  assert.deepEqual(heard, ['a'], 'on their way, then there');
+  // Where nothing is on its way they stand at once.
+  rows.takes(0);
+  settling.drop(only('a'), at);
+  put('abc');
+  await act(async () => {});
+  assert.deepEqual(heard, ['a', 'c']);
+  // Answered with nothing: as it is told to end.
+  settling.drop(only('a'), at);
+  act(() => settling.stop());
+  assert.deepEqual(heard, ['a', 'c', 'c']);
+  // A finger is over nothing as it lets go, and an answer that comes too late finds the pointer elsewhere.
+  settling.drop(only('a'));
+  put('bca');
+  settling.drop(only('b'), at);
+  await wait(HOLD_MOST + 1);
+  put('abc');
+  await act(async () => {});
+  assert.deepEqual(heard, ['a', 'c', 'c']);
+});
+
+test('told that it has left while rows go by, a pointer that is still there is over what stands there then', (t) => {
+  t.after(laidOut());
+  mount(h(List, { order: 'abc' }));
+  heard = [];
+  settling.drop(only('a'), { clientX: 10, clientY: 5 });
+  put('bca');
+  settling.tell(null, { clientX: 10, clientY: 5 });
+  rows.finish();
+  settling.drop(only('a'));
+  put('abc');
+  settling.tell(null, { clientX: 10, clientY: 900 });
+  rows.finish();
+  settling.drop(only('a'));
+  put('bca');
+  settling.tell(null, null);
+  rows.finish();
+  settling.tell(null, { clientX: 10, clientY: 5 });
+  assert.deepEqual(heard, ['b', null, null, null], 'gone; a finger, gone; and at once, with every row in its place');
 });
 
 test('with less motion asked for the time is 0: nothing goes, nothing is marked; nor where a page has no animations', () => {
@@ -223,7 +291,7 @@ function Told(props: { ids: string; of?: string; drawn?: string }) {
   show = (ids, of = ids, drawn = ids) => act(async () => setNow({ ids, of, drawn }));
   again = () => act(async () => setCount((n) => n + 1));
   const list = useRef<HTMLUListElement | null>(null);
-  settling = useSettling(list, 'li', useMemo(() => ({ ids: [...now.ids], all: new Set(now.of) }), [now]));
+  settling = useSettling(list, 'li', useMemo(() => ({ ids: [...now.ids], all: new Set(now.of) }), [now]), { say: (target) => void heard.push((target as HTMLElement | null)?.dataset.id ?? null) });
   return h('ul', { ref: list }, settling.before, [...now.drawn].map((id) => h('li', { key: id, 'data-id': id, tabIndex: 0 }, id)));
 }
 const pictures = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('[data-pu-leaving]')];
@@ -446,6 +514,15 @@ test('two lists in one box: the first that is done does not give it back over th
   assert.deepEqual(says(), ['auto', 'none']);
   done(second!);
   assert.deepEqual(says(), ['auto', '']);
+  // What the page writes there meanwhile is its own word from then on, also for a list that begins after it.
+  await both!('ab', 'x');
+  assert.deepEqual(says(), ['auto', 'none']);
+  box.style.overflowAnchor = 'auto';
+  await both!('ab', 'xy');
+  assert.deepEqual(says(), ['auto', 'none']);
+  done(first!);
+  done(second!);
+  assert.deepEqual(says(), ['auto', 'auto']);
 });
 
 test('in a page that is not in front, where no animation ends, a row is gone at once and leaves nothing', async () => {
@@ -494,10 +571,10 @@ test('the next carry ends it, and a key that goes through the rows; one that tak
 
 test('a list taken away while a row fades in it leaves nothing on its way', async () => {
   seen();
-  const heard: string[] = [];
+  heard = [];
   mount(h(Told, { ids: 'abc' }));
   await show('ac');
-  settling.tell(null, () => void heard.push('told'));
+  settling.tell(null, null);
   cleanup();
   assert.deepEqual([rows.going(), rows.fades(), pictures().length, heard], [{}, {}, 0, []]);
 });

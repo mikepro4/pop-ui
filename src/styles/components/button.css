@@ -27,6 +27,7 @@
     text-decoration: none;
     cursor: var(--pu-cursor-arrow);
     user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
@@ -155,6 +156,7 @@
     color: var(--pu-ink-2);
     cursor: var(--pu-cursor-arrow);
     user-select: none;
+    -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     transition:
