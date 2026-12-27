@@ -191,6 +191,16 @@ test('until the page is measured the stylesheet says where things stand, in any 
     assert.deepEqual([phone.lanes, phone.playhead], [390, 12 + (390 - 128 - 24) / LENGTH]);
     cleanup();
   }
+  // Rows that say their own height: from the first drawing, and under a finger none lower than its target.
+  const tall = [{ ...ROWS[0]!, height: 56 }, { ...ROWS[1]!, height: 8 }, ROWS[2]!, { ...ROWS[3]!, height: 400 }];
+  const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: tall, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
+  const drawn = dom.document.createElement('div');
+  drawn.innerHTML = renderToString(tree);
+  const now = places(mount(tree).host, 'compact', 0);
+  assert.deepEqual(places(drawn, 'compact', 960), now);
+  assert.deepEqual([now.rows, now.tall], [[[0, 56], [56, 16], [72, 20], [92, 160]], 252]);
+  assert.deepEqual(places(drawn, 'touch', 390).rows, [[0, 56], [56, 44], [100, 44], [144, 160]]);
+  cleanup();
   // The names in a width that is given: at a desk from the first drawing, held to what they may be; under a finger as the
   // stylesheet has them.
   for (const [names, wide] of [[240, 240], [90, 160], [900, 360]] as const) {

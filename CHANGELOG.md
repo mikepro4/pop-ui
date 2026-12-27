@@ -295,6 +295,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.19`, its package attached 
 - After `v0.2.0-rc.18`: `Suggestions` (draft) takes `max`, how many of the options are drawn: 4 by default, and more for an answer that asks to choose among five or six.
 - After `v0.2.0-rc.18`: what a `Popover` holds stands in `[data-sheet]` where it is a sheet, under a finger: for what is drawn there otherwise than beside its control.
 - After `v0.2.0-rc.18`: `TIP_CLEARS`, the name of the attribute that a bar not much taller than its controls carries (`data-pu-tip-clears`), as a `Toaster`’s notices do: a tooltip over or under one of its controls clears the whole bar.
+- After `v0.2.0-rc.18`: a track, a bar and a group of a `Timeline` take a `height` of their own, in px or as a length of CSS (`height: 'var(--strip)'`), for a film’s main strip among its layers: from the least any row has (16 px, 44 under a finger) to 160. The rows are measured again as it changes, or a token it is written with; and as `--pu-timeline-row` and its like do, which they were not until the timeline itself had another size.
 
 ### Changed
 

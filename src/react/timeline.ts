@@ -40,6 +40,7 @@ import { KeyPopover, type KeyPopoverProps } from './key-popover.ts';
 import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
+import { sameFields } from './same.ts';
 import { useSteady } from './steady.ts';
 import { namedRow, useTimelineWords } from './timeline-messages.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
@@ -218,9 +219,19 @@ const PARTS: TimelineParts = { Ruler, Track: TrackPart, Bar: BarPart, Key: KeyPa
 
 /** The rows' heights where the stylesheet cannot be read (a server, a test's small DOM): bars, blocks and dope, a row and a track. */
 const HEIGHTS = { bars: [24, 20], blocks: [32, 24], dope: [20, 16] } as const;
-/** The token that says how tall a row, or a track under one, is in a look. */
-const heightOf = (kind: 'row' | 'sub', look: keyof typeof HEIGHTS): string => `--pu-timeline-${kind}${look === 'bars' ? '' : `-${look}`}`;
+/** The tallest a row may be that says its own height (px). */
+const TALLEST = 160;
+type Look = keyof typeof HEIGHTS;
+/** How tall the rows of a kind are in a look, as CSS says it. */
+const kindTall = (kind: TimelineRow['kind'], look: Look): string => `var(--pu-timeline-${kind === 'track' ? 'sub' : 'row'}${look === 'bars' ? '' : `-${look}`})`;
+/** And one that says its own: no lower than any row, no taller than is of use. */
+function ownTall(height: TimelineRow['height']): string | undefined {
+  const own = typeof height === 'number' ? `${height}px` : height;
+  return own && `max(var(--pu-timeline-sub-dope), min(${own}, ${TALLEST}px))`;
+}
 const RULER_H = 28;
+const UNREAD: ReadonlyMap<string, number> = new Map();
+const sameHeights = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean => a.size === b.size && [...a].every(([height, px]) => b.get(height) === px);
 /** How far above the finger the loupe stands, and how far beside it where there is no room above. */
 const LOUPE_RISE = 112;
 const LOUPE_BESIDE = 56;
@@ -489,8 +500,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const guide = useRef<HTMLSpanElement | null>(null);
   const [box, setBox] = useState(() => {
     const names = namesGiven === null ? NAMES : clamp(namesGiven, NAMES_LEAST, NAMES_MOST);
-    return { width: 960, room: 960 - names, height: 240, names, most: NAMES_MOST, touch: false, row: 24, sub: 20, drawn: 0, measured: false };
+    return { width: 960, room: 960 - names, height: 240, names, most: NAMES_MOST, touch: false, tall: UNREAD, drawn: 0, measured: false };
   });
+  // Every height a row may have is drawn once by itself, unseen: there a height is read, whatever it is written in, and a token
+  // that changes is heard of.
+  const { rows: rowsGiven, groups } = useKept(props.rows, props.groups);
+  const heightsHere = useMemo(() => [...new Set([kindTall('bar', look), kindTall('track', look), ...[...rowsGiven, ...groups].flatMap(({ height }) => ownTall(height) ?? [])])].join('\n'), [rowsGiven, groups, look]);
+  const probes = useRef<HTMLDivElement | null>(null);
   const measure = useCallback(() => {
     const el = root.current;
     const sc = scroller.current;
@@ -500,10 +516,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // A width that is given stands at a desk. Under a finger the stylesheet's own does, and is read with the other gone.
     if (touch) el.style.removeProperty('--pu-timeline-names');
     const names = touch || namesGiven === null ? cssPx(el, '--pu-timeline-names', NAMES) : clamp(namesGiven, NAMES_LEAST, most);
-    const [row, sub] = [cssPx(el, heightOf('row', look), HEIGHTS[look][0]), cssPx(el, heightOf('sub', look), HEIGHTS[look][1])];
-    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, most, touch, row, sub, drawn: el.offsetHeight, measured: true };
-    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.most === next.most && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
-  }, [look, namesGiven]);
+    const tall = new Map(heightsHere.split('\n').flatMap((height, i) => {
+      const px = cssPx(probes.current?.children[i] ?? null, 'height', 0);
+      return px ? [[height, px]] : [];
+    }));
+    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, most, touch, tall, drawn: el.offsetHeight, measured: true };
+    setBox((was) => (sameFields(was, next, { tall: sameHeights }) ? was : next));
+  }, [heightsHere, namesGiven]);
   useBrowserLayoutEffect(() => {
     measure();
     const el = root.current;
@@ -513,8 +532,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const watch = new view.ResizeObserver(() => {
       if (![edge, grip].some((one) => one.current?.hasAttribute('data-dragging'))) measure();
     });
-    watch.observe(el);
-    if (scroller.current) watch.observe(scroller.current);
+    for (const one of [el, scroller.current, ...(probes.current?.children ?? [])]) if (one) watch.observe(one);
     return () => watch.disconnect();
   }, [measure, bare]);
 
@@ -525,7 +543,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------------ the rows
   const [groupsOpen, setGroupsOpen] = useState<ReadonlySet<string>>(NOTHING);
-  const { rows: rowsGiven, groups } = useKept(props.rows, props.groups);
   const byMoment = useMemo(
     () => (props.rowsBy === 'moment' ? rowsByMoment(rowsGiven, groups, (group) => group.open ?? groupsOpen.has(group.id)) : null),
     [props.rowsBy, rowsGiven, groups, groupsOpen],
@@ -534,16 +551,31 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const rows = byMoment?.rows ?? rowsGiven;
   const gathered = byMoment?.gathered;
   const shown = useMemo(() => showRows(rows), [rows]);
-  const heights = useMemo(() => shown.map((s) => (box.touch ? 44 : s.row.kind === 'track' ? box.sub : box.row)), [shown, box.touch, box.row, box.sub]);
+  const talls = useMemo(() => shown.map(({ row }) => ownTall(row.height) ?? kindTall(row.kind, look)), [shown, look]);
+  const heights = useMemo(
+    () =>
+      shown.map(({ row: { kind, height } }, i) => {
+        const read = box.tall.get(talls[i]!);
+        if (read !== undefined) return read;
+        if (typeof height === 'number' && height > 0) return clamp(height, box.touch ? 44 : HEIGHTS.dope[1], TALLEST);
+        return box.tall.get(kindTall(kind, look)) ?? (box.touch ? 44 : HEIGHTS[look][kind === 'track' ? 1 : 0]);
+      }),
+    [shown, talls, look, box.tall, box.touch],
+  );
   const tops = useMemo(() => topsOf(heights), [heights]);
   // Until the page is measured (a server's drawing, and the browser's first) where a row stands is the stylesheet's to
   // say: under a finger the rows are taller, and what is under the timeline would move as they grew.
   const places = useMemo(() => {
     if (box.measured) return { top: (i: number) => `${tops[i]}px`, height: (i: number) => `${heights[i]}px` };
-    const [row, sub] = [`var(${heightOf('row', look)})`, `var(${heightOf('sub', look)})`];
-    const subs = topsOf(shown.map((s) => (s.row.kind === 'track' ? 1 : 0)));
-    return { top: (i: number) => `calc(${i - subs[i]!} * ${row} + ${subs[i]} * ${sub})`, height: (i: number) => (shown[i]!.row.kind === 'track' ? sub : row) };
-  }, [box.measured, tops, heights, shown, look]);
+    const sums = ['0px'];
+    /** How many of each height stand over the next. */
+    const over = new Map<string, number>();
+    for (const tall of talls) {
+      over.set(tall, (over.get(tall) ?? 0) + 1);
+      sums.push(`calc(${[...over].map(([one, count]) => `${count} * ${one}`).join(' + ')})`);
+    }
+    return { top: (i: number) => sums[i]!, height: (i: number) => talls[i]! };
+  }, [box.measured, tops, heights, talls]);
   const rowIndex = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const tracks = useMemo(() => rows.filter((r): r is TrackRow => r.kind === 'track'), [rows]);
   const keyIndex = useMemo(() => {
@@ -3154,6 +3186,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         : null,
       bare || !sorted.ruler ? sorted.moments : null,
       sorted.rest,
+      h('div', { ref: probes, className: 'pu-timeline__heights', 'aria-hidden': true }, heightsHere.split('\n').map((height) => h('i', { key: height, style: { height } }))),
     ),
   );
 }
