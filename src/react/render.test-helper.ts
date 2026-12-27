@@ -115,6 +115,50 @@ export function sizeAll(className: string, width: number, height: number): () =>
   };
 }
 
+/** What makes a browser lay the page out there and then. */
+const LAID = ['offsetTop', 'offsetLeft', 'offsetWidth', 'offsetHeight', 'offsetParent', 'clientTop', 'clientLeft', 'clientWidth', 'clientHeight', 'scrollTop', 'scrollLeft', 'scrollWidth', 'scrollHeight'];
+
+/** Writes down every reading of where things stand, as "offsetHeight of pu-layerrow", until it is stopped: each would
+ *  have a browser lay the page out, in the middle of a drawing if that is when it is asked. `take`: those since it was
+ *  taken last. */
+export function readings(): { take(): string[]; stop(): void } {
+  const told: string[] = [];
+  const undo: (() => void)[] = [];
+  const say = (name: string, el: unknown): void => void told.push(`${name} of ${(el as Element).classList?.[0] ?? (el as Element).localName ?? 'a text'}`);
+  const wrap = (proto: object, name: string, by: (had: PropertyDescriptor) => PropertyDescriptor): void => {
+    let owner: object | null = proto;
+    while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+    if (!owner) return;
+    const had = Object.getOwnPropertyDescriptor(owner, name)!;
+    Object.defineProperty(proto, name, { configurable: true, ...by(had) });
+    undo.push(() => (owner === proto ? Object.defineProperty(proto, name, had) : void delete (proto as Record<string, unknown>)[name]));
+  };
+  for (const name of LAID)
+    wrap(dom.HTMLElement.prototype, name, (had) => ({
+      get(this: HTMLElement) {
+        say(name, this);
+        return had.get ? had.get.call(this) : had.value;
+      },
+      set(this: HTMLElement, value: unknown) {
+        had.set?.call(this, value);
+      },
+    }));
+  for (const proto of [dom.HTMLElement.prototype, dom.Range.prototype])
+    wrap(proto, 'getBoundingClientRect', (had) => ({
+      writable: true,
+      value(this: Element) {
+        say('getBoundingClientRect', this);
+        return (had.value as () => DOMRect).call(this);
+      },
+    }));
+  return {
+    take: () => told.splice(0),
+    stop: () => {
+      for (const back of undo.splice(0).reverse()) back();
+    },
+  };
+}
+
 /** Counts the listeners added to and taken from the window and the document, to show none stay at rest. */
 export function watchListeners(): { live(): number; stop(): void } {
   let live = 0;

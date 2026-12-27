@@ -6,7 +6,7 @@ import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { watchSettling } from './settling.test-helper.ts';
+import { underPointer, watchSettling } from './settling.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -65,6 +65,7 @@ function layout(tile = 28, view = 300): void {
     const box = (top: number, height: number) => ({ left: 0, x: 0, top, y: top, width: 40, height, right: 40, bottom: top + height, toJSON() {} }) as DOMRect;
     if (is(this, 'pu-layersrail__scroller')) return box(0, view);
     if (is(this, 'pu-layersrail__tiles')) return box(-(tops.get(this.parentElement as HTMLElement) ?? 0), 1000);
+    if (is(this, 'pu-layersrail__tile') && this.dataset.index !== undefined) return box(Number(this.dataset.index) * tile - (tops.get(this.closest('.pu-layersrail__scroller') as HTMLElement) ?? 0), tile);
     return rect.call(this);
   };
   undo = () => {
@@ -265,6 +266,7 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
 test('a tile let go is seen on its way, and those between close up; the next drag and a key find every tile in its place', async () => {
   layout();
   const settled = watchSettling('.pu-layersrail__tile', 29);
+  const pointerGone = underPointer('.pu-layersrail__tile');
   const hovered: (string | null)[] = [];
   function Kept() {
     const [order, setOrder] = useState(['a', 'b', 'c', 'd']);
@@ -276,16 +278,16 @@ test('a tile let go is seen on its way, and those between close up; the next dra
   }
   try {
     mount(h(Kept));
-    const over = (id: string): void => act(() => void tile(id).dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+    const over = (id: string, y: number): void => act(() => void tile(id).dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', clientX: 20, clientY: y })));
     await drag('a', [20, 40, 3 * 28]);
     assert.deepEqual([settled.going(), settled.held()], [{ b: 29, c: 29, a: -58 }, ['a']]);
-    // What goes by under the pointer is not told.
-    over('b');
-    over('c');
+    // What goes by under the pointer, which rests where the tile was let go, is not told.
+    over('b', 3 * 28 - 10);
+    over('c', 3 * 28 - 10);
     assert.deepEqual(hovered, []);
     await drag('d', [80], false);
     assert.deepEqual([settled.going(), settled.held()], [{}, []]);
-    assert.deepEqual(hovered, ['c'], 'the last of them, once every tile stands');
+    assert.deepEqual(hovered, ['a'], 'the tile that stands there, once every tile does');
     act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointermove', 20, { y: 0 }));
     await frame();
     act(() => pointer(dom.document.querySelector('.pu-layersrail__tiles')!, 'pointerup', 20, { y: 0 }));
@@ -293,6 +295,7 @@ test('a tile let go is seen on its way, and those between close up; the next dra
     act(() => void tile('d').dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' })));
     assert.deepEqual(settled.going(), {});
   } finally {
+    pointerGone();
     settled.stop();
   }
 });
