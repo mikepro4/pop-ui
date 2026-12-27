@@ -1274,8 +1274,9 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
-  // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over.
-  const ceilings = { Composer: 46000, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
+  // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over. With a box that
+  // opens with its row: 46380 for the Composer.
+  const ceilings = { Composer: 48200, Suggestions: 32600, AnswererChip: 33700, StepsCard: 12900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
