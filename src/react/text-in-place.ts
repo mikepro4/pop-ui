@@ -56,6 +56,8 @@ function Words(props: TextInPlaceProps & { kit: CanvasKit }): JSX.Element {
   const words = useRef<HTMLDivElement | null>(null);
   const room = useRef<HTMLSpanElement | null>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
+  /** It has been pressed itself: what comes before that is the end of the tap that opened it. */
+  const isPressed = useRef(false);
 
   /** The keyboard goes back to the picture: with that the words are left, and kept. */
   const end = (): true => {
@@ -133,6 +135,13 @@ function Words(props: TextInPlaceProps & { kit: CanvasKit }): JSX.Element {
           placeholder: placeholder || undefined,
           maxLength,
           spellCheck,
+          onPointerDown: () => void (isPressed.current = true),
+          // The tap that opened it is clicked here, where the field lies under the finger by then, and a browser may put the
+          // caret there: every word is chosen all the same.
+          onClick: (event) => {
+            if (!isPressed.current) event.currentTarget.select();
+            isPressed.current = true;
+          },
         }),
       ),
     ),

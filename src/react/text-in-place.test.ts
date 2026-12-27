@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import { frame, useTestClock } from './clock.test-helper.ts';
-import { areaOf, click, composed, drawnAt, FITTED, FRAME, layArea, onPage, press, turnWheel } from './canvas.test-helper.ts';
+import { areaOf, click, composed, down, drawnAt, FITTED, FRAME, layArea, onPage, press, turnWheel } from './canvas.test-helper.ts';
 import { CanvasView } from './canvas-view.ts';
 import { typeInto as typeIn } from './consumers.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
@@ -74,6 +74,22 @@ test('it opens with the keyboard in it and every word chosen, where the picture 
   assert.ok(Math.abs(x - (now.x + 200 * now.scale)) < 0.01 && Math.abs(y - (now.y + 200 * now.scale)) < 0.01, `${x}, ${y}`);
   assert.ok(Math.abs(parseFloat(words.style.transform.slice(6)) - now.scale) < 1e-5);
   assert.deepEqual(heard, []);
+});
+
+test('the click of the tap that opened it leaves every word chosen; the presses after it are the person’s own', async () => {
+  open();
+  const clicked = (caret: number): (number | null)[] => {
+    // A browser puts the caret under the finger before it says that there was a click.
+    field().setSelectionRange(caret, caret);
+    act(() => void field().dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+    return [field().selectionStart, field().selectionEnd];
+  };
+  assert.deepEqual(clicked(3), [0, 8]);
+  assert.deepEqual(clicked(3), [3, 3], 'once');
+  cleanup();
+  open();
+  await down(onPage(at(300, 250)), {}, field());
+  assert.deepEqual(clicked(5), [5, 5], 'opened by a double-click or by ↵, the first press in it puts the caret');
 });
 
 test('every way out keeps the words, as one commit, and says once that typing is over', async () => {

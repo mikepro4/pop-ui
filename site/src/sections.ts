@@ -129,6 +129,7 @@ export function pageOf(part: Part, all: readonly Part[], staged?: string, seen?:
     // A stage shows the thing at work; an example beside it says how an application sets it up.
     says('example', styles ? 'In a stylesheet' : 'In an application', staged !== undefined && spec.example !== undefined && { kind: 'code', language: styles ? 'css' : 'tsx', code: spec.example }),
     says('contract', 'What it keeps to', list(spec.contract, true)),
+    says('lacks', 'What it does not do', list(spec.lacks ?? [])),
     says('anatomy', 'What it is made of', spec.anatomy.length > 0 && { kind: 'rows', heads: ['Part', 'Measure'], rows: spec.anatomy.map((one) => ({ name: one.part, text: one.measure, ...(one.note ? { note: one.note } : {}) })) }),
     says('states', 'Its states', spec.states.length > 0 && { kind: 'rows', heads: ['State', 'What it shows'], rows: spec.states.map((one) => ({ name: one.state, text: one.shows })) }),
     says('keys', 'Keys', keysOf(spec)),

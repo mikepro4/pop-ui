@@ -55,6 +55,15 @@ export type TextInPlaceProps = ValueEvents<string> & {
     'The style is written on the words as it is given: write it once, and give it to your own drawing too.',
     'Never: a panel over the picture to type in; a key of the text’s that reaches the picture or the application’s own keys; the browser’s menu; words that jump as typing begins.',
   ],
+  lacks: [
+    'It sets no word by itself: one style for all of them, and no bold one among the others.',
+    'It does not stay open while a panel is used. A press or a key there ends typing first, so what is set there is set for all the words, never for the letters chosen here.',
+    'It never begins at the word that was pressed: a double-click chooses all of them, in a long text too. The next press puts the caret under it, and a double-click then takes a word.',
+    '⇥ goes on to the next control, not to the next words of the picture.',
+    'It does not set the words from the middle or the foot of their box: they begin at its top. For such words give it a box that begins where they do, from the height `onSize` tells.',
+    'It knows no other way to lay words out than the page’s. Where your picture draws them on a canvas or along a path, by breaks and spaces of its own, they may move as typing begins.',
+    'It does not mix two people’s typing: while something is typed a new `value` is not drawn, and the commit is the whole text.',
+  ],
   states: [
     { state: 'focus', shows: 'The only one it is seen in: the words, all chosen as it opens, with the line round them and the caret.' },
     { state: 'empty', shows: 'The placeholder at half strength, in a room as large as it is; with none, one line as wide as the box.' },
@@ -78,7 +87,7 @@ export type TextInPlaceProps = ValueEvents<string> & {
     'Right click: the text’s menu, of the ContextMenuProvider round it or its own; never the browser’s.',
   ],
   touch: [
-    'The second tap of a double tap on what is chosen opens it, and the same tap brings the keyboard. The browser moves the page so that the words stand over the keyboard.',
+    'The second tap of a double tap on what is chosen opens it with every word chosen, and the same tap brings the keyboard. The browser moves the page so that the words stand over the keyboard.',
     'With `oneLine` the keyboard’s ↵ says Done. A tap anywhere else keeps the words.',
     'Holding a word is the system’s: its loupe, its handles, its own bar.',
   ],
