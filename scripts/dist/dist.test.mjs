@@ -583,8 +583,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const ceilings = {
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018. With a menu that says where it is
-    // (data-menu), for the audit and for a program: 49215. With a Panel that is told of its body's overflow: 49493.
-    Inspector: 49900,
+    // (data-menu), for the audit and for a program: 49215. With a Panel that is told of its body's overflow: 49493. With one
+    // that begins to watch in a frame of its own: 49957.
+    Inspector: 51700,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
       InspectorRail: 36100,
