@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readStages, startCode } from '../stages.mjs';
-import { addWith, itemFor, itemOf, registryFiles, tarball, type RegistryItem } from './registry.ts';
+import { addWith, itemFor, itemOf, owned, registryFiles, tarball, type RegistryItem } from './registry.ts';
 import { PACKAGE, SITE } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 
@@ -36,6 +36,11 @@ test('what is pasted is the code its page shows: it runs in the browser, brings 
     assert.match(file!.content, /^export default function \w+\(/m, `${slug}: it gives a component`);
     for (const [, from = ''] of file!.content.matchAll(/(?:\bfrom|^import) '([^']+)'/gm)) assert.ok(from === 'react' || from.startsWith(`${PACKAGE}/`), `${slug} asks for ${from}`);
   }
+});
+
+test('a file that runs in the browser and brings the styles by itself is given as it is', () => {
+  const whole = `'use client';\n// An editor.\nimport '${PACKAGE}/styles.css';\n\nexport default null;\n`;
+  assert.equal(owned(whole), whole);
 });
 
 test('it installs the package of this version’s release, and says what a part is as its page does', () => {
