@@ -11,6 +11,37 @@ This editor is [one file](examples/one-file-editor/editor.tsx) written with POP 
 
 POP UI is the interface of a professional motion tool, given away: the timeline, keyframes, easing and curve editors, layers, panels, an inspector's value rows, selection and handles on a canvas, menus, and the contracts that hold them together. It is made for a desk and for a phone. Anyone may use it to build an editor of their own. POP, a motion design tool, is built on it.
 
+## Begin
+
+With a new Next.js project:
+
+```sh
+npx create-next-app@latest my-app --yes
+cd my-app
+npx shadcn@latest init --yes --defaults
+npx shadcn@latest add https://ui.poppp.design/r/one-file-editor.json --yes
+```
+
+Or with a new one of Vite's:
+
+```sh
+npx shadcn@latest init --template vite --name my-app --yes --defaults
+cd my-app
+npx shadcn@latest add https://ui.poppp.design/r/one-file-editor.json --yes
+```
+
+The editor of the picture is now a file of your own, in `components/pop-ui` (with Vite in `src/components/pop-ui`), and the package it is made with is installed. Draw it in `app/page.tsx` (with Vite in `src/App.tsx`), in place of all that is there, and `npm run dev` shows it:
+
+```tsx
+import Editor from '@/components/pop-ui/one-file-editor';
+
+export default function Page() {
+  return <Editor />;
+}
+```
+
+[Every part](https://ui.poppp.design/components) can be taken alone in the same way: `timeline.json` in place of `one-file-editor.json`. Without shadcn, [Start](https://ui.poppp.design/start) goes from an empty page to a first panel in three steps.
+
 ## Status
 
 **0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, the opening of the documentation and runs on real phones are still to come. What it holds:
@@ -45,7 +76,7 @@ npm start              # serves site/out on port 4391
 
 What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
-[Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in five steps. The package is not on npm yet: each release's is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
+[Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in three steps. The package is not on npm yet: each release's is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
@@ -84,7 +115,7 @@ Import the styles once, at the root. What resets bare elements has to come befor
 @import '@mikepro4/pop-ui/styles.css';
 ```
 
-Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3's is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
+Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Styles of your own for bare elements, a reset or `h2 { … }`, belong in a layer named before `pop-ui`, as `reset` is: outside any layer they win over every layer. Tailwind 3's are outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
 
 The parts follow your page into dark and light. `data-theme="dark"` or `"light"` on any element says the theme of what is inside it, and so does the class `dark`, as Tailwind and shadcn have it. A page that says neither is looked at as the first part comes to stand in it: its `color-scheme` counts, and with none the words round the part, for a dark page is written in light. What a server sends is light until then, so a dark page from a server says so. `color-scheme: light` on the root settles it for a page that is never dark, and a dark bar over a light page says `data-theme="dark"` itself.
 
@@ -126,7 +157,7 @@ npx --no pop-ui audit http://localhost:3000
   <img alt="What the command says of a page with a fault of each kind: ten faults, the worst first, each with the place it is in, how far off it is and what mends it." src="docs/pictures/audit-light.svg">
 </picture>
 
-It opens the page in the Chrome that is on your computer, without a window, at a desk and at 360, 390 and 430 pixels wide, light and dark, and goes through it as a person would: it reads what is drawn, walks it with the Tab key, opens its menus, and makes a right click where a part says that it has a menu of its own. What it finds it says once, the worst first: what is wrong, where (a selector you can paste, and the words on it), by how much, and what mends it. It holds sizes and contrast to WCAG 2.2, and the kit's own parts to the density they stand in. Where a reset of your own takes something from the parts, it says which line does, in which file, and what mends it. It speaks only of what it is sure of, and says what it did not look at: what is in a frame, the menu of a link that leads elsewhere too, for the keyboard what lies behind a dialog that stands open, and the rest of a page where it was lost.
+It opens the page in the Chrome that is on your computer, without a window, at a desk and at 360, 390 and 430 pixels wide, light and dark, and goes through it as a person would: it reads what is drawn, walks it with the Tab key, opens its menus, and makes a right click where a part says that it has a menu of its own. What it finds it says once, the worst first: what is wrong, where (a selector you can paste, and the words on it), by how much, and what mends it. It holds sizes and contrast to WCAG 2.2, and the kit's own parts to the density they stand in. Where a reset of your own takes something from the parts, it names the style and the file it is in, says what mends it, and looks at the rest with that done. It speaks only of what it is sure of, and says what it did not look at: what is in a frame, the menu of a link that leads elsewhere too, for the keyboard what lies behind a dialog that stands open, and the rest of a page where it was lost.
 
 Two things a page has to tell it, for they cannot be seen from outside. What has a menu of its own on a right click says so with `data-menu-own`, and is then asked for it. What takes the nearest of several by its own code (points on a curve, keys in a lane) says how far each answers with `data-reach="44"`, across and down in pixels.
 

@@ -26,6 +26,7 @@ jobs:
   guard-base:
     name: guard (base)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # With no ref given, `pull_request_target` checks out the base branch: the same commit this file comes from.
       - name: Check out the base branch, never the pull request
