@@ -219,5 +219,5 @@ export type LooksMessages = {
     { do: 'Change in a state the one thing that tells it apart.', dont: 'Set every group of every state.' },
     { do: 'Write the commits into your own history, one step each.', dont: 'Keep the inputs: they are drawn, not kept.' },
   ],
-  size: 110850,
+  size: 115240,
 };

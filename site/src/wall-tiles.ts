@@ -165,8 +165,9 @@ export const TILES: Readonly<Record<string, Tile>> = {
   'use-history': one('Change the glow, then undo it. One drag is one step, however far it went.'),
   'use-keys': one('Press here, then the keys: they answer only in the place they are for.'),
   'use-pointer-drag': one('Drag the dot. It goes as far as the hand did, at whatever scale it is drawn.'),
+  'use-touch-view': two('Two fingers move and zoom the view. One is left to the tool in hand.'),
   'use-loupe': one('Put a finger on it: what the finger covers is shown over it, larger.'),
-  'use-touch-view': one('Two fingers move and zoom the view. One is left to the tool in hand.'),
   'use-trackpad': two('Pinch to zoom about the fingers, two fingers sideways to pan.'),
-  'use-virtual-rows': one('Scroll it: thousands of names, and only the ones in sight are drawn.'),
+  'use-virtual-rows': two('Scroll it: thousands of names, and only the ones in sight are drawn.'),
+  'use-leaving': one('Close it: it is gone at once, and a picture of it is seen to go.'),
 };

@@ -78,7 +78,7 @@
     touch-action: pan-y;
     transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
 
-    /* Not what passes under a pointer that stands still, on its way after a drop. */
+    /* Not what passes under a pointer that stands still, on its way to its place. */
     &:hover:where(:not([data-settling])) {
       background: var(--pu-well);
       color: var(--pu-ink-1);

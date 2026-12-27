@@ -578,6 +578,13 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
       }),
     [stage, hands, placer],
   );
+  // As scenes come or go the chips are seen on their way with them.
+  useBrowserLayoutEffect(() => {
+    stage.cuts = cells;
+    return () => {
+      if (stage.cuts === cells) stage.cuts = null;
+    };
+  }, [stage, cells]);
   const grid = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
     const given = parseFloat(grid.current?.ownerDocument.defaultView?.getComputedStyle(grid.current).getPropertyValue('--pu-transition-room') ?? '');

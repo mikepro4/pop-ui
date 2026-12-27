@@ -12,8 +12,14 @@ export function durationOf(el: HTMLElement, token: string): number {
   return (Number.parseFloat(said) || 0) * (/[\d.]s$/.test(said) ? 1000 : 1);
 }
 
-/** What goes, inside the part and by selector: it fades, and where `shrinks` it draws in too. Default: the part itself. */
-export type Goes = readonly { at: string; shrinks?: boolean }[];
+export type LeavingOptions = {
+  /** What stays the same from one opening to the next: a ref of the component that opens the part. One that is open again is then
+   *  not seen under its last picture. Left out: `surface`, which is another each time. */
+  part?: object;
+  /** What goes, inside the part and by selector: it fades, and where `shrinks` it draws in too. Left out: the part itself, which
+   *  does both. */
+  goes?: readonly { at: string; shrinks?: boolean }[];
+};
 
 /** What is no part of a picture: it does something, and is not seen. */
 const UNSEEN = /^(script|link|meta|base)$/;
@@ -77,11 +83,14 @@ function stillOf(was: HTMLElement): HTMLElement | null {
   return film.readyState < 2 ? null : drawn(film, film.videoWidth, film.videoHeight);
 }
 
+/** `shown`: told once the copy stands in the page. */
+export type Picture = { copy: HTMLElement; shown(): void };
+
 /** A copy of an element that says nothing to a reader, to a form or to what looks an id up, and in which nothing runs. It
  *  is built in a document that is shown nowhere: what would begin by being copied has nowhere to, and what would begin as
  *  the copy comes into the page is not in it by then. The part itself is only read, never changed and nothing taken out of
  *  it: what an application put there is its own, to take out again as it closes. */
-function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
+export function pictureOf(el: HTMLElement): Picture {
   const home = el.ownerDocument.implementation.createHTMLDocument('');
   const after: (() => void)[] = [];
   const copyOf = (node: Node): Node | null => {
@@ -112,17 +121,27 @@ function pictureOf(el: HTMLElement): { copy: HTMLElement; shown(): void } {
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('inert', '');
   copy.setAttribute('data-pu-leaving', '');
-  return { copy, shown: () => after.forEach((run) => run()) };
+  return {
+    copy,
+    shown() {
+      for (const run of after) run();
+      // Nothing in a picture begins again; what turns for ever goes on.
+      for (const one of copy.getAnimations?.({ subtree: true }) ?? []) if (one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
+    },
+  };
 }
 
 /** The pictures still to be seen, by what they are of: each is taken out by a call. */
 const going = new WeakMap<object, Set<() => void>>();
 
-/** Leaves the picture of `surface` where it stood, as the component that calls this goes: one that is there only while the
- *  part is open. `part` is what stays the same from one opening to the next (a ref of the component that opens it): a part
- *  open again is not seen under its last picture. Call it before the part's other effects: they take its place on the stack
- *  and its scope from it. */
-export function useLeaving(surface: RefObject<HTMLElement | null>, part: object = surface, goes?: Goes): void {
+/**
+ * How a floating part of your own is seen to go, as a `Menu` is. Call it in the component that is there only while the part is
+ * open: as that goes, a picture of `surface`, inert and unheard, is left where it stood for --pu-duration-close, fading as it
+ * draws in to --pu-close-scale. The part itself is out of the page at once. Call it before the component's other effects: as they
+ * end they may take from the part what it is drawn by.
+ */
+export function useLeaving(surface: RefObject<HTMLElement | null>, options: LeavingOptions = {}): void {
+  const { part = surface, goes } = options;
   useBrowserLayoutEffect(() => {
     const seen = going.get(part) ?? new Set();
     going.set(part, seen);
@@ -146,8 +165,6 @@ export function useLeaving(surface: RefObject<HTMLElement | null>, part: object 
         if (el.isConnected || !parent.isConnected) return over();
         parent.appendChild(copy);
         shown();
-        // Nothing in a picture begins again; what turns for ever goes on.
-        for (const one of copy.getAnimations?.({ subtree: true }) ?? []) if (one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
         const scale = copy.ownerDocument.defaultView!.getComputedStyle(copy).getPropertyValue('--pu-close-scale').trim() || '1';
         const timing: KeyframeAnimationOptions = { duration: ms, easing: 'ease', fill: 'forwards' };
         const parts = goes ? goes.flatMap(({ at, shrinks }) => [...copy.querySelectorAll<HTMLElement>(at)].map((one) => ({ one, shrinks }))) : [{ one: copy, shrinks: true }];

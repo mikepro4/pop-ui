@@ -223,6 +223,24 @@ test('let go, every chosen item is seen on its way and those between close up; a
   }
 });
 
+test('an item taken out fades where it stood as those under it close up, and one that is back comes in; the list and its keys know nothing of the picture', async () => {
+  const settled = watchSettling('.pu-listitem');
+  settled.takes(140, 200, 100);
+  try {
+    mount(h(List, { got: got() }));
+    act(() => row('b').focus());
+    await act(async () => put(['a', 'c', 'd', 'e']));
+    assert.deepEqual([drawn(), settled.going(), Object.values(settled.fades())], ['acde', { c: 28, d: 28, e: 28 }, ['out, after 0, in 100']]);
+    assert.equal(dom.document.querySelectorAll('[role="listitem"]').length, 4);
+    assert.equal(dom.document.activeElement, row('c'), 'the keyboard is on the one in its place');
+    settled.finish();
+    await act(async () => put(IDS));
+    assert.deepEqual([drawn(), settled.going(), Object.values(settled.fades())], ['abcde', { c: -28, d: -28, e: -28 }, ['in, after 100, in 140']]);
+  } finally {
+    settled.stop();
+  }
+});
+
 test('a move the application refuses: its words where the line would be, asked once a place, no commit; by the keys alike', async () => {
   const g = got();
   const asked: string[] = [];
