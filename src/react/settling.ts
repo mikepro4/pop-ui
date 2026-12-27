@@ -11,9 +11,11 @@
 // somebody else), what else is shown of the same rows (a group folded, a find), more than 24 rows at a time, and another list
 // altogether. With less motion asked for the times are 0, and so is all of this.
 // A row on its way says data-settling ("held" where it was carried): the stylesheet draws the held ones over the rest,
-// and lights none of them for passing under a pointer that stands still. It is pressed where it stands and not where it is
-// seen: a press that comes at once after a change (⌘ Z, and a click) is of the row that ends up under it, as if nothing had
-// moved. So what is seen takes no press, and its ::after, which goes against it and so keeps still in its place, takes all.
+// and lights none of them for passing under a pointer that stands still. Until it is nearly in its place it says data-passing
+// too, and is pressed there and not where it is seen: a press that comes at once after a change (⌘ Z, and a click) is of the
+// row that ends up under it, as if nothing had moved. What is seen takes no press then, and its ::after, which goes against
+// it and so keeps still in its place, takes all. That is the first of its time, for the way is steep: from there on its own
+// buttons and its grip are pressed as ever, by a hand that takes out one row after another too.
 import { createElement as h, useRef, type ReactNode, type RefObject } from 'react';
 import { afterDrawing } from './after-drawing.ts';
 import { isDeleteKey } from './delete-key.ts';
@@ -25,6 +27,10 @@ import { useBrowserLayoutEffect } from './parts.ts';
 const ANSWER_MS = 400;
 /** More rows than this taken out or put in at a time are not seen to go or to come. */
 const MOST = 24;
+/** As near to its place as this (px), a row is pressed where it is seen. */
+const NEAR = 5;
+/** How much of its time a row takes to come so near from `by` px off: along --pu-ease-out (1 - t)⁵ of the way is left at t. */
+const untilNear = (by: number): number => Math.max(0, 1 - (NEAR / Math.abs(by)) ** 0.2);
 
 /** What a list shows, in its order, and all that it is of (the folded rows of a tree too), by their ids. The same object for as
  *  long as it says the same. */
@@ -166,9 +172,11 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   const halt = (): void => {
     for (const { row, run, press } of going.current) {
       run.onfinish = null;
+      press.onfinish = null;
       run.cancel();
       press.cancel();
       row.removeAttribute('data-settling');
+      row.removeAttribute('data-passing');
     }
     going.current = [];
   };
@@ -240,13 +248,13 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
     going.current = ways.map((way) => {
       const { row, by, held, translate } = way;
       row.setAttribute('data-settling', held ? 'held' : '');
+      row.setAttribute('data-passing', '');
       const [from, to] = translate === undefined ? [{}, {}] : [{ translate }, { translate: 'none' }];
+      const run = row.animate([{ transform: `translateY(${by}px)`, ...from }, { transform: 'none', ...to }], { duration, easing });
       const hears = (pressed && row.querySelector<HTMLElement>(pressed)) || row;
-      return {
-        ...way,
-        run: row.animate([{ transform: `translateY(${by}px)`, ...from }, { transform: 'none', ...to }], { duration, easing }),
-        press: hears.animate([{ transform: `translateY(${-by}px)` }, { transform: 'none' }], { duration, easing, pseudoElement: '::after' }),
-      };
+      const press = hears.animate([{ transform: `translateY(${-by}px)` }, { transform: 'none' }], { duration, easing, iterations: untilNear(by), pseudoElement: '::after' });
+      press.onfinish = () => row.removeAttribute('data-passing');
+      return { ...way, run, press };
     });
     if (going.current[0]) going.current[0].run.onfinish = stand;
     else {

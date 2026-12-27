@@ -50,13 +50,26 @@ test('a drop: every row that moved comes from where it stood, in 140 ms and by a
   assert.equal(rows.runs.length, 4, 'and nothing after it');
 });
 
-test('on its way a row is pressed in its place, where it stands, and not where it is seen; and once it is there as ever', () => {
+test('a row is pressed in its place and not where it is seen, until it is nearly there; from then on, and once it is there, as ever', () => {
   mount(h(List, { order: 'abcde' }));
   settling.drop(only('a'));
   put('bcdae');
   assert.deepEqual(rows.pressed(), { b: 0, c: 0, d: 0, a: 0 });
+  const passing = (): number => dom.document.querySelectorAll('[data-passing]').length;
+  const settles = (): number => dom.document.querySelectorAll('[data-settling]').length;
+  assert.deepEqual([passing(), settles()], [4, 4]);
+  // Within 5 px: a row's height off, by some 0.3 of its time; three of them off, by some 0.43.
+  const { b, a } = rows.passing();
+  assert.deepEqual([b, a].map((part) => part!.toFixed(2)), ['0.29', '0.43']);
+  rows.near();
+  assert.deepEqual([passing(), settles()], [0, 4], 'its own buttons and its grip are pressed while it goes the rest');
   rows.finish();
-  assert.deepEqual(rows.pressed(), {});
+  assert.deepEqual([rows.pressed(), settles()], [{}, 0]);
+  // Ended before it was near, nothing of it is left.
+  settling.drop(only('a'));
+  put('abcde');
+  act(() => settling.stop());
+  assert.equal(passing(), 0);
   // What takes the presses there is drawn by the stylesheets of all that uses this.
   for (const [sheet, row, hears] of [
     ['layers', '.pu-layerrow', '&'],
@@ -66,8 +79,8 @@ test('on its way a row is pressed in its place, where it stands, and not where i
   ] as const) {
     const css = readFileSync(new URL(`../styles/components/${sheet}.css`, import.meta.url), 'utf8');
     const its = css.split(`\n  ${row} {`).slice(1).map((rule) => rule.slice(0, rule.indexOf('\n  }\n'))).join('');
-    assert.match(its, /&\[data-settling\] \{\s*pointer-events: none;/, row);
-    assert.ok(its.includes(`${hears.replace('&', '&[data-settling]')}::after {`), row);
+    assert.match(its, /&\[data-passing\] \{\s*pointer-events: none;/, row);
+    assert.ok(its.includes(`${hears.replace('&', '&[data-passing]')}::after {`), row);
   }
 });
 

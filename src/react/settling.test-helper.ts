@@ -25,6 +25,10 @@ export type Settled = {
   held(): string[];
   /** Where each that is on its way takes its presses, in px from its place. */
   pressed(): Record<string, number>;
+  /** For how much of its way each does so, from 0 to 1. */
+  passing(): Record<string, number>;
+  /** They are nearly there: that is over. */
+  near(): void;
   /** Which row a press at this height of the list is of, as a browser answers: the last of the page of those that take one
    *  there. A row on its way takes it where pressed() says, or where it is seen if the page drew nothing that takes it. */
   hit(y: number): string | null;
@@ -89,18 +93,20 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
   const live = (): Run[] => runs.filter((run) => run.live);
   const moves = ({ frames }: Run): boolean => frames[0]!.transform !== undefined;
   const from = ({ frames }: Run): number => parseFloat(/translateY\((.*)px\)/.exec(String(frames[0]!.transform))![1]!);
-  const pressed = (): Record<string, number> =>
-    Object.fromEntries(live().filter(moves).map((run) => {
-      // One that goes as it does, in the same time and at the same pace, takes the way off it.
-      const its = presses.filter(({ on, live, options }) => live && run.on.contains(on) && options.duration === run.options.duration && options.easing === run.options.easing);
-      return [nameOf(run.on), its.reduce((sum, one) => sum + from(one), from(run))];
-    }));
+  // One that goes as a row does, in the same time and at the same pace, takes the way off it.
+  const against = (run: Run): Run[] => presses.filter(({ on, live, options }) => live && run.on.contains(on) && options.duration === run.options.duration && options.easing === run.options.easing);
+  const pressed = (): Record<string, number> => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), against(run).reduce((sum, one) => sum + from(one), from(run))]));
   return {
     runs,
     going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), from(run)])),
     fades: () => Object.fromEntries(live().filter((run) => !moves(run)).map(({ on, frames, options }) => [on.textContent, `${frames.at(-1)!.opacity === 0 && frames.length > 1 ? 'out' : 'in'}, after ${options.delay ?? 0}, in ${String(options.duration)}`])),
     held: () => [...dom.document.querySelectorAll<HTMLElement>('[data-settling="held"]')].map(nameOf),
     pressed,
+    passing: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), against(run).reduce((sum, { options }) => sum + (options.iterations ?? 1), 0)])),
+    near: () => act(() => presses.filter((one) => one.live).forEach((one) => {
+      one.live = false;
+      one.onfinish?.();
+    })),
     hit: (y) => {
       const off = pressed();
       const there = [...dom.document.querySelectorAll<HTMLElement>(rows)].filter((row) => {
