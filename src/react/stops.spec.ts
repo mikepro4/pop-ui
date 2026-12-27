@@ -24,7 +24,7 @@ export const SPEC: Spec = {
   anatomy: [
     { part: 'Bar', measure: 'As wide as its place, 20 px tall (24 comfortable, touch 32), radius 6, painted with 33 colours of the sequence, evenly, and every stop’s own at its place; the swatches’ 1 px edge inside', note: 'A loop (`closes`) whose ends are one colour says so under the bar: “The first colour and the last are one”' },
     { part: 'Ticks', measure: 'Marks of other things over the bar (Lights’ tones): 6 px true circles on the bar’s middle, white with a dark ring; the chosen ringed in the accent' },
-    { part: 'Lane', measure: '18 px tall under the bar (20 comfortable, touch 44), the stops’ swatches on it' },
+    { part: 'Lane', measure: '20 px tall under the bar (32 comfortable, touch 44), the stops’ swatches on it; a press takes the nearest stop within half as much' },
     { part: 'Stop', measure: 'A 12 px squircle swatch (14 comfortable; touch 28 seen, 44 to hit) centred under its place, its colour with the edge ring; chosen: the 2 px ink ring; linked: the accent ring', note: 'Past 16 stops the ones not chosen are 4 × 8 px ticks' },
     { part: 'Edit row', measure: 'Under the lane for the chosen stop: ColourValue bare (the rest of the width), the place as a Value in % of 64 px at least, Remove (an IconButton) after a 6 px gap', note: 'Where there is no room for all, the colour has a line of its own' },
     { part: 'Menu button', measure: 'An IconButton (⋯) at the bar’s end, 4 px from it' },

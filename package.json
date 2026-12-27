@@ -13,6 +13,9 @@
     "url": "https://github.com/mikepro4/pop-ui/issues"
   },
   "type": "module",
+  "bin": {
+    "pop-ui": "./dist/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -80,6 +83,8 @@
     "heroku-postbuild": "npm ci --prefix site --include=dev --ignore-scripts || true; node site/build.mjs --host",
     "check": "npm run guard -- --all && npm run typecheck && npm test && npm run build && npm run test:dist",
     "guard": "node scripts/guard.mjs",
+    "audit": "node src/cli.ts audit",
+    "audit:docs": "node scripts/audit-docs.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",
     "test:dist": "node scripts/test.mjs \"scripts/dist/*.test.mjs\"",

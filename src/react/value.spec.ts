@@ -15,7 +15,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'A number, drawn as a field (exact or unbounded: the letter or icon inside it scrubs it) or as a track (a bounded amount: drag anywhere along it). One core for both looks: the same keys, typed sums, units, mixed, error and loading, and one commit per gesture.',
   anatomy: [
-    { part: 'Field', measure: '24 px tall (compact), 32 (comfortable), 44 alone or 36 inside a 52 px row (touch); the width its container gives', note: 'Radius 7 px as a superellipse (compact); a well of white at 4.5%, 7.5% under the pointer' },
+    { part: 'Field', measure: '24 px tall (compact), 32 (comfortable), 44 (touch), alone as in a row; the width its container gives', note: 'Radius 7 px as a superellipse (compact); a well of white at 4.5%, 7.5% under the pointer' },
     { part: 'Prefix (letter or icon)', measure: '22 × 24 px (touch 32 × 44); a letter at 11 px weight 500 in ink 3, an icon at 12 px', note: 'The scrub handle: cursor ew-resize, touch-action none' },
     { part: 'Number', measure: '12 px weight 500, tabular figures, ink 1; 7 px from the edge (0 after a prefix); 16 px in the input under touch', note: 'Left in a field, right in a track' },
     { part: 'Unit', measure: '11 px in ink 3, 7 px from the right edge; 13 px under touch', note: 'Never part of the typed text; hidden when mixed' },

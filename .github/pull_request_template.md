@@ -22,7 +22,7 @@
 - [ ] Scrollbars and key hints right on Windows and Linux
 - [ ] The craft rules: targets never touch, nothing moves under the pointer, true circles, no line along one edge of a rounded shape, words centred in their pills, menu options on one line
 - [ ] A documented API, a written spec, a live docs page
-- [ ] A render test of every state; the audit finds nothing on its page
+- [ ] A render test of every state; the audit finds nothing on its page (`npm run audit:docs -- /components/<part>`)
 - [ ] Used in at least one real editor
 
 ## Before merging

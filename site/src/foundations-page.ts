@@ -36,7 +36,7 @@ function seen(how: How, { name }: TokenRow, cell: string, at: number): ReactNode
     case 'colours':
       return swatch(name);
     case 'inks':
-      return one === 'ink-rgb' ? null : h('span', { className: 'doc-ink', ...styled({ color: held(name), ...(one === 'ink-inverse' ? { background: held('--pu-ink-1') } : {}) }) }, 'Aa');
+      return one === 'ink-rgb' ? null : h('span', { className: 'doc-ink', 'aria-hidden': true, ...styled({ color: held(name), ...(one === 'ink-inverse' ? { background: held('--pu-ink-1') } : {}) }) }, 'Aa');
     case 'type':
       return h('span', { className: `doc-word pu-type-${one.slice('font-'.length)}` }, /number|big|field/.test(one) ? '128.50' : one === 'font-code' ? 'x + 24' : one === 'font-caption' ? '24 frames a second' : 'Office tour');
     case 'words':

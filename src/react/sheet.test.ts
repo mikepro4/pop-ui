@@ -20,6 +20,7 @@ afterEach(cleanup);
 
 const sheet = () => dom.document.querySelector<HTMLElement>('.pu-sheet');
 const grab = () => dom.document.querySelector<HTMLElement>('.pu-sheet__grab');
+const strip = () => dom.document.querySelector<HTMLElement>('.pu-sheet__strip');
 const head = () => dom.document.querySelector<HTMLElement>('.pu-sheet__head');
 const height = () => sheet()?.style.getPropertyValue('--pu-sheet-h') ?? '';
 const said = (log: string[]) => log.filter((x) => x !== 'render');
@@ -119,6 +120,20 @@ test('the drag: under 8 px nothing; a slow drag lands nearest; a tap on the grab
     pointer(grab()!, 'pointerup', 200, { y: 300, pointerType: 'touch', pointerId: 7, buttons: 0 });
   });
   assert.deepEqual(log.filter((x) => x !== 'render'), ['half'], 'a tap at the top goes back to half');
+});
+
+test('the strip beside the grabber is dragged as the grabber is, and a tap there is none: Done stands under it', async () => {
+  const log: string[] = [];
+  mount(h(Controlled, { log }));
+  await act(async () => {
+    pointer(strip()!, 'pointerdown', 340, { y: 300, pointerType: 'touch', pointerId: 7 });
+    pointer(strip()!, 'pointerup', 340, { y: 300, pointerType: 'touch', pointerId: 7, buttons: 0 });
+  });
+  assert.deepEqual(said(log), [], 'a tap: nothing');
+  await drag(strip()!, 400, [380, 300, 160]);
+  await wait(120);
+  await act(async () => pointer(strip()!, 'pointerup', 200, { y: 160, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+  assert.equal(said(log).at(-1), 'full', 'a drag: the sheet goes with it');
 });
 
 test('dragged, it follows exactly, gives at a quarter past the top, and drives the picture without a render', async () => {

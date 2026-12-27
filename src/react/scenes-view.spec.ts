@@ -28,7 +28,7 @@ export const SPEC: Spec = {
   anatomy: [
     { part: 'View', measure: 'In place of the Timeline’s rows: the film’s ruler (28 px) on top, the acts’ row (22 px, 8 px under the ruler) when there are acts, the strip of tiles filling the rest, and under it the Minimap you give it (20 px)', note: 'Alone, a panel 216 px tall (touch 320). In a low timeline the map gives its height to the strip, then the acts' },
     { part: 'Side', measure: 'The name column’s width (200 px): how many scenes and how long on the ruler’s line, Find, then All and, with onAdd, Scene (quiet buttons), then, with several chosen, “3 scenes · 9.5 s” in ink 2, tabular', note: 'Find shows past 12 scenes, and for as long as it is in use, unless `find` says otherwise' },
-    { part: 'Tile', measure: 'As wide as its scene lasts, at least 24 px (touch 44); 1 px in from each neighbour (2 px apart); 8 px from the strip’s top and foot; radius 8; an even 1 px ring of the line', note: 'The picture fills it, flat, no shadow' },
+    { part: 'Tile', measure: 'As wide as its scene lasts, at least 24 px (touch 46); 1 px in from each neighbour (2 px apart); 8 px from the strip’s top and foot; radius 8; an even 1 px ring of the line', note: 'The picture fills it, flat, no shadow' },
     { part: 'Tile foot', measure: 'Its lower 28 px: the number (10.5 px, tabular), the name from 56 px of width (weight 550, cut), the length from 96 px. Over a picture in white on a shade of black up to 72%; with names “under”, below the picture on the tile’s own ground', note: 'Under 56 px the number alone, centred' },
     { part: 'Widened', measure: 'A tile drawn wider than it lasts: a hatched 8 × 8 corner at its top end; its time stays true on the ruler' },
     { part: 'Readiness on the tile', measure: 'On its way (waiting, loading, preparing): its still, as soon as there is one, under a 12 px whole ring 6 px in from the top start corner, its brighter part the share (preparing: all of it), even all round when none is known, in white on a round shade of 18 px; the open scene’s ring breathes. Where there is no still yet, the well with the number and name: waiting without a mark, loading and preparing with the ring in ink, or the Spinner when no share is known. failed: its still, or the well, with a 6 px danger dot at the same place, its reason in the tooltip; ready: the picture', note: 'Never a line along the tile’s foot. The ring and the share on it hold 3 : 1 on the whitest picture' },
@@ -36,7 +36,7 @@ export const SPEC: Spec = {
     { part: 'Act', measure: 'A bracket 22 px tall over its scenes, 1 px in at each end, radius 6, the well (the open act the accent at 26% over the panel, its whole fill); its name 11.5 px weight 600 in ink 1 when it fits, then “6 scenes · 0:42” in ink 2 when that fits too' },
     { part: 'Ruler', measure: 'Its numbers placed through each scene’s own scale: one step for the whole film, from a tenth of a second up, that keeps them at least 56 px apart, and finer ones where a scene is drawn wide; past a minute written 1:30, or in timecode as the Timeline’s Ruler is' },
     { part: 'Chosen', measure: 'The open scene an even 2 px accent ring outside its tile; others chosen with it an even 1.5 px ring of the accent line; scenes Find leaves out at 22%' },
-    { part: 'Touch', measure: 'Tiles at least 44 px; over them the tools (Go to, Find, All, Scene), the acts as a sideways row of 44 px chips, then the map', note: 'Go to and Find open as sheets' },
+    { part: 'Touch', measure: 'Tiles at least 44 px wide as drawn; over them the tools (Go to, Find, All, Scene), the acts as a sideways row of 44 px chips, then the map', note: 'Go to and Find open as sheets' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // Commit: see useValue.
@@ -108,7 +108,7 @@ export type ScenesViewProps = {
    * twice its transitions. Default: they stand one after the other, and a \`join\` only keeps a scene from being made too short.
    */
   overlap?: boolean;
-  /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */
+  /** The least a scene is drawn, in px. Default 24 (46 under touch, 44 as drawn); 0 draws every scene as long as it lasts. */
   least?: number;
   /**
    * Your picture of a scene, drawn behind its words. Told whether it may play (inside a LiveLimit), whether it is
@@ -328,7 +328,7 @@ type Lasting = {
   under?: number;
 };`,
   contract: [
-    'Every scene is as wide as it lasts and never narrower than `least` (24 px; 44 under the touch scope): placeScenes finds the pixels a second at which the widened scenes and the rest together fill the room, and where even the least of each is too wide the strip scrolls. When nothing is widened a moment’s place is exactly its time times the pixels a second.',
+    'Every scene is as wide as it lasts and never narrower than `least` (24 px; 46 under the touch scope): placeScenes finds the pixels a second at which the widened scenes and the rest together fill the room, and where even the least of each is too wide the strip scrolls. When nothing is widened a moment’s place is exactly its time times the pixels a second.',
     'The film’s ruler and the playhead are read through each scene’s own scale (filmX, filmT), so a widened scene keeps its true time where time is read; the Timeline’s length and time stay the open scene’s, and the flag says the film’s moment.',
     'onPeek tells the moment under a mouse that rests on the ruler or the strip, in seconds of the film: at most once a frame and only as it changes; null at once as it leaves, a press begins or the timeline is folded. It draws nothing by itself, and a finger has none.',
     'A press on a tile opens its scene (onOpen) and leaves the strip where it is; ⇧ Click chooses every scene up to it and ⌘ Click adds or takes one (onSelect), and the side says how many and how long. A scrub on the film’s ruler crosses scenes, told by onTimeInput in seconds of the film; on release the scene it stops in is opened first, then the Timeline’s onTime gives the moment in that scene, on a frame.',
@@ -381,7 +381,7 @@ type Lasting = {
   ],
   touch: [
     'Tiles at least 44 px; one finger on the strip puts the moment under itself and scrubs, two fingers are the view, a double tap shows the whole film.',
-    'The ruler, 28 px drawn, is pressed over 44 px: over the strip’s room above the tiles and their first 8 px.',
+    'The ruler, 32 px drawn, is pressed over 44 px: over the strip’s room above the tiles and their first 4 px.',
     'Acts as a sideways row of 44 px chips above the strip, the one holding the playhead pressed; a tap fits the act and puts the playhead at its start.',
     'Go to: the scenes as numbered keys of 44 px, as many across as fit, 8 px apart, each act’s beginning a row under a line. Find: a field in a sheet, the first six scenes that hold the words as rows under it.',
     'A long press on a tile (450 ms, under 8 px) lifts it; a drag then carries it along the strip, and lifting the finger puts it down (one commit). Without a drag, the long press opens its menu as a sheet of lines.',

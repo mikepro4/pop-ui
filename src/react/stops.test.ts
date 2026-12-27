@@ -643,6 +643,16 @@ test('the ends stay; a press takes hold of the stop nearest to it within 12 px, 
   }
 });
 
+test('where the scope asks more of a target, a mouse reaches as far too: 22 px where it asks 44', async () => {
+  show();
+  at('.pu-stops__lane').style.setProperty('--pu-target', '44px');
+  await drag('.pu-stops__lane', [[0.5 + 23 / 200], [0.7]]);
+  assert.deepEqual([chosen(), to.commits.length], [0, 0]);
+  await drag('.pu-stops__lane', [[0.5 + 21 / 200], [0.6 + 21 / 200]]);
+  assert.deepEqual([chosen(), places()], [1, [0, 0.6, 1]]);
+  assert.ok([0, 1, 2].every((n) => stop(n).dataset.reach === ''), 'and each says that it answers as far');
+});
+
 test('of two stops as near to a press, the one chosen is taken', async () => {
   for (const one of [1, 2]) {
     show({ start: [[0, '#101418'], [0.46875, '#d2467a'], [0.53125, '#3cb4c8'], [1, '#f0c04a']] });

@@ -153,9 +153,8 @@ type Taken = {
 
 /** What the root's `data-dragging` says of a piece. */
 const DRAGGED: Record<Piece, string> = { flag: 'marker', end: 'marker', from: 'work-start', to: 'work-end', area: 'work' };
-/** How wide a finger's target is over each piece, in pixels, however narrow it is drawn; and how far under the ruler. */
-const REACH: Record<Piece, number> = { flag: 44, end: 28, from: 28, to: 28, area: 0 };
-const UNDER = 16;
+/** How large a finger's target is over each piece, in pixels, however small it is drawn: across, and down from the ruler's top. */
+const FINGER = 44;
 /** How near its first the second press of a double press lands, in pixels: a mouse's, a finger's. */
 const TWICE = { mouse: 4, touch: 24 };
 /** How far a finger wavers that means one place, in pixels. */
@@ -617,6 +616,26 @@ function Owner(props: MarkersProps): JSX.Element | null {
   };
   /** How far under the ruler a press is, in pixels. */
   const under = (event: PointerEvent): number => event.clientY - (home.current?.getBoundingClientRect().bottom ?? 0);
+  /**
+   * What a mouse means beside them all: the nearest, as far as the scope asks of a target. A name is reached from the
+   * ruler's top, a grip from its foot.
+   */
+  const beside = (event: PointerEvent): Spot | null => {
+    const el = home.current;
+    if (!el || !(event.target as Element).closest('.pu-timeline__ruler-lane') || (event.target as Element).closest('.pu-timeline__flag')) return null;
+    const far = Number.parseFloat(getComputedStyle(el).getPropertyValue('--pu-target')) || 0;
+    const { top, bottom } = el.getBoundingClientRect();
+    let [found, least]: [Spot | null, number] = [null, Infinity];
+    for (const piece of el.querySelectorAll('[data-pu-moment]:not([data-pu-moment="area"])')) {
+      const spot = spotOf(piece)!;
+      const { left, width } = piece.getBoundingClientRect();
+      const off = Math.abs(event.clientX - (left + width / 2));
+      const down = spot.piece === 'flag' ? event.clientY - top : bottom - event.clientY;
+      if (!width || down > far || off > Math.max(width, far) / 2 || off - width / 2 >= least) continue;
+      [found, least] = [spot, off - width / 2];
+    }
+    return found;
+  };
   /** Whether a finger's drag moves it: a grip of the span, and of anything else only what is chosen, as in the lanes. */
   const moves = ({ piece, id }: Spot): boolean => (id === null && piece !== 'area') || chosen?.id === id;
   /**
@@ -633,7 +652,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
   const reached = (event: PointerEvent): { spot: Spot; takes: Spot | null; lane: boolean } | null => {
     const el = home.current;
     const target = event.target as Element;
-    if (!el || under(event) > UNDER) return null;
+    if (!el || under(event) > Math.max(0, FINGER - el.getBoundingClientRect().height)) return null;
     if (!target.closest('.pu-timeline__ruler-lane') && (!target.closest('[data-pu-lane]') || target.closest('[data-pu-key], [data-pu-bar], button'))) return null;
     // `on`: whether the finger is on it, and how high it is drawn: the playhead's flag over the names, and they over the
     // grips, which stand at the ruler's foot.
@@ -642,7 +661,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       const box = piece.getBoundingClientRect();
       const off = Math.abs(event.clientX - (box.left + box.width / 2));
       const away = Math.max(0, off - box.width / 2);
-      if (box.width && off <= Math.max(box.width, spot ? REACH[spot.piece] : 0) / 2) near.push({ spot, on: away === 0 && event.clientY < box.bottom ? drawn : 0, away, off });
+      if (box.width && off <= Math.max(box.width, spot ? FINGER : 0) / 2) near.push({ spot, on: away === 0 && event.clientY < box.bottom ? drawn : 0, away, off });
     };
     let foot: Spot | null = null;
     for (const piece of el.querySelectorAll('[data-pu-moment]')) {
@@ -675,7 +694,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     const touch = event.pointerType === 'touch';
     const lane = touch && under(event) > 0;
     const whole = (spot: Spot | null) => spot && { spot, takes: can(spot) ? spot : null, lane };
-    let found = touch ? reached(event) : whole(spotOf(target));
+    let found = touch ? reached(event) : whole(spotOf(target) ?? beside(event));
     const again = event.button === 0 && last !== null && isThere(last.id) && event.timeStamp - last.time <= SECOND_MS && Math.hypot(event.clientX - last.x, event.clientY - last.y) <= TWICE[touch ? 'touch' : 'mouse'];
     // The playhead has come to the flag with the first press, and its own flag may be what the second one lands on.
     const twice = again && (!touch || !found);

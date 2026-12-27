@@ -75,13 +75,14 @@
     flex: none;
     grid-template-columns: 1fr 1fr;
     width: var(--pu-lights-reading);
-    height: var(--pu-control-sm);
+    height: max(var(--pu-control-sm), var(--pu-target));
     padding: var(--pu-space-0-5);
     border-radius: var(--pu-radius-control);
     background: var(--pu-well);
   }
 
   .pu-lights__segment {
+    position: relative;
     min-width: 0;
     padding: 0 var(--pu-space-1-5);
     border: 0;
@@ -94,6 +95,13 @@
     cursor: var(--pu-cursor-arrow);
   }
 
+  /* Its target is the whole height of the well. */
+  .pu-lights__segment::before {
+    position: absolute;
+    inset: calc(-1 * var(--pu-space-0-5)) 0;
+    content: "";
+  }
+
   .pu-lights__segment:hover {
     color: var(--pu-ink-1);
   }
@@ -103,11 +111,13 @@
     color: var(--pu-ink-1);
   }
 
+  /* A handle at the picture's very edge reaches half its target out of it: never as far as a tool. */
   .pu-lights__tools {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--pu-tool-gap);
+    margin-block-end: max(0px, var(--pu-target) / 2 - var(--pu-frame-gap) + 1px);
   }
 
   /* Under a finger the groups stand apart by the targets' own gap: no divider, so six tools fit 304 px. */

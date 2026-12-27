@@ -224,6 +224,7 @@ export function useChatMenu(own: ChatOwn, lines: readonly MenuEntry[]): { handle
   });
   return {
     handlers: {
+      ...menu.attributes,
       ...menu.handlers,
       onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
         if (!typedFieldAt(event.target as Element)) menu.handlers.onContextMenu(event);

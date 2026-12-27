@@ -106,6 +106,17 @@ test('every address in package.json’s exports is there; react and react-dom ar
   assert.equal(pkg.private, true, 'not published to a registry yet');
 });
 
+test('the command is there, is run by Node, and says its name, its number and its rules', () => {
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.bin, { 'pop-ui': './dist/cli.js' });
+  assert.ok(read('cli.js').startsWith('#!/usr/bin/env node\n'));
+  const say = (/** @type {string[]} */ ...words) => execFileSync(process.execPath, [path.join(dist, 'cli.js'), ...words], { encoding: 'utf8' });
+  assert.equal(say('--version'), `${pkg.version}\n`);
+  assert.match(say('audit', '--help'), /^pop-ui audit <address>…\n[\s\S]*\n {2}keyboard {3}Tab goes through the whole page/);
+  // What is read in the page is written out from these very files, so it may hold nothing that TypeScript puts beside a file.
+  for (const f of built.filter((one) => one.startsWith('audit/') && one.endsWith('.js'))) assert.ok(!/\b__\w+\(/.test(read(f)), `dist/${f} asks for a helper`);
+});
+
 test('the packed tarball holds dist/ and the package’s own papers only', () => {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const [packed] = JSON.parse(out);
@@ -114,7 +125,7 @@ test('the packed tarball holds dist/ and the package’s own papers only', () =>
   assert.ok(files.includes('dist/react/value.js'));
   for (const part of ['sheet', 'safe-area', 'panel', 'section', 'dial', 'density']) assert.ok(files.includes(`dist/react/${part}.js`), part);
   for (const sheet of ['sheet', 'panel', 'dial']) assert.ok(files.includes(`dist/styles/components/${sheet}.css`), sheet);
-  assert.ok(files.includes('dist/styles/index.css'));
+  assert.ok(files.includes('dist/styles/index.css') && files.includes('dist/cli.js') && files.includes('dist/audit/audit.js'));
   assert.ok(files.includes('dist/icons/index.js') && files.includes('dist/icons/paths.js'));
   for (const f of ['lights/index', 'lights/field']) assert.ok(files.includes(`dist/${f}.js`) && files.includes(`dist/${f}.d.ts`), f);
   for (const f of ['frame', 'frame-view', 'handle', 'lights', 'lights-edit', 'lights-live', 'picture-messages', 'plain-lights']) assert.ok(files.includes(`dist/react/${f}.js`) && files.includes(`dist/react/${f}.d.ts`), f);
@@ -562,8 +573,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
-    // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018.
-    Inspector: 49200,
+    // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018. With a menu that says where it is
+    // (data-menu), for the audit and for a program: 49215.
+    Inspector: 49700,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
       InspectorRail: 34950,
@@ -801,10 +813,11 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
   // carries a Value with its menu, the Dial and the Sheet its phone form turns it in: Angle 39040, Pair 40707,
   // ValueRange 37950 measured (a ValueRow, which carries the same, 39007; the three with it 46963). What they carry has
-  // grown since, to 41843, 43581 and 40724; the one matcher of keys makes them 43430, 45180 and 42297.
+  // grown since, to 41843, 43581 and 40724; the one matcher of keys makes them 43430, 45180 and 42297. With a menu that says
+  // where it is, and a room of 44 px for a finger: 47471, 49174 and 46409.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Angle: 47600, Pair: 49500, ValueRange: 46400 };
+  const ceilings = { Angle: 47900, Pair: 49650, ValueRange: 46850 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1339,7 +1352,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
   // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
-  // With what the markers read of the page, read once after a drawing: 80152.
+  // With what the markers read of the page, read once after a drawing, and with a mouse's reach beside a marker (the nearest,
+  // as far as its scope asks of a target): 80451.
   const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;

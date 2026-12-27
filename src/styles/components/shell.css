@@ -379,6 +379,11 @@
     box-shadow: var(--pu-shadow-float);
   }
 
+  /* Over the edge, whose reach goes some way into the rail: the button is pressed all of it. */
+  .pu-dock__rail > .pu-dock__toggle {
+    z-index: 2;
+  }
+
   .pu-dock[data-side="start"] > .pu-dock__rail {
     padding-inline-end: calc(100% - var(--pu-rail));
   }
