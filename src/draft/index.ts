@@ -74,6 +74,8 @@ export { Layers } from '../react/layer-tree.ts';
 export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag, LayersProps } from '../react/layer-tree.ts';
 export { LayerRow } from '../react/layer-row.ts';
 export type { LayerRowProps } from '../react/layer-row.ts';
+// Where a long name is cut in its middle: for a list of your own whose names give way as a layer's does.
+export { middleCut } from '../react/middle-cut.ts';
 export { LayersRail } from '../react/layers-rail.ts';
 export type { LayersRailProps } from '../react/layers-rail.ts';
 export { LAYERS_MESSAGES } from '../react/layers-messages.ts';

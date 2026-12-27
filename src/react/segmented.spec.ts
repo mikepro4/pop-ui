@@ -89,7 +89,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
     'Right click: the row’s or the surface’s menu; never the browser’s.',
   ],
   touch: [
-    'The same component: 44 px tall, the words 15 px, the segments 2 px apart. Alone, a short word can leave a segment narrower than 44 px: give it `fill` there.',
+    'The same component: 44 px tall, the words 15 px, the segments 2 px apart, one that holds a sign alone 44 px wide. Alone, a short word can leave a segment narrower than that: give it `fill` there.',
     'In a ValueRow.Custom the row puts it on its own line under the name, as wide as the row.',
   ],
   a11y: {

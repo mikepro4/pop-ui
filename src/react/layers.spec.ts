@@ -157,6 +157,9 @@ export type LayersProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
+  /** A press on the one row that is chosen already, of which \`onSelect\` says nothing: bring its layer into view again. Told
+   *  once of a double press. */
+  onReselect?(id: string): void;
   /**
    * Draft, and may still change. Whether several rows are being chosen, each by a press of its own: every row then shows
    * whether it is chosen, a press adds it or takes it away (onSelect with 'toggle'), and a bar at the foot says how many and
@@ -257,7 +260,7 @@ export type LayerFlag = {
 export const LAYERS_MESSAGES: LayersMessages;`,
   contract: [
     'Controlled: nodes and selected come in, and open, find, finding and renaming where you give them (left out, the tree keeps them); every change goes out (onSelect, onOpenChange, onRename, onMove, onHide, onLock, onDelete, onSolo). The tree never keeps a copy of the nodes: a host that ignores a move sees the rows go back.',
-    'Choosing: a press chooses one (replace); ⇧ a range of the rows drawn, from the anchor (range); ⌘ toggles one (toggle); a press on the one chosen row sends nothing; ↑ ↓ move the choice, ⇧ ↑ ↓ grow or shrink the range from the anchor one row at a time. Choosing is never a step of history. A right click chooses the row first unless it is already chosen, then opens its menu.',
+    'Choosing: a press chooses one (replace); ⇧ a range of the rows drawn, from the anchor (range); ⌘ toggles one (toggle); a press on the one chosen row changes nothing and goes out as onReselect(id), to bring its layer into view again; ↑ ↓ move the choice, ⇧ ↑ ↓ grow or shrink the range from the anchor one row at a time. Choosing is never a step of history. A right click chooses the row first unless it is already chosen, then opens its menu.',
     'Rename (with onRename): a double-click on a row (not its twist or an action), ↵ or F2: an input in the name’s place with the name selected; ↵ or leaving keeps it (trimmed), as onRename(id, { value, from, gesture: "type:n", label }); Esc puts it back, and so does an empty name unless emptyName is “commit”. Focus returns to the row, unless it was left for another control.',
     'Reorder (with onMove): a row (or the chosen rows, when the pressed row is chosen) drags after 3 px (usePointerDrag); before or after a row, or into a group when over its middle half; resting 600 ms over a folded group opens it; within 24 px of the tree’s top or foot it scrolls by up to 12 px a frame. The carried rows stay where they are, drawn lifted, and the drop line moves by style; React hears the start, each change of the group it would drop into, and the end. Released: one onMove({ value, from, gesture: "drag:n", label }) unless nothing moved; a drop into itself or its own children is refused (the line hides). Esc puts the rows back. ⌥ ↑ ↓ move the chosen rows one place, into an open group they meet and out of their own, one commit per press.',
     'Hide and lock: the eye and the lock at the row’s end, each one commit (onHide({ value, from, … }), value a list of { id, on }: each layer and its state after); ⌥ with the eye is solo (onSolo), a way of looking that is not a change; ⇧ ⌘ H and ⇧ ⌘ L hide and lock the chosen rows in one commit: all of them, unless every one is hidden (or locked) already.',

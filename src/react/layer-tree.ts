@@ -67,6 +67,9 @@ export type LayersProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
+  /** A press on the one row that is chosen already, of which `onSelect` says nothing: bring its layer into view again. Told
+   *  once of a double press. */
+  onReselect?(id: string): void;
   /**
    * Draft, and may still change. Whether several rows are being chosen, each by a press of its own: every row then shows
    * whether it is chosen, a press adds it or takes it away (onSelect with 'toggle'), and a bar at the foot says how many and
@@ -1051,9 +1054,11 @@ export function Layers(props: LayersProps): JSX.Element {
       }
     }
     setFocused(id);
-    // A press on the one chosen row changes nothing: no choice is sent again.
+    // A press on the one chosen row changes nothing: no choice is sent again, only that it was pressed.
     if (plain && !choosing && selected.length === 1 && selected[0] === id) {
       anchor.current = id;
+      // (The second press of a double one is the first's: that one chose the row, or was told already.)
+      if (event.detail < 2) latest.current.onReselect?.(id);
       return;
     }
     choose(id, event);

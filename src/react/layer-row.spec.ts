@@ -8,6 +8,7 @@ export const SPEC: Spec = {
   exports: [
     'LayerRow',
     'LayerRowProps',
+    'middleCut',
   ],
   purpose: 'One row of the layers tree: the twist, the kind, the name cut in the middle so both its start and its end stay readable, its marks (keyed, moves, loading, failed, the consumer’s tags) and its two actions. Straight, with a line along its top, so that rows read as rows.',
   anatomy: [
@@ -86,6 +87,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   contract: [
     'A row draws; the tree decides. Every press goes out through its callbacks, to its Layers or to a tree of your own; the row never changes the node.',
     'The name is cut in the middle by default: the end of a name tells layers apart (“Background light left”, “Background light right”), so it stands whole and the start gives way, for as long as the start keeps at least as much; the whole name is the row’s accessible name, and the tooltip of a name of more than 16 letters. While a find marks its words (query), or with nameCut="end", a name gives way at its end.',
+    'middleCut(name) is that cut for a list of your own: the two halves, or null for a name that stands whole. Draw them side by side in one line, the first with an ellipsis where it gives way and the last with its width kept, both with their spaces (white-space: pre). In a narrow place middleCut(name, 7) keeps less of the end. The whole name goes to its reader and its tooltip.',
     'The actions keep their space at every state, so the name never moves when the row is hovered; they are not tab stops (the row’s keys and menu reach them).',
     'A line along the top of every row but the first, straight and the same at every state; the fill of hover, chosen and “into” lies under it as a plain rectangle.',
     'Hidden: the name in the disabled ink and the kind tile at 40%, the eye shown crossed; hidden by a group round it, the same with the eye faint and not crossed. Away (not seen at the playhead): the name in italics and ink 3. Solo: the eye shows its solo mark in the accent and Layers dims every other row (dimmed) to 38%.',
