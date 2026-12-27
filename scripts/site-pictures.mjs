@@ -1,12 +1,13 @@
 // Draws the pictures of docs/pictures that are of the built site, once in each theme: the editor in one file as it opens, for the
 // head of the README, and half as wide for the site's own pages in a window with no room for the editor; and a few of the parts,
-// side by side as they stand on the wall of all of them.
+// side by side as they stand on the wall of all of them. And once, light, what a link to the site shows (site/src/link.ts).
 //
 //   npm run site && node scripts/site-pictures.mjs
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSite } from '../site/serve.mjs';
+import { LINK } from '../site/src/link.ts';
 import { findChrome, startChrome } from '../src/audit/chrome.ts';
 import { openPage } from '../src/audit/page.ts';
 import { VIEWS } from '../src/audit/views.ts';
@@ -23,6 +24,9 @@ const FEW = `
   .wall-tile__stage { height: auto !important; min-height: 0 !important }
   .wall-tile__says { min-height: 0 !important; padding-top: 8px !important }
 `;
+
+/** The window a link's picture is drawn in: the smallest of its shape in which the editor opens with every row of its timeline in sight. */
+const CARD = 1320;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'site', 'out');
@@ -86,6 +90,13 @@ try {
     await draw(`editor-${view.theme}.png`, { format: 'png' });
     await draw(`editor-small-${view.theme}.webp`, { format: 'webp', quality: 86, clip: { x: 0, y: 0, width: view.width, height: 760, scale: 0.5 } });
     await editor.close();
+    if (view.theme === 'light') {
+      const scale = LINK.width / CARD;
+      const card = await openPage(heard, { ...view, width: CARD, height: Math.round(LINK.height / scale), scale });
+      await card.open(`http://localhost:${port}/editor/alone`);
+      await draw('link.png', { format: 'png' });
+      await card.close();
+    }
 
     const wall = await openPage(heard, { ...view, height: 1000 });
     await wall.open(`http://localhost:${port}/components`);

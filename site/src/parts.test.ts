@@ -76,12 +76,14 @@ test('what Next would run is taken out of a page, and kept apart in its order fo
 });
 
 test('a page that must not go out is stopped, and told why', () => {
-  const page = (inside: string, head = '<meta name="robots" content="noindex"/>') => `<html><head>${head}</head><body>${inside}</body></html>`;
+  const shown = '<meta property="og:title" content="Dial"/><meta property="og:image" content="/link.png"/>';
+  const page = (inside: string, head = shown) => `<html><head>${head}</head><body>${inside}</body></html>`;
   const files: Record<string, string> = { '/a.js': 'let a;', '/large.js': randomBytes(200_000).toString('hex') };
   const read = (address: string): Buffer | null => (files[address] === undefined ? null : Buffer.from(files[address]));
   const said = (html: string): string => faults(html, read).faults.join('; ');
   assert.equal(said(page('<p>All is well.</p><pre>undefined</pre><script src="/a.js"></script>')), '');
-  assert.match(said(page('', '')), /noindex/);
+  assert.match(said(page('', '')), /a link to it shows nothing/);
+  assert.match(said(page('', `<meta name="robots" content="noindex"/>${shown}`)), /asks a search to leave it out/);
   assert.match(said(page('<script>a()</script>')), /a script stands/);
   assert.match(said(page('<script src="https://elsewhere.example/a.js"></script>')), /another address/);
   assert.match(said(page('<script src="//elsewhere.example/a.js"></script>')), /another address/);
@@ -89,7 +91,7 @@ test('a page that must not go out is stopped, and told why', () => {
   assert.equal(said(page('<img class="b" src="/editor-light-0123456789.webp" alt="">')), '', 'the one there is: the editor, where there is no room for it');
   assert.match(said(page('<p>Its size is undefined</p>')), /undefined/);
   assert.match(said(page('<pre>Default 100 (an estimate)</pre>')), /of itself/);
-  assert.match(said(page('', '<meta name="robots" content="noindex"/><meta name="later" content="/a.js /large.js"/>')), /it costs .* in 3 requests/);
+  assert.match(said(page('', `${shown}<meta name="later" content="/a.js /large.js"/>`)), /it costs .* in 3 requests/);
   assert.match(said(page('<script src="/gone.js"></script>')), /does not have/);
   assert.match(said(page('<script src="/large.js"></script>')), /it costs/);
   assert.match(said(page(Array.from({ length: BUDGETS.reading.requests }, (_, i) => `<script src="/${i}.js"></script>`).join(''))), /in 21 requests/);

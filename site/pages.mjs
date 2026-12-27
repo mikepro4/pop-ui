@@ -22,7 +22,7 @@
 // reader comes near the stage.
 //
 // All of it is made to one side and read through (`faults`) before any of it goes into `out`. A page over its budget, one that
-// could be found by a search, one with a word left unfilled, or one that cannot be made at all is left out alone, and named: the
+// asks a search to leave it out, one with a word left unfilled, or one that cannot be made at all is left out alone, and named: the
 // others go out with no link to it (`sift`). One of `NEEDED`, or more than a tenth of them all, stops the whole.
 import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,7 @@ import { LIVES } from './src/lives.ts';
 import { PartPage } from './src/part-page.ts';
 import { hung } from './src/wall-page.ts';
 import { TILES } from './src/wall-tiles.ts';
+import { linked } from './src/link.ts';
 import { pageOf, SITE } from './src/sections.ts';
 import { buildLive, bundled, hash, LIVE, settled, sheetWith } from './live.mjs';
 import { itemFor, itemOf, registryFiles } from './src/registry.ts';
@@ -110,7 +111,8 @@ function weight(/** @type {Buffer} */ body) {
 export function faults(/** @type {string} */ html, /** @type {(address: string) => Buffer | null} */ read, budget = BUDGETS.reading) {
   /** @type {string[]} */
   const out = [];
-  if (!/<meta name="robots" content="noindex"\s*\/?>/.test(html)) out.push('it is not marked noindex');
+  if (/<meta name="robots"/.test(html)) out.push('it asks a search to leave it out');
+  if (!/<meta property="og:title" content="[^"]+"\/>.*<meta property="og:image" content="[^"]+"\/>/.test(html)) out.push('a link to it shows nothing of it');
   if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) out.push('a script stands in the page');
   if (/<(?:script|img|iframe|video|audio|source|form)\b[^>]*\b(?:src|action)="(?!\/(?!\/))/.test(html)) out.push('it asks another address for something');
   if (/<(?:img(?![^>]*\bsrc="\/editor-(?:light|dark)-[^"]+\.webp")|video|audio|iframe)\b/.test(html)) out.push('it holds a picture or a frame');
@@ -219,7 +221,7 @@ export async function readParts(parts) {
  * Makes the pages and puts them into `out`, but for those that cannot be made, which it gives back with why; or throws and
  * leaves `out` as it was.
  */
-export async function addPages(/** @type {string} */ out, /** @type {Awaited<ReturnType<typeof readParts>>} */ { parts, left, stages, Stage, Standing, drawn: standing, packs }, /** @type {{ address: string, text: string }} */ reader, type = '') {
+export async function addPages(/** @type {string} */ out, /** @type {Awaited<ReturnType<typeof readParts>>} */ { parts, left, stages, Stage, Standing, drawn: standing, packs }, /** @type {{ address: string, text: string }} */ reader, /** @type {string} the picture of a link */ picture, type = '') {
   const next = path.join(here, 'node_modules', 'next', 'dist', 'bin', 'next');
   if (!existsSync(next)) throw new Error('the pages need the site’s own packages: npm ci --prefix site');
   const setup = readSetup();
@@ -357,7 +359,8 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
       if (!page) continue;
       const twin = twins.get(name);
       if (twin !== undefined) files.set(`/${name}.md`, unlinked(twin, left.keys()));
-      const html = unlinked(page.html, left.keys());
+      // The editor alone is the same as in its page, which is the one to be found.
+      const html = linked(unlinked(page.html, left.keys()), name === 'editor/alone' ? '/editor' : `/${name}`, picture);
       const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${type}${more}</head>`));
       // The examples of the contracts are live, but by one small file: they are not Next's.
       if (name === 'components') head(`<link rel="stylesheet" href="${wallSheet.address}"/>${live.preload('wall-client').join('')}<script type="module" src="${live.asked('wall-client')}"></script>`);

@@ -31,7 +31,7 @@ test('the typeface goes out with its licence; a page asks for its first file alo
   assert.match(type.head, /:root\{--pu-font-sans:"Mona Sans","Mona Sans as Arial","Mona Sans as Roboto",ui-sans-serif,system-ui,sans-serif\}/);
   assert.equal(readTypeface(path.join(folder, 'nowhere')), null);
 
-  const page = `<html><head><meta name="robots" content="noindex"/>${type.head}</head><body><p>a</p></body></html>`;
+  const page = `<html><head><meta property="og:title" content="A"/><meta property="og:image" content="/a.png"/>${type.head}</head><body><p>a</p></body></html>`;
   assert.deepEqual(faults(page, () => null).faults, [`it asks for ${latin}, which the site does not have`]);
   const read = (address: string): Buffer | null => type.files.find(([one]) => one === address)?.[1] ?? null;
   assert.equal(faults(page, read).faults.length, 0);

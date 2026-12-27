@@ -136,9 +136,9 @@ test('the page leads only to pages there are', () => {
   assert.deepEqual([...new Set(own)].filter((to) => !['/', '/start', '/components', '/editor', '/editor/alone', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
 });
 
-test('its frame keeps the noindex, loads nothing from elsewhere and holds no script', () => {
+test('its frame asks no search to leave it out, loads nothing from elsewhere and holds no script', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(html, /<meta name="robots" content="noindex" \/>/);
+  assert.doesNotMatch(html, /<meta name="robots"/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'the server allows scripts from the site itself only');
   assert.match(html, /<link rel="icon" href="\/favicon.svg" type="image\/svg\+xml" \/>/, 'an icon of its own, so the tab asks for no missing one');

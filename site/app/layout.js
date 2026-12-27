@@ -3,8 +3,6 @@ import { createElement as h } from 'react';
 import { made } from './made.js';
 import '../src/pages.css';
 
-/** Kept out of search results until the documentation is launched. */
-export const metadata = { robots: 'noindex' };
 export const viewport = { colorScheme: 'dark light' };
 
 export default function Layout({ children }) {

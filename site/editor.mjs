@@ -33,6 +33,12 @@ export function readStill() {
   return { still: { light: light.address, dark: dark.address }, files: [light, dark] };
 }
 
+/** The picture that a link to the site shows (src/link.ts), at the address it is given out at. */
+export function readLink() {
+  const body = readFileSync(path.join(root, 'docs/pictures/link.png'));
+  return { address: `/link-${hash(body)}.png`, body };
+}
+
 /** @param {readonly import('./src/sections.ts').Part[]} parts */
 export async function readEditor(parts) {
   const code = readFileSync(path.join(root, FILE), 'utf8');

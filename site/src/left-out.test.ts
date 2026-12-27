@@ -15,7 +15,7 @@ const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Pages by their names, each with its words and links, made and read as the build does it. */
 function sifted(words: Record<string, string>, left = new Map<string, string>()) {
   const names = [...Object.keys(words), ...left.keys()];
-  const make = (kept: string[]) => new Map(kept.map((name) => [`/${name}.html`, unlinked(`<meta name="robots" content="noindex"/>${words[name]}`, left.keys())] as const));
+  const make = (kept: string[]) => new Map(kept.map((name) => [`/${name}.html`, unlinked(`<meta property="og:title" content="A"/><meta property="og:image" content="/a.png"/>${words[name]}`, left.keys())] as const));
   const { files, checked } = sift(names, left, make, (name, files) => {
     const html = String(files.get(`/${name}.html`));
     const gone = [...html.matchAll(/ href="([^"]*)"/g)].flatMap(([, to]) => (files.has(`${to}.html`) ? [] : [`it leads to ${to}`]));

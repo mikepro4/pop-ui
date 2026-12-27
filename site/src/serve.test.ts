@@ -16,6 +16,7 @@ test('cacheFor: a hashed script, sheet or picture is kept a year, immutable; any
   assert.equal(cacheFor('/out/page-7KQ2M4XA.css'), YEAR);
   assert.equal(cacheFor('/out/type/face-7KQ2M4XA.woff2'), YEAR);
   assert.equal(cacheFor('/out/editor-light-7KQ2M4XA.webp'), YEAR);
+  assert.equal(cacheFor('/out/link-7KQ2M4XA.png'), YEAR);
   for (const file of ['/out/index.html', '/out/404.html', '/out/page.js', '/out/page.css', '/out/favicon.svg', '/out/page-7KQ2.js'])
     assert.equal(cacheFor(file), 'no-cache', file);
 });
@@ -85,7 +86,7 @@ test('nothing outside the served folder, however the path is spelt; and the 404 
   }
 });
 
-test('a browser that takes a compressed copy is sent it; the copy has no address of its own; every answer says noindex', async () => {
+test('a browser that takes a compressed copy is sent it; the copy has no address of its own; a search is asked to leave out the texts for programs alone', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'pop-ui-site-'));
   mkdirSync(path.join(root, 'components'));
   for (const name of ['index.html', '404.html', 'components/dial.html', 'components/dial.md']) writeFileSync(path.join(root, name), 'plain');
@@ -104,9 +105,9 @@ test('a browser that takes a compressed copy is sent it; the copy has no address
       asked.end();
     });
   try {
-    assert.deepEqual(await ask('/components/dial', 'gzip, deflate, br, zstd'), { status: 200, packed: 'br', robots: 'noindex', body: 'by brotli' });
-    assert.deepEqual(await ask('/components/dial/', 'gzip;q=1.0, br;q=0'), { status: 200, packed: 'gzip', robots: 'noindex', body: 'by gzip' });
-    assert.deepEqual(await ask('/components/dial'), { status: 200, packed: undefined, robots: 'noindex', body: 'plain' });
+    assert.deepEqual(await ask('/components/dial', 'gzip, deflate, br, zstd'), { status: 200, packed: 'br', robots: undefined, body: 'by brotli' });
+    assert.deepEqual(await ask('/components/dial/', 'gzip;q=1.0, br;q=0'), { status: 200, packed: 'gzip', robots: undefined, body: 'by gzip' });
+    assert.deepEqual(await ask('/components/dial'), { status: 200, packed: undefined, robots: undefined, body: 'plain' });
     assert.deepEqual(await ask('/components/dial.md', 'br'), { status: 200, packed: undefined, robots: 'noindex', body: 'plain' }, 'where there is no copy, the file itself');
     assert.equal((await ask('/components/dial.html.br', 'br')).status, 404);
   } finally {

@@ -47,12 +47,13 @@ const ALWAYS = {
   'referrer-policy': 'strict-origin-when-cross-origin',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-  // Kept out of search results until the documentation is launched, the texts for programs as well as the pages.
-  'x-robots-tag': 'noindex',
 };
 
+/** The texts for programs say what the pages say: a search is to lead to the page. */
+const FOR_PROGRAMS = new Set(['.md', '.txt', '.json']);
+
 /** A script, a stylesheet, a typeface or a picture whose name carries the build's hash of its content. */
-const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2|webp)$/;
+const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2|webp|png)$/;
 
 /** Next's own, whose every name is made from what it holds. */
 const EXPORTED = /[\\/]_next[\\/]static[\\/]/;
@@ -146,7 +147,7 @@ export function createSite(root = folder()) {
       const ext = /** @type {keyof typeof TYPES} */ (path.extname(file).toLowerCase());
       const type = TYPES[ext] ?? 'application/octet-stream';
       const { body, headers } = packed(file, String(req.headers['accept-encoding'] ?? ''));
-      return send(res, 200, { ...secure, ...headers, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(body).size }, body, head);
+      return send(res, 200, { ...secure, ...(FOR_PROGRAMS.has(ext) ? { 'x-robots-tag': 'noindex' } : {}), ...headers, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(body).size }, body, head);
     }
     const missing = fileFor(root, '/404.html');
     if (missing) return send(res, 404, { ...secure, 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'content-length': statSync(missing).size }, missing, head);

@@ -7,6 +7,7 @@
 //                     (live.mjs; esbuild is used for the site only, never for the package, which TypeScript builds file by file)
 //   type/…            the site's typeface, with its licence (typeface.mjs)
 //   favicon.svg       the site's mark, a pill at a slant, still, drawn here
+//   link-<hash>.png   what a link to any page shows, beside the page's own title and sentence (src/link.ts)
 //   404.html          the holding page's, in the site's type
 //   components/…      the pages of the parts and what is beside them (pages.mjs)
 //   *.br, *.gz        each text again, compressed: the server sends these to a browser that takes them
@@ -29,7 +30,7 @@ import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { readStill } from './editor.mjs';
+import { readLink, readStill } from './editor.mjs';
 import { endOf } from './ending.mjs';
 import { buildLive, bundled, hash, homeSheet, LIVE, settled, sheetWith } from './live.mjs';
 import { addPages, readParts } from './pages.mjs';
@@ -45,6 +46,7 @@ import { Scrub } from './src/home-scrub.ts';
 import { editor, valueOf } from './src/home-store.ts';
 import { EditorTime, saidOf } from './src/home-timeline.ts';
 import { EditorValues } from './src/home-values.ts';
+import { linked } from './src/link.ts';
 import { findParts, readSetup } from './src/specs.ts';
 import { install } from './src/twin.ts';
 
@@ -67,6 +69,7 @@ const css = await homeSheet();
 const type = readTypeface();
 const first = `/first-${hash(firstScript)}.js`;
 const pictures = readStill();
+const link = readLink();
 
 // The page written out here, with its islands as React draws them first in the browser.
 /** What the editor's keyed values read at the moment it opens at, as its timeline writes them. */
@@ -78,8 +81,9 @@ for (const [from, to] of [['<!--title-->', HOME.title], ['<!--says-->', HOME.say
   if (!html.includes(/** @type {string} */ (from))) throw new Error(`index.html has no ${from}`);
   html = html.replace(/** @type {string} */ (from), () => /** @type {string} */ (to));
 }
+html = linked(html, '/', link.address);
 /** @type {[string, string | Buffer][]} */
-const files = [...(type?.files ?? []), ['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], ...pictures.files.map((/** @type {{ address: string, body: Buffer }} */ one) => /** @type {[string, Buffer]} */ ([one.address, one.body])), ...live.files];
+const files = [...(type?.files ?? []), ['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], [link.address, link.body], ...pictures.files.map((/** @type {{ address: string, body: Buffer }} */ one) => /** @type {[string, Buffer]} */ ([one.address, one.body])), ...live.files];
 for (const [address, text] of files) {
   mkdirSync(path.dirname(path.join(out, address)), { recursive: true });
   writeFileSync(path.join(out, address), text);
@@ -102,7 +106,7 @@ if (!process.argv.includes('--first')) {
   let came;
   try {
     if (!tried.read) throw tried.error;
-    const { says, left } = await addPages(out, tried.read, reader, type?.head);
+    const { says, left } = await addPages(out, tried.read, reader, link.address, type?.head);
     console.log(`And ${says}.`);
     came = { left };
   } catch (error) {
