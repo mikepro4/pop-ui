@@ -12,6 +12,9 @@ import type { LibraryItem, LibraryPictureState, LibraryMoreState } from './libra
 import type { MenuItem } from './menu-lines.ts';
 import { Tiles } from './tiles.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 afterEach(() => {
   cleanup();
   mock.timers.reset();

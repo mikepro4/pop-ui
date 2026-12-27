@@ -125,12 +125,11 @@ export const Groups = memo(function Groups(props: LineProps & Keyed): JSX.Elemen
 
 /**
  * The open kind's filters: a row for each, its name and its options as chips on a line of their own, the lines starting
- * under one another. Under a finger they are given one row and no more: with several filters each is then a field that
- * opens its list, and the row's end fades while there is more of it to swipe to.
+ * under one another. A phone gives them one row and no more: with several filters each is then a field that opens its list
+ * (`folded`), and the row's end fades while there is more of it to swipe to.
  */
-export const Filters = memo(function Filters(props: { filters: readonly LibraryFilter[]; by: Readonly<Record<string, string>>; touch: boolean; words: LookingMessages; onChoose(filter: string, option: string): void }): JSX.Element {
-  const { filters, by, touch, words, onChoose } = props;
-  const folded = touch && filters.length > 1;
+export const Filters = memo(function Filters(props: { filters: readonly LibraryFilter[]; by: Readonly<Record<string, string>>; folded: boolean; words: LookingMessages; onChoose(filter: string, option: string): void }): JSX.Element {
+  const { filters, by, folded, words, onChoose } = props;
   const row = useRef<HTMLDivElement | null>(null);
   useSideScroll(row, () => false, [folded, filters]);
   useBrowserLayoutEffect(() => {

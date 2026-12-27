@@ -48,7 +48,7 @@ import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
-import { isMenuKey, partMenu, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { drawIcon, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
@@ -646,7 +646,7 @@ function Found({ props, label, words, registry, menus, had, field, touch, isOpen
       trail ? h('div', { ref: last, className: 'pu-command__trail' }, drawn(trail, TRAIL, '⌘ ↵', undefined)) : null,
     ),
   );
-  return h(Fragment, null, panel, menu.menu, textMenu ? partMenu(textMenu.lines, textMenu.place, menuOf(texts.text), field.current, () => setTextMenu(null)) : null);
+  return h(Fragment, null, panel, menu.menu, textMenu ? partMenu(textMenu.lines, textMenu.place, menuNamed({ menuOf }, texts.text), field.current, () => setTextMenu(null)) : null);
 }
 
 type OptionProps = {

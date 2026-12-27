@@ -5,7 +5,9 @@ import { cleanup, mountTree } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
+import { loadSheets, selectors } from '../../scripts/styles/css.ts';
 import { FoldStrip } from './fold-strip.ts';
+import { seconds } from './timeline-math.ts';
 import { playState, playStep, Transport, type PlayEvent, type PlayState, type TransportProps } from './transport.ts';
 
 afterEach(cleanup);
@@ -120,6 +122,24 @@ test('the clock scrubbed: 40 px at 24 is 10 frames, and onTime once', async () =
   await act(async () => pointer(dom, 'pointerup', 50));
   assert.equal(log.times.length, 1);
   assert.deepEqual(log.times[0], [1 + 10 / 24, 'scrub']);
+});
+
+test('the clock has room for the last moment there is, by the length alone: none more or less as it plays, and never less than its token', () => {
+  const heard = new Set<(t: number) => void>();
+  const tell = (t: number): void => heard.forEach((write) => write(t));
+  const clock = { now: () => 0, listen: (write: (t: number) => void) => (heard.add(write), () => void heard.delete(write)) };
+  const { t, render } = transport({ time: 0, clock });
+  const room = (): string | null => t.q('.pu-transport__field').getAttribute('data-room');
+  for (const [length, wants] of [[4, '0.00'], [60, '00.00'], [100, '000.00'], [3725.5, seconds(3725.5).replace(/\d/g, '0')]] as const) {
+    render({ time: 0, clock, length });
+    assert.equal(room(), wants, `${length}`);
+    act(() => tell(length));
+    assert.deepEqual([t.q<HTMLInputElement>('.pu-transport__time').value, room()], [seconds(length), wants]);
+    act(() => tell(1.25));
+    assert.equal(room(), wants);
+  }
+  const rules = loadSheets().flatMap((sheet) => sheet.blocks).filter((b) => selectors(b.path.at(-1) ?? b.prelude).includes('.pu-transport__clock'));
+  assert.deepEqual(rules.flatMap((b) => b.decls).filter((d) => /width/.test(d.prop)).map((d) => `${d.prop}: ${d.value}`), ['min-width: var(--pu-transport-clock)']);
 });
 
 test('to the start, loop and speed; the keyframe buttons off with nothing that way', async () => {

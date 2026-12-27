@@ -14,6 +14,9 @@ import { Menu } from './menu.ts';
 import { Panel } from './panel.ts';
 import { Sheet } from './sheet.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is.
+dom.innerWidth = 390;
+
 // One run of the timers for the whole file: a timer set before a reset and cleared after it takes a new one with it, and a
 // hold is then never reached.
 before(() => mock.timers.enable({ apis: ['setTimeout'] }));

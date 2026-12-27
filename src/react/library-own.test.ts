@@ -16,6 +16,9 @@ import { RenameField, type Typed } from './rename-field.ts';
 import type { Commit } from './types.ts';
 import { useOverlay } from './use-overlay.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 afterEach(() => {
   cleanup();
   quiet();

@@ -40,7 +40,7 @@ import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { overIt, useUnderMenu } from './over-menu.ts';
 import { cx, drawIcon, joinProps, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
-import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useTyping } from './typing.ts';
@@ -418,7 +418,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
 
   const barLabel = label ?? words.bar;
   // Which menu a provider opens here; without one nothing is named, for nothing would answer.
-  const menuNamed = { 'data-menu': 'bar', 'data-menu-name': barLabel };
+  const itsMenu = { 'data-menu': 'bar', 'data-menu-name': barLabel };
   // A right click on the bar's ground: its surface menu through the registry; without one, the main menu there.
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (provider || event.defaultPrevented) return;
@@ -433,7 +433,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
     event.preventDefault();
     setSurface(placeAt(event.currentTarget));
   };
-  const surfaceMenu = surface && mainLines.length ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
+  const surfaceMenu = surface && mainLines.length ? partMenu(mainLines, surface, menuNamed(messages, barLabel), root.current, () => setSurface(null)) : null;
 
   // Renaming ends with one commit, or none: Esc, the same words, or no words at all (an empty title is not a title).
   // Ended by ↵ or Esc, the keyboard goes back to the title; ended by a press elsewhere, it stays where it went.
@@ -549,7 +549,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
       );
     return h(
       'div',
-      { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, ...(provider ? menuNamed : {}) },
+      { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, ...(provider ? itsMenu : {}) },
       onBack ? h(IconButton, { icon: ArrowLeftIcon, label: words.back, side: 'bottom', onClick: onBack }) : null,
       name,
       more,
@@ -626,7 +626,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         'aria-label': barLabel,
         'data-shed': gone,
         'data-visiting': visiting ? '' : undefined,
-        ...(provider ? menuNamed : { 'data-menu-own': mainLines.length ? '' : undefined }),
+        ...(provider ? itsMenu : { 'data-menu-own': mainLines.length ? '' : undefined }),
         tabIndex: -1,
         onContextMenu,
         onKeyDown,

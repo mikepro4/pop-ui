@@ -1084,10 +1084,14 @@
 
     .doc-stage .doc-stage__part {
       z-index: 1;
-      min-height: 200px;
       padding: 24px 16px;
       background: var(--pu-ground-panel);
       box-shadow: 0 1px var(--pu-line);
+    }
+
+    /* Over its props and not beside them there is no height to be as tall as: Safari counts all of that measure as none. */
+    .doc-stage:not([data-wide]) .doc-stage__part {
+      min-height: 200px;
     }
 
     .doc-stage[data-wide] .doc-stage__part {

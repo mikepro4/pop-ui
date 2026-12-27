@@ -97,6 +97,8 @@ export type LookingMessages = {
   showAll: string;
   /** Said as a search settles: "10 found". */
   found: (count: number) => string;
+  /** And where ↵ takes the first of them: what \`found\` says, and its name ("10 found, Glow first"). */
+  foundFirst: (found: string, name: string) => string;
   /** The view switch's three radios. */
   views: Readonly<Record<'large' | 'dense' | 'list', string>>;
   /** The view switch's name. */

@@ -59,6 +59,8 @@ export type TimelineMessages = {
   /** The label of the commit that moves a group (`rowsBy="moment"`), and how many layers it is said to hold. */
   moveGroup: string;
   layersIn: (count: number) => string;
+  /** The number of a row beside others of its name: "#2". */
+  ordinal: (place: number) => string;
   barStart: string;
   barEnd: string;
   /** A bar's description: "from 0.40 to 3.00 seconds". */
@@ -129,6 +131,7 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   moveBar: 'Move bar',
   moveGroup: 'Move group',
   layersIn: (count) => (count === 1 ? '1 layer' : `${count} layers`),
+  ordinal: (place) => `#${place}`,
   barStart: 'Bar start',
   barEnd: 'Bar end',
   span: (from, to) => `from ${from} to ${to} seconds`,
@@ -158,6 +161,9 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
 
 /** Every word a part of the timeline says: its own and those it shares with the easing parts. */
 export type TimelineWords = TimelineMessages & Pick<EaseMessages, Shared>;
+
+/** A row's name as it is said, and written where one line holds all of it: with its number beside others of the name, where it has one. */
+export const namedRow = ({ name, ordinal }: { name: string; ordinal?: number }, words: TimelineWords): string => (ordinal === undefined ? name : `${name} ${words.ordinal(ordinal)}`);
 
 /** The English words, for what is read outside a part (the menus as data). */
 export const TIMELINE_WORDS: TimelineWords = { ...shared(EASE_MESSAGES), ...TIMELINE_MESSAGES };

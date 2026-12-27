@@ -336,6 +336,23 @@ test('a timeline folded on the rail of a dock is one line, under a finger too', 
   assert.equal(says((one) => one === '.pu-dock__rail-body .pu-timeline__tools', 'display'), 'none');
 });
 
+test('ValueRow: with a caption under its control the name and the key stand on the control’s own line', () => {
+  const blocks = sheets.find((s) => s.file === 'components/value-row.css')!.blocks;
+  const rule = blocks.find((b) => b.prelude.includes('[data-pu-caption]'))!;
+  assert.match(rule.prelude, /^\.pu-value-row:not\(\[data-stacked\]\) > \.pu-value-row__grid:has\(/, 'a stacked row has given the control a line already');
+  assert.match(rule.prelude, /\.pu-field__hint:not\(\[hidden\]\)/, 'a sentence that is only read aloud is no caption');
+  const of = (part: string) => new Map(blocks.find((b) => b.prelude === part && b.path.at(-2) === rule.prelude)!.decls.map((d) => [d.prop, d.value]));
+  assert.equal(rule.decls.find((d) => d.prop === 'align-items')?.value, 'var(--pu-row-caption)');
+  // The first line is as tall as the control, and the name and the key stand in the middle of it.
+  assert.deepEqual([of('& > .pu-value-row__head').get('min-height'), of('& > .pu-value-row__head').get('align-content')], ['var(--pu-value-height)', 'center']);
+  assert.equal(of('& > .pu-value-row__key').get('margin-block-start'), 'calc((var(--pu-value-height) - var(--pu-row-key)) / 2)');
+  const scopes = readFileSync(STYLES_DIR + 'scopes.css', 'utf8');
+  const values = (name: string) => [...scopes.matchAll(new RegExp(`${name}: ([^;]+);`, 'g'))].map((m) => m[1]);
+  assert.deepEqual(values('--pu-row-caption'), ['start', 'start', 'center', 'center'], 'at a desk; stacked under a finger, as ever');
+  // Under a finger the first line is the key slot’s: as tall as the least height above, which then moves nothing.
+  assert.deepEqual(values('--pu-value-height').slice(2), values('--pu-row-key').slice(2));
+});
+
 test('Keyframe: three shapes, hover, pressed and disabled in one box', () => {
   has(/\.pu-keyframe\[data-state="here"\] \.pu-keyframe__shape/, 'here, filled');
   has(/\.pu-keyframe__dot/, 'some, the dot');

@@ -2123,10 +2123,32 @@ test('LayerRow alone with no menu and no provider: a right click opens nothing a
 
 // ------------------------------------------------------------------------------------------- under a finger
 
-test('under a finger a tap chooses; a second tap on the chosen row does nothing; a double tap on its name renames', async () => {
+test('a press on the one row that is chosen already is told of by itself, once for a double one, and is no choice', () => {
   layout();
   const got = heard();
-  mount(h(Host, { got }));
+  const again: string[] = [];
+  mount(h(Host, { got, selected: ['b'], more: { onReselect: (id) => void again.push(id) } }));
+  const twice = (el: Element) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+  click(rowEl('b')!);
+  assert.deepEqual([again, got.select], [['b'], []]);
+  twice(rowEl('b')!);
+  assert.deepEqual([again, got.select], [['b'], []], 'the second press of a double one');
+  // Another row, by a double press: chosen by the first of the two.
+  click(rowEl('a')!);
+  twice(rowEl('a')!);
+  assert.deepEqual([again, got.select], [['b'], [[['a'], 'replace']]]);
+  // One of two that are chosen: a choice, as ever; and with the command key held as well.
+  click(rowEl('b')!, { shiftKey: true });
+  click(rowEl('b')!);
+  click(rowEl('b')!, { metaKey: true });
+  assert.deepEqual([again, got.select.length], [['b'], 4]);
+});
+
+test('under a finger a tap chooses; a second tap on the chosen row is told of and changes nothing; a double tap on its name renames', async () => {
+  layout();
+  const got = heard();
+  const again: string[] = [];
+  mount(h(Host, { got, more: { onReselect: (id) => void again.push(id) } }));
   const tap = (el: Element) => {
     act(() => pointer(el, 'pointerdown', 20, { y: 14, pointerType: 'touch' }));
     act(() => pointer(el, 'pointerup', 20, { y: 14, pointerType: 'touch' }));
@@ -2139,7 +2161,7 @@ test('under a finger a tap chooses; a second tap on the chosen row does nothing;
   await wait(400);
   tap(name());
   assert.ok(dom.document.querySelector('.pu-layerrow__field') === null, 'a second single tap opens no field (no keyboard)');
-  assert.equal(got.select.length, 1, 'and sends nothing');
+  assert.deepEqual([got.select.length, again], [1, ['b']], 'and is told of as such');
   // A double tap off the name (its kind tile) renames nothing either.
   await wait(400);
   tap(rowEl('b')!.querySelector('.pu-layerrow__kind')!);

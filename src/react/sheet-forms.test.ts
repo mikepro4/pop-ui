@@ -513,7 +513,7 @@ test('a hold on a row opens ONE sheet of its lines, focus in it; the lift is can
   const name = m.find('.pu-value-row__name')!;
   await holdOn(name);
   assert.equal(dom.document.querySelectorAll('.pu-sheet').length, 1, 'one sheet');
-  assert.equal(title(), 'Glow menu');
+  assert.equal(title(), 'Glow', 'headed by the name of the thing');
   assert.ok(lines().length >= 3);
   assert.ok(sheet()!.contains(active()), 'focus in it');
   await act(async () => pointer(name, 'pointerup', 20, { pointerType: 'touch', pointerId: 31 }));

@@ -25,7 +25,7 @@ import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { keepTyped } from './typing.ts';
 import { usePointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
-import { isMenuKey, partMenu, placeAt, useMenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, useMenuPlace } from './value.ts';
 
 export type HandleKind = 'point' | 'shape' | 'ring' | 'knob' | 'bar' | 'path';
 /** A corner of a handle's mark, where its tag stands. */
@@ -362,6 +362,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
     ...(named ? { open: true } : {}),
     children: target,
   });
-  const opened = menuAt.place && made.current.length ? partMenu(made.current, menuAt.place, messages.menuOf(label), button.current, menuAt.close) : null;
+  const opened = menuAt.place && made.current.length ? partMenu(made.current, menuAt.place, menuNamed(messages, label), button.current, menuAt.close) : null;
   return h(Fragment, null, tip, opened);
 }

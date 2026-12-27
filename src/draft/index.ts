@@ -23,6 +23,8 @@ export { InspectorRail } from '../react/inspector-rail.ts';
 export type { InspectorFoundProps, InspectorProps, InspectorRailProps, InspectorSearch, InspectorStatus, InspectorSubject } from '../react/inspector.ts';
 export { INSPECTOR_MESSAGES } from '../react/inspector-messages.ts';
 export type { InspectorMessages } from '../react/inspector-messages.ts';
+// Where a long name is cut in its middle: for a list of your own whose names give way as a layer's does.
+export { middleCut } from '../react/middle-cut.ts';
 // The rail that the layers fold to. Its words are among LAYERS_MESSAGES, replaced through MessagesProvider's `layers`.
 export { LayersRail } from '../react/layers-rail.ts';
 export type { LayersRailProps } from '../react/layers-rail.ts';

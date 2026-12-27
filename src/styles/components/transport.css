@@ -117,15 +117,15 @@
     stroke: currentColor;
   }
 
-  /* The clock: three columns in its well, the typed moment taking what the length and the unit leave. */
+  /* The clock: three columns in its well, the typed moment taking what the length and the unit leave, and never less than
+     the figures of the length take. */
   .pu-transport__clock {
     display: inline-grid;
     flex: none;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    column-gap: var(--pu-space-0-5);
     align-items: center;
     box-sizing: border-box;
-    width: var(--pu-transport-clock);
+    min-width: var(--pu-transport-clock);
     height: var(--pu-control-md);
     padding-inline: var(--pu-space-2);
     border-radius: var(--pu-radius-control);
@@ -155,7 +155,7 @@
     display: block;
 
     &::before {
-      content: "0";
+      content: attr(data-room);
       visibility: hidden;
     }
   }
@@ -192,6 +192,7 @@
   }
 
   .pu-transport__suffix {
+    margin-inline-start: var(--pu-space-0-5);
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
   }

@@ -43,7 +43,7 @@ import { keepTyped } from './typing.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest } from './use-pointer-drag.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
 import { useWhole } from './whole-value.ts';
 
 export type { CutMove, Join } from './transition-math.ts';
@@ -659,7 +659,7 @@ function Lane(props: TransitionLaneProps & { lane: FilmLane }): JSX.Element | nu
     const { frames, most } = cut;
     const name = nameOf(cut.join, frames);
     // A line of the menu may have opened something else by the time the menu goes.
-    if (what === 'menu') return at ? partMenu(linesFor(cut), at, messages.menuOf(name), cells.get(id) ?? null, () => setShown((now) => (now?.what === 'menu' ? null : now))) : null;
+    if (what === 'menu') return at ? partMenu(linesFor(cut), at, menuNamed(messages, name), cells.get(id) ?? null, () => setShown((now) => (now?.what === 'menu' ? null : now))) : null;
     const { ease, kind } = joinOf(value, id);
     const as = (change: Partial<Join>): Join => ({ ...joinOf(value, id), ...change });
     return h(TransitionCard, {
