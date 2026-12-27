@@ -179,6 +179,9 @@ export function open(given: Given = {}): Page {
   };
 }
 
+/** What is read once a drawing stands (which names step aside, which numbers they cover) has been read. */
+export const stood = (): Promise<void> => act(async () => undefined);
+
 export const mark = (id: string, t: number, more: Partial<Marker> = {}): Marker => ({ id, t, name: id.toUpperCase(), ...more });
 export const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 export const focused = (): string => {

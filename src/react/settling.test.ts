@@ -138,7 +138,7 @@ test('only what is seen on its way travels: in the window, and in every box roun
 
 test('what is told of the pointer while rows go by under it waits until they stand, and only the last is told', () => {
   const heard: string[] = [];
-  const tell = (word: string): void => settling.tell(() => void heard.push(word));
+  const tell = (word: string): void => settling.tell(null, () => void heard.push(word));
   mount(h(List, { order: 'abc' }));
   tell('a');
   assert.deepEqual(heard, ['a'], 'at once, with every row in its place');

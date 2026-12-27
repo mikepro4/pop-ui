@@ -14,7 +14,7 @@ import { renderToString } from 'react-dom/server';
 import { HoldCommits } from './commit-hold.ts';
 import { Markers, type Marker, type MarkersActs, type MarkersProps, type WorkArea } from './markers.ts';
 import { MessagesProvider } from './messages-provider.ts';
-import { down, focused, FPS, laid, LENGTH, mark, move, open, PPS, ROWS, said, strike, tap, up, xAt } from './markers.test-helper.ts';
+import { down, focused, FPS, laid, LENGTH, mark, move, open, PPS, ROWS, said, stood, strike, tap, up, xAt, type Given } from './markers.test-helper.ts';
 import { Timeline } from './timeline.ts';
 import { type } from './typist.test-helper.ts';
 import { useKeys } from './use-keys.ts';
@@ -917,21 +917,26 @@ test('a name stands clear of the playhead’s flag while it rests there, and aga
   const p = open({ time: 1, markers: [mark('a', 1, { name: 'Lands' }), mark('b', 3), mark('c', 3.1)] });
   const aside = (id: string): string => p.tab(id).parentElement!.style.getPropertyValue('--pu-markers-aside');
   const covered = (): string[] => p.m.all('.pu-timeline__count[data-covered]').map((el) => el.textContent!);
+  const set = (more: Given): Promise<void> => {
+    p.set(more);
+    return stood();
+  };
+  await stood();
   assert.equal(aside('a'), '19px', 'half of the flag, and two pixels');
   assert.equal(aside('b'), '');
   assert.deepEqual(covered(), ['3s'], 'under the mark of the one at 3');
-  p.set({ time: 1.05 });
+  await set({ time: 1.05 });
   assert.equal(Math.round(parseFloat(aside('a')) * 10) / 10, 28.2, 'and farther as the playhead stands past it');
-  p.set({ time: 2 });
+  await set({ time: 2 });
   assert.equal(aside('a'), '');
   assert.deepEqual(covered(), ['1s', '3s']);
   // On one with no room left beside it, it is a mark; it is a name again after.
-  p.set({ markers: [mark('a', 1, { name: 'Lands' }), mark('b', 1.25)], time: 1 });
+  await set({ markers: [mark('a', 1, { name: 'Lands' }), mark('b', 1.25)], time: 1 });
   assert.ok(p.tab('a').parentElement!.hasAttribute('data-nub'));
-  p.set({ time: 2 });
+  await set({ time: 2 });
   assert.ok(!p.tab('a').parentElement!.hasAttribute('data-nub'));
   // Under the pointer it stands against its line, and the others as they were.
-  p.set({ markers: [mark('a', 1), mark('b', 1.05), mark('c', 2.5)], time: 1 });
+  await set({ markers: [mark('a', 1), mark('b', 1.05), mark('c', 2.5)], time: 1 });
   assert.ok(aside('b') !== '');
   await down(p.tab('c'), xAt(2.5) + 6);
   await move(xAt(1.5) + 6);
@@ -945,7 +950,7 @@ test('a name stands clear of the playhead’s flag while it rests there, and aga
   await typeInto(p.m.find('.pu-markerpopover input')!, 'Lan');
   assert.equal(aside('a'), '19px');
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
-  p.set({ markers: [] });
+  await set({ markers: [] });
   assert.deepEqual(covered(), [], 'and every number is there again');
 });
 

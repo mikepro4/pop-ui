@@ -960,6 +960,9 @@ test('a colour goes over into another group, and into one that holds nothing, by
 
 test('let go, a colour is seen on its way to its place, in another group too, whose head moves up with the rows', async () => {
   const settled = watchSettling('.pu-palette__head, .pu-palette__row, .pu-palette__none', null);
+  // As its stylesheet has it: the two beside the line make room for it.
+  const aside = dom.document.head.appendChild(dom.document.createElement('style'));
+  aside.textContent = '[data-aside="up"] { translate: 0 -3px } [data-aside="down"] { translate: 0 3px }';
   try {
     show({ groups: GROUPS }, { start: GROUPED });
     // Grounds 0, Wheat 24, Navy 52, Accents 80, Sky 104, Brick 132, Spare 160, none 184.
@@ -967,6 +970,8 @@ test('let go, a colour is seen on its way to its place, in another group too, wh
     await carry(130);
     await release(130);
     assert.deepEqual([names(), settled.going(), settled.held()], ['Navy Sky Wheat Brick', { c: 28, Accents: 28, a: 28, b: -80 }, ['b']]);
+    const from = Object.fromEntries(settled.runs.map((run) => [run.on.dataset.id ?? run.on.textContent, run.frames[0]!.translate]));
+    assert.deepEqual([from.c, from.a], ['none', '0 -3px'], 'from beside the line, where it was drawn, and not a step the other way');
     toList();
     hit('ArrowDown');
     assert.deepEqual([settled.going(), settled.held()], [{}, []], 'a key acts at once');
@@ -979,6 +984,7 @@ test('let go, a colour is seen on its way to its place, in another group too, wh
     await carry(150);
     assert.deepEqual([settled.going(), lifted()], [{}, 'Sky'], 'nor does the next carry wait');
   } finally {
+    aside.remove();
     settled.stop();
   }
 });

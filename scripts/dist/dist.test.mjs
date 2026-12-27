@@ -504,8 +504,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // The window of a long list: 1705 measured.
-    'react/index.js': { useVirtualRows: 1900 },
+    // The window of a long list: 1705 measured. With one reading after a drawing, which goes no further than twenty of them,
+    // and a size that is drawn in its own frame: 1968.
+    'react/index.js': { useVirtualRows: 2150 },
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
     // it; with a sheet fitted to its lines, and layers that tell the toasts of themselves: 38885, 38584 before, and a row
@@ -525,7 +526,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // With several rows chosen by a finger, and the bar for them (1.0 kB): 46215.
     // With layers that tell of one that turns modal or comes to stay, and words of a find that share letters: 33600 for a row.
     // With rows that come to their place after a drop: 46897 for the tree, 35597 for the rail.
-    'draft/index.js': { LayerRow: 34000, Layers: 47400, LayersRail: 36100 },
+    // With the page read once after a drawing (after-drawing.ts), and the row under the pointer said when rows stand:
+    // 47603 for the tree, 35956 for the rail.
+    'draft/index.js': { LayerRow: 34000, Layers: 48100, LayersRail: 36400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -1313,7 +1316,8 @@ test('a chat’s window, from dist: it, its round button and the list of chats r
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 47411, 9153 and 38066, the menu
   // with its sheet, the popover and the tooltip in the first and the last; each ceiling about a twentieth over
-  const ceilings = { Chat: 49800, ChatButton: 9600, ChatList: 40450 };
+  // With one reading after a drawing, and a size that is drawn in its own frame: 40458 for the list.
+  const ceilings = { Chat: 49800, ChatButton: 9600, ChatList: 40900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1348,7 +1352,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   // With the values that several things hold (`held`) in a ValueRow: 78949, and 118334 of the
   // three. Beats carry the timeline's words, those of its rows by moment too: 35774, and 120515 of the three.
-  // With a mouse's reach beside a marker (the nearest, as far as its scope asks of a target): 80143.
+  // With what the markers read of the page, read once after a drawing, and with a mouse's reach beside a marker (the nearest,
+  // as far as its scope asks of a target): 80451.
   const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 123000, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
