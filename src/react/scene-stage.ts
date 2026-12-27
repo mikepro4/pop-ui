@@ -5,7 +5,8 @@
 // ruler, what is near enough to be drawn, a map of the whole) listens here.
 import { whenWords } from './film-words.ts';
 import { sceneCamera, scrollToShow, type FilmAnchor, type SceneCamera } from './scene-camera.ts';
-import { lasting, type FilmMoment, type ScenePlaces } from './scene-places.ts';
+import { lasting, samePlaces, type FilmMoment, type ScenePlaces } from './scene-places.ts';
+import type { Making } from './scene-room.ts';
 import { INSET } from './timeline-math.ts';
 
 /** From this width a tile has its scene's name on it, and from this one its length. */
@@ -43,6 +44,10 @@ export type FilmStage = {
   /** Tiles by their scene's place in the film; acts and runs of ready scenes by theirs. */
   tiles: Map<number, HTMLElement>;
   runs: Map<HTMLElement, { from: number; to: number }>;
+  /** What a lane has standing on the cuts, by the scene before each. */
+  cuts: ReadonlyMap<string, HTMLElement> | null;
+  /** Everything here is on its way from where it stood, as scenes came or went (scene-room.ts); null: it is in its place. */
+  making: Making | null;
   /** How far in from its scene's place a tile stands, at either side: half the room between two (--pu-scenes-gap). */
   seam: number;
   /** While scenes are carried: how far from its own place each stands, in px, by its place in the film; null: none is. */
@@ -150,6 +155,8 @@ export function filmStage(): FilmStage {
     label: null,
     tiles: new Map(),
     runs: new Map(),
+    cuts: null,
+    making: null,
     seam: 1,
     shifts: null,
     two: false,
@@ -169,6 +176,8 @@ export function filmStage(): FilmStage {
       const { sheet } = stage;
       if (!sheet) return;
       const { places, drawn } = camera;
+      // Made for other places than these, or something is in a hand: it is over.
+      if (stage.making && (stage.shifts || !samePlaces(stage.making.places, places))) stage.making.stop();
       const was = seen;
       seen = camera.hem(was);
       sheet.style.width = `${camera.width}px`;
@@ -189,6 +198,7 @@ export function filmStage(): FilmStage {
       }
       drawMoment();
       tell();
+      stage.making?.join();
       // The sheet no longer reaches where the view stood: it goes back with the sheet's end.
       if (seen !== was) put();
     },

@@ -485,7 +485,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (box && scrollByEdge(box, p.clientY, p.edge)) aim();
     p.frame = p.view.requestAnimationFrame(autoscroll);
   };
-  const settling = useSettling(root, ':scope > .pu-listitem');
+  const settling = useSettling(root, ':scope > .pu-listitem', useMemo(() => ({ ids: order, all: new Set(order) }), [said]));
   const dragging = usePointerDrag<HTMLDivElement>({
     afterHold: true,
     // A finger's carry comes after its hold, when the system's swipe from the side of the screen is over.
@@ -634,7 +634,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const hit = at(event.target);
     // The keys are the item's and its grip's; its control and its buttons keep their own.
     if (event.defaultPrevented || !hit || (hit.part !== 'row' && hit.part !== 'grip') || isComposed(event.nativeEvent)) return;
-    settling.stop();
+    settling.key(event);
     const { key } = event;
     const { id } = hit;
     if (event.metaKey || event.ctrlKey) return;
@@ -723,6 +723,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   return h(
     ListContext.Provider,
     { value: context },
+    settling.before,
     h(
       'div',
       {

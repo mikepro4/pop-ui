@@ -261,7 +261,8 @@
     }
   }
 
-  /* A panel that has just registered (one drawn by the consumer's component, however late) stands at its size at once. */
+  /* A panel that has just come (with the group or into it, and one drawn by the consumer's component once it has registered)
+     stands at its size at once. */
   .pu-group[data-moving]:not([data-dragging]) > .pu-dock[data-arriving] {
     transition: none;
   }

@@ -50,7 +50,7 @@ import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
-import { useLeaving, type Goes } from './leaving.ts';
+import { useLeaving, type LeavingOptions } from './leaving.ts';
 import { Details, DetailsActs } from './library-details.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryControls, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Controls, Filters, Groups, ViewSwitch } from './library-strip.ts';
@@ -474,7 +474,7 @@ type OverProps<T extends LibraryItem> = {
 };
 
 /** As it closes the page comes back out of the dim, and the sheet goes. */
-const OVER_GOES: Goes = [{ at: '.pu-librarybrowser__dim' }, { at: '.pu-librarybrowser__sheet', shrinks: true }];
+const OVER_GOES: NonNullable<LeavingOptions['goes']> = [{ at: '.pu-librarybrowser__dim' }, { at: '.pu-librarybrowser__sheet', shrinks: true }];
 
 /** The window form: a dimmed, blurred page, and the sheet 20 px from the top and bottom and 24 from the sides. */
 function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
@@ -483,7 +483,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   // What had focus as it opens, read as it first renders (before the search takes focus), to give it back.
   const [opener] = useState<Opener>(() => rememberOpener(typeof document === 'undefined' ? null : hadKeyboard(o.home.current?.ownerDocument ?? document)));
   const escapeRef = useRef<() => boolean>(() => false);
-  useLeaving(layer, o.home, OVER_GOES);
+  useLeaving(layer, { part: o.home, goes: OVER_GOES });
   useLayer(true, {
     modal: true,
     holds: (node) => Boolean(sheet.current?.contains(node)),

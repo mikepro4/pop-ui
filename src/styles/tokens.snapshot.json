@@ -314,6 +314,7 @@
     "--pu-ink-off",
     "--pu-ink-rgb",
     "--pu-inspector-flyout",
+    "--pu-inspector-name",
     "--pu-inspector-name-least",
     "--pu-inspector-tint",
     "--pu-jobs-pad",

@@ -174,7 +174,7 @@ function MenuList(props: ListProps): JSX.Element {
   };
   useEffect(() => stopSubTimer, []);
 
-  useLeaving(panel, props.part);
+  useLeaving(panel, { part: props.part });
   // Every level is a layer: Esc closes the top one, a press outside closes each level it misses.
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),

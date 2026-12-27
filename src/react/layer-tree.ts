@@ -352,7 +352,7 @@ export function Layers(props: LayersProps): JSX.Element {
     scroller.look();
     vr.scrollToIndex(index, how);
   };
-  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]', (target) => hover(rowOf(target)));
+  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]', useMemo(() => ({ ids: rows.map((r) => r.node.id), all: index }), [rows, index]), (target) => hover(rowOf(target)));
   // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
   // sheet), a swipe it cannot take must carry on to the box round it.
   useBrowserLayoutEffect(() => {
@@ -892,7 +892,7 @@ export function Layers(props: LayersProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
     if (event.defaultPrevented || target.closest('input') || !target.closest('.pu-layerrow[role="treeitem"]')) return;
-    settling.stop();
+    settling.key(event);
     const at = focusIndex;
     const row = rows[at];
     const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
@@ -1131,6 +1131,7 @@ export function Layers(props: LayersProps): JSX.Element {
       'data-finding': words$.length || kindsOn.size ? '' : undefined,
       'data-dragging': drag ? '' : undefined,
     },
+    settling.before,
     finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onAll: chooseAll, close: closeFind, onHeld: (held) => (inFind.current = held) }) : null,
     h(
       'div',

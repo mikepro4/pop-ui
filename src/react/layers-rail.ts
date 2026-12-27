@@ -204,7 +204,11 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     hovered.current = id;
     latest.current.onHover?.(id);
   };
-  const settling = useSettling(list, '[role="option"]', (target) => hover(tileOf(target)));
+  const shown = useMemo(() => {
+    const ids = nodes.map((n) => n.id);
+    return { ids, all: new Set(ids) };
+  }, [nodes]);
+  const settling = useSettling(list, '[role="option"]', shown, (target) => hover(tileOf(target)));
 
   const wantFocus = useRef(false);
   useBrowserLayoutEffect(() => {
@@ -310,7 +314,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const tileOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest?.<HTMLElement>('[role="option"]')?.dataset.id ?? null;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented) return;
-    settling.stop();
+    settling.key(event);
     const at = focusIndex;
     const node = nodes[at];
     if (!node) return;
@@ -396,6 +400,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         if (!(event.target as Element).closest('button, [role="option"], .pu-layersrail__foot')) latest.current.onOpen();
       },
     },
+    settling.before,
     tools ? h(
       'div',
       { className: 'pu-layersrail__tools', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': label },

@@ -36,6 +36,7 @@ import { FindField, SceneSheets } from './scene-find.ts';
 import { lengthOnFrame, sceneHands, type HandsNow, type SceneSnap } from './scene-hands.ts';
 import { inPlaceOf, stepBlock } from './scene-order.ts';
 import { actRuns, filmAxis, lasting as holding, overlapped, placeScenes, SCENE_LEAST, sceneHits, type Act, type ActRun, type FilmMoment, type Lasting, type Scene, type SceneLength, type ScenePlaces } from './scene-places.ts';
+import { makeRoom, type Stood } from './scene-room.ts';
 import { readyRuns, SceneRuler } from './scene-ruler.ts';
 import { filmStage, type FilmStage } from './scene-stage.ts';
 import { readinessOf, readySaid, SceneTile, type SceneReady, type ScenePictureState } from './scene-tile.ts';
@@ -836,6 +837,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       // Not of a strip that has not begun: React's strict mode takes one away as soon as it is there, and puts it back.
       if (begun.current) left.current = { zoom: camera.zoom, scroll: stage.scroll(), open: latest.current.open };
       hands.cancel();
+      stage.making?.stop();
       stage.two = false;
       watch?.disconnect();
       sc.removeEventListener('pointerdown', down);
@@ -851,12 +853,15 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   // After every drawing: the strip as it is now, everything on it at its place, and what the drawing asked for.
   const ids = useMemo(() => scenes.map((scene) => scene.id).join('\n'), [scenes]);
   const drawnIds = useRef(ids);
+  /** The strip as it was before the scenes on it became others, for them to set off from. */
+  const stood = useRef<Stood | null>(null);
   useBrowserLayoutEffect(() => {
     at.current.open = openAt;
     if (openAt >= 0) wasOpen.current = { id: props.open, order: scenes.map((scene) => scene.id) };
     for (const id of asked.keys()) if (!indexOf.has(id)) asked.delete(id);
     // Scenes came, left or stand elsewhere under a hand that holds one: what it held is no longer there.
     if (drawnIds.current !== ids) {
+      if (begun.current) stood.current = { ids: drawnIds.current.split('\n'), places: camera.places, scroll: stage.scroll() };
       drawnIds.current = ids;
       hands.cancel();
     }
@@ -900,6 +905,16 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     if (pressed.current !== props.open && openAt >= 0 && !busy() && !left) stage.reveal(openAt);
     pressed.current = null;
   }, [props.open, openAt, stage, hands]);
+  // Last, once the view is where it will be.
+  useBrowserLayoutEffect(() => {
+    const was = stood.current;
+    stood.current = null;
+    if (!was) return;
+    stage.making?.stop();
+    stage.making = makeRoom(stage, was, scenes.map(({ id }) => id), () => {
+      stage.making = null;
+    });
+  });
   // The moment as it plays or is moved elsewhere, outside React.
   const heard = tl?.bus;
   const clock = props.clock;
@@ -1111,8 +1126,11 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
             if (more && i >= 0) openMenu('scene', scenes[i]!.id, { ...placeAt(more), how: 'pointer' }, strip.current);
           },
         }),
-        // Any press ends it, on what a lane draws over the strip as well.
-        onPointerDownCapture: () => tellPeek(null, null),
+        // Any press ends them, on what a lane draws over the strip as well: a hand takes hold of what is in its place.
+        onPointerDownCapture: () => {
+          tellPeek(null, null);
+          stage.making?.stop();
+        },
         onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
           press.handlers.onPointerLeave(event);
           tellPeek(null, null);

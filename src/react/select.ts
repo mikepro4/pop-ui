@@ -288,7 +288,7 @@ function SelectList(props: FormProps): JSX.Element | null {
   const doc = (): Document | undefined => field.current?.ownerDocument;
   const lineAt = (index: number): HTMLElement | null => (index < 0 ? null : (box.current?.querySelector<HTMLElement>(`[data-option="${index}"]`) ?? null));
 
-  useLeaving(panel, field);
+  useLeaving(panel, { part: field });
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || field.current?.contains(node)),
     surface: () => panel.current,
