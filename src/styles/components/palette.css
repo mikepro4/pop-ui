@@ -64,6 +64,11 @@
     -webkit-user-select: none;
   }
 
+  /* On their way to their places: the rows alone are pressed. */
+  :is(.pu-palette__head, .pu-palette__none)[data-passing] {
+    pointer-events: none;
+  }
+
   .pu-palette__none {
     display: flex;
     grid-column: 1 / -1;
@@ -137,6 +142,18 @@
 
     &[data-settling="held"] {
       transition: none;
+    }
+
+    /* Until it is nearly in its place it is pressed there, and not where it is seen: its ::after keeps still (settling.ts). */
+    &[data-passing] {
+      pointer-events: none;
+    }
+
+    &[data-passing]::after {
+      position: absolute;
+      inset: calc(-1 * var(--pu-hairline)) 0 0;
+      content: "";
+      pointer-events: auto;
     }
 
     &[data-dragging] {

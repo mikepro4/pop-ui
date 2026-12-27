@@ -121,6 +121,18 @@
       transition: none;
     }
 
+    /* Until it is nearly in its place it is pressed there, and not where it is seen: its ::after keeps still (settling.ts). */
+    &[data-passing] {
+      pointer-events: none;
+    }
+
+    &[data-passing]::after {
+      position: absolute;
+      inset: calc(-1 * var(--pu-hairline)) 0 0;
+      content: "";
+      pointer-events: auto;
+    }
+
     &[data-lifted] {
       box-shadow: var(--pu-shadow-float);
       translate: var(--pu-space-1) 0;
@@ -754,6 +766,18 @@
 
     &[data-settling="held"] {
       transition: none;
+    }
+
+    /* Until it is nearly in its place it is pressed there, and not where it is seen: its ::after keeps still (settling.ts). */
+    &[data-passing] {
+      pointer-events: none;
+    }
+
+    &[data-passing]::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+      pointer-events: auto;
     }
 
     &[data-lifted] {

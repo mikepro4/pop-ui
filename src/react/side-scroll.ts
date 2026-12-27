@@ -46,20 +46,25 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
  *  its things change (`deps`) and as it changes size. A row that had room for all of it, or was out of sight, was at its
  *  end, and may not be now. */
 export function useOverflow(row: RefObject<HTMLElement | null>, on: boolean, deps: DependencyList): void {
+  // Watched once for as long as it is on, and not anew as its things change: a page may be drawn while the browser is telling
+  // sizes, and what begins to be watched then can no longer be told of in that frame (the window hears of it as an error).
   useBrowserLayoutEffect(() => {
     const box = row.current;
     if (!box || !on) return;
-    const over = (): void => {
-      box.toggleAttribute('data-over', overflows(box));
-      markEnd(box);
-    };
-    over();
-    const stop = watchSize([box], over);
+    const stop = watchSize([box], () => markOver(box));
     return () => {
       stop();
       box.removeAttribute('data-over');
     };
+  }, [on]);
+  useBrowserLayoutEffect(() => {
+    if (row.current && on) markOver(row.current);
   }, [on, ...deps]);
+}
+
+function markOver(box: HTMLElement): void {
+  box.toggleAttribute('data-over', overflows(box));
+  markEnd(box);
 }
 
 /** On Windows and Linux a wheel turned up or down moves a row that scrolls sideways, until its end; on a Mac a

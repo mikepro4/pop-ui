@@ -23,7 +23,16 @@ export type Settled = {
   fades(): Record<string, string>;
   /** Those drawn as held still. */
   held(): string[];
-  /** Everything asked for since the test began. */
+  /** Where each that is on its way takes its presses, in px from its place. */
+  pressed(): Record<string, number>;
+  /** For how much of its way each does so, from 0 to 1. */
+  passing(): Record<string, number>;
+  /** They are nearly there: that is over. */
+  near(): void;
+  /** Which row a press at this height of the list is of, as a browser answers: the last of the page of those that take one
+   *  there. A row on its way takes it where pressed() says, or where it is seen if the page drew nothing that takes it. */
+  hit(y: number): string | null;
+  /** Everything asked for since the test began, but for what keeps the presses of a row in its place (its ::after). */
   runs: Run[];
   /** Their time is over. */
   finish(): void;
@@ -53,6 +62,7 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const had = ['offsetTop', 'animate'].map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
   const runs: Run[] = [];
+  const presses: Run[] = [];
   if (tall !== null) {
     Object.defineProperty(proto, 'offsetTop', {
       configurable: true,
@@ -73,7 +83,7 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
       onfinish: null,
       cancel: () => void (one.live = false),
     };
-    runs.push(one);
+    (options.pseudoElement === '::after' ? presses : runs).push(one);
     return one;
   };
   // Said of every element: this DOM hands no token down.
@@ -82,11 +92,29 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
   takes(140);
   const live = (): Run[] => runs.filter((run) => run.live);
   const moves = ({ frames }: Run): boolean => frames[0]!.transform !== undefined;
+  const from = ({ frames }: Run): number => parseFloat(/translateY\((.*)px\)/.exec(String(frames[0]!.transform))![1]!);
+  // One that goes as a row does, in the same time and at the same pace, takes the way off it.
+  const against = (run: Run): Run[] => presses.filter(({ on, live, options }) => live && run.on.contains(on) && options.duration === run.options.duration && options.easing === run.options.easing);
+  const pressed = (): Record<string, number> => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), against(run).reduce((sum, one) => sum + from(one), from(run))]));
   return {
     runs,
-    going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), parseFloat(/translateY\((.*)px\)/.exec(String(run.frames[0]!.transform))![1]!)])),
+    going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), from(run)])),
     fades: () => Object.fromEntries(live().filter((run) => !moves(run)).map(({ on, frames, options }) => [on.textContent, `${frames.at(-1)!.opacity === 0 && frames.length > 1 ? 'out' : 'in'}, after ${options.delay ?? 0}, in ${String(options.duration)}`])),
     held: () => [...dom.document.querySelectorAll<HTMLElement>('[data-settling="held"]')].map(nameOf),
+    pressed,
+    passing: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), against(run).reduce((sum, { options }) => sum + (options.iterations ?? 1), 0)])),
+    near: () => act(() => presses.filter((one) => one.live).forEach((one) => {
+      one.live = false;
+      one.onfinish?.();
+    })),
+    hit: (y) => {
+      const off = pressed();
+      const there = [...dom.document.querySelectorAll<HTMLElement>(rows)].filter((row) => {
+        const top = row.offsetTop + (off[nameOf(row)] ?? 0);
+        return !row.closest('[inert]') && y >= top && y < top + (tall ?? row.offsetHeight);
+      });
+      return there.length ? nameOf(there.at(-1)!) : null;
+    },
     finish: () => act(() => live().forEach((run) => {
       run.live = false;
       run.onfinish?.();

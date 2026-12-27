@@ -7,6 +7,7 @@ import { dom } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { useTestClock, wait } from './clock.test-helper.ts';
 import { underPointer, watchSettling, type Settled } from './settling.test-helper.ts';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useMemo, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ function List(props: { order: string }) {
   const [order, setOrder] = useState(props.order);
   put = (next) => act(() => setOrder(next));
   const list = useRef<HTMLUListElement | null>(null);
-  settling = useSettling(list, 'li, b', undefined, (target) => void heard.push(target && ((target as HTMLElement).dataset.id ?? target.textContent)));
+  settling = useSettling(list, 'li, b', undefined, { say: (target) => void heard.push(target && ((target as HTMLElement).dataset.id ?? target.textContent)) });
   return h('ul', { ref: list }, [...order].map((id) => (id === id.toUpperCase() ? h('b', { key: id }, id) : h('li', { key: id, 'data-id': id }))));
 }
 const only = (...ids: string[]) => (id: string): boolean => ids.includes(id);
@@ -47,6 +48,40 @@ test('a drop: every row that moved comes from where it stood, in 140 ms and by a
   rows.finish();
   assert.deepEqual([rows.going(), rows.held()], [{}, []]);
   assert.equal(rows.runs.length, 4, 'and nothing after it');
+});
+
+test('a row is pressed in its place and not where it is seen, until it is nearly there; from then on, and once it is there, as ever', () => {
+  mount(h(List, { order: 'abcde' }));
+  settling.drop(only('a'));
+  put('bcdae');
+  assert.deepEqual(rows.pressed(), { b: 0, c: 0, d: 0, a: 0 });
+  const passing = (): number => dom.document.querySelectorAll('[data-passing]').length;
+  const settles = (): number => dom.document.querySelectorAll('[data-settling]').length;
+  assert.deepEqual([passing(), settles()], [4, 4]);
+  // Within 5 px: a row's height off, by some 0.3 of its time; three of them off, by some 0.43.
+  const { b, a } = rows.passing();
+  assert.deepEqual([b, a].map((part) => part!.toFixed(2)), ['0.29', '0.43']);
+  rows.near();
+  assert.deepEqual([passing(), settles()], [0, 4], 'its own buttons and its grip are pressed while it goes the rest');
+  rows.finish();
+  assert.deepEqual([rows.pressed(), settles()], [{}, 0]);
+  // Ended before it was near, nothing of it is left.
+  settling.drop(only('a'));
+  put('abcde');
+  act(() => settling.stop());
+  assert.equal(passing(), 0);
+  // What takes the presses there is drawn by the stylesheets of all that uses this.
+  for (const [sheet, row, hears] of [
+    ['layers', '.pu-layerrow', '&'],
+    ['layers', '.pu-layersrail__tile', '&'],
+    ['palette', '.pu-palette__row', '&'],
+    ['lists', '.pu-listitem', '& > .pu-listitem__row'],
+  ] as const) {
+    const css = readFileSync(new URL(`../styles/components/${sheet}.css`, import.meta.url), 'utf8');
+    const its = css.split(`\n  ${row} {`).slice(1).map((rule) => rule.slice(0, rule.indexOf('\n  }\n'))).join('');
+    assert.match(its, /&\[data-passing\] \{\s*pointer-events: none;/, row);
+    assert.ok(its.includes(`${hears.replace('&', '&[data-passing]')}::after {`), row);
+  }
 });
 
 test('a heading goes with the rows round it; a row that comes meanwhile, or stays, goes nowhere', () => {
@@ -269,7 +304,7 @@ function Told(props: { ids: string; of?: string; drawn?: string }) {
   show = (ids, of = ids, drawn = ids) => act(async () => setNow({ ids, of, drawn }));
   again = () => act(async () => setCount((n) => n + 1));
   const list = useRef<HTMLUListElement | null>(null);
-  settling = useSettling(list, 'li', useMemo(() => ({ ids: [...now.ids], all: new Set(now.of) }), [now]), (target) => void heard.push((target as HTMLElement | null)?.dataset.id ?? null));
+  settling = useSettling(list, 'li', useMemo(() => ({ ids: [...now.ids], all: new Set(now.of) }), [now]), { say: (target) => void heard.push((target as HTMLElement | null)?.dataset.id ?? null) });
   return h('ul', { ref: list }, settling.before, [...now.drawn].map((id) => h('li', { key: id, 'data-id': id, tabIndex: 0 }, id)));
 }
 const pictures = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('[data-pu-leaving]')];
@@ -303,6 +338,23 @@ test('one put in, or back by an undo, comes in once such a picture is gone; the 
   await show('axybe');
   assert.deepEqual(rows.fades(), { c: 'out, after 0, in 100', d: 'out, after 0, in 100', x: 'in, after 100, in 140', y: 'in, after 100, in 140' });
   assert.deepEqual(rows.going(), { b: -56 }, 'the last is where it was');
+});
+
+test('a new row is pressed at once: it stands in its place from the first moment, and those seen to pass over it take nothing there', async () => {
+  seen();
+  mount(h(Told, { ids: 'bcd' }));
+  await show('abcd');
+  assert.deepEqual(rows.going(), { b: -28, c: -28, d: -28 }, 'the new one goes nowhere');
+  const places = (): (string | null)[] => [14, 42, 70, 98].map(rows.hit);
+  assert.deepEqual(places(), ['a', 'b', 'c', 'd']);
+  rows.finish();
+  assert.deepEqual(places(), ['a', 'b', 'c', 'd']);
+  // One in the middle, and two at the head: the same, however far the others come from.
+  await show('abxcd');
+  assert.deepEqual([14, 42, 70, 98, 126].map(rows.hit), ['a', 'b', 'x', 'c', 'd']);
+  rows.finish();
+  await show('yzabxcd');
+  assert.deepEqual([14, 42, 70, 98].map(rows.hit), ['y', 'z', 'a', 'b']);
 });
 
 test('one after another: each goes on from where it is seen, and so does the picture of one that was on its way', async () => {
