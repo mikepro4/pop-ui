@@ -188,6 +188,7 @@ export const SPEC: Spec = {
     'A scope sets sizes and the strengths of wells, ink 3 and the pressed fill only; their colour comes from the theme (--pu-ink-rgb, --pu-ink-3-lift), so a scope inside the light theme stays light, and each scope sets every size token, so a comfortable region inside a touch page does not keep touch’s 16 px edges. Under touch nothing scales on a press (--pu-press-scale 1).',
     'A part’s own measure that changes with density is set in each of the three scopes too.',
     'A tablet with a trackpad may still report a coarse first pointer, and so gets touch: you may offer Compact there while (any-pointer: fine) matches.',
+    'In compact and comfortable some buttons wait for a pointer over their row. Where nothing hovers, (any-hover: none), the scope is touch, in which they stand or are lines of the menu that a hold opens.',
     'A part that changes form under touch (a row that opens the Dial, a menu that becomes a sheet) asks which scope it stands in, never the window’s width.',
     'Never: a size prop for density; a width breakpoint to choose density.',
   ],
@@ -199,6 +200,7 @@ export const SPEC: Spec = {
     'A fine pointer gives compact by default.',
   ],
   touch: [
+    'Nothing stays lit where a finger has tapped: what the styles say of a thing under a pointer holds where a pointer can hover, (any-hover: hover), and nowhere else.',
     '(pointer: coarse) gives touch by default: 44 px targets 8 px apart, 16 px type in fields so a phone never zooms into one, and --pu-edge, the room at the screen’s sides, 16 px.',
   ],
   a11y: {

@@ -16,6 +16,9 @@ export type Heard = {
   backendDOMNodeId?: number;
 };
 
+/** A page, a frame of another site in one, a worker, a tab: whatever Chrome holds by itself. */
+export type Target = { targetId: string; type: string; browserContextId: string };
+
 type Protocol = {
   'Browser.getVersion': [None, { product: string }];
   'Browser.close': [None, None];
@@ -64,5 +67,5 @@ export type Gives<M extends Method> = Protocol[M][1];
 /** What a page tells of itself, unasked; and Chrome, of what a page has brought: a frame of another site, a worker, a tab. */
 export type Told = {
   method: string;
-  params: { requestId?: string; type?: string; frameId?: string; response?: { status: number }; frame?: { id: string; url: string }; sessionId?: string; targetInfo?: { targetId: string; type: string; openerId?: string } };
+  params: { requestId?: string; type?: string; frameId?: string; response?: { status: number }; frame?: { id: string; url: string; unreachableUrl?: string }; sessionId?: string; targetInfo?: Target };
 };

@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gateHover } from '../styles/hover.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const src = path.join(root, 'src');
@@ -45,9 +46,9 @@ test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, a
 
 // The first sheet a page loads settles the order of its layers, and an application may load any of these first: from a script
 // that runs before its own stylesheet, POP UI alone was enough to let Tailwind's reset take a button's ground away.
-test('every stylesheet begins with the order of the layers, and is the source’s after it', () => {
+test('every stylesheet begins with the order of the layers, and is the source’s after it, its hovers held to a pointer that hovers', () => {
   const order = '@layer reset, theme, base, pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;\n';
-  for (const f of built.filter((one) => one.endsWith('.css'))) assert.equal(read(f), (f === 'styles/index.css' ? '' : order) + readFileSync(path.join(src, f), 'utf8'), f);
+  for (const f of built.filter((one) => one.endsWith('.css'))) assert.equal(read(f), (f === 'styles/index.css' ? '' : order) + gateHover(readFileSync(path.join(src, f), 'utf8')), f);
   const [first, second] = read('styles/index.css').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((line) => line.trim());
   assert.deepEqual([first, second], ['@layer reset, theme, base, pop-ui;', '@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;']);
 });
