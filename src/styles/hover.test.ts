@@ -67,15 +67,36 @@ test('what of a rule is left where nothing hovers', () => {
     ['.a:where(:focus-visible, :hover) { color: red; }', `.a:where(:focus-visible, ${NEVER}) { color: red; }`],
     // Said of what is not hovered over: always.
     ['.a:not(:hover) { color: red; }', `.a:not(${NEVER}) { color: red; }`],
-    // With a rule of its own inside it.
-    ['.a:hover, .a[data-open] { & .b:hover { color: red; } }', `.a[data-open] { & .b${NEVER} { color: red; } }`],
+    // Rules inside it weigh as much as the heaviest of its list, so all of that stays round them.
+    [':where(.a), .c:hover { .b { color: red; } }', `:where(.a), .c${NEVER} { .b { color: red; } }`],
+    ['.a:hover, .a[data-open] { & .b:hover { color: red; } }', `.a${NEVER}, .a[data-open] { & .b${NEVER} { color: red; } }`],
+    ['.a:hover { .b { color: red; } }', ''],
+    // Said of a hover in a selector alone, not in what stands in one, nor in the rule.
+    ['.a:hover, .a[title=":hover, {"], .a\\:hover { content: ":hover"; animation-name:hover; /* :hover */ }', '.a[title=":hover, {"], .a\\:hover { content: ":hover"; animation-name:hover; /* :hover */ }'],
+    ['.a:HOVER, .b { color: red; }', '.b { color: red; }'],
   ] as const) assert.equal(gateHover(rule), both(rule, still), rule);
   assert.equal(gateHover('.a { color: red; &:hover { color: blue; } }'), `.a { color: red; ${both('&:hover { color: blue; }', '')} }`, 'a rule inside another is held where it stands');
   for (const same of [
     '/* .a:hover { } */ .b { content: ".a:hover { }"; }',
     '.a:hover-x { color: red; }',
+    '.a\\:hover, .a[title=":hover"] { color: red; }',
     '@media (hover: hover) { .a:hover { color: red; } }',
     '@media (hover: hover) and (pointer: fine) { .a { &:hover { color: red; } } }',
+    '@media only screen and (any-hover:hover), print and (hover) { .a:hover { color: red; } }',
     '.a::-webkit-scrollbar-thumb:hover { background: red; }',
   ]) assert.equal(gateHover(same), same, 'left as it is');
+  for (const media of ['not (hover: hover)', '(hover: hover), (pointer: fine)', '(hover: hover) or (pointer: fine)', '(hover: none)', '(width > 40em)'])
+    assert.equal(gateHover(`@media ${media} { .a:hover { color: red; } }`), `@media ${media} { ${both('.a:hover { color: red; }', '')} }`, media);
+});
+
+test('a sheet is read to its end whatever stands in it: strings, addresses and comments, closed or not', () => {
+  const rule = '.a:hover { color: red; }';
+  const held = `${MOUSE} { ${rule} }`;
+  // What begins in one of these ends with it, and the rule after it is one.
+  for (const before of ['.b { content: "\\\\"; }', '.b { content: "\\""; }', ".b { content: '}\\'{'; }", '.b { background: url(data:text/plain;a,b/*x{>); }', '.b { background: url( "a)b{" ); }', '.b { background: URL(a\\)b{); }', '.b\\{ { color: red; }', '/* it\'s { */', '.b { content: "never closed\n; }'])
+    assert.equal(gateHover(`${before} ${rule}`), `${before} ${held}`, before);
+  // What is never closed goes on to the end, and is left as it is.
+  for (const open of ['/* .a:hover {', '.b { background: url(a.png', '.b { content: "a', '.a:hover { color: red;', '.b:is(.a:hover', '.b { color: red; \\', '} }', '{', '"', "'", '\\']) assert.equal(gateHover(`${rule} ${open}`), `${held} ${open}`, open);
+  const long = `.b { background: url("data:text/plain,${'A'.repeat(3_000_000)}"); }`;
+  assert.equal(gateHover(long + rule), long + held);
 });
