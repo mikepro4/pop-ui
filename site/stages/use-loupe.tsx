@@ -37,7 +37,7 @@ export default function Point() {
   };
   return (
     <div
-      style={{ position: 'relative', ...size, touchAction: 'none' }}
+      style={{ position: 'relative', width: '100%', maxWidth: size.width, touchAction: 'none' }}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         move(event);
@@ -45,14 +45,15 @@ export default function Point() {
       onPointerMove={move}
       onLostPointerCapture={loupe.hide}
     >
-      <canvas ref={picture} {...size} />
+      <canvas ref={picture} {...size} style={{ display: 'block', width: '100%' }} />
       <div
         style={{
           position: 'absolute',
-          left: at.x - 6,
-          top: at.y - 6,
+          left: `${(at.x / size.width) * 100}%`,
+          top: `${(at.y / size.height) * 100}%`,
           width: 12,
           height: 12,
+          margin: -6,
           borderRadius: '50%',
           background: 'white',
           boxShadow: '0 0 0 1.5px #1b2a6b',

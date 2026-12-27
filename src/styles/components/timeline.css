@@ -225,6 +225,18 @@
     }
   }
 
+  /* As narrow as a phone, what an application puts before the tools has a line of its own where there is no room for both:
+     the tools ran on under the menu at the end. */
+  @container pu-timeline (width < 480px) {
+    .pu-timeline__start {
+      flex-wrap: wrap;
+    }
+
+    .pu-timeline__end {
+      align-self: end;
+    }
+  }
+
   /* -------------------------------------------------------------------------------------------------- body */
 
   /* A part over the lanes (a map of the whole of them): beside the names and as wide as they are. With nothing drawn in

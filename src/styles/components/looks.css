@@ -31,8 +31,9 @@
 
     min-width: 0;
     container: pu-shadowlist / inline-size;
-    /* What it asks for where a place is as wide as what stands in it: a container by itself asks for nothing. */
-    contain-intrinsic-inline-size: calc(var(--pu-type-field) * 20);
+    /* What it asks for where a place is as wide as what stands in it: a container by itself asks for nothing. Never more than
+       the narrowest phone has beside a page's own edges. */
+    contain-intrinsic-inline-size: min(var(--pu-type-field) * 20, 280px);
     font-size: var(--pu-type-field);
   }
 
