@@ -353,16 +353,15 @@ test('the picture’s parts from the built package, bundled and minified (React 
   }
 });
 
-test('the editor’s frame as a server component imports it: every part a named export of the draft entry, the dotted ones too', async () => {
+test('the editor’s frame as a server component imports it: every part a named export of the React entry, the dotted ones too', async () => {
   // A server component that imports a "use client" module gets a reference for each named export and nothing more:
   // a part hung on a component as a property (PanelGroup.Fill) is undefined there. So every part of the frame is
   // reachable by its own name, and every dotted part of its modules is also a named export.
-  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  const parts = ['EditorShell', 'PanelGroup', 'PanelGroupFill', 'PanelGroupDock', 'Tabs', 'TabsPanel', 'TopBar', 'ContextMenuProvider'];
-  for (const name of parts) assert.equal(typeof draft[name], 'function', name);
-  assert.ok(draft.PanelGroup.Fill === draft.PanelGroupFill && draft.PanelGroup.Dock === draft.PanelGroupDock && draft.Tabs.Panel === draft.TabsPanel, 'the dotted names stay as aliases');
-  const named = new Set(Object.keys(draft));
-  for (const file of ['editor-shell.js', 'panel-group.js', 'tabs.js', 'top-bar.js', 'context-menu.js']) {
+  const parts = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  for (const name of ['EditorShell', 'PanelGroup', 'PanelGroupFill', 'PanelGroupDock', 'Tabs', 'TabsPanel', 'ContextMenuProvider']) assert.equal(typeof parts[name], 'function', name);
+  assert.ok(parts.PanelGroup.Fill === parts.PanelGroupFill && parts.PanelGroup.Dock === parts.PanelGroupDock && parts.Tabs.Panel === parts.TabsPanel, 'the dotted names stay as aliases');
+  const named = new Set(Object.keys(parts));
+  for (const file of ['editor-shell.js', 'panel-group.js', 'tabs.js', 'context-menu.js']) {
     const text = read(`react/${file}`);
     assert.ok(startsClient(text), `dist/react/${file} is a client module`);
     const dotted = [...text.matchAll(/^[A-Z]\w*\.[A-Z]\w* = (\w+);/gm)].map((m) => m[1]);
@@ -384,7 +383,7 @@ test('from dist, the editor’s frame renders on a server: the shell with its gr
         bar: h(draft.TopBar, { title: 'Spring launch', place: 'Harbour', menu: [{ id: 'all', label: 'All projects' }], add: { onAdd() {} } }),
         start: h(react.Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 } }, 'rows'),
         end: h(react.Panel, { id: 'inspector', label: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264 },
-          head: h(draft.Tabs, { id: 'views', label: 'Views', value: 'a', onChange() {}, tabs: [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion', count: 2 }] }) }, 'values'),
+          head: h(draft.Tabs, { id: 'views', label: 'Views', value: 'a', onSelect() {}, tabs: [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion', count: 2 }] }) }, 'values'),
       }, h('div', null, 'picture')),
     ),
   );
@@ -959,7 +958,7 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   for (const name of ['Dialog', 'Confirm', 'useConfirm', 'Toaster', 'useToast', 'Badge', 'EmptyState']) assert.equal(typeof draft[name], 'function', name);
   const html = renderToString(
     h(draft.Toaster, null,
-      h('span', null, 'Chat', h(draft.Badge, { on: true, count: 120, label: '120 unread' })),
+      h('span', null, 'Chat', h(draft.Badge, { hung: true, count: 120, label: '120 unread' })),
       h(draft.EmptyState, { title: 'No keys yet', text: 'Add a motion.' }),
       h(draft.Confirm, { open: true, title: 'Delete 3 layers?', confirm: 'Delete', onAnswer() {} }),
     ),
@@ -1260,8 +1259,9 @@ test('a chat says nothing of its own but its messages: no example of what to ask
     const out = await build({ stdin: { contents, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     return out.outputFiles[0]?.text ?? '';
   };
+  // (The guard of a press that comes twice asks whether a talk is round the button: that name alone is no chat.)
   const rest = await without(`export * from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export { RestOptions, LibraryBrowser, ListItem, Inspector } from ${JSON.stringify(path.join(dist, 'draft/index.js'))};`);
-  for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk', 'pu-composer']) assert.ok(!rest.includes(text), text);
+  for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk__', 'pu-composer']) assert.ok(!rest.includes(text), text);
 });
 
 test('what is typed, from dist: the message’s field with all it can hold, the next steps, who answers and the steps to take render on a server, and each is within its ceiling (React outside)', async () => {
@@ -1333,7 +1333,8 @@ test('a chat’s window, from dist: it, its round button and the list of chats r
 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 47411, 9153 and 38066, the menu
   // with its sheet, the popover and the tooltip in the first and the last; each ceiling about a twentieth over
-  // With one reading after a drawing, and a size that is drawn in its own frame: 40458 for the list.
+  // With one reading after a drawing, and a size that is drawn in its own frame: 40458 for the list. A button that is pressed
+  // has the keyboard in every browser: 9608 for the button.
   const ceilings = { Chat: 51200, ChatButton: 9950, ChatList: 42200 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

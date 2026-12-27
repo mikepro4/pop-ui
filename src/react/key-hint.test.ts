@@ -123,7 +123,7 @@ test('KeyHint: a key with both ⌃ and ⌘ and no spelling of its own warns once
   const before = console.warn;
   console.warn = (m: string) => void warned.push(m);
   try {
-    mount(h('p', null, h(KeyHint, { keys: '⌃ ⌘ J' }), h(KeyHint, { keys: '⌃ ⌘ J' }), h(KeyHint, { keys: '⌃ ⌘ U', other: 'Ctrl Alt U' })));
+    mount(h('p', null, h(KeyHint, { keys: '⌃ ⌘ J' }), h(KeyHint, { keys: '⌃ ⌘ J' }), h(KeyHint, { keys: '⌃ ⌘ U', otherKeys: 'Ctrl Alt U' })));
   } finally {
     console.warn = before;
   }

@@ -179,7 +179,7 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
     name: label,
     accepts: () => !loading,
     before: (how) => {
-      if (how === 'touch') cancel();
+      if (how === 'hold') cancel();
     },
     from: () => ends.current[0],
   });

@@ -1088,18 +1088,6 @@
       columns: 2 120px;
     }
 
-    /* A finger's room for every link that stands in a list. */
-    .doc-links li {
-      padding: 0;
-    }
-
-    .doc-links a {
-      display: inline-block;
-      align-content: center;
-      min-width: 44px;
-      min-height: 44px;
-    }
-
     .doc-head__in {
       grid-template-columns: minmax(0, 1fr) auto;
     }
@@ -1142,6 +1130,13 @@
       padding: 16px;
     }
 
+    .doc-find {
+      max-width: none;
+    }
+  }
+
+  /* Under a finger, however wide the window is: a phone on its side has a desk's columns. */
+  @media (pointer: coarse) {
     .doc-agents {
       gap: 0 24px;
     }
@@ -1164,14 +1159,35 @@
       padding: 0;
     }
 
-    .doc-find {
-      max-width: none;
-    }
-
     .doc-find input {
       height: 44px;
       /* A phone zooms the page to a field of smaller letters. */
       font-size: 16px;
+    }
+
+    /* Not in columns: they cut off what the first and the last line of each reach past them. */
+    .doc-links {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(160px, 40%), 1fr));
+      columns: auto;
+    }
+
+    .doc-links li {
+      padding: 0;
+    }
+
+    .doc-links a {
+      display: inline-block;
+      align-content: center;
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+
+  /* Beside its section's name the first line of links stands on the name's line. */
+  @media (pointer: coarse) and (width >= 760px) {
+    .doc-links {
+      margin-top: -11px;
     }
   }
 }

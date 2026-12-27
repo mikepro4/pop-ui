@@ -673,18 +673,15 @@ test('a server draws it without its page, and the browser takes that over withou
   assert.deepEqual(faults, []);
 });
 
-test('outside a CanvasView it draws nothing, and says why; what it does not do yet it says too', () => {
+test('outside a CanvasView it draws nothing, and says why', () => {
   const warned: string[] = [];
   const before = console.warn;
   console.warn = (...words: unknown[]) => void warned.push(words.join(' '));
   try {
     const { host } = mount(h(SelectionBox, { hit: createBoxHitTest(BOXES), selected: ['title'], onSelect() {}, onInput() {}, onCommit() {} }));
     assert.equal(host.innerHTML, '');
-    cleanup();
-    mountPicture('E', { selected: ['title'], marquee: true });
   } finally {
     console.warn = before;
   }
   assert.match(warned.join('\n'), /draw it inside a CanvasView/);
-  assert.match(warned.join('\n'), /marquee and hover are not read/);
 });

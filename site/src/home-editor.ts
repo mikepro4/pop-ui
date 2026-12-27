@@ -4,9 +4,8 @@
 // the one in hand (home-values.ts); and the timeline (home-timeline.ts). What they work on is one (home-store.ts), and so is
 // their history, which is kept here.
 import { createElement as h, Fragment, useEffect, useMemo, useRef, type ReactElement, type RefObject } from 'react';
-import { CanvasView, createBoxHitTest, SelectionBox, type Point, type Transform } from '../../src/draft/index.ts';
 import { RedoIcon, UndoIcon } from '../../src/icons/index.ts';
-import { IconButton, useHistory, type Commit } from '../../src/react/index.ts';
+import { CanvasView, createBoxHitTest, IconButton, SelectionBox, useHistory, type Commit, type Point, type Transform } from '../../src/react/index.ts';
 import { onHills, Picture } from './home-picture.ts';
 import { changed, editor, FRAME, setAt, useEditor, valueOf, type Doc, type Editor } from './home-store.ts';
 

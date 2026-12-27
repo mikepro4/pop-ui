@@ -26,7 +26,7 @@ import { boundsOf, clean, hold as within, type Size } from './canvas-math.ts';
 import { useCanvasMessages, type CanvasMessages } from './canvas-messages.ts';
 import { ORDER, type Cursor, type Grab, type Presses, type Spot, type Taker } from './canvas-press.ts';
 import { SnapContext } from './canvas-snap.ts';
-import type { Drawn, Surface } from './canvas-surface.ts';
+import type { CanvasDrawn, Surface } from './canvas-surface.ts';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { isComposed } from './composed.ts';
 import { nextGesture } from './gesture.ts';
@@ -91,7 +91,7 @@ export function GuideSnapping({ kit, guides = NONE, children }: { kit: CanvasKit
   const latest = useLatest({ guides, outer });
   const [snapper] = useState(() =>
     guideSnapper(
-      () => ({ ...latest.current, scale: kit.surface.drawn()?.look.scale ?? 1 }),
+      () => ({ ...latest.current, scale: kit.surface.drawn()?.place.scale ?? 1 }),
       (ids) => {
         for (const line of kit.surface.element?.querySelectorAll('[data-guide]') ?? []) line.toggleAttribute('data-holds', ids.includes(line.getAttribute('data-guide')!));
       },
@@ -150,15 +150,15 @@ function createRulers({ surface, presses }: RulersKit, now: () => Now, root: Ref
 
   const isEditable = (): boolean => Boolean(now().props.onGuidesCommit);
   const isRuled = (): boolean => Boolean(now().props.rulers);
-  const pxOf = (axis: Axis, at: number, { look }: Drawn): number => (axis === 'x' ? look.x : look.y) + at * look.scale;
-  const roomOf = (axis: Axis, { area }: Drawn): number => (axis === 'x' ? area.width : area.height);
+  const pxOf = (axis: Axis, at: number, { place: look }: CanvasDrawn): number => (axis === 'x' ? look.x : look.y) + at * look.scale;
+  const roomOf = (axis: Axis, { area }: CanvasDrawn): number => (axis === 'x' ? area.width : area.height);
 
   // ------------------------------------------------------------------------------------------------ the drawing
 
-  const drawRuler = (ruler: HTMLElement, at: Drawn): void => {
+  const drawRuler = (ruler: HTMLElement, at: CanvasDrawn): void => {
     const axis = ruler.getAttribute('data-axis') as Axis;
     const isAcross = axis === 'x';
-    const [start, scale] = [pxOf(axis, 0, at), at.look.scale];
+    const [start, scale] = [pxOf(axis, 0, at), at.place.scale];
     const { number, mark } = rulerSteps(scale);
     const every = Math.round(number / mark);
     const numbers = ruler.querySelector('.pu-rulers__numbers')!;
@@ -181,7 +181,7 @@ function createRulers({ surface, presses }: RulersKit, now: () => Now, root: Ref
   };
 
   /** The extent of what is chosen, on each ruler. */
-  const drawChosen = (at: Drawn | null = surface.drawn()): void => {
+  const drawChosen = (at: CanvasDrawn | null = surface.drawn()): void => {
     if (!at || !isRuled()) return;
     const chosen = surface.selected();
     const box = chosen && boundsOf([chosen]);
@@ -191,11 +191,11 @@ function createRulers({ surface, presses }: RulersKit, now: () => Now, root: Ref
       const isAcross = band.getAttribute('data-axis') === 'x';
       const from = Math.round(isAcross ? pxOf('x', box.x, at) : pxOf('y', box.y, at));
       band.style.translate = isAcross ? `${from}px 0` : `0 ${from}px`;
-      band.style[isAcross ? 'width' : 'height'] = `${Math.max(1, Math.round((isAcross ? box.w : box.h) * at.look.scale))}px`;
+      band.style[isAcross ? 'width' : 'height'] = `${Math.max(1, Math.round((isAcross ? box.w : box.h) * at.place.scale))}px`;
     }
   };
 
-  const drawGuides = (at: Drawn | null = surface.drawn()): void => {
+  const drawGuides = (at: CanvasDrawn | null = surface.drawn()): void => {
     if (!at) return;
     const { guides, words } = now();
     for (const line of root.current?.querySelectorAll<HTMLElement>('[data-guide], [data-guide-field]') ?? []) {
@@ -215,7 +215,7 @@ function createRulers({ surface, presses }: RulersKit, now: () => Now, root: Ref
       if (tag && tag.textContent !== text) tag.textContent = text;
     }
   };
-  const paint = (at: Drawn | null = surface.drawn()): void => {
+  const paint = (at: CanvasDrawn | null = surface.drawn()): void => {
     if (!at) return;
     for (const ruler of root.current?.querySelectorAll<HTMLElement>('.pu-rulers__ruler') ?? []) drawRuler(ruler, at);
     drawChosen(at);

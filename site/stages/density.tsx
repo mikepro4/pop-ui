@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Segmented, ValueRow } from '@mikepro4/pop-ui/draft';
-import { Button } from '@mikepro4/pop-ui/react';
+import { Button, Segmented, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Panel() {

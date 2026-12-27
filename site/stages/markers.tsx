@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Markers, Timeline } from '@mikepro4/pop-ui/draft';
-import type { Marker, TimelineRow, WorkArea } from '@mikepro4/pop-ui/draft';
-import { useHistory } from '@mikepro4/pop-ui/react';
+import { Markers } from '@mikepro4/pop-ui/draft';
+import type { Marker, WorkArea } from '@mikepro4/pop-ui/draft';
+import { useHistory, Timeline, type TimelineRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const rows: TimelineRow[] = [

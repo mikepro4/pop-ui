@@ -18,13 +18,13 @@ import {
 } from 'react';
 import { isItem, type MenuItem } from './menu-lines.ts';
 import { Menu, type MenuEntry } from './menu.ts';
-import { neverTheBrowsers, typedFieldAt, useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
+import { neverTheBrowsers, typedFieldAt, useHostedMenu, type MenuHost, type MenuHow } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 
 /** Where a part's own menu opens, and how: a right click (pointer), a finger or a pen held still (hold), ⇧ F10 or the
  *  Menu key (keyboard). */
-export type MenuPlace = { x: number; y: number; how: 'keyboard' | 'pointer' | 'hold' };
+export type MenuPlace = { x: number; y: number; how: MenuHow };
 
 /** The place of a right click or a long press. */
 export function placeOf(at: LongPressAt): MenuPlace {
@@ -79,19 +79,26 @@ function asOpened(opened: readonly MenuEntry[], now: readonly MenuEntry[]): read
 
 const noWatch = (): (() => void) => () => undefined;
 
-/** How a menu place was asked for, in the provider's words. */
-export const howOf = (place: MenuPlace): MenuHow => (place.how === 'hold' ? 'touch' : place.how);
-
 /** The name of an element in words, as a reader would say where it stands: its own aria-label, or its landmark's. */
 export function nameOf(element: Element | null): string {
   return element?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
 }
 
-export type OwnMenuOptions = HostWays & {
+export type OwnMenuOptions = {
   /** The thing's name: the caption of the provider's menu, and the menu's name ("Glow menu"). */
   name?: string;
   /** The own Menu's accessible name outside a provider. Default: messages.menuOf(name). */
   label?: string;
+  /** Whether the part has no menu at `target` as things are now: the press is then for what is round it, a finger's hold too. */
+  none?(target: Element): boolean;
+  /** Whether a press on `target` is the part's (a panel takes a finger's hold only on its ground). Default: always. */
+  accepts?(target: Element, how: MenuHow): boolean;
+  /** As its menu opens, before the lines are worked out: a hold ends what the press under it began (a scrub). */
+  before?(how: MenuHow): void;
+  /** Where the focus goes back when the menu closes, and whose theme, density and direction it takes. Default: the part. */
+  from?(): HTMLElement | null;
+  /** Its own text field (a value's number) being typed in: the field's menu, then the part's lines after it. */
+  fields?: boolean;
   /** Inside a provider, a press anywhere in it (its own number field too) is its own, not the field's or a thing's
    *  inside it: a value, whose menu copies and pastes its number. */
   ownFields?: boolean;
@@ -181,11 +188,11 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
         const at = o.ownFields ? el : asked;
         if (!at || !asked) return;
         if (place.how === 'keyboard') provider.open(at, undefined, 'keyboard', asked);
-        else provider.open(at, { x: place.x, y: place.y }, howOf(place));
+        else provider.open(at, { x: place.x, y: place.y }, place.how);
         return;
       }
       if (!now) return;
-      o.before?.(howOf(place));
+      o.before?.(place.how);
       setShown({ place, from: o.from?.() ?? el });
     },
     [element],
@@ -193,7 +200,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
 
   const { handlers: press } = useLongPress(
     (at) => {
-      if (opens(at.pointerType === 'mouse' ? 'pointer' : 'touch', at.target)) show(placeOf(at), at.target);
+      if (opens(at.pointerType === 'mouse' ? 'pointer' : 'hold', at.target)) show(placeOf(at), at.target);
     },
     {
       disabled: !!options.disabled,
@@ -202,7 +209,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
       yieldInside: true,
       // A hold that is not the part's (nothing would open, or the hold is not on what it takes) is left unanswered (no
       // tick, no swallowed click), so what is round it may answer.
-      accept: (at: LongPressAt) => opens('touch', at.target),
+      accept: (at: LongPressAt) => opens('hold', at.target),
     },
   );
   const handlers = useMemo<OwnMenu['handlers']>(

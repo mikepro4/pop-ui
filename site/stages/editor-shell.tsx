@@ -1,5 +1,5 @@
-import { EditorShell, TopBar } from '@mikepro4/pop-ui/draft';
-import { Panel } from '@mikepro4/pop-ui/react';
+import { TopBar } from '@mikepro4/pop-ui/draft';
+import { Panel, EditorShell } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 const picture = {
@@ -54,7 +54,7 @@ export default function Editor() {
 
 export const stage: StageOf = {
   start: { bare: false, label: 'Editor' },
-  first: ['bare', 'auto', 'label'],
+  first: ['bare', 'autoFold', 'label'],
   inCode: { bar: 'The bar across the top.', start: 'A panel at the start side.', end: 'A panel at the end side.', bottom: 'A panel at the foot.', over: 'What is laid over everything.', phone: 'What a phone has in each strip.', layout: 'Each panel’s size and fold.', defaultLayout: 'How they stand at first.', storageKey: 'Remembers them on this device.', keys: 'Its keys. Here none: they would be the page’s.', children: 'The picture.' },
   wide: true,
 };

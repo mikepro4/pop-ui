@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CanvasView, SelectionBox, createBoxHitTest } from '@mikepro4/pop-ui/draft';
-import type { BoxThing, Transform } from '@mikepro4/pop-ui/draft';
+import { CanvasView, SelectionBox, createBoxHitTest } from '@mikepro4/pop-ui/react';
+import type { BoxThing, Transform } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const frame = { width: 1280, height: 720 };
@@ -53,8 +53,8 @@ export default function Chosen() {
 
 export const stage: StageOf = {
   start: { turn: true, label: 'Selection' },
-  first: ['turn', 'minSize', 'label'],
-  knobs: { turn: { kind: 'switch' }, minSize: { min: 1, max: 200, step: 1, unit: 'px' } },
-  inCode: { loupe: 'Paints what a finger covers: see useLoupe.', hit: 'What is where: see createBoxHitTest.', selected: 'What is chosen.', handles: 'Which of the eight handles it has.', readout: 'The words under the box.', snap: 'Not read by this part.', marquee: 'Not read by this part.', hover: 'Not read by this part.', children: 'What is drawn on the box.' },
+  first: ['turn', 'keepProportion', 'minSize', 'label'],
+  knobs: { turn: { kind: 'switch' }, keepProportion: { kind: 'switch' }, minSize: { min: 1, max: 200, step: 1, unit: 'px' } },
+  inCode: { loupe: 'Paints what a finger covers: see useLoupe.', hit: 'What is where: see createBoxHitTest.', selected: 'What is chosen.', handles: 'Which of the eight handles it has.', readout: 'The words under the box.', children: 'What is drawn on the box.' },
   wide: true,
 };

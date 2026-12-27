@@ -1,29 +1,7 @@
 // POP UI's draft entry: components that work and are tested but are not yet at the definition of done (CONTRIBUTING.md).
 // No promise is made about them: any release may change them. Pin an exact version if you use them. Each moves to the
-// react entry, unchanged in behaviour, in the release that brings what it still lacks.
-export { Value } from '../react/value.ts';
-export type { Controlled, Keyed, ValueProps, ValueState } from '../react/value.ts';
-export { DialField } from '../react/dial-field.ts';
-export type { DialFieldProps } from '../react/dial-field.ts';
-export { ValueRow } from '../react/value-row.ts';
-export type { CustomRowProps, HeldValue, RowParts, ValueRowProps } from '../react/value-row.ts';
-export { HELD_MESSAGES } from '../react/held-messages.ts';
-export type { HeldMessages } from '../react/held-messages.ts';
-export { Keyframe } from '../react/keyframe.ts';
-export type { KeyframeProps, RenderProp } from '../react/keyframe.ts';
-export type { MenuEntry, MenuItem } from '../react/menu.ts';
-export { Timeline, timelineLines } from '../react/timeline.ts';
-export type { BarSpan, GroupMove, TimelineFoot, TimelineGroup, TimelineParts, TimelineProps, TimelineRow, TimelineTarget } from '../react/timeline.ts';
-export type { BarProps, KeyProps, TrackProps } from '../react/timeline-rows.ts';
-export { Ruler, Playhead } from '../react/timeline-ruler.ts';
-export type { PlayheadProps, RulerProps } from '../react/timeline-ruler.ts';
-export { Transport } from '../react/transport.ts';
-export type { PlayState, TransportProps, TransportReady } from '../react/transport.ts';
-export { KeyPopover } from '../react/key-popover.ts';
-export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
-export { FoldStrip } from '../react/fold-strip.ts';
-export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
-export type { TimelineMessages } from '../react/timeline-messages.ts';
+// react entry in the release the roadmap names for it. What has moved is at the end, for one minor version more.
+
 // What stands on a timeline's moments: markers and the span that loops; a tempo's beats, with their arithmetic, which
 // needs neither React nor a page. Their words are MOMENTS_MESSAGES, replaced through MessagesProvider's `moments`.
 export { Markers } from '../react/markers.ts';
@@ -35,51 +13,21 @@ export { beatsIn, nearestBeat, offBeat } from '../time/beats.ts';
 export type { Beat, Tempo } from '../time/beats.ts';
 export { MOMENTS_MESSAGES } from '../react/moments-messages.ts';
 export type { MomentsMessages } from '../react/moments-messages.ts';
-// The editor's frame: the shell, the panel group and its edges, tabs, the context menu and its registry, the bar.
-export { EditorShell, useEditorShell } from '../react/editor-shell.ts';
-export type { EditorShellProps, ShellForm, ShellKeys, ShellPhone } from '../react/editor-shell.ts';
-export { PanelGroup, PanelGroupDock, PanelGroupFill } from '../react/panel-group.ts';
-export type { LayoutWhy, PanelGroupDockProps, PanelGroupProps, PanelLayout } from '../react/panel-group.ts';
-export { Tabs, TabsPanel } from '../react/tabs.ts';
-export type { Tab, TabsProps } from '../react/tabs.ts';
-export { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useContextMenu, useOwnMenu } from '../react/context-menu.ts';
-export type { Command, ContextMenuProviderProps, MenuDefinition, MenuLine, MenuRegistry, MenuRule, MenuTarget, OwnMenu } from '../react/context-menu.ts';
-export type { OwnMenuOptions } from '../react/context-menu.ts';
+// The bar over an editor. Its words are among FRAME_MESSAGES, replaced through MessagesProvider's `frame`.
 export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
-export { FRAME_MESSAGES } from '../react/frame-messages.ts';
-export type { FrameMessages } from '../react/frame-messages.ts';
 // The inspector's housing (what is chosen: its tabs, its subject, its search, its status) and the rail it folds to. Its
-// words are INSPECTOR_MESSAGES, replaced through MessagesProvider's `inspector`. Then what is still coming and what is
-// being done, and a key as the platform writes it (its spoken names are KEYS_MESSAGES, through `keys`).
+// words are INSPECTOR_MESSAGES, replaced through MessagesProvider's `inspector`.
 export { Inspector, InspectorFound } from '../react/inspector.ts';
 export { InspectorRail } from '../react/inspector-rail.ts';
 export type { InspectorFoundProps, InspectorProps, InspectorRailProps, InspectorSearch, InspectorStatus, InspectorSubject } from '../react/inspector.ts';
 export { INSPECTOR_MESSAGES } from '../react/inspector-messages.ts';
 export type { InspectorMessages } from '../react/inspector-messages.ts';
-export { Skeleton, SkeletonRows } from '../react/skeleton.ts';
-export type { SkeletonProps, SkeletonRowsProps } from '../react/skeleton.ts';
-export { Spinner } from '../react/spinner.ts';
-export type { SpinnerProps } from '../react/spinner.ts';
-export { KeyHint } from '../react/key-tiles.ts';
-export type { KeyHintProps } from '../react/key-tiles.ts';
-export { usePlatform } from '../react/key-hint.ts';
-export { formatKeys, saidKeys } from '../react/key-format.ts';
-export type { Platform } from '../react/key-format.ts';
-export { KEYS_MESSAGES } from '../react/keys-sheet-messages.ts';
-export type { KeyMessages } from '../react/keys-messages.ts';
-// The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
-// MessagesProvider's `layers`.
-export { Layers } from '../react/layer-tree.ts';
-export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag, LayersProps } from '../react/layer-tree.ts';
-export { LayerRow } from '../react/layer-row.ts';
-export type { LayerRowProps } from '../react/layer-row.ts';
 // Where a long name is cut in its middle: for a list of your own whose names give way as a layer's does.
 export { middleCut } from '../react/middle-cut.ts';
+// The rail that the layers fold to. Its words are among LAYERS_MESSAGES, replaced through MessagesProvider's `layers`.
 export { LayersRail } from '../react/layers-rail.ts';
 export type { LayersRailProps } from '../react/layers-rail.ts';
-export { LAYERS_MESSAGES } from '../react/layers-messages.ts';
-export type { LayersMessages } from '../react/layers-messages.ts';
 // Choosing by looking: tiles, a card and its budget of live pictures, the library browser, options offered at rest.
 export { Tiles } from '../react/tiles.ts';
 export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
@@ -100,18 +48,6 @@ export { RestOptions } from '../react/rest-options.ts';
 export type { RestOption, RestOptionsProps } from '../react/rest-options.ts';
 export { LOOKING_MESSAGES } from '../react/looking-messages.ts';
 export type { LookingMessages } from '../react/looking-messages.ts';
-// Choosing and typing: one of a few words, one of many, on or off, and words themselves. Each stands alone or as the
-// control of a ValueRow.Custom, whose name, key state and menu it joins.
-export { Segmented } from '../react/segmented.ts';
-export type { SegmentedOption, SegmentedProps } from '../react/segmented.ts';
-export { Select } from '../react/select.ts';
-export type { SelectEntry, SelectOption, SelectProps } from '../react/select.ts';
-export { CHOICE_MESSAGES } from '../react/choice-messages.ts';
-export type { ChoiceMessages } from '../react/choice-messages.ts';
-export { Checkbox, Switch } from '../react/toggle.ts';
-export type { CheckboxProps, SwitchProps, ToggleBaseProps } from '../react/toggle.ts';
-export { TextField, Textarea } from '../react/text-field.ts';
-export type { FieldBaseProps, TextFieldProps, TextareaProps } from '../react/text-field.ts';
 // Several choices at once, and one item of a list of a thing's parts. Their words are LISTS_MESSAGES, replaced through
 // MessagesProvider's `lists`.
 export { Chips } from '../react/chips.ts';
@@ -120,16 +56,6 @@ export { ListItem, ListItems } from '../react/list-item.ts';
 export type { ListItemProps, ListItemsProps } from '../react/list-item.ts';
 export { LISTS_MESSAGES } from '../react/lists-messages.ts';
 export type { ListsMessages } from '../react/lists-messages.ts';
-// Numbers in other shapes: an angle on its dial, two numbers of one thing with the link that keeps their proportion, a
-// from and a to on one track. Their words are NUMBERS_MESSAGES, replaced through MessagesProvider's `numbers`.
-export { Angle } from '../react/angle.ts';
-export type { AngleProps } from '../react/angle.ts';
-export { Pair } from '../react/pair.ts';
-export type { PairProps, PairSide } from '../react/pair.ts';
-export { ValueRange } from '../react/value-range.ts';
-export type { ValueRangeProps } from '../react/value-range.ts';
-export { NUMBERS_MESSAGES } from '../react/numbers-messages.ts';
-export type { NumbersMessages } from '../react/numbers-messages.ts';
 // Colour: a swatch, the picker, and a colour in its row; the consumer's named colours given once to all of them; and
 // colour's arithmetic, which needs neither React nor a page.
 export { Swatch } from '../react/swatch.ts';
@@ -214,21 +140,9 @@ export { Stops } from '../react/stops.ts';
 export type { StopsProps } from '../react/stops.ts';
 export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
 export type { ColourStop } from '../colour/stops.ts';
-// The surfaces that answer: a question or a form over the page, the question with two answers before what cannot be taken
-// back, and the line that says what was done and can undo it. Their words are OVERLAYS_MESSAGES, replaced through
-// MessagesProvider's `overlays`.
-export { Dialog } from '../react/dialog.ts';
-export type { DialogProps } from '../react/dialog.ts';
-export { Confirm, useConfirm } from '../react/confirm.ts';
-export type { ConfirmOptions, ConfirmProps } from '../react/confirm.ts';
-export { Toaster, useToast } from '../react/toast.ts';
-export type { ToasterProps, ToastOptions, Toasts, ToastTone } from '../react/toast.ts';
-export { Badge } from '../react/badge.ts';
-export type { BadgeProps } from '../react/badge.ts';
+// What stands where there is nothing yet, and the way out of it.
 export { EmptyState } from '../react/empty-state.ts';
 export type { EmptyStateProps } from '../react/empty-state.ts';
-export { OVERLAYS_MESSAGES } from '../react/overlays-messages.ts';
-export type { OverlaysMessages } from '../react/overlays-messages.ts';
 // The consumer's named colours in a list: added, renamed, recoloured, put in order and deleted, each one act. Its words are
 // PALETTE_MESSAGES, replaced through MessagesProvider's `colour` with the other colour parts'.
 export { Palette } from '../react/palette.ts';
@@ -238,7 +152,7 @@ export { PALETTE_MESSAGES } from '../react/palette-messages.ts';
 export type { PaletteMessages } from '../react/palette-messages.ts';
 // Keys: the one place a key is bound, by what it types on the keyboard in hand; the table of an application's keys, checked as it
 // is defined, and the provider that gives it to every binding and to the button beside one; and the sheet that shows them all.
-// Its words are KEYS_MESSAGES too.
+// Its words are among KEYS_MESSAGES, replaced through MessagesProvider's `keys`.
 export { useKeys, useQuietKeys } from '../react/use-keys.ts';
 export type { KeyBinding, KeyHandler, UseKeysOptions } from '../react/use-keys.ts';
 export { matchKeys } from '../react/match-keys.ts';
@@ -291,22 +205,14 @@ export { SCENES_MESSAGES } from '../react/scenes-messages.ts';
 export type { ScenesMessages } from '../react/scenes-messages.ts';
 export { Minimap } from '../react/minimap.ts';
 export type { MinimapProps, MinimapSpan } from '../react/minimap.ts';
-// Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
-// stead; and over that bar, what can be done with the thing in hand. Their words are PLACES_MESSAGES, replaced through
-// MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.
+// Where one is in an application: its side, whole or a rail, beside its main area. Its words are among PLACES_MESSAGES,
+// replaced through MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.
 export { SideNav } from '../react/side-nav.ts';
 export type { SideNavGroup, SideNavItem, SideNavProps } from '../react/side-nav.ts';
 export { SideNavShell, useSideNavShell } from '../react/side-nav-shell.ts';
 export type { SideNavRange, SideNavShellProps } from '../react/side-nav-shell.ts';
-export { TabBar } from '../react/tab-bar.ts';
-export type { TabBarItem, TabBarProps } from '../react/tab-bar.ts';
-export { ToolRail } from '../react/tool-rail.ts';
-export type { Tool, ToolRailProps } from '../react/tool-rail.ts';
 export { Scrollbars, useSidewaysWheel } from '../react/scrollbars.ts';
 export type { ScrollbarsProps } from '../react/scrollbars.ts';
-export type { PlaceState } from '../react/nav-place.ts';
-export { PLACES_MESSAGES } from '../react/places-messages.ts';
-export type { PlacesMessages } from '../react/places-messages.ts';
 
 // The transitions between a film's scenes, on the cuts of a ScenesView's strip: how long each is, where its cut falls
 // and how it eases; the kinds, and what plays, are yours. Its words are TRANSITIONS_MESSAGES, replaced through
@@ -318,7 +224,7 @@ export { TRANSITIONS_MESSAGES } from '../react/transitions-messages.ts';
 export type { TransitionsMessages } from '../react/transitions-messages.ts';
 // A look: how a label is painted, as plain data (stored, pasted, checked for contrast, written out as CSS and as JSX, all
 // without React or a page); Plate, any element painted by one; and Label, words that are a tag, a button or a link by what
-// they are given. A look's type has a longer name here: Look is where a CanvasView looks (canvas-math.ts).
+// they are given. A look's type is LabelLook here: Look was the name of where a CanvasView looks.
 export { LOOK_MOST, LOOK_RANGES, parseLook, readLook } from '../looks/look.ts';
 export type { Look as LabelLook, LookColour, LookFault, LookFill, LookGlass, LookIcon, LookLine, LookPaint, LookRing, LookShadow, LookShape, LookStop, LookWords } from '../looks/look.ts';
 export { readable, sampleLook, stepOf } from '../looks/look-sums.ts';
@@ -345,34 +251,228 @@ export type { LookColourRow, LookRowSays } from '../react/look-rows.ts';
 export { LOOKS_MESSAGES } from '../react/looks-messages.ts';
 export type { LooksMessages } from '../react/looks-messages.ts';
 export { iconByName } from '../react/icon-by-name.ts';
-// A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
-// it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
-// groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
-export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
-export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, Guide, HowSeen } from '../react/canvas-view.ts';
+// Beside a CanvasView: its rulers over a picture of your own, and the turning of a box you draw. Their words are among
+// CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
 export { CanvasRulers } from '../react/canvas-rulers-alone.ts';
 export type { CanvasRulersProps } from '../react/canvas-rulers-alone.ts';
-export { createBoxHitTest, outermost } from '../react/hit-test.ts';
-export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
-export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
-export type { Area, Look, Size } from '../react/canvas-math.ts';
-export { SelectionBox } from '../react/selection-box.ts';
-export type { SelectionBoxProps } from '../react/selection-box.ts';
 export { TurnHandle } from '../react/turn-handle.ts';
 export type { TurnHandleProps } from '../react/turn-handle.ts';
-// What a finger covers on a picture, over it, painted by the application: for a point of its own (the parts above have theirs).
-export { useLoupe } from '../react/loupe.ts';
-export type { Loupe, LoupePaint, LoupePlace } from '../react/loupe.ts';
 // How a floating part of an application's own is seen to go, as the parts here do: gone at once, and a picture of it left.
 export { useLeaving } from '../react/leaving.ts';
 export type { LeavingOptions } from '../react/leaving.ts';
-export { invertTransform, transformBox } from '../react/canvas-transform.ts';
-export type { HandleAt, Transform } from '../react/canvas-transform.ts';
-export type { HowChosen } from '../react/press-rules.ts';
 // What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
 // offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
 export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';
 export type { Cursor, Grab, Spot, Taker } from '../react/canvas-press.ts';
-export type { MenuPlace } from '../react/part-menu.ts';
-export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
-export type { CanvasMessages } from '../react/canvas-messages.ts';
+
+// Out of the drafts with 0.2.0, and given by the react entry. They stay here for one minor version, and go with 0.3.0:
+// `pop-ui upgrade <folder>` brings the imports over.
+export {
+  /** @deprecated From /react. */ Angle,
+  /** @deprecated From /react. */ Badge,
+  /** @deprecated From /react. */ boundsOf,
+  /** @deprecated From /react. */ boxesOverlap,
+  /** @deprecated From /react. */ boxFromShares,
+  /** @deprecated From /react. */ boxHolds,
+  /** @deprecated From /react. */ boxToPixels,
+  /** @deprecated From /react. */ boxToShares,
+  /** @deprecated From /react. */ CANVAS_MESSAGES,
+  /** @deprecated From /react. */ CanvasView,
+  /** @deprecated From /react. */ CanvasViewProvider,
+  /** @deprecated From /react. */ CanvasViewZoom,
+  /** @deprecated From /react. */ Checkbox,
+  /** @deprecated From /react. */ CHOICE_MESSAGES,
+  /** @deprecated From /react. */ Confirm,
+  /** @deprecated From /react. */ ContextMenuProvider,
+  /** @deprecated From /react. */ cornersOf,
+  /** @deprecated From /react. */ createBoxHitTest,
+  /** @deprecated From /react. */ defineMenus,
+  /** @deprecated From /react. */ DialField,
+  /** @deprecated From /react. */ Dialog,
+  /** @deprecated From /react. */ distanceTo,
+  /** @deprecated From /react. */ EditorShell,
+  /** @deprecated From /react. */ FIELD_COMMANDS,
+  /** @deprecated From /react. */ FoldStrip,
+  /** @deprecated From /react. */ formatKeys,
+  /** @deprecated From /react. */ FRAME_MESSAGES,
+  /** @deprecated From /react. */ HELD_MESSAGES,
+  /** @deprecated From /react. */ intoGroup,
+  /** @deprecated From /react. */ invertTransform,
+  /** @deprecated From /react. */ Keyframe,
+  /** @deprecated From /react. */ KeyHint,
+  /** @deprecated From /react. */ KeyPopover,
+  /** @deprecated From /react. */ KEYS_MESSAGES,
+  /** @deprecated From /react. */ LayerRow,
+  /** @deprecated From /react. */ Layers,
+  /** @deprecated From /react. */ LAYERS_MESSAGES,
+  /** @deprecated From /react. */ NUMBERS_MESSAGES,
+  /** @deprecated From /react. */ outermost,
+  /** @deprecated From /react. */ outOfGroup,
+  /** @deprecated From /react. */ OVERLAYS_MESSAGES,
+  /** @deprecated From /react. */ Pair,
+  /** @deprecated From /react. */ PanelGroup,
+  /** @deprecated From /react. */ PanelGroupDock,
+  /** @deprecated From /react. */ PanelGroupFill,
+  /** @deprecated From /react. */ PLACES_MESSAGES,
+  /** @deprecated From /react. */ Playhead,
+  /** @deprecated From /react. */ Ruler,
+  /** @deprecated From /react. */ saidKeys,
+  /** @deprecated From /react. */ Segmented,
+  /** @deprecated From /react. */ Select,
+  /** @deprecated From /react. */ SelectionBox,
+  /** @deprecated From /react. */ Skeleton,
+  /** @deprecated From /react. */ SkeletonRows,
+  /** @deprecated From /react. */ Spinner,
+  /** @deprecated From /react. */ Switch,
+  /** @deprecated From /react. */ TabBar,
+  /** @deprecated From /react. */ Tabs,
+  /** @deprecated From /react. */ TabsPanel,
+  /** @deprecated From /react. */ Textarea,
+  /** @deprecated From /react. */ TextField,
+  /** @deprecated From /react. */ Timeline,
+  /** @deprecated From /react. */ timelineLines,
+  /** @deprecated From /react. */ Toaster,
+  /** @deprecated From /react. */ ToolRail,
+  /** @deprecated From /react. */ transformBox,
+  /** @deprecated From /react. */ Transport,
+  /** @deprecated From /react. */ useCanvasView,
+  /** @deprecated From /react. */ useConfirm,
+  /** @deprecated From /react. */ useContextMenu,
+  /** @deprecated From /react. */ useEditorShell,
+  /** @deprecated From /react. */ useLoupe,
+  /** @deprecated From /react. */ useOwnMenu,
+  /** @deprecated From /react. */ usePlatform,
+  /** @deprecated From /react. */ useToast,
+  /** @deprecated From /react. */ Value,
+  /** @deprecated From /react. */ ValueRange,
+  /** @deprecated From /react. */ ValueRow,
+} from '../react/index.ts';
+export type {
+  /** @deprecated From /react. */ AngleProps,
+  /** @deprecated From /react. */ Area,
+  /** @deprecated From /react. */ BadgeProps,
+  /** @deprecated From /react. */ BarProps,
+  /** @deprecated From /react. */ BarSpan,
+  /** @deprecated From /react. */ Box,
+  /** @deprecated From /react. */ BoxHitOptions,
+  /** @deprecated From /react. */ BoxThing,
+  /** @deprecated From /react. */ CanvasMessages,
+  /** @deprecated From /react. */ CanvasViewNow,
+  /** @deprecated From /react. */ CanvasViewProps,
+  /** @deprecated From /react. */ CanvasViewZoomProps,
+  /** @deprecated From /react. */ CheckboxProps,
+  /** @deprecated From /react. */ ChoiceMessages,
+  /** @deprecated From /react. */ Command,
+  /** @deprecated From /react. */ ConfirmOptions,
+  /** @deprecated From /react. */ ConfirmProps,
+  /** @deprecated From /react. */ ContextMenuProviderProps,
+  /** @deprecated From /react. */ Controlled,
+  /** @deprecated From /react. */ CustomRowProps,
+  /** @deprecated From /react. */ DialFieldProps,
+  /** @deprecated From /react. */ DialogProps,
+  /** @deprecated It is CanvasDrawn, from /react. */ CanvasDrawn as Drawn,
+  /** @deprecated From /react. */ EditorShellProps,
+  /** @deprecated From /react. */ FieldBaseProps,
+  /** @deprecated From /react. */ FoldStripProps,
+  /** @deprecated From /react. */ FrameMessages,
+  /** @deprecated From /react. */ GroupMove,
+  /** @deprecated From /react. */ Guide,
+  /** @deprecated From /react. */ HandleAt,
+  /** @deprecated From /react. */ HeldMessages,
+  /** @deprecated From /react. */ HeldValue,
+  /** @deprecated From /react. */ HitTest,
+  /** @deprecated From /react. */ HowChosen,
+  /** @deprecated From /react. */ HowSeen,
+  /** @deprecated From /react. */ KeyEasingSlot,
+  /** @deprecated From /react. */ Keyed,
+  /** @deprecated From /react. */ KeyframeProps,
+  /** @deprecated From /react. */ KeyHintProps,
+  /** @deprecated From /react. */ KeyMessages,
+  /** @deprecated From /react. */ KeyPopoverProps,
+  /** @deprecated From /react. */ KeyProps,
+  /** @deprecated From /react. */ KindHue,
+  /** @deprecated From /react. */ LayerFlag,
+  /** @deprecated From /react. */ LayerKind,
+  /** @deprecated From /react. */ LayerMarks,
+  /** @deprecated From /react. */ LayerNode,
+  /** @deprecated From /react. */ LayerPlace,
+  /** @deprecated From /react. */ LayerRowProps,
+  /** @deprecated From /react. */ LayersMessages,
+  /** @deprecated From /react. */ LayersProps,
+  /** @deprecated From /react. */ LayerTag,
+  /** @deprecated From /react. */ LayoutWhy,
+  /** @deprecated It is FramePlace, from /react. */ FramePlace as Look,
+  /** @deprecated From /react. */ Loupe,
+  /** @deprecated From /react. */ LoupePaint,
+  /** @deprecated From /react. */ LoupePlace,
+  /** @deprecated From /react. */ MenuDefinition,
+  /** @deprecated From /react. */ MenuEntry,
+  /** @deprecated From /react. */ MenuHow,
+  /** @deprecated From /react. */ MenuItem,
+  /** @deprecated From /react. */ MenuLine,
+  /** @deprecated From /react. */ MenuPlace,
+  /** @deprecated From /react. */ MenuRegistry,
+  /** @deprecated From /react. */ MenuRule,
+  /** @deprecated From /react. */ MenuTarget,
+  /** @deprecated From /react. */ NumbersMessages,
+  /** @deprecated From /react. */ OverlaysMessages,
+  /** @deprecated From /react. */ OwnMenu,
+  /** @deprecated From /react. */ OwnMenuOptions,
+  /** @deprecated From /react. */ PairProps,
+  /** @deprecated From /react. */ PairSide,
+  /** @deprecated From /react. */ PanelGroupDockProps,
+  /** @deprecated From /react. */ PanelGroupProps,
+  /** @deprecated From /react. */ PanelLayout,
+  /** @deprecated From /react. */ PlacesMessages,
+  /** @deprecated From /react. */ PlaceState,
+  /** @deprecated From /react. */ Platform,
+  /** @deprecated From /react. */ PlayheadProps,
+  /** @deprecated From /react. */ PlayState,
+  /** @deprecated From /react. */ Point,
+  /** @deprecated From /react. */ RenderProp,
+  /** @deprecated From /react. */ RowParts,
+  /** @deprecated From /react. */ RulerProps,
+  /** @deprecated From /react. */ SegmentedOption,
+  /** @deprecated From /react. */ SegmentedProps,
+  /** @deprecated From /react. */ SelectEntry,
+  /** @deprecated From /react. */ SelectionBoxProps,
+  /** @deprecated From /react. */ SelectOption,
+  /** @deprecated From /react. */ SelectProps,
+  /** @deprecated From /react. */ ShellForm,
+  /** @deprecated From /react. */ ShellKeys,
+  /** @deprecated From /react. */ ShellPhone,
+  /** @deprecated From /react. */ Size,
+  /** @deprecated From /react. */ SkeletonProps,
+  /** @deprecated From /react. */ SkeletonRowsProps,
+  /** @deprecated From /react. */ SpinnerProps,
+  /** @deprecated From /react. */ StripSpan,
+  /** @deprecated From /react. */ SwitchProps,
+  /** @deprecated From /react. */ Tab,
+  /** @deprecated From /react. */ TabBarItem,
+  /** @deprecated From /react. */ TabBarProps,
+  /** @deprecated From /react. */ TabsProps,
+  /** @deprecated From /react. */ TextareaProps,
+  /** @deprecated From /react. */ TextFieldProps,
+  /** @deprecated From /react. */ TimelineFoot,
+  /** @deprecated From /react. */ TimelineGroup,
+  /** @deprecated From /react. */ TimelineMessages,
+  /** @deprecated From /react. */ TimelineParts,
+  /** @deprecated From /react. */ TimelineProps,
+  /** @deprecated From /react. */ TimelineRow,
+  /** @deprecated From /react. */ TimelineTarget,
+  /** @deprecated From /react. */ ToasterProps,
+  /** @deprecated From /react. */ ToastOptions,
+  /** @deprecated From /react. */ Toasts,
+  /** @deprecated From /react. */ ToastTone,
+  /** @deprecated From /react. */ ToggleBaseProps,
+  /** @deprecated From /react. */ Tool,
+  /** @deprecated From /react. */ ToolRailProps,
+  /** @deprecated From /react. */ TrackProps,
+  /** @deprecated From /react. */ Transform,
+  /** @deprecated From /react. */ TransportProps,
+  /** @deprecated From /react. */ TransportReady,
+  /** @deprecated From /react. */ ValueProps,
+  /** @deprecated From /react. */ ValueRangeProps,
+  /** @deprecated From /react. */ ValueRowProps,
+  /** @deprecated From /react. */ ValueState,
+} from '../react/index.ts';

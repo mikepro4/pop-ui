@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Timeline } from '@mikepro4/pop-ui/draft';
-import type { BarSpan, GroupMove, TimelineGroup, TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline } from '@mikepro4/pop-ui/react';
+import type { BarSpan, GroupMove, TimelineGroup, TimelineRow } from '@mikepro4/pop-ui/react';
 import { applyMoves, createClock, type KeyMove } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
@@ -98,6 +98,6 @@ export const stage: StageOf = {
   first: ['time', 'zoom', 'look', 'rowsBy', 'snapping', 'folded', 'flush', 'resizable', 'loading', 'label'],
   defaults: { look: 'bars', rowsBy: 'layer', cornerLength: true, foldButton: true },
   knobs: { time: { min: 0, max: 3, step: 0.01, unit: 's' }, zoom: { min: 1, max: 16, step: 0.1 } },
-  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', length: 'The seconds it shows; the clock has the same.', fps: 'Its frames a second; the clock has the same.', tempo: 'Beats a minute, faint on the ruler.', clock: 'A player’s moment.', defaultZoom: 'The zoom it begins with.', defaultSnapping: 'Whether it holds at first.', rows: 'The bars, the tracks and the groups.', groups: 'What comes together, a row for each by moment.', selected: 'The chosen keys and bars; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', newKeyEase: 'The easing a new key arrives with.', names: 'How wide the names stand.', model: 'Another engine’s mathematics.', head: 'What stands at the two ends of its head.', strip: 'What the folded head shows.', foot: 'A line of your own under the rows.', height: 'How tall it is, where it is resizable.', defaultHeight: 'How tall it is at first.', children: 'The ruler, the playhead, the transport.' },
+  inCode: { onPeek: 'Where a resting mouse is, to show that moment.', length: 'The seconds it shows; the clock has the same.', fps: 'Its frames a second; the clock has the same.', tempo: 'Beats a minute, faint on the ruler.', clock: 'A player’s moment.', defaultZoom: 'The zoom it begins with.', defaultSnapping: 'Whether it holds at first.', rows: 'The bars, the tracks and the groups.', groups: 'What comes together, a row for each by moment.', selected: 'The chosen keys and bars; left out, the part keeps them.', defaultSelected: 'Those chosen at first.', newKeyEase: 'The easing a new key arrives with.', namesWidth: 'How wide the names stand.', model: 'Another engine’s mathematics.', head: 'What stands at the two ends of its head.', strip: 'What the folded head shows.', foot: 'A line of your own under the rows.', height: 'How tall it is, where it is resizable.', defaultHeight: 'How tall it is at first.', children: 'The ruler, the playhead, the transport.' },
   wide: true,
 };

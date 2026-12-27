@@ -741,7 +741,7 @@ function Row(props: RowProps): JSX.Element {
   const movable = editable && !compact;
   const hold = useLongPress((at) => own.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => ways.lift(colour.id) } : {}),
-    accept: (at) => movable || own.opens('touch', at.target),
+    accept: (at) => movable || own.opens('hold', at.target),
   }).handlers;
   useBrowserLayoutEffect(() => {
     if (!hasMenu) return;

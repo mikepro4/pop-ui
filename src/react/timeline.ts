@@ -163,8 +163,8 @@ export type TimelineProps = {
   folded?: boolean;
   onFold?(folded: boolean): void;
   /** The name column's width at a desk, from 160 px to --pu-timeline-names-most; told once when its edge is let go. */
-  names?: number;
-  onNames?(px: number): void;
+  namesWidth?: number;
+  onNamesWidth?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
   /** The menu of what was pointed at; null: the default lines. */
   menu?(target: TimelineTarget, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
@@ -463,7 +463,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const [foldedOwn, setFoldedOwn] = useState(false);
   const folded = props.folded ?? foldedOwn;
   const [namesOwn, setNamesOwn] = useState<number | null>(null);
-  const namesGiven = props.names ?? namesOwn;
+  const namesGiven = props.namesWidth ?? namesOwn;
   const [rulerFormat, setRulerFormat] = useState<'seconds' | 'timecode'>('seconds');
   // A view in place of the rows. It says so itself once it is mounted, so it can be wrapped in a part of the
   // consumer's; one that is a child of the Timeline is known from the first drawing, on a server too.
@@ -1998,13 +1998,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   /** The name column's width set by a key on its edge (a separator), told at once: a key press is a whole gesture. */
   const setNames = (px: number): void => {
     const w = clamp(Math.round(px), NAMES_LEAST, box.most);
-    if (latest.current.names === undefined) setNamesOwn(w);
+    if (latest.current.namesWidth === undefined) setNamesOwn(w);
     else {
       // Controlled, it is drawn at its prop until the consumer takes the width told.
       root.current?.style.setProperty('--pu-timeline-names', `${box.names}px`);
       live.current.names = box.names;
     }
-    latest.current.onNames?.(w);
+    latest.current.onNamesWidth?.(w);
   };
   const setNamesRef = useRef(setNames);
   setNamesRef.current = setNames;

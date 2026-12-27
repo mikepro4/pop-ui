@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Track, Bar, Key',
   family: 'time',
   release: '0.1',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'TrackProps',
     'BarProps',

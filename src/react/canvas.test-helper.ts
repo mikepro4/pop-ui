@@ -4,7 +4,7 @@
 import { dom, key, pointer, wheel } from './dom.test-helper.ts';
 import { frame } from './clock.test-helper.ts';
 import { act } from 'react';
-import { fitScale, lookOf, toPage, toPixels, type Area, type Look, type Point, type Size } from './canvas-math.ts';
+import { fitScale, lookOf, toPage, toPixels, type Area, type FramePlace, type Point, type Size } from './canvas-math.ts';
 import { FIT, type View } from './frame-view.ts';
 
 export const FRAME: Size = { width: 1920, height: 1080 };
@@ -47,17 +47,17 @@ export function layArea(now: Area = { ...AREA }): { now: Area; asked: number; un
 export const areaOf = (host: ParentNode = dom.document): HTMLElement => host.querySelector<HTMLElement>('.pu-canvas')!;
 
 /** Where the picture is drawn now, as the area says it in its variables. */
-export function drawnAt(area: HTMLElement = areaOf()): Look {
+export function drawnAt(area: HTMLElement = areaOf()): FramePlace {
   const read = (name: string): number => parseFloat(area.style.getPropertyValue(name));
   return { scale: read('--pu-view-zoom'), x: read('--pu-view-x'), y: read('--pu-view-y') };
 }
 
 /** Where a view would draw the frame. */
-export const lookFor = (view: View = FIT, frameSize: Size = FRAME, area: Size = AREA): Look => lookOf(view, frameSize, area);
+export const lookFor = (view: View = FIT, frameSize: Size = FRAME, area: Size = AREA): FramePlace => lookOf(view, frameSize, area);
 export const FITTED = fitScale(FRAME, AREA);
 
 /** A point of the frame in the page's pixels, as it is drawn now. */
-export const onPage = (at: Point, area: Area = AREA, look: Look = drawnAt()): Point => toPage(toPixels(at, look), area);
+export const onPage = (at: Point, area: Area = AREA, look: FramePlace = drawnAt()): Point => toPage(toPixels(at, look), area);
 
 export type Keys = { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean };
 export type With = Keys & { pointerId?: number; pointerType?: string; button?: number; buttons?: number };

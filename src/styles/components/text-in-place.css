@@ -1,0 +1,114 @@
+/*
+ * TextInPlace: words typed on a picture where they stand. The script puts the box where the picture has it (a place, a width,
+ * a height, a turn) and draws the words at the picture's scale (--pu-textinplace-scale); they are laid out in the frame's own
+ * units, as the picture's are, so that not one of them moves.
+ *
+ *   words   as wide as their box and as tall as they are; on one line (data-line) as wide as the line, which grows to the
+ *           side it is set from (data-grows: middle, end)
+ *   room    the words themselves, unseen: they make the room the field lies in
+ *   field   over them, and a quarter of a letter past them on every side: a letter that hangs out of its line is not cut
+ *   line    round the words, 1 px at every zoom with half a pixel of dark under it: the selection's own. It is the field's
+ *           ring too: there is no field here without the keyboard in it
+ */
+
+@layer pop-ui.components {
+  .pu-textinplace {
+    --pu-textinplace-scale: 1;
+    --pu-textinplace-width: auto;
+
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+
+  .pu-textinplace[data-grows="middle"] {
+    justify-content: center;
+  }
+
+  .pu-textinplace[data-grows="end"] {
+    justify-content: flex-end;
+  }
+
+  .pu-textinplace__words {
+    position: relative;
+    box-sizing: border-box;
+    flex: none;
+    width: var(--pu-textinplace-width);
+    transform-origin: 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    box-shadow:
+      0 0 0 calc(var(--pu-selection-line) / var(--pu-textinplace-scale)) var(--pu-canvas-select),
+      0 0 0 calc((var(--pu-selection-line) + 0.5px) / var(--pu-textinplace-scale)) var(--pu-canvas-halo);
+  }
+
+  .pu-textinplace[data-grows="middle"] > .pu-textinplace__words {
+    transform-origin: 50% 0;
+  }
+
+  .pu-textinplace[data-grows="end"] > .pu-textinplace__words {
+    transform-origin: 100% 0;
+  }
+
+  .pu-textinplace[data-line] > .pu-textinplace__words {
+    width: max-content;
+    min-width: var(--pu-textinplace-width);
+    white-space: pre;
+  }
+
+  .pu-textinplace__room {
+    display: block;
+    width: fit-content;
+    visibility: hidden;
+  }
+
+  .pu-textinplace__input {
+    --pu-textinplace-past: 0.25em;
+
+    position: absolute;
+    top: calc(-1 * var(--pu-textinplace-past));
+    left: calc(-1 * var(--pu-textinplace-past));
+    box-sizing: border-box;
+    width: calc(100% + 2 * var(--pu-textinplace-past));
+    height: calc(100% + 2 * var(--pu-textinplace-past));
+    margin: 0;
+    padding: var(--pu-textinplace-past);
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    resize: none;
+    appearance: none;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    caret-color: var(--pu-canvas-select);
+    font: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
+    text-align: inherit;
+    text-indent: inherit;
+    text-rendering: inherit;
+    text-shadow: inherit;
+    text-transform: inherit;
+    white-space: inherit;
+    overflow-wrap: inherit;
+    pointer-events: auto;
+    cursor: text;
+  }
+
+  .pu-textinplace__input::placeholder {
+    color: inherit;
+    opacity: 0.5;
+  }
+
+  /* In a contrast theme shadows are taken away: the line is a real one. */
+  @media (forced-colors: active) {
+    .pu-textinplace__words {
+      outline: calc(1px / var(--pu-textinplace-scale)) solid Highlight;
+    }
+  }
+}

@@ -644,7 +644,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // dial with no onMenu names its kind (data-menu="value"), and the registry's value menu answers there.
   const owned = useOwnMenu(root, onMenu ? [] : false, 'value', { name: label });
   /** Whether asking for a menu here opens one. A dial that is off asks for none: what is round it answers. */
-  const asks = (how: 'pointer' | 'touch', at: Element): boolean => (onMenu ? !off : owned.opens(how, at));
+  const asks = (how: 'pointer' | 'hold', at: Element): boolean => (onMenu ? !off : owned.opens(how, at));
   const { handlers: hold } = useLongPress(
     (at) => {
       // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu (nor
@@ -653,7 +653,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       if (onMenu) onMenu();
       else owned.show(pressPlace(at), at.target);
     },
-    { accept: (at) => asks('touch', at.target) },
+    { accept: (at) => asks('hold', at.target) },
   );
   const menuHandlers = onMenu || owned.joined
     ? ownEvents({

@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'KeyPopover',
   family: 'time',
   release: '0.1',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'KeyPopover',
     'KeyPopoverProps',

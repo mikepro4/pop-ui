@@ -32,6 +32,7 @@ import { Select } from './select.ts';
 import { SideNav } from './side-nav.ts';
 import { StyleTiles } from './style-tiles.ts';
 import { Textarea, TextField } from './text-field.ts';
+import { TextInPlace } from './text-in-place.ts';
 import { Timeline, type TimelineRow } from './timeline.ts';
 import { TopBar } from './top-bar.ts';
 import { ValueRow } from './value-row.ts';
@@ -90,6 +91,7 @@ const LINES: readonly Line[] = [
   { of: 'library-browser', at: '.pu-librarybrowser__field', part: library(), typed: 'Box', only: 'ArrowDown' },
   { of: 'scene-find', at: '.pu-scenes__field', part: h(ScenesView, { scenes, open: 'a', onOpen: tell, find: true }), typed: 'Home' },
   { of: 'select', at: '.pu-select__query', part: h(Select, { label: 'Size', search: true, defaultValue: 'a', options: [{ value: 'a', label: 'Small' }, { value: 'b', label: 'Large' }], onCommit: tell }), before: pressed('.pu-select__field'), typed: 'Large' },
+  { of: 'text-in-place', at: '.pu-textinplace__input', part: h(CanvasView, { frame: { width: 1920, height: 1080 }, label: 'Picture' }, h(TextInPlace, { box: { x: 200, y: 200, w: 400, h: 100 }, label: 'Title', value: '', oneLine: true, onCommit: tell, onClose: tell })) },
   { of: 'top-bar', at: '.pu-topbar__field', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell }), before: pressed('.pu-topbar__title') },
   { of: 'transport', at: '.pu-transport__time', part: timeline(h(Timeline.Transport, { key: 't', playing: false, onPlay: tell })), typed: '1' },
   { of: 'value', at: '.pu-value__input', part: h(ValueRow, { label: 'Width', defaultValue: 4, step: 1, resetValue: 0, onCommit: tell }), typed: '9' },

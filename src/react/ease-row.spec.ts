@@ -12,10 +12,10 @@ export const SPEC: Spec = {
   ],
   purpose: 'An easing in a row, wherever one is held (a key, a motion, a transition, a stagger): its name, its picture, which is the control, the easing’s own name and its numbers. A press opens the library; a drag on the picture bends it: up stronger, down softer, right to arrive, left to leave, as one step.',
   anatomy: [
-    { part: 'Row', measure: '24 px, as every row (comfortable 40, touch 52); columns: name 76 px · the glyph 48 × 24 · the easing’s name · its numbers; 4 px between (touch 8)', note: 'The name column is ValueRow’s: 96 px where the row is 320 px wide or more' },
+    { part: 'Row', measure: '24 px, as every row (comfortable 40, touch 52); columns: name 76 px · the glyph 48 × 24 · the easing’s name · its numbers; 8 px between', note: 'The name and the control stand in line with those of the ValueRows beside it: the name column is 96 px where the row is 320 px wide or more' },
     { part: 'Glyph button', measure: '48 × 24 (comfortable 48 × 32), the well, radius 7; EaseGlyph inside at 40 × 18 (22 where the well is taller); the arrow, kept while bent', note: 'Touch: 48 × 44' },
     { part: 'Easing’s name', measure: '12 px in ink 1: the preset’s name, or “Its own curve”, “Spring”, “Curve with points”' },
-    { part: 'Numbers', measure: '11 px tabular in ink 3: a curve’s four (“.16 1 .30 1”), a spring’s felt length and bounce (“0.42 s · 0.3”), “4 steps”', note: 'Cut at the end, never wrapped' },
+    { part: 'Numbers', measure: '11 px tabular in ink 3: a curve’s four (“.16 1 .30 1”), a spring’s felt length and bounce (“0.42 s · 0.3”), “4 steps”', note: 'Whole or not at all: where they have no room beside the name they are not drawn' },
   ],
   api: `import type { JSX, Ref } from 'react';
 // Ease: see Time model.
@@ -62,7 +62,7 @@ export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | '
     '`menu` may be lines of yours, in the place of its own, or a function: it is given the row’s own lines and gives back those to show, so a line of yours stands beside them.',
     'The default menu: Every easing (E), Copy easing (⌃ ⌘ C), Paste easing (⌃ ⌘ V), Copy as CSS, a separator, Linear, Hold. Each line one commit or one copy.',
     '`own`, easings of your own with their names, are in its library, and the row calls one by its name when it is the easing in hand. `allows` says of an easing whether it may be chosen here: one that may not is not in the library, has no line in the menu, and pasted it is said to be nothing to paste. A curve made by hand (a bend, the pad’s handles) is told as ever, for your onCommit to refuse.',
-    'Never: a commit per move; a second button on the row; the numbers wrapped onto a second line.',
+    'Never: a commit per move; a second button on the row; the numbers cut, or wrapped onto a second line.',
   ],
   states: [
     { state: 'rest', shows: 'The glyph in its well in ink 2; the name in ink 1; the numbers in ink 3.' },
@@ -113,8 +113,9 @@ export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | '
     '--pu-type',
     '--pu-type-sm',
     '--pu-row',
-    '--pu-row-gap',
     '--pu-row-name',
+    '--pu-row-inset',
+    '--pu-row-gap',
     '--pu-duration-fast',
     '--pu-duration-press',
     '--pu-press-scale',

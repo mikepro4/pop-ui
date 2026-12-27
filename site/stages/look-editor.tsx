@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Label, LookEditor, Segmented, ValueRow } from '@mikepro4/pop-ui/draft';
+import { Label, LookEditor } from '@mikepro4/pop-ui/draft';
 import type { LabelLook, LookState, LookStates } from '@mikepro4/pop-ui/draft';
 import type { LookColourRow, LookEditorProps, LookGroup, LookRow } from '@mikepro4/pop-ui/draft';
 import { ResetIcon } from '@mikepro4/pop-ui/icons';
-import { IconButton } from '@mikepro4/pop-ui/react';
+import { IconButton, Segmented, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const button: LookStates = {

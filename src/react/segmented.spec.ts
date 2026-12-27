@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Segmented',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Segmented',
     'SegmentedOption',
@@ -13,7 +13,7 @@ export const SPEC: Spec = {
   purpose: 'One choice of two to five short words (or icons), all visible at once, of equal widths, the chosen one a step of fill with the word in the middle. Pressing one is a commit. For more choices or long words, Select.',
   anatomy: [
     { part: 'Track', measure: '--pu-value-height tall (24 compact, 32 comfortable, 44 touch); a 2 px inset; radius --pu-radius-control; the fill 2 (7%)' },
-    { part: 'Segment', measure: 'Equal widths always (minmax(0, 1fr) each), 2 px apart; its radius the track’s less the inset (concentric); padding 8 px each side (12 touch; 4 when it fills its place)', note: 'As wide as the widest word times the count, or the container’s width when fill' },
+    { part: 'Segment', measure: 'Equal widths always (minmax(0, 1fr) each), 2 px apart; its radius the track’s less the inset (concentric); padding 8 px each side (12 touch; 4 when it fills its place)', note: 'As wide as the widest word times the count, or the container’s width with `wide`' },
     { part: 'Word', measure: '12 px weight 500, the same weight chosen or not; ink 2, ink 1 when chosen or hovered; centred; one line' },
     { part: 'Icon', measure: '12 px (the icon’s small size), before the word or alone in the middle; an icon-only segment carries its name for the tooltip and the reader' },
     { part: 'Chosen', measure: 'The fill chosen (14% white) on the segment; the word in ink 1' },
@@ -44,7 +44,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
   /** Two to five. A plain string is its own word. */
   options: readonly (T | SegmentedOption<T>)[];
   /** As wide as its container (the default inside a ValueRow.Custom), else the widest segment times the count. */
-  fill?: boolean;
+  wide?: boolean;
   /** Several things chosen, with different values: no segment is chosen, and a press commits whatever it is on. */
   mixed?: boolean;
   /** true, or the reason as words (then it stays focusable, the reason shown on rest). */
@@ -89,7 +89,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
     'Right click: the row’s or the surface’s menu; never the browser’s.',
   ],
   touch: [
-    'The same component: 44 px tall, the words 15 px, the segments 2 px apart, one that holds a sign alone 44 px wide. Alone, a short word can leave a segment narrower than that: give it `fill` there.',
+    'The same component: 44 px tall, the words 15 px, the segments 2 px apart, one that holds a sign alone 44 px wide. Alone, a short word can leave a segment narrower than that: give it `wide` there.',
     'In a ValueRow.Custom the row puts it on its own line under the name, as wide as the row.',
   ],
   a11y: {

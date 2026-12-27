@@ -2,7 +2,7 @@
 // The lower half of the first page's instrument: the layers as bars, the two keyed values of the one in hand as tracks, the
 // playhead and Play. The heaviest part of the package, and so an island of its own (home-client.ts).
 import { createElement as h, type ReactElement } from 'react';
-import { Timeline, type BarSpan, type TimelineRow } from '../../src/draft/index.ts';
+import { Timeline, type BarSpan, type TimelineRow } from '../../src/react/index.ts';
 import { applyMoves, type KeyMove } from '../../src/time/index.ts';
 import { changed, editor, FPS, LENGTH, useEditor, type Doc, type Editor, type Keyed } from './home-store.ts';
 
@@ -38,7 +38,7 @@ const barMoved = (doc: Doc, { row, from, to, edge }: BarSpan): Doc =>
 export function EditorTime({ one = editor }: { one?: Editor }): ReactElement {
   const { doc, rest, playing, picks, open } = useEditor(one);
   return h(Timeline, {
-    length: LENGTH, fps: FPS, clock: one.clock, time: rest, flush: true, foldButton: false, names: 208,
+    length: LENGTH, fps: FPS, clock: one.clock, time: rest, flush: true, foldButton: false, namesWidth: 208,
     rows: rowsOf(doc, open), selected: picks,
     onTime: (t: number) => one.seek(t),
     onTimeInput: (t: number) => one.seek(t, false),

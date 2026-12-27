@@ -152,7 +152,7 @@ function SectionBase(props: SectionProps): JSX.Element {
   // menu={false}, the registry's section menu). Left out, or with no lines, its surface answers.
   // Its head's ground is the head but its actions: a finger's hold on a control there is never the section's (as a
   // panel's hold is its own only on its ground); a right click anywhere on the head that nothing deeper answers is.
-  const onHead = (target: Element, how: string): boolean => how !== 'touch' || !target.closest?.('.pu-section__actions');
+  const onHead = (target: Element, how: string): boolean => how !== 'hold' || !target.closest?.('.pu-section__actions');
   const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current, accepts: onHead });
   const hasMenu = lines !== null || (owned.joined && menu === false);
   // A right click on the head, or a finger or a pen held still on it: its menu. A hold a part inside answered first
@@ -160,7 +160,7 @@ function SectionBase(props: SectionProps): JSX.Element {
   // provider or not: no tick, no swallowed click, and what is round it may answer.
   const { handlers: hold } = useLongPress((at) => owned.show(placeOf(at), at.target), {
     yieldInside: true,
-    accept: (at: LongPressAt) => hasMenu && owned.opens('touch', at.target),
+    accept: (at: LongPressAt) => hasMenu && owned.opens('hold', at.target),
   });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (hasMenu) owned.handlers.onContextMenu(event);

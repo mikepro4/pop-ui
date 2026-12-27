@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'LayerRow',
   family: 'structure',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'LayerRow',
     'LayerRowProps',

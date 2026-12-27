@@ -148,7 +148,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   const hold = useLongPress((at) => (at.pointerType !== 'mouse' && onHold ? latest.current.onHold?.() : owned.show(placeOf(at), at.target)), {
     ...(onLift ? { onLift: () => latest.current.onLift?.() } : {}),
     // A hold is the row's when it lifts the row for a carry, or a menu opens by it: its own, or a provider's for it.
-    accept: (at) => Boolean(latest.current.onLift || latest.current.onHold) || owned.opens('touch', at.target),
+    accept: (at) => Boolean(latest.current.onLift || latest.current.onHold) || owned.opens('hold', at.target),
   });
 
   const m = node.marks ?? {};

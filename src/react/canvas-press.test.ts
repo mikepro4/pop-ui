@@ -11,7 +11,7 @@ import { act, createElement as h, useContext, useState, type ReactNode } from 'r
 import { flushSync } from 'react-dom';
 import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, lookFor, move, onPage, rest, turnWheel, up } from './canvas.test-helper.ts';
 import { CanvasContext, type CanvasKit } from './canvas-context.ts';
-import { fromPage, toUnits, type Look, type Point, type Size } from './canvas-math.ts';
+import { fromPage, toUnits, type FramePlace, type Point, type Size } from './canvas-math.ts';
 import { ORDER, type Grab, type Spot, type Taker } from './canvas-press.ts';
 import { CanvasView, type HowSeen } from './canvas-view.ts';
 import { typeInto } from './consumers.test-helper.ts';
@@ -35,7 +35,7 @@ afterEach(() => {
 
 const near = (a: number, b: number, by = 1e-6): boolean => Math.abs(a - b) <= by;
 /** The place of the frame that is drawn at a place of the page. */
-const onUnits = (at: Point, look: Look): Point => toUnits(fromPage(at, AREA), look);
+const onUnits = (at: Point, look: FramePlace): Point => toUnits(fromPage(at, AREA), look);
 const gestureNow = (): string | null => dom.document.documentElement.getAttribute('data-pu-gesture');
 const FINGER = { pointerType: 'touch', pointerId: 5 };
 const OTHER = { pointerType: 'touch', pointerId: 6 };

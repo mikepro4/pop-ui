@@ -1,4 +1,4 @@
-import { LayerRow } from '@mikepro4/pop-ui/draft';
+import { LayerRow } from '@mikepro4/pop-ui/react';
 import { TextIcon } from '@mikepro4/pop-ui/icons';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 

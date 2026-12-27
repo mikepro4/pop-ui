@@ -6,7 +6,7 @@ import { createContext, createElement as h, useContext, useMemo, useState, useSy
 import { createPortal } from 'react-dom';
 import type { Point } from './canvas-math.ts';
 import { createPresses, type Presses } from './canvas-press.ts';
-import { createSurface, type Drawn, type Surface } from './canvas-surface.ts';
+import { createSurface, type CanvasDrawn, type Surface } from './canvas-surface.ts';
 import type { View } from './frame-view.ts';
 
 /** One view's store and its presses. The same for the life of the view: reading it draws nothing again. */
@@ -50,7 +50,7 @@ export type CanvasViewNow = {
    * For what is drawn over the picture by a script (a ruler, somebody's pointer): `place` is called now, and once in
    * every frame that draws the picture elsewhere, with where it stands. Returns the way to stop.
    */
-  follow(place: (now: Drawn) => void): () => void;
+  follow(place: (now: CanvasDrawn) => void): () => void;
 };
 
 /** Inside a CanvasView (or a CanvasViewProvider): the view, the conversions and the moves. */

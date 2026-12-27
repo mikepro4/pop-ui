@@ -110,7 +110,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   const hold = useLongPress(
     (at) => {
       const mouse = at.pointerType === 'mouse';
-      if (hasMenu && owned.opens(mouse ? 'pointer' : 'touch')) owned.show({ x: at.x, y: at.y, how: mouse ? 'pointer' : 'hold' }, element.current);
+      if (hasMenu && owned.opens(mouse ? 'pointer' : 'hold')) owned.show({ x: at.x, y: at.y, how: mouse ? 'pointer' : 'hold' }, element.current);
       else if (!mouse) setNamed(true);
     },
     { disabled: loading },

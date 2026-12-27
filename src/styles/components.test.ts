@@ -440,6 +440,14 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
 
+test('an easing’s row stands in line with the rows of values beside it, and its numbers are there whole or not at all', () => {
+  assert.equal(decl('.pu-easerow__label', 'padding-inline-start'), decl('.pu-value-row__grid', 'padding-inline'), 'the names');
+  assert.equal(decl('.pu-value-row__grid', 'column-gap'), 'var(--pu-row-gap)');
+  assert.equal(decl('.pu-easerow', 'column-gap'), '8px');
+  assert.equal(decl('.pu-easerow__label', 'width'), 'calc(var(--pu-row-inset) + var(--pu-row-name) + var(--pu-row-gap) - 8px)', 'the controls');
+  assert.deepEqual(['display', 'flex-wrap', 'height', 'overflow', 'text-overflow'].map((prop) => decl('.pu-easerow__numbers', prop)), ['flex', 'wrap', '1.2em', 'hidden', undefined]);
+});
+
 test('a key’s popover is of one width at a desk, and as wide as its sheet under a finger; its rows stand on its title’s edge and end on its own', () => {
   assert.equal(decl('.pu-keypopover', 'width'), 'min(var(--pu-keypopover-width), calc(100vw - 32px))');
   assert.equal(decl('.pu-sheet .pu-keypopover', 'width'), '100%');
@@ -450,9 +458,8 @@ test('a key’s popover is of one width at a desk, and as wide as its sheet unde
   }
 });
 
-test('an easing’s row is one of a list of rows: as tall as a value’s, with the same gap, its picture inside it at every density', () => {
+test('an easing’s row is one of a list of rows: as tall as a value’s, its picture inside it at every density', () => {
   assert.equal(decl('.pu-easerow', 'min-height'), decl('.pu-value-row__grid', 'min-height'));
-  assert.equal(decl('.pu-easerow', 'column-gap'), decl('.pu-value-row__grid', 'column-gap'));
   const px = (v: string | undefined): number => Number(/^(\d+)px$/.exec(v ?? '')?.[1]);
   const rows = sheets.find((s) => s.file === 'scopes.css')!.blocks.filter((b) => b.decls.some((d) => d.prop === '--pu-easerow-glyph-h'));
   assert.equal(rows.length, 4);
