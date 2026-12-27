@@ -1,4 +1,4 @@
-import { ValueRow } from '@mikepro4/pop-ui/draft';
+import { ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Glow() {

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { PanelGroup, type PanelLayout } from '@mikepro4/pop-ui/draft';
-import { Panel } from '@mikepro4/pop-ui/react';
+import { Panel, PanelGroup, type PanelLayout } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const picture = {
@@ -43,9 +42,9 @@ export default function Workspace() {
 }
 
 export const stage: StageOf = {
-  start: { label: 'Workspace', least: 240 },
-  first: ['least', 'auto', 'label'],
-  knobs: { least: { min: 120, max: 800, step: 10, unit: 'px' } },
+  start: { label: 'Workspace', minFill: 240 },
+  first: ['minFill', 'autoFold', 'label'],
+  knobs: { minFill: { min: 120, max: 800, step: 10, unit: 'px' } },
   inCode: { direction: 'Side by side, or one over the other.', layout: 'Each panel’s size and fold.', defaultLayout: 'How they stand at first.', foldOrder: 'Which folds first when room runs out.', storageKey: 'Remembers the sizes on this device.', children: 'The panels, and the part that takes the rest.' },
   wide: true,
 };

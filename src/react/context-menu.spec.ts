@@ -4,10 +4,11 @@ export const SPEC: Spec = {
   name: 'ContextMenu and registry',
   family: 'overlays',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'ContextMenuProvider',
     'MenuTarget',
+    'MenuHow',
     'Command',
     'MenuLine',
     'MenuRule',
@@ -52,7 +53,8 @@ export type MenuTarget = {
     x: number;
     y: number;
   };
-  how: 'pointer' | 'keyboard' | 'touch';
+  /** How it was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (hold). */
+  how: MenuHow;
 };
 
 export type Command = {
@@ -199,11 +201,21 @@ export type OwnMenu = {
   };
 };
 
-export type OwnMenuOptions = HostWays & {
+export type OwnMenuOptions = {
   /** The thing's name: the caption of the provider's menu, and the menu's name ("Glow menu"). */
   name?: string;
   /** The own Menu's accessible name outside a provider. Default: messages.menuOf(name). */
   label?: string;
+  /** Whether the part has no menu at \`target\` as things are now: the press is then for what is round it, a finger's hold too. */
+  none?(target: Element): boolean;
+  /** Whether a press on \`target\` is the part's (a panel takes a finger's hold only on its ground). Default: always. */
+  accepts?(target: Element, how: MenuHow): boolean;
+  /** As its menu opens, before the lines are worked out: a hold ends what the press under it began (a scrub). */
+  before?(how: MenuHow): void;
+  /** Where the focus goes back when the menu closes, and whose theme, density and direction it takes. Default: the part. */
+  from?(): HTMLElement | null;
+  /** Its own text field (a value's number) being typed in: the field's menu, then the part's lines after it. */
+  fields?: boolean;
   /** Inside a provider, a press anywhere in it (its own number field too) is its own, not the field's or a thing's
    *  inside it: a value, whose menu copies and pastes its number. */
   ownFields?: boolean;
@@ -216,13 +228,13 @@ export type OwnMenuOptions = HostWays & {
 export type MenuPlace = {
   x: number;
   y: number;
-  how: 'keyboard' | 'pointer' | 'hold';
+  how: MenuHow;
 };
 
 // Not exported: what the types above are made of.
 
-/** How a menu was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (touch). */
-type MenuHow = 'pointer' | 'keyboard' | 'touch';
+/** How a menu was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (hold). */
+type MenuHow = 'pointer' | 'keyboard' | 'hold';
 
 /** What a part that joined tells the provider, beyond its lines. */
 type HostWays = {

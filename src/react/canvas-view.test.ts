@@ -314,9 +314,9 @@ test('it holds to its limits, but the fitted zoom is always one of them', async 
   assert.ok(near(drawnAt().scale, 0.1, 1e-6));
   assert.ok(near(drawnAt().x, 500 - 96, 0.5) && near(drawnAt().y, 300 - 54, 0.5), 'smaller than fit it is in the middle');
   await wait(200);
-  told.set({ least: 1, most: 2 });
+  told.set({ minScale: 1, maxScale: 2 });
   assert.ok(near(drawnAt().scale, FITTED, 1e-6), 'other limits hold it at once: the fitted zoom is under 100%');
-  told.set({ frame: { width: 24_000, height: 9_000 }, least: 0.1 });
+  told.set({ frame: { width: 24_000, height: 9_000 }, minScale: 0.1 });
   await press(areaOf(), '1', { shiftKey: true });
   await wait(300);
   assert.ok(near(told.now().scale, 952 / 24_000, 1e-9), 'fit is under 10%');

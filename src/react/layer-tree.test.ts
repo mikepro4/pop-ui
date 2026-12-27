@@ -1738,7 +1738,7 @@ test('a docked rail’s Find opens the panel with its find: the field has the ke
     const common = { nodes, kinds: KINDS, selected: [], onSelect: () => undefined };
     const rail = h(LayersRail, { ...common, onOpen: () => setFolded(false), onFind: () => { setFolded(false); setFinding(true); } });
     return h(PanelGroup, {
-      auto: false,
+      autoFold: false,
       children: [
         h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, folded, onFold: setFolded, rail }, children: h(Layers, { ...common, finding, onFindingChange: setFinding }) }),
         h(PanelGroup.Fill, { key: 'f', children: 'picture' }),

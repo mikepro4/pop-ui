@@ -891,6 +891,9 @@ export const TOKENS = [
   '--pu-selection-across',
   '--pu-selection-down',
   '--pu-turn-from',
+  '--pu-textinplace-scale',
+  '--pu-textinplace-width',
+  '--pu-textinplace-past',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

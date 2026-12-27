@@ -132,7 +132,7 @@ export function TabBar(props: TabBarProps): JSX.Element {
           'span',
           { key: 'icon', className: 'pu-tabbar__icon', 'aria-hidden': true },
           drawIcon(item.icon),
-          typeof badge === 'number' && badge > 0 ? h(Badge, { count: badge, on: true, ...(item.tone ? { tone: item.tone } : {}) }) : null,
+          typeof badge === 'number' && badge > 0 ? h(Badge, { count: badge, hung: true, ...(item.tone ? { tone: item.tone } : {}) }) : null,
           badge === 'dot' ? h('span', { className: 'pu-tabbar__dot', 'data-tone': item.tone, 'data-pu-round': '' }) : null,
         ),
         h('span', { key: 'word', className: 'pu-tabbar__word', dir: 'auto' }, label),

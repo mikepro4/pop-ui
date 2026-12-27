@@ -1,8 +1,7 @@
 'use client';
 // The values of the layer in hand on the first page. Two of them are keyed over time: what is set at a moment is a key there.
 import { createElement as h, type ReactElement } from 'react';
-import { ValueRow } from '../../src/draft/index.ts';
-import { Panel, Section, type Commit } from '../../src/react/index.ts';
+import { Panel, Section, ValueRow, type Commit } from '../../src/react/index.ts';
 import { changed, editor, keyAt, setAt, toggleKey, useEditor, valueOf, type Doc, type Editor, type Keyed, type Layer } from './home-store.ts';
 
 function Values({ layer, time, one }: { layer: Layer; time: number; one: Editor }): ReactElement {

@@ -22,9 +22,9 @@ export type BadgeProps = {
   /** neutral (default) for words and counts; key for what is keyed in time; the statuses for status only. */
   tone?: 'neutral' | 'key' | 'info' | 'success' | 'warning' | 'danger';
   /** Of this kind: its hue tinted (instead of a tone). */
-  kind?: KindHue;
+  hue?: KindHue;
   /** Hung off its parent's top end, out of the flow (the parent sets position: relative): a tab, a button, a word. */
-  on?: boolean;
+  hung?: boolean;
   /** The count is not known yet: a breathing well of the badge's least size stands in its place. */
   loading?: boolean;
   /** What it means, for a reader, when the words alone do not say it: "3 unread". It is said in place of them. */
@@ -33,7 +33,7 @@ export type BadgeProps = {
 };
 
 export function Badge(props: BadgeProps): JSX.Element | null {
-  const { children, count, max = 99, dot = false, tone = 'neutral', kind, on = false, loading = false, label, ref } = props;
+  const { children, count, max = 99, dot = false, tone = 'neutral', hue: kind, hung: on = false, loading = false, label, ref } = props;
   const language = useLanguage();
   const hung = on ? '' : undefined;
   if (loading) return h('span', { ref, className: 'pu-badge', 'data-form': 'loading', 'data-on': hung }, h(Skeleton, { shape: 'round', width: '100%' }));

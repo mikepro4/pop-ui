@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Dialog, Confirm',
   family: 'overlays',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Dialog',
     'DialogProps',
@@ -39,11 +39,11 @@ export type DialogProps = {
   /** What it is about, in a few words. Its accessible name. */
   title: string;
   /** The sentence under the title. */
-  description?: ReactNode;
+  text?: ReactNode;
   /** What stands between the sentence and the buttons: made anew at each opening, gone once it has closed. */
   children?: ReactNode;
   /** Its buttons: the quiet ones first, the one that does it last. */
-  footer?: ReactNode;
+  foot?: ReactNode;
   /** Why the last try did not work, over the buttons in the danger colour; read out once as it comes. */
   error?: ReactNode;
   /** 400, 480 or 640 px, and never more than the window less 32. Default medium. */
@@ -81,12 +81,13 @@ export type ConfirmProps = ConfirmOptions & {
   /** The answer: the verb (or ⌘ ↵) is true; the other button, Esc, the scrim, Back and a pull down are false. */
   onAnswer(yes: boolean): void;
   /** What was agreed to is running: the verb turns, and neither answer is taken. */
-  busy?: boolean;
+  loading?: boolean;
   /** Why it did not work, over the buttons: the question stays, to be tried again or left. */
   error?: ReactNode;
 };
 
-export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.Element;
+/** One question with two answers. To ask from code and wait for the answer: \`useConfirm\`. */
+export function Confirm(props: ConfirmProps): JSX.Element;
 
 /**
  * Asks, and waits for the answer: \`const [ask, question] = useConfirm()\`. Draw \`question\` anywhere in what asks, inside
@@ -135,7 +136,7 @@ type DialogWays = {
     { state: 'rest', shows: 'Open: the scrim, the surface with its head, body and foot.' },
     { state: 'focus', shows: 'The focused control’s ring; the surface itself shows none when it has focus on opening.' },
     { state: 'pressed', shows: 'The completing button pressed (Button’s look).' },
-    { state: 'loading', shows: 'A Confirm with `busy`: the verb’s button keeps its width with a spinner inside, and Cancel is off with its reason (“It has begun: wait for it to end”).' },
+    { state: 'loading', shows: 'A Confirm with `loading`: the verb’s button keeps its width with a spinner inside, and Cancel is off with its reason (“It has begun: wait for it to end”).' },
     { state: 'error', shows: '`error` given: it stands in the danger colour over the buttons, which stay where they are, and is read out as it comes (role alert).' },
   ],
   keys: [

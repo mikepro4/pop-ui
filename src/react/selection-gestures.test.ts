@@ -232,6 +232,22 @@ for (const [what, from, to, keys, end] of SIZES)
     assert.equal(p.commits[0]!.label, 'Resize');
   });
 
+test('with keepProportion a corner keeps it with no key, and ⇧ lets it go; a side is one way; it may be asked of what is chosen', async () => {
+  for (const keepProportion of [true, (ids: readonly string[]) => ids.includes('photo')]) {
+    const p = mountPicture('E', { ...PHOTO, keepProportion });
+    await pull(p, [at(1200, 500), at(1240, 530), at(1280, 560)]);
+    assert.deepEqual(ends(p, 'photo'), box(800, 200, 480, 360));
+    await pull(p, [at(1280, 560), at(1300, 580), at(1320, 580)], { shiftKey: true });
+    assert.deepEqual(ends(p, 'photo'), box(800, 200, 520, 380));
+    await pull(p, [at(1320, 390), at(1340, 390), at(1360, 390)]);
+    assert.deepEqual(ends(p, 'photo'), box(800, 200, 560, 380));
+    cleanup();
+  }
+  const p = mountPicture('E', { ...PHOTO, keepProportion: (ids) => ids.includes('title') });
+  await pull(p, [at(1200, 500), at(1250, 520), at(1300, 540)]);
+  assert.deepEqual(ends(p, 'photo'), box(800, 200, 500, 340));
+});
+
 test('⌥ and ⇧ pressed while the hand rests on a handle count there and then', async () => {
   const p = mountPicture('E', PHOTO);
   await pull(p, [at(1200, 500), at(1280, 500)], { release: false });

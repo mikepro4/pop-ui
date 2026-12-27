@@ -114,7 +114,7 @@ function RailTile(props: TileProps): JSX.Element {
     ...(props.lifts ? { onLift: () => latest.current.onLift() } : {}),
     // A tile that cannot be carried and has no menu, of its own or a provider's, has nothing to answer a hold with: the
     // hold is let go by.
-    accept: (at) => latest.current.lifts || owned.opens('touch', at.target),
+    accept: (at) => latest.current.lifts || owned.opens('hold', at.target),
   });
   const inside = node.children ? countLayers(node.children) : 0;
   const m = node.marks ?? {};

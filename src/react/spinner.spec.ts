@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Spinner',
   family: 'feedback',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Spinner',
     'SpinnerProps',

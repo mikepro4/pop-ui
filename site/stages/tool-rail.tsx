@@ -1,4 +1,4 @@
-import { ToolRail, type Tool } from '@mikepro4/pop-ui/draft';
+import { ToolRail, type Tool } from '@mikepro4/pop-ui/react';
 import { DropIcon, SparkleIcon, TextIcon, TrashIcon, WandIcon } from '@mikepro4/pop-ui/icons';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

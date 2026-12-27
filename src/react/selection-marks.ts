@@ -4,7 +4,7 @@
 import { isSmall, knobOf, standsAt, type GripSizes } from './canvas-grips.ts';
 import type { Boxes } from './canvas-held.ts';
 import { boxToPixels, cornersOf, middleOf, onPixel, type Box } from './canvas-math.ts';
-import type { Drawn } from './canvas-surface.ts';
+import type { CanvasDrawn } from './canvas-surface.ts';
 
 export type MarkParts = {
   /** The box: what stands on it is placed in it by the stylesheet. */
@@ -43,7 +43,7 @@ export function lineRound(box: Box, wide = 1): string {
 
 /** A box as it is drawn in the area, its edges on whole pixels of the screen. A turned one has none to be on: half of its
  *  line lies over the thing's own edge, or the picture would shine through between two edges that are both soft. */
-export function drawnBox(box: Box, { look, area }: Drawn, density: number): Box {
+export function drawnBox(box: Box, { place: look, area }: CanvasDrawn, density: number): Box {
   const px = boxToPixels(box, look);
   if (px.turn) {
     const [across, down] = [Math.min(0.5, px.w / 2), Math.min(0.5, px.h / 2)];
@@ -63,7 +63,7 @@ export function reachOf(px: Box, sizes: GripSizes, knob: boolean): { left: numbe
 }
 
 /** Writes what is drawn to the parts, and nothing that is there already. */
-export function createMarks(parts: () => MarkParts): (now: Drawn, drawing: MarkDrawing) => void {
+export function createMarks(parts: () => MarkParts): (now: CanvasDrawn, drawing: MarkDrawing) => void {
   const written = new Map<string, { part: Element; value: string }>();
   const write = <E extends Element>(part: E | null | undefined, name: string, value: string, set: (part: E, value: string) => void): void => {
     const before = written.get(name);
@@ -84,12 +84,12 @@ export function createMarks(parts: () => MarkParts): (now: Drawn, drawing: MarkD
       write(el, 'width', `${short(px.w)}px`, (part, value) => (part.style.width = value));
       write(el, 'height', `${short(px.h)}px`, (part, value) => (part.style.height = value));
       // By its true size, as a press asks: not by the whole pixels it is drawn on.
-      write(el, 'small', isSmall(boxToPixels(box, now.look), sizes) ? 'small' : '', (part, value) => part.toggleAttribute('data-small', value !== ''));
+      write(el, 'small', isSmall(boxToPixels(box, now.place), sizes) ? 'small' : '', (part, value) => part.toggleAttribute('data-small', value !== ''));
     }
-    if (each && !(lines && lines.boxes === each.boxes && lines.of === each.of && lines.scale === now.look.scale)) {
+    if (each && !(lines && lines.boxes === each.boxes && lines.of === each.of && lines.scale === now.place.scale)) {
       const corner = drawnBox({ ...each.of, turn: 0 }, now, density);
       const d = each.ids.map((id) => drawnBox(each.boxes[id]!, now, density)).map((one) => lineRound({ ...one, x: one.x - corner.x, y: one.y - corner.y }));
-      lines = { ...each, scale: now.look.scale, d: d.join('') };
+      lines = { ...each, scale: now.place.scale, d: d.join('') };
     }
     write(eachPath, 'each', (each && lines?.d) || '', line);
     const locked = still.map((one) => drawnBox(one, now, density));

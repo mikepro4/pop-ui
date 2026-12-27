@@ -227,11 +227,11 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     // The curve's square opens these lines itself; a hold on any other control is that control's, but on the row the pad
     // stands in it is the pad's. (The gap takes a right click on its number before the pad hears it.)
     accepts: (target, how) => {
-      const control = how === 'touch' ? target.closest('.pu-bezierpad, .pu-value-row, button') : null;
+      const control = how === 'hold' ? target.closest('.pu-bezierpad, .pu-value-row, button') : null;
       return control === null || !root.current?.contains(control);
     },
     before: (how) => {
-      if (how === 'touch') letBarsGo.current();
+      if (how === 'hold') letBarsGo.current();
     },
     from: () => (doc()?.activeElement as HTMLElement | null) ?? root.current,
   });
@@ -318,7 +318,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
         h(StaggerBars, { run, reached, stagger: value, count, each, nameOf, written: start, mixed, off, describedBy, hears: bars, letGo: letBarsGo, moved }),
         // In the bars' place, over the order: a reader hears it of the order itself.
         mixed ? h('span', { className: 'pu-staggerpad__mixed', 'aria-hidden': true }, messages.mixed) : null,
-        h(Segmented<StaggerOrder>, { label: words.order, value: drawn.order, options: ORDERS.map((order) => ({ value: order, label: words.orders[order] })), fill: true, mixed, disabled, ...eventsOf('order') }),
+        h(Segmented<StaggerOrder>, { label: words.order, value: drawn.order, options: ORDERS.map((order) => ({ value: order, label: words.orders[order] })), wide: true, mixed, disabled, ...eventsOf('order') }),
         h(
           'div',
           { className: 'pu-staggerpad__spacing' },

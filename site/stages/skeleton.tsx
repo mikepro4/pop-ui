@@ -1,4 +1,4 @@
-import { Skeleton } from '@mikepro4/pop-ui/draft';
+import { Skeleton } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Coming() {

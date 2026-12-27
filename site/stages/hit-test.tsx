@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from 'react';
-import { createBoxHitTest, type BoxThing } from '@mikepro4/pop-ui/draft';
+import { createBoxHitTest, type BoxThing } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const things: BoxThing[] = [

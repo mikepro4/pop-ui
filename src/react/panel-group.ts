@@ -58,9 +58,9 @@ export type PanelGroupProps = {
   defaultLayout?: PanelLayout;
   onLayout?(layout: PanelLayout, why: LayoutWhy): void;
   /** Fold by room. Default true. */
-  auto?: boolean;
+  autoFold?: boolean;
   /** The least the Fill may be along the direction, its air included. Default 560 in a row, 344 in a column. */
-  least?: number;
+  minFill?: number;
   /** Which panels fold first when room runs out. Default: start side first. */
   foldOrder?: readonly string[];
   /** Remember a person's sizes and folds on this device, under this name. */
@@ -171,7 +171,7 @@ function sameLayout(a: PanelLayout, b: PanelLayout): boolean {
 }
 
 export function PanelGroup(props: PanelGroupProps): JSX.Element {
-  const { direction = 'row', children, layout: given, defaultLayout, onLayout, auto = true, least, foldOrder, storageKey, label, className } = props;
+  const { direction = 'row', children, layout: given, defaultLayout, onLayout, autoFold: auto = true, minFill: least, foldOrder, storageKey, label, className } = props;
   const row = direction === 'row';
   const link = useContext(GroupLinkContext);
   const words = useFrameMessages();

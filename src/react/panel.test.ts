@@ -159,7 +159,7 @@ test('Panel: under the touch scope its head (tabs) is the sheet’s first line, 
         id: 'views',
         label: 'Views',
         value: view,
-        onChange: (id: string) => {
+        onSelect: (id: string) => {
           chosen.push(id);
           setView(id);
         },

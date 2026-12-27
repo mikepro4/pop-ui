@@ -20,6 +20,8 @@ export type SelectionGiven = HandGiven & {
   free: readonly string[];
   handles: readonly HandleAt[];
   turns: 'zones' | 'knob' | null;
+  /** Whether a corner keeps the proportion with no key held. */
+  inShape: boolean;
   /** The least a side becomes. */
   least: number;
   snapper: Snapper | null;
@@ -51,7 +53,7 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
   /** The box in the area's own pixels. */
   const drawnBox = (): Box | null => {
     const [now, at] = [surface.drawn(), box()];
-    return now && at && boxToPixels(at, now.look);
+    return now && at && boxToPixels(at, now.place);
   };
   const gripOf = (spot: Spot): Grip | null => {
     const px = drawnBox();
@@ -74,8 +76,8 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
       move(spot, gesture) {
         const { held } = hand;
         if (!held) return;
-        const { least, snapper } = read();
-        const how = { fromMiddle: spot.alt, inShape: spot.shift, least };
+        const { least, snapper, inShape } = read();
+        const how = { fromMiddle: spot.alt, inShape: inShape !== spot.shift, least };
         const pulled = pulledBox(held.box, at, { x: spot.at.x - from.x, y: spot.at.y - from.y }, how);
         const to = snapper ? snapSize(snapper, held, pulled, at, how, spot.control) : pulled;
         hand.tell(resizeOf(held, to, at, how.fromMiddle), to, gesture);

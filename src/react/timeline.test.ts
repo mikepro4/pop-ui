@@ -194,7 +194,7 @@ test('until the page is measured the stylesheet says where things stand, in any 
   // The names in a width that is given: at a desk from the first drawing, held to what they may be; under a finger as the
   // stylesheet has them.
   for (const [names, wide] of [[240, 240], [90, 160], [900, 360]] as const) {
-    const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: ROWS, names, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
+    const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: ROWS, namesWidth: names, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
     const drawn = dom.document.createElement('div');
     drawn.innerHTML = renderToString(tree);
     const now = places(mount(tree).host, 'compact', 0);
@@ -216,7 +216,7 @@ test('a width given for the names stands before any size is told, and another in
   Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => wide });
   const told: number[] = [];
   const page = (names: number | undefined, onNames: (px: number) => void = (px) => void told.push(px)): ReactNode =>
-    h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, onTime: () => {}, onNames, ...(names === undefined ? {} : { names }) }, h(Timeline.Ruler, { key: 'r' }));
+    h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, onTime: () => {}, onNamesWidth: onNames, ...(names === undefined ? {} : { namesWidth: names }) }, h(Timeline.Ruler, { key: 'r' }));
   try {
     const m = mount(page(240));
     const root = m.find('.pu-timeline')!;
@@ -263,7 +263,7 @@ test('a width given for the names stands before any size is told, and another in
 });
 
 test('a page drawn on a server is taken over without a word', () =>
-  withoutAWord(Object.fromEntries((['bars', 'blocks', 'dope'] as const).map((look) => [look, h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, look, names: 240, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead))]))));
+  withoutAWord(Object.fromEntries((['bars', 'blocks', 'dope'] as const).map((look) => [look, h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, look, namesWidth: 240, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead))]))));
 
 test('a 40 px drag of two chosen keys: an input a frame and one commit whose from restores the rows', async () => {
   const { m, log } = harness();
@@ -871,7 +871,7 @@ test('the treegrid’s keys: ← on a nested row goes to its parent, ← folds a
   const opened: [string, boolean][] = [];
   const names: number[] = [];
   const heights: number[] = [];
-  const { m } = harness({ onOpen: (row, open) => void opened.push([row, open]), onNames: (px) => void names.push(px), resizable: true, height: 300, onHeight: (px) => void heights.push(px) });
+  const { m } = harness({ onOpen: (row, open) => void opened.push([row, open]), onNamesWidth: (px) => void names.push(px), resizable: true, height: 300, onHeight: (px) => void heights.push(px) });
   const child = m.find<HTMLElement>('[data-pu-name="opacity"]')!;
   await act(async () => key(child, 'keydown', 'ArrowLeft'));
   await new Promise((done) => dom.requestAnimationFrame(() => done(undefined)));

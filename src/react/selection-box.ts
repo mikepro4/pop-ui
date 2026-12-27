@@ -61,6 +61,9 @@ export type SelectionBoxProps = {
   /** Which handles the chosen things take: words may take sides and corners, a mark its corners only. Default all eight;
    *  under a finger, and on a box too small for more, the corners. */
   handles?: readonly HandleAt[] | ((ids: readonly string[]) => readonly HandleAt[]);
+  /** A corner keeps the proportion of the box, and ⇧ lets it go; without it ⇧ keeps it. For some things alone, a function of
+   *  those chosen. A side is always one way. */
+  keepProportion?: boolean | ((ids: readonly string[]) => boolean);
   /** The least a side becomes, in the frame's units. Default 1. */
   minSize?: number;
   /** The words under the box, or false for none. Default its size, in the frame's units. */
@@ -70,10 +73,6 @@ export type SelectionBoxProps = {
   /** Whether it can be turned: by the places outside its corners, by a knob under a finger, by ⌥ ⌘ ↑ and ↓. `step`: the
    *  degrees ⇧ keeps to (15); `pivot`: what it turns about (its middle). */
   turn?: boolean | { step?: number; pivot?: Point };
-  /** Not read: this part does not snap, draw an area or outline what the pointer is over. */
-  snap?: { to: readonly ('edges' | 'middles' | 'frame' | 'things')[]; within: number };
-  marquee?: boolean;
-  hover?: boolean;
   /** Draft, and may still change. While a finger moves, resizes or turns, a small loupe over it shows what it covers: paint
    *  the picture into it, in the frame's units (`LoupePaint`). In its middle is the place under the finger; of a resize, the
    *  handle that is pulled. Left out, there is none. */
@@ -340,7 +339,7 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
 }
 
 function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
-  const { kit, hit, selected, handles, minSize = 1, turn = false, readout, label, onOpen, children } = props;
+  const { kit, hit, selected, handles, keepProportion = false, minSize = 1, turn = false, readout, label, onOpen, children } = props;
   const words = useCanvasMessages();
   const snapper = useContext(SnapContext);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -374,6 +373,7 @@ function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
     free,
     handles: drawn,
     turns,
+    inShape: typeof keepProportion === 'function' ? keepProportion(free) : keepProportion,
     least: minSize,
     snapper,
     rest,
@@ -453,7 +453,6 @@ export function SelectionBox(props: SelectionBoxProps): JSX.Element {
   try {
     if (process.env.NODE_ENV !== 'production') {
       if (!kit) warnOnce('SelectionBox stands on a picture: draw it inside a CanvasView.');
-      if (props.snap || props.marquee || props.hover) warnOnce('SelectionBox does not snap, draw an area or outline what the pointer is over yet: snap, marquee and hover are not read.');
     }
   } catch {
     // A page with no bundler has no process: nobody is developing there.

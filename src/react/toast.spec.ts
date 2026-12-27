@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Toast',
   family: 'overlays',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Toaster',
     'ToastTone',

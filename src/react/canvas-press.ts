@@ -12,7 +12,7 @@
 // the very thing. A finger that drags nothing leaves what is typed alone.
 import { flushSync } from 'react-dom';
 import { fromPage, toPage, toUnits, type Placed, type Point } from './canvas-math.ts';
-import type { Drawn, Surface } from './canvas-surface.ts';
+import type { CanvasDrawn, Surface } from './canvas-surface.ts';
 import type { HandleAt } from './canvas-transform.ts';
 import { wasAnswered } from './hold.ts';
 import { pressedAway } from './layers.ts';
@@ -186,14 +186,14 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
   const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.matches?.(marks));
 
   /** Asked in an event, the area is measured (once a frame); in the frame that draws the picture nothing is. */
-  const spotAt = (page: Point, keys: Keys, touch: boolean, now: Drawn | null = surface.measured()): Spot | null => {
+  const spotAt = (page: Point, keys: Keys, touch: boolean, now: CanvasDrawn | null = surface.measured()): Spot | null => {
     if (!now) return null;
     const px = fromPage(page, now.area);
     return {
       px,
-      at: toUnits(px, now.look),
-      scale: now.look.scale,
-      slack: (touch ? SLACK.touch : SLACK.mouse) / now.look.scale,
+      at: toUnits(px, now.place),
+      scale: now.place.scale,
+      slack: (touch ? SLACK.touch : SLACK.mouse) / now.place.scale,
       touch,
       shift: keys.shiftKey,
       alt: keys.altKey,
@@ -204,7 +204,7 @@ export function createPresses(surface: PressSurface, marks: string = MARKS): Pre
 
   // ------------------------------------------------------------------------------------------------ a resting pointer
 
-  const point = (now?: Drawn | null): void => {
+  const point = (now?: CanvasDrawn | null): void => {
     if (!area || press) return;
     let spot = rests && spotAt(rests.page, rests.keys, false, now);
     let cursor: Cursor | undefined;

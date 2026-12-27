@@ -1,4 +1,4 @@
-import { Spinner } from '@mikepro4/pop-ui/draft';
+import { Spinner } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Exporting() {
