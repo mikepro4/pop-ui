@@ -41,6 +41,9 @@ export const PACKAGE = '@mikepro4/pop-ui';
 export const SITE = 'https://ui.poppp.design';
 export const REPOSITORY = 'https://github.com/mikepro4/pop-ui';
 
+/** Where a link in a file of the repository leads from the site: to a page of the site by its path, and to another file of the repository on GitHub. */
+export const leadsTo = (to: string): string => (to.startsWith(`${SITE}/`) ? to.slice(SITE.length) : to.startsWith('https:') ? to : `${REPOSITORY}/blob/main/${to}`);
+
 /**
  * What an application's own stylesheet begins with. Tried in Tailwind 4 under Next.js and Vite. It is right for every version of
  * the package as long as it is the first to load: the first sheet a page loads settles the order of its layers.

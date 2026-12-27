@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SITE, type Part } from './sections.ts';
+import { leadsTo, SITE, type Part } from './sections.ts';
 
 export type Entry = { text: string; under: readonly Entry[]; code?: string };
 export type ChangeBlock = { kind: 'text'; text: string } | { kind: 'entries'; entries: readonly Entry[] } | { kind: 'table'; heads: readonly string[]; rows: readonly (readonly string[])[] };
@@ -86,9 +86,12 @@ export function pagesByName(parts: readonly Part[]): Record<string, string> {
   return out;
 }
 
+/** The same words with every link whole, for where they are read outside the repository. */
+export const withWholeLinks = (text: string): string => text.replace(/(\[[^[\]]+\]\()(?!https:)([^)\s]+)\)/g, (_, words: string, to: string) => `${words}${leadsTo(to)})`);
+
 export const RELEASED = 'What has changed, by release. Each break is written with what to change.';
 
 export const changelogTwin = (releases: readonly Release[]): string =>
   ['# Changelog', RELEASED, releases.map((one) => `- [${one.name}](${SITE}/changelog/${one.slug}.md)${one.date ? `, ${one.date}` : ''}: ${one.groups.map((group) => `${group.title} ${group.count}`).join(', ')}`).join('\n')].join('\n\n') + '\n';
 
-export const releaseTwin = (one: Release): string => `# POP UI ${one.name}${one.date ? ` (${one.date})` : ''}\n\n${one.source.replace(/^### /gm, '## ')}\n\nAll releases: ${SITE}/changelog.md\n`;
+export const releaseTwin = (one: Release): string => `# POP UI ${one.name}${one.date ? ` (${one.date})` : ''}\n\n${withWholeLinks(one.source.replace(/^### /gm, '## '))}\n\nAll releases: ${SITE}/changelog.md\n`;
