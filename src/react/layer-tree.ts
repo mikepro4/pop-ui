@@ -57,7 +57,7 @@ import { useSettling } from './settling.ts';
 import { useSteady } from './steady.ts';
 import type { Commit } from './types.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
-import { useVirtualRows } from './use-virtual-rows.ts';
+import { useRowsInView } from './use-virtual-rows.ts';
 
 export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag } from './layer-tree-model.ts';
 
@@ -171,14 +171,17 @@ function scrollingBox(own: HTMLElement | null): HTMLElement | null {
 
 type ScrollingBox = {
   readonly current: HTMLElement | null;
-  /** Looks for it again, and draws the tree for another one. */
-  look(): void;
+  /** Looks for it again, and draws the tree for another one: whether it is one. */
+  look(): boolean;
 };
 
 /** That box, found once and kept: which it is can only change with a size, `own`'s or its rows', and a change of those is
  *  told after the layout. To look for it as the rows are drawn would lay the page out in the middle of every change. What
- *  cannot wait to be told (a row brought into view as the rows are drawn) has it looked for. */
-function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTMLElement | null>): ScrollingBox {
+ *  cannot wait to be told (a row brought into view as the rows are drawn) has it looked for. `onOther` hears that a size
+ *  has made it another. */
+function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTMLElement | null>, onOther: () => void): ScrollingBox {
+  const other = useRef(onOther);
+  other.current = onOther;
   const found = useRef<{ own: HTMLElement | null; box: HTMLElement | null } | null>(null);
   const [, drawFor] = useState<HTMLElement | null>(null);
   const box = useMemo<ScrollingBox>(
@@ -190,7 +193,9 @@ function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTM
       look() {
         const was = found.current?.box;
         found.current = null;
-        if (box.current !== was) drawFor(box.current);
+        if (box.current === was) return false;
+        drawFor(box.current);
+        return true;
       },
     }),
     [],
@@ -208,12 +213,13 @@ function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTM
     const had = watch.current;
     if (had?.of[0] === of[0] && had?.of[1] === of[1]) return;
     // A tree that is shown again is drawn in the frame whose size it is, or it would be painted with the rows of another
-    // box first. Any other change waits its turn, as in useVirtualRows, and for the same reason.
+    // box first. Any other change waits its turn, as in useVirtualRows, and for the same reason; there as here not if a
+    // row in view, of the other box now, is not drawn yet.
     const told = (): void => {
       const was = hidden.current;
       hidden.current = !own.current?.offsetHeight;
       if (was && !hidden.current) flushSync(box.look);
-      else box.look();
+      else if (box.look()) other.current();
     };
     const observer = had?.observer ?? new Observer(told);
     for (const el of had?.of ?? []) if (el) observer.unobserve(el);
@@ -319,7 +325,7 @@ export function Layers(props: LayersProps): JSX.Element {
   // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
   // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
   const tree = useRef<HTMLDivElement | null>(null);
-  const scroller = useScrollingBox(ownScroller, tree);
+  const scroller = useScrollingBox(ownScroller, tree, () => vr.look());
   const line = useRef<HTMLElement | null>(null);
   const findField = useRef<HTMLInputElement | null>(null);
 
@@ -339,7 +345,7 @@ export function Layers(props: LayersProps): JSX.Element {
     },
     [rows, rowAt],
   );
-  const vr = useVirtualRows({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
+  const vr = useRowsInView({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
   /** A row brought into view in what scrolls the rows now: those just drawn may have made it another box than it was. */
   const bringIn = (index: number, how: 'nearest' | 'third'): void => {
     scroller.look();
