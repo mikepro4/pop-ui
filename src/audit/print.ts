@@ -13,6 +13,17 @@ export type Paper = { colour: boolean; /** How wide the terminal is. */ columns:
 const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 const and = (words: readonly string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+/** What is no word but an order to a terminal: of a page's text one could clear the lines before it, turn them round, or fill the clipboard. */
+const ORDERS = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu;
+/** A message without them, in the lines it has. */
+export const harmless = (text: string): string => text.replace(ORDERS, (one) => (one === '\n' ? one : ''));
+/** The same of all the words in it. */
+function cleaned<T>(value: T): T {
+  if (typeof value === 'string') return value.replace(ORDERS, '') as T;
+  if (Array.isArray(value)) return value.map(cleaned) as T;
+  return value && typeof value === 'object' ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, cleaned(one)])) as T) : value;
+}
+
 /** Lines no longer than `width`, broken between words. */
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [''];
@@ -32,7 +43,7 @@ function shortNames(pages: readonly Page[]): { origin: string; of: (address: str
 }
 
 export function print(report: Report, { all, paper: { colour, columns } }: { all: boolean; paper: Paper }): string {
-  const { pages, views, kinds, seconds } = report;
+  const { pages, views, kinds, seconds } = cleaned(report);
   const paint = (code: string) => (text: string): string => (colour ? `\x1b[${code}m${text}\x1b[0m` : text);
   const [strong, quiet, place] = [paint('1'), paint('2'), paint('36')];
   const width = Math.max(48, Math.min(columns, 116) - INDENT - 2);
@@ -52,6 +63,7 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
     const name = pages.length === 1 ? 'It' : of(page.address);
     if (page.status >= 400) say(`${name} answered ${page.status}: this is what is said of that page.`);
     if (page.led.replace(/\/$/, '') !== new URL(page.address).href.replace(/\/$/, '')) say(`${name} led to ${page.led}: this is what is said of that page.`);
+    for (const note of page.notes) for (const line of wrap(`${name} ${note}`, width + INDENT)) say(line);
   }
   say(quiet(`${seen.join(', ')}, ${and([...new Set(views.map((one) => (one.theme === 'dark' ? 'dark' : 'light')))])} · ${many(pages.reduce((sum, one) => sum + one.controls, 0), 'control')}, ${many(pages.reduce((sum, one) => sum + one.texts, 0), 'text')} · ${Math.max(1, Math.round(seconds))} s`));
   say('');
@@ -87,5 +99,6 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
 /** The same for a program. */
 export function printJson({ pages, views, rules, kinds }: Report, version: string): string {
   const faults = kinds.map(({ rule, says, needs, todo, off, places }) => ({ rule, says, needs, todo, off: Math.round(off * 100) / 100, places: places.map(({ selector, words, by, page, says: here, views: at }) => ({ page, selector, words, ...(by ? { by } : {}), says: here, views: at.map(nameOf) })) }));
-  return `${JSON.stringify({ version, pages, views: views.map(nameOf), rules, faults }, null, 2)}\n`;
+  // They are written by their numbers, so that a selector is still the page's; most of them JSON writes so by itself.
+  return `${JSON.stringify({ version, pages, views: views.map(nameOf), rules, faults }, null, 2).replace(/[\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`;
 }

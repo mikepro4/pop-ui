@@ -25,7 +25,7 @@ server.close();
 server.closeAllConnections();
 if (!said) process.exit(2);
 
-const lines = [`  \x1b[2m$\x1b[0m npx pop-ui audit ${ADDRESS}`, ...said.replaceAll(`http://localhost:${port}`, ADDRESS).trimEnd().split('\n')];
+const lines = [`  \x1b[2m$\x1b[0m npx --no pop-ui audit ${ADDRESS}`, ...said.replaceAll(`http://localhost:${port}`, ADDRESS).trimEnd().split('\n')];
 const [STEP, LINE, SIZE, PAD] = [7.8, 19, 13, 20];
 const [width, height] = [Math.ceil((COLUMNS + 2) * STEP), lines.length * LINE + 2 * PAD];
 const plain = (/** @type {string} */ text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
