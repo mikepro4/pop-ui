@@ -189,5 +189,5 @@ export type TopBarShed = Partial<Record<'place' | 'adds' | 'zoom' | 'actions' | 
     { do: 'Mark keep only the action that must always be there.', dont: 'Mark every action keep, so that none can leave.' },
     { do: 'Give the zoom a zoomLine and every action a menuLine.', dont: 'Let a part disappear with no way to reach it.' },
   ],
-  size: 35075,
+  size: 36169,
 };

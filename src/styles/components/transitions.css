@@ -323,10 +323,6 @@
     font-family: var(--pu-font-sans);
   }
 
-  .pu-transitions__card > .pu-value-row {
-    margin-inline-end: calc(-1 * var(--pu-row-gap));
-  }
-
   .pu-sheet .pu-transitions__card {
     width: auto;
   }

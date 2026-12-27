@@ -213,6 +213,11 @@
     pointer-events: none;
   }
 
+  /* In the key's colour as its well is: ink over that ground would be a brown of neither. */
+  .pu-value[data-keyed="some"] > .pu-value__well > .pu-value__fill {
+    background: var(--pu-key-soft);
+  }
+
   .pu-value__number {
     position: relative;
     margin-left: auto;

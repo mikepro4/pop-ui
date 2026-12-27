@@ -149,6 +149,16 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
   assert.equal(ruler.getAttribute('aria-valuetext'), '0.00 seconds, frame 0');
 });
 
+test('the ruler of a short piece in narrow lanes has its second number: it goes by the length', (t) => {
+  // 240 px of lanes for 4 seconds, as on a phone.
+  const html = dom.HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(html, 'clientWidth');
+  Object.defineProperty(html, 'clientWidth', { configurable: true, get: () => 440 });
+  t.after(() => void (had ? Object.defineProperty(html, 'clientWidth', had) : delete (html as unknown as Record<string, unknown>).clientWidth));
+  const { m } = harness();
+  assert.deepEqual(m.all('.pu-timeline__count').map((el) => el.textContent), ['0s', '2s', '4s']);
+});
+
 test('until the page is measured the stylesheet says where things stand, in any density and at any width; then they are in pixels, on the same places', () => {
   const sheets = loadSheets();
   /** Where the rows, a bar, a key, the playhead and the ruler's ticks stand in a page's timeline, in pixels. */

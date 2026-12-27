@@ -334,6 +334,11 @@
     background: var(--pu-well-hover);
   }
 
+  /* It ends where an end does that is as far as it goes. A paint is seen to the edges of the row. */
+  .pu-range:not([data-paint]) .pu-range__groove {
+    inset-inline: max(0px, 10px - var(--pu-range-end) / 2);
+  }
+
   .pu-range[data-keyed="some"] .pu-range__groove {
     background: var(--pu-key-soft);
   }

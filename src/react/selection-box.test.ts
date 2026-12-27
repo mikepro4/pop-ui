@@ -354,6 +354,19 @@ test('the read-out: its size, the application\'s own words, none; its angle as i
   assert.equal(readout(), '421 × 100');
 });
 
+test('under a finger the size stands there while it is changed, and at rest only that a thing is locked', async () => {
+  const p = mountPicture('E', { selected: ['title'] }, { wrap: inTouch });
+  const seen = [readout()];
+  const corner = onPage(at(640, 300));
+  await down(corner, FINGER);
+  await move(at(corner.x + 10.6, corner.y), FINGER);
+  seen.push(readout());
+  await up(at(corner.x + 10.6, corner.y), FINGER);
+  seen.push(readout());
+  p.select(['ground']);
+  assert.deepEqual([...seen, readout()], ['', '421 × 100', '', 'Locked']);
+});
+
 test('out of sight nothing of it is read, and what is gone from the picture is not drawn', () => {
   const p = mountPicture('E', { selected: ['title'] }, { view: { zoom: 8, x: 0.9, y: 0.9 } });
   assert.equal(readout(), '');

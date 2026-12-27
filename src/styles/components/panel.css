@@ -79,6 +79,11 @@
     margin-inline-start: calc(var(--pu-panel-pad) + var(--pu-row-inset) - 12px);
   }
 
+  /* And where the rows stand in sections, by the room those keep at their sides. */
+  .pu-panel__head:has(~ .pu-panel__body:not([data-flush]) > .pu-section) > .pu-panel__title:first-child {
+    margin-inline-start: calc(var(--pu-panel-pad) + 8px + var(--pu-row-inset) - 12px);
+  }
+
   .pu-panel__actions {
     display: flex;
     flex: none;
