@@ -40,6 +40,7 @@ import type { MenuEntry } from './menu.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
+import { overIt, useUnderMenu } from './over-menu.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import { Tooltip } from './tooltip.ts';
@@ -382,7 +383,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const namingNow = useRef(naming);
   namingNow.current = naming;
   // A press elsewhere ends it too, as leaving it does: a name saved once is not the same one to save again.
-  const typing = useTyping({ keep: () => finishNaming(true), holds: (at) => at === nameField.current });
+  const typing = useTyping({ keep: () => finishNaming(true), holds: (at) => at === nameField.current || overIt(at, nameField.current) });
+  const under = useUnderMenu();
   const finishNaming = (keepIt: boolean): void => {
     const n = namingNow.current;
     if (!n) return;
@@ -396,6 +398,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     }
     find.current?.focus();
   };
+  const finishNow = useRef(finishNaming);
+  finishNow.current = finishNaming;
 
   // ------------------------------------------------------------------------------------------ drawing
   const chosen = (item: Item): boolean => value !== undefined && item.ease === value;
@@ -499,7 +503,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 finishNaming(false);
               }
             },
-            onBlur: () => naming && finishNaming(true),
+            onBlur: (event: ReactFocusEvent<HTMLInputElement>) => naming && under.leave(event.currentTarget, event.relatedTarget as Element | null, () => finishNow.current(true)),
           })
         : null,
     );
