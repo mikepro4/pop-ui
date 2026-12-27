@@ -1372,7 +1372,8 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   // With what the markers read of the page, read once after a drawing, and with a mouse's reach beside a marker (the nearest,
   // as far as its scope asks of a target): 80451.
   // With a timeline whose rows are kept, and what it gives its parts parted by how often it changes: 124467 of the three.
-  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 125000, 'beatsIn, nearestBeat, offBeat': 500 };
+  // With the number that tells rows of one name apart, and a menu's sheet headed by its thing: 125221.
+  const ceilings = { Markers: 80900, Beats: 36200, 'Timeline, Markers, Beats': 129650, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

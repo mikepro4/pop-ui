@@ -17,7 +17,7 @@ import { Markers } from './markers.ts';
 import { Minimap } from './minimap.ts';
 import { Panel, type PanelProps } from './panel.ts';
 import { PanelGroup } from './panel-group.ts';
-import { Timeline, type TimelineRow } from './timeline.ts';
+import { Timeline, type TimelineGroup, type TimelineRow } from './timeline.ts';
 
 afterEach(cleanup);
 
@@ -31,9 +31,15 @@ const ROWS: readonly TimelineRow[] = [0, 1, 2, 3].flatMap((i): TimelineRow[] => 
 const MARKERS = [{ id: 'one', t: 1, name: 'Lands' }, { id: 'two', t: 3, name: 'Ends' }];
 const TEMPO = { bpm: 120, first: 0, perBar: 4 };
 const nothing = (): void => undefined;
+/** The same four layers by moment: two come at 0 s, one at 1 s, one at 1.5 s. */
+const GROUPS: readonly TimelineGroup[] = [
+  { id: 'opening', name: 'Opening', t: 0, ids: ['bar0', 'bar1'], open: true },
+  { id: 'middle', name: 'Middle', t: 1, ids: ['bar2'], open: true },
+  { id: 'end', name: 'End', t: 1.5, ids: ['bar3'], open: true },
+];
 
 /** A page with a timeline that stands at 0.5 s. `anew`: it keeps nothing from one drawing to the next, as many do not. */
-function film(anew: boolean) {
+function film(anew: boolean, byMoment = false) {
   const app: { play(on: boolean): void; rows(to: (rows: readonly TimelineRow[]) => readonly TimelineRow[]): void } = { play: nothing, rows: nothing };
   function Page(): JSX.Element {
     const [time, setTime] = useState(0.5);
@@ -55,7 +61,8 @@ function film(anew: boolean) {
       h(Minimap, { key: 'i', show: 'always' }),
       h(Timeline.Transport, { key: 't', playing, onPlay: app.play }),
     ];
-    return h(Timeline, { length: 4, fps: 24, time, rows: anew ? rows.map(copy) : rows, selected, ...given }, parts);
+    const groups = anew ? GROUPS.map((group) => ({ ...group, ids: [...group.ids] })) : GROUPS;
+    return h(Timeline, { length: 4, fps: 24, time, rows: anew ? rows.map(copy) : rows, ...(byMoment ? { rowsBy: 'moment' as const, groups } : {}), selected, ...given }, parts);
   }
   const m = mount(h(Page));
   return {
@@ -72,11 +79,11 @@ function film(anew: boolean) {
   };
 }
 
-for (const anew of [false, true]) {
-  const how = anew ? ', on a page that makes all it gives anew' : '';
+for (const [anew, byMoment] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+  const how = `${byMoment ? ', with the rows by moment' : ''}${anew ? ', on a page that makes all it gives anew' : ''}`;
 
   test(`a play and a pause draw no row, and of the head Play alone${how}`, async () => {
-    const { m, app } = film(anew);
+    const { m, app } = film(anew, byMoment);
     for (const on of [true, false]) {
       const { all } = await drawnBy(() => act(async () => app.play(on)));
       assert.equal(m.find('.pu-transport__play')!.getAttribute('data-play'), on ? 'playing' : 'ready');
@@ -85,7 +92,7 @@ for (const anew of [false, true]) {
   });
 
   test(`a step draws the diamond of the row whose key it comes to, and of the one whose key it leaves${how}`, async () => {
-    const { keyed, go } = film(anew);
+    const { keyed, go } = film(anew, byMoment);
     const between = await drawnBy(() => go('ArrowRight'));
     assert.deepEqual([keyed(), between.all.RowView], ['', undefined], JSON.stringify(between.all));
     assert.deepEqual([between.all.Ruler, between.all.Clock], [1, 1], 'they say the moment');
@@ -96,7 +103,7 @@ for (const anew of [false, true]) {
   });
 
   test(`a press on a key draws its row, and the one a key was chosen in before${how}`, async () => {
-    const { chosen, press } = film(anew);
+    const { chosen, press } = film(anew, byMoment);
     await press('key001', 400);
     const { all, commits } = await drawnBy(() => press('key211', 500));
     assert.equal(chosen(), 'key211');
@@ -104,11 +111,11 @@ for (const anew of [false, true]) {
     assert.ok(all.KeyPart! <= 12, `the keys of two rows, not of eight: ${all.KeyPart}`);
   });
 
-  test(`a row that is given something else is drawn alone${how}`, async () => {
-    const { m, app } = film(anew);
+  test(`a row that is given something else is drawn ${byMoment ? 'with the one of its group' : 'alone'}${how}`, async () => {
+    const { m, app } = film(anew, byMoment);
     const { all } = await drawnBy(() => act(async () => app.rows((rows) => rows.map((row) => (row.id === 'track10' ? { ...row, name: 'Scale' } : row)))));
     assert.equal(m.find('[data-pu-name="track10"]')!.textContent!.includes('Scale'), true);
-    assert.equal(all.RowView, 1, JSON.stringify(all));
+    assert.deepEqual([all.RowView, all.GatheredBar], byMoment ? [2, 1] : [1, undefined], JSON.stringify(all));
   });
 }
 

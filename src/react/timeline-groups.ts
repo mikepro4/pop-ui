@@ -51,6 +51,16 @@ export type Gathered = {
 };
 
 const depthOf = (row: TimelineRow): number => row.depth ?? 0;
+const copies = new WeakMap<TimelineRow, TimelineRow>();
+/** A row at the depth it stands at in its group: itself where it was given so, else the one copy made of it. */
+function standing(row: TimelineRow, depth: number): TimelineRow {
+  if (row.depth === depth) return row;
+  const was = copies.get(row);
+  if (was?.depth === depth) return was;
+  const copy = { ...row, depth };
+  copies.set(row, copy);
+  return copy;
+}
 /** What is nearer to a frame than this is on it: what a sum of seconds leaves. */
 const DUST = 1e-6;
 
@@ -99,7 +109,7 @@ export function rowsByMoment(rows: readonly TimelineRow[], groups: readonly Time
           if (wholeAt === Infinity) for (const key of row.keys) times.add(key.t);
           if (stillAt === Infinity) movingTracks.push(row);
         }
-        out.push({ ...row, depth: depth - up });
+        out.push(standing(row, depth - up));
       }
     }
     const layers = bars.filter((bar) => bar.pinned !== 'both');
