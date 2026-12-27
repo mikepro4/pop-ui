@@ -3,9 +3,22 @@
   .doc-release__says {
     display: grid;
     gap: 12px;
+    max-width: 46em;
     padding-top: 24px;
     color: var(--pu-ink-2);
     text-wrap: pretty;
+  }
+
+  /* What the release is, before all that is in it. */
+  .doc-release__says > p:first-child {
+    color: var(--pu-ink-1);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  /* A line no longer than an eye finds its way back from. */
+  .doc-changes > li > :is(p, ul) {
+    max-width: 46em;
   }
 
   .doc-changes > li {

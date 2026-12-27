@@ -3,15 +3,18 @@ import { createElement as h, Fragment, type ReactElement, type ReactNode } from 
 import type { ChangeBlock, Entry, Release } from './changelog.ts';
 import { drawCode } from './code.ts';
 import { Find, Shell, Jump } from './part-page.ts';
+import { leadsTo } from './sections.ts';
 
 type Pages = Readonly<Record<string, string>>;
 
-/** The file's own marks: `code`, **strong**, an address. A part's name is a link to its page, once in an entry. */
+/** The file's own marks: `code`, **strong**, [words](an address), an address by itself. A part's name is a link to its page, once in an entry. */
 function inline(text: string, pages: Pages, linked: Set<string>): ReactNode {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|https:\/\/[^\s)]*[^\s).,:;])/).map((one, i) => {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^[\]]+\]\([^)\s]+\)|https:\/\/[^\s)]*[^\s).,:;])/).map((one, i) => {
     if (i % 2 === 0) return one;
     if (one.startsWith('**')) return h('strong', { key: i }, inline(one.slice(2, -2), pages, linked));
     if (one.startsWith('https')) return h('a', { key: i, href: one }, one.replace('https://', ''));
+    const [, words = '', to = ''] = /^\[([^[\]]+)\]\((.+)\)$/.exec(one) ?? [];
+    if (to) return h('a', { key: i, href: leadsTo(to) }, words);
     const code = one.slice(1, -1);
     const slug = /^<?([A-Za-z]\w*)(?:\.\w+)*(?:\(\))?(?: ?\/?>)?$/.exec(code)?.[1];
     const page = slug && Object.hasOwn(pages, slug) ? pages[slug] : undefined;

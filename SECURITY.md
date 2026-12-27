@@ -15,4 +15,4 @@ You will have an answer within **three days**: that the report has been read, an
 
 ## Versions
 
-Nothing is released yet. Until 1.0, fixes go into the newest release only.
+Until 1.0, fixes go into the newest release only.

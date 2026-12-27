@@ -43,6 +43,12 @@ jobs:
             exit 1
           fi
 
+      # Its section of the changelog. A release that has none stops here.
+      - name: What its page says
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
+
       - name: Check (the guard, the type check, the tests, the build and its checks)
         run: npm run check
 
@@ -65,4 +71,4 @@ jobs:
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$TAG" "$FILE" --verify-tag --title "$TAG" --notes "The package of $TAG, built by this workflow from the tag. What changed is in CHANGELOG.md." $prerelease
+          gh release create "$TAG" "$FILE" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" $prerelease

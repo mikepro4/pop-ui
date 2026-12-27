@@ -1,8 +1,8 @@
 # Roadmap
 
-POP UI is built in the open, release by release. Each release says what it ships and how we will know it works. There are no dates here: a release is ready when its proof holds.
+POP UI is built in the open, release by release. Each release says what it ships and how we will know it works. There are no dates here: a release is ready when its proof holds. The newest is 0.2.0; what a release has held to, and what it still owes, is said under it.
 
-Parts are used by POP's own editor as soon as they are merged, from a draft entry point that may change at any time. A release is the public promise that follows: those parts at the [definition of done](CONTRIBUTING.md#the-definition-of-done-for-a-component), with an API that keeps the promises in CONTRIBUTING.md.
+Parts are used by POP's own editor as soon as they are merged, from a draft entry point that may change at any time. A release is the public promise that follows: those parts at the [definition of done](CONTRIBUTING.md#the-definition-of-done-for-a-component), with an API that keeps the promises in CONTRIBUTING.md. Much of 0.3 to 0.5 can be tried as drafts already: the table in the [README](README.md#what-is-in-it) says which parts.
 
 ## 0.0: The first commit
 
@@ -16,11 +16,15 @@ The motion core. Foundations, icons drawn for editors, the hooks. Buttons, value
 
 **Proof:** the timeline-and-curves demo runs from the released package in a fresh Next.js project and a fresh Vite project; the audit finds nothing on any docs page at a desk and at 360, 390 and 430 wide; the phone parts are measured on a real iPhone and a mid-range Android; an agent given only the public materials builds the timeline recipe and passes the audit.
 
+**Held** since 0.2.0: the demo from the released package in both, by the editor in one file, and the audit over every page of the documentation. **Owed:** the runs on real phones, the build by an agent, and more demos.
+
 ## 0.2: The editor's frame
 
 The editor's shell, panel groups with edges and rails, tabs. A context menu with a registry, dialogs, toasts with Undo, key hints. The view, selection, the hit-test interface, typing in place. Layers and their rows, virtualised. A phone's tab bar and tool rail. The remaining values: angle, pair, range, switch, segmented, select, fields. The audit as a command. A registry in shadcn's format.
 
 **Proof:** a small motion editor written in one file runs from the released package; a right-click check finds nothing unanswered in the docs.
+
+**Held** in 0.2.0: the editor is [one file](examples/one-file-editor/editor.tsx). `npm run examples -- --audit` packs the package as a release does, builds the file with it in a new Vite project and a new Next.js one, opens both, and has the package's own audit go through them. The audit opens every page of the documentation too, and makes a right click on every part that says it has a menu of its own: it finds nothing. Both run on every pull request. **Owed:** a rule of the audit that turns a wheel over every box that scrolls and names those that stop it, and the line and the handles of a `SelectionBox` on whole pixels at every zoom.
 
 ## 0.3: The canvas in full, presence, choosing by looking
 

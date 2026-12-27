@@ -52,7 +52,7 @@ test('llms.txt: which package first, then one line for every part, under 30 kB',
   const lines = text.split('\n');
   assert.ok(lines.slice(0, 15).some((line) => line.includes('@mikepro4/pop-ui') && line.includes('never install it')));
   for (const { slug } of parts) assert.equal(lines.filter((line) => line.includes(`/components/${slug}.md)`)).length, 1, slug);
-  assert.ok(setup.rules.length >= 4 && setup.rules.every((rule) => text.includes(rule)), 'the README’s rules of undo');
+  assert.ok(setup.rules.length >= 4 && setup.rules.every((rule) => text.includes(rule)), 'the rules of undo');
   assert.ok(Buffer.byteLength(text) <= 30_000, `${Buffer.byteLength(text)} bytes`);
 });
 

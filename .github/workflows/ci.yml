@@ -84,6 +84,23 @@ jobs:
       - name: The site
         run: npm ci --prefix site --ignore-scripts && npm run site
 
+      # This repository is held to one Node, the one its site runs on. The package names none (release.yml): on the oldest that a new
+      # Next.js project runs on, its command answers, and a server draws a part.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.9'
+
+      - name: The package, on an old Node
+        run: |
+          node dist/cli.js audit --help > /dev/null
+          node dist/cli.js upgrade --dry examples
+          node --input-type=module -e "
+            import { createElement } from 'react';
+            import { renderToString } from 'react-dom/server';
+            import { ValueRow } from '@mikepro4/pop-ui/react';
+            if (!renderToString(createElement(ValueRow, { label: 'Glow', value: 1, step: 0.1 })).includes('Glow')) process.exit(1);
+          "
+
   # Every page of the documentation, opened in the runner's own Chrome as a reader has it, at a desk and on a phone, light and
   # dark, and held to the craft rules (src/audit). Four side by side, a quarter of the pages each.
   audit:

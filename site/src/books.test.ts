@@ -3,7 +3,7 @@
 import { dom, key } from '../../src/react/dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { act, createElement as h, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,7 +21,7 @@ import { contractsOf, ONE_HISTORY, STEP } from './contracts.ts';
 import { FoundationsPage, TokensPage } from './foundations-page.ts';
 import { FOUNDATIONS, TOKENS_LEAD, TOKENS_NAME, tokensByPart, YOURS, YOURS_CODE } from './foundations.ts';
 import { LIVES } from './lives.ts';
-import { KEEP_OPTIONS, OWN_RESET, WITH_TAILWIND } from './sections.ts';
+import { KEEP_OPTIONS, leadsTo, OWN_RESET, WITH_TAILWIND } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 import { agentsTwin, startOf } from './start.ts';
 import { PUBLIC, withYours } from './tokens.ts';
@@ -54,7 +54,7 @@ test('the accent of one’s own that the page gives reads in both themes, and is
 
 test('the contracts name only what the package has, and every example of them is drawn', () => {
   const sources = ['src/react/index.ts', 'src/draft/index.ts', 'src/react/types.ts', 'src/react/use-keys.ts', 'src/styles/scopes.css'].map((file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')).join('\n') + parts.map((one) => one.spec.api).join('\n');
-  // An example is written apart, and compiled (truth.test.ts); the README's rules are its own.
+  // An example is written apart, and compiled (truth.test.ts); the rules of undo are written in docs/.
   const said = JSON.stringify(contracts.sections.map((one) => one.blocks.filter((block) => block.kind !== 'code' && !(block.kind === 'list' && block.items === setup.rules))));
   for (const [, code = ''] of said.matchAll(/`([^`]+)`/g)) for (const [name] of code.matchAll(/(?<!\\)\b[A-Za-z]{3,}\b/g)) assert.match(sources, new RegExp(`\\b${name}\\b`), `“${code}” is not in the package`);
   const drawn = Object.fromEntries(Object.entries(LIVES).map(([id, Live]) => [id, renderToString(h(Live))])) as Record<keyof typeof LIVES, string>;
@@ -109,7 +109,8 @@ test('the example of a value and its undo, run with two rows: what was changed l
 test('the changelog: each release has its page, no line of the file is left out, and a part’s name leads to its page', () => {
   const pages = pagesByName(parts);
   const drawn = (html: string): string => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const words = (text: string): string => text.replace(/[`*]|https:\/\//g, '').replace(/\s+/g, ' ');
+  const LINK = /\[([^[\]]+)\]\(([^)\s]+)\)/g;
+  const words = (text: string): string => text.replace(LINK, '$1').replace(/[`*]|https:\/\//g, '').replace(/\s+/g, ' ');
   assert.deepEqual(releases.map((one) => one.slug), [...readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8').matchAll(/^## (\S+)/gm)].map(([, name = '']) => name.toLowerCase()));
   for (const release of releases) {
     const html = renderToString(h(ReleasePage, { release, pages }));
@@ -118,7 +119,13 @@ test('the changelog: each release has its page, no line of the file is left out,
     const lines = release.source.split('\n').flatMap((one) => (one.startsWith('|') ? one.split('|').filter((cell) => !/^-+$/.test(cell)) : [one]));
     for (const line of lines.map((one) => words(one.replace(/^\s*(?:- |### |```\w*)/, '')).trim())) if (line) assert.ok(said.includes(line), `/changelog/${release.slug} leaves out: ${line.slice(0, 100)}`);
     assert.equal(new Set(release.groups.map((one) => one.id)).size, release.groups.length);
-    assert.ok(releaseTwin(release).includes(release.source.split('\n').at(-1) ?? ''));
+    // A link to another file of the repository leads there from the site too, and there is such a file.
+    for (const [, , to = ''] of release.source.matchAll(LINK)) {
+      assert.ok(html.includes(`href="${leadsTo(to)}"`), `/changelog/${release.slug} does not lead to ${to}`);
+      if (!to.startsWith('https:')) assert.ok(existsSync(new URL(`../../${to.split('#')[0]}`, import.meta.url)), to);
+    }
+    for (const [, , to = ''] of releaseTwin(release).matchAll(LINK)) assert.match(to, /^https:/);
+    assert.ok(words(releaseTwin(release)).includes(words(release.source.split('\n').at(-1) ?? '')));
     for (const [, slug] of html.matchAll(/href="\/components\/([^"]+)"/g)) assert.ok(parts.some((one) => one.slug === slug), slug);
   }
   assert.equal(pages['ValueRow'], 'value-row');
@@ -183,4 +190,24 @@ test('what a press copies is said where a script runs, and nowhere else', () => 
     assert.ok(hidden.includes(`.${apart}`), `.${apart} is not there without a script`);
   }
   assert.doesNotMatch(foundationTwin(FOUNDATIONS) + agentsTwin(setup), says, 'and a program presses nothing');
+});
+
+test('a link in the files at the front of the repository leads to one that is there, and to a heading it has', () => {
+  const root = new URL('../../', import.meta.url);
+  // As GitHub names a heading.
+  const named = (title: string): string => title.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+  let links = 0;
+  for (const file of ['README.md', 'docs/in-your-application.md', 'docs/audit.md', 'ROADMAP.md', 'CONTRIBUTING.md', 'AGENTS.md', 'SECURITY.md']) {
+    const text = readFileSync(new URL(file, root), 'utf8').replace(/```[^]*?```/g, '');
+    // A line that begins with <a> is words to GitHub: a picture written under it over several lines falls apart there, and the dark one is never shown.
+    assert.doesNotMatch(text, /^<a [^\n]*<picture>$/m, file);
+    for (const [, to = ''] of text.matchAll(/(?:\]\(|(?:src|srcset|href)=")(?!https?:|mailto:)([^)"\s]+)/g)) {
+      const [at = '', heading] = to.split('#');
+      const there = new URL(at || file.split('/').at(-1)!, new URL(file, root));
+      assert.ok(existsSync(there), `${file} leads to ${to}`);
+      if (heading) assert.ok([...readFileSync(there, 'utf8').matchAll(/^#+ (.+)$/gm)].some(([, title = '']) => named(title) === heading), `${file} leads to ${to}, and there is no such heading`);
+      links += 1;
+    }
+  }
+  assert.ok(links > 20, `${links}`);
 });

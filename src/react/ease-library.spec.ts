@@ -21,6 +21,7 @@ export const SPEC: Spec = {
     { part: 'Chosen row', measure: 'The accent at 18% (12% in the light theme)' },
     { part: 'Sheet tiles', measure: 'Tiles at least 148 px wide, 8 px apart: the glyph 128 × 56, a track of 128 × 14 (radius 7) with a 28 × 10 card that moves by the easing, the name 12 px, the numbers 11 px', note: 'Two a row on a phone’s width. A tile has no star of its own: Star is in its menu' },
     { part: 'Strip', measure: 'Six quick picks (first when given, then starred, then recent) of 36 × 28, 4 px apart, then “All 58”, by how many presets there are to choose (28 px tall)', note: 'Touch: 44 × 44' },
+    { part: 'In a popover', measure: '320 px tall, or what the popover’s room leaves it, down to 160: the list scrolls under the find field and the shelves', note: 'A strip’s, a row’s and that of a cut between two scenes' },
     { part: 'Empty', measure: '“No easing is called that. Try out, spring or snap.” 12 px in ink 2, 16 px by 8 of padding' },
   ],
   api: `import type { JSX, Ref } from 'react';

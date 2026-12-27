@@ -109,14 +109,17 @@ before(
 );
 after(() => chrome?.stop());
 
-/** What a step of the wheel over the middle of a box moves, once the box is at its start or its end. */
-async function turn(id: string, from: 'start' | 'end', across = false): Promise<'the page' | 'the box' | 'nothing'> {
+/** What a step of the wheel over the middle of a box moves, once the box is at its start or its end (and what is round it in a
+ *  popover, at its start). */
+async function turn(id: string, from: 'start' | 'end', across = false): Promise<'the page' | 'the popover' | 'the box' | 'nothing'> {
   const [x, y] = await say<[number, number]>(`(async () => {
     const box = document.getElementById('${id}');
-    box.scrollIntoView({ block: 'center', inline: 'center' });
+    const round = box.closest('.pu-popover__body');
+    if (round) round.scrollTo(0, 0);
+    else box.scrollIntoView({ block: 'center', inline: 'center' });
     box.scrollTo(${from === 'end' ? '1e6, 1e6' : '0, 0'});
     await ${FRAMES};
-    window.stood = [scrollX + scrollY, box.scrollLeft + box.scrollTop];
+    window.stood = [scrollX + scrollY, box.scrollLeft + box.scrollTop, round?.scrollTop];
     const { x, y, width, height } = box.getBoundingClientRect();
     return [x + width / 2, y + height / 2];
   })()`);
@@ -126,6 +129,7 @@ async function turn(id: string, from: 'start' | 'end', across = false): Promise<
     const box = document.getElementById('${id}');
     for (const until = performance.now() + 300; performance.now() < until; await new Promise(requestAnimationFrame)) {
       if (scrollX + scrollY !== stood[0]) return 'the page';
+      if (box.closest('.pu-popover__body')?.scrollTop !== stood[2]) return 'the popover';
       if (box.scrollLeft + box.scrollTop !== stood[1]) return 'the box';
     }
     return 'nothing';
@@ -174,4 +178,20 @@ test('an animation of a page’s own on such a box goes by the time, as it was w
     await say(`(document.getElementById('long').style.animation = '', ${FRAMES})`);
     assert.equal(await turn('long', 'end'), 'nothing', 'and ours is back when it is gone');
   }
+});
+
+test('the library of easings in a popover takes the room it is left; with too little, its list gives the popover the scroll at its end', { skip }, async () => {
+  // As a row has it: something over it (its pad), and the popover held to a room.
+  const open = (over: number): Promise<number> => say(`(async () => {
+    document.getElementById('over')?.remove();
+    document.body.insertAdjacentHTML('beforeend', '<div class="pu-popover" id="over" data-placed style="left: 540px; max-height: 300px"><div class="pu-popover__body"><div class="pu-easerow__popover" style="width: 220px"><div style="flex: none; height: ${over}px"></div><div class="pu-easelibrary" data-layout="dock"><div class="pu-easelibrary__head"></div><div class="pu-easelibrary__body" id="library"><div style="height: 900px"></div></div></div></div></div></div>');
+    await ${FRAMES};
+    const round = document.querySelector('#over > .pu-popover__body');
+    return round.scrollHeight - round.clientHeight;
+  })()`);
+  assert.equal(await open(60), 0, 'it fits');
+  assert.deepEqual([await turn('library', 'start'), await turn('library', 'end')], ['the box', 'nothing']);
+  assert.ok((await open(160)) > 30, 'it does not');
+  assert.deepEqual([await turn('library', 'start'), await turn('library', 'end')], ['the box', 'the popover']);
+  await say(`document.getElementById('over').remove()`);
 });

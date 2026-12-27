@@ -152,10 +152,9 @@
     width: min(304px, calc(100vw - 32px));
   }
 
-  /* Its list scrolls inside the library, so the pad stays in sight above it. */
+  /* As wide as the pad. How tall it is there: ease-library.css. */
   .pu-easerow__popover .pu-easelibrary[data-layout="dock"] {
     width: auto;
-    height: min(320px, 45vh);
   }
 
   @media (forced-colors: active) {

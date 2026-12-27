@@ -207,7 +207,7 @@ export function partsTable() {
       .map(({ line }) => line)
       .join(', ');
   const rows = JOBS.map(({ name, families }) => `| **${name}** | ${cell(families, false)} | ${cell(families, true)} |`);
-  return ['| | Settled, from `/react` | Drafts, from `/draft` |', '|---|---|---|', ...rows, ''].join('\n');
+  return ['| | Settled | Drafts, from `/draft` |', '|---|---|---|', ...rows, ''].join('\n');
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
