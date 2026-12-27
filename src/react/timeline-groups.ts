@@ -10,6 +10,8 @@ export type TimelineGroup = {
   /** Unique among the rows' ids too. */
   id: string;
   name: string;
+  /** Beside another group of its name: a row's number. */
+  ordinal?: number;
   icon?: ReactNode;
   /** Its moment, in seconds: the groups stand in the order of their moments. */
   t: number;
@@ -65,7 +67,7 @@ export function rowsByMoment(rows: readonly TimelineRow[], groups: readonly Time
   const gathered = new Map<string, Gathered>();
   const out: TimelineRow[] = [];
   for (const group of [...groups].sort((a, b) => a.t - b.t)) {
-    out.push({ kind: 'group', id: group.id, name: group.name, open: isOpen(group), ...(group.icon !== undefined ? { icon: group.icon } : {}) });
+    out.push({ kind: 'group', id: group.id, name: group.name, open: isOpen(group), ...(group.ordinal !== undefined ? { ordinal: group.ordinal } : {}), ...(group.icon !== undefined ? { icon: group.icon } : {}) });
     const [bars, movingBars, movingTracks, times] = [[] as BarRow[], [] as BarRow[], [] as TrackRow[], new Set<number>()];
     let count = 0;
     for (const id of group.ids) {

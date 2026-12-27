@@ -1130,6 +1130,36 @@ test('a row is named by its name alone', () => {
   assert.equal(m.find('[data-pu-name="opacity"]')!.getAttribute('aria-labelledby'), row.getAttribute('aria-labelledby'));
 });
 
+test('rows of one name are told apart by the number each is given: after the name, and said with it wherever the row is said', async () => {
+  const rows: TimelineRow[] = [
+    { kind: 'bar', id: 'a', name: 'Title', ordinal: 1, from: 0, to: 2, open: true },
+    { kind: 'track', id: 'blur', name: 'Blur', ordinal: 2, depth: 1, keys: [{ id: 'k', t: 1, v: 1, ease: 'linear' }] },
+    { kind: 'bar', id: 'b', name: 'Title', ordinal: 2, from: 1, to: 3 },
+    { kind: 'bar', id: 'c', name: 'Shape', from: 1, to: 3 },
+  ];
+  const { m } = harness({}, undefined, rows);
+  const nameOf = (id: string): HTMLElement => m.find<HTMLElement>(`[data-pu-name="${id}"]`)!;
+  const said = (id: string): string | null => dom.document.getElementById(nameOf(id).getAttribute('aria-labelledby')!)!.getAttribute('aria-label');
+  const drawn = (id: string): (string | null)[] => [...nameOf(id).querySelectorAll('.pu-timeline__title, .pu-timeline__ordinal')].map((el) => el.textContent);
+  assert.deepEqual(['a', 'blur', 'b', 'c'].map(said), ['Title #1', 'Blur #2', 'Title #2', 'Shape']);
+  assert.deepEqual(['a', 'blur', 'b', 'c'].map(drawn), [['Title', '#1'], ['Blur', '#2'], ['Title', '#2'], ['Shape']]);
+  assert.equal(nameOf('b').querySelector('.pu-timeline__ordinal')!.getAttribute('aria-hidden'), 'true', 'said once, with the name');
+  assert.deepEqual(m.all('[data-pu-bar]').map((el) => [el.getAttribute('aria-label'), el.querySelector('.pu-timeline__label')!.textContent]), [['Title #1', 'Title #1'], ['Title #2', 'Title #2'], ['Shape', 'Shape']]);
+  assert.match(keyEl(m, 'k').getAttribute('aria-label')!, /^Blur #2, keyframe at 1\.00/);
+  assert.equal(nameOf('a').querySelector('.pu-timeline__twist')!.getAttribute('aria-label'), 'Fold: Title #1');
+  await act(async () => keyEl(m, 'k').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
+  const dialog = dom.document.querySelector('[role="dialog"]')!;
+  assert.equal(dialog.getAttribute('aria-label'), 'Keyframe of Blur #2 at 1.00 seconds');
+  assert.equal(dialog.querySelector('.pu-keypopover__row')!.textContent, 'Blur #2');
+});
+
+test('a group of the rows by moment has its number too, and the word of it is one of the timeline’s', () => {
+  const page = h(Timeline, { length: 4, fps: 24, time: 0, onTime() {}, rows: ROWS, rowsBy: 'moment', groups: [{ id: 'one', name: 'Comes in', ordinal: 1, t: 0, ids: ['title'] }, { id: 'two', name: 'Comes in', ordinal: 2, t: 1, ids: ['shape'] }] });
+  const m = mount(h(MessagesProvider, { messages: { timeline: { ordinal: (n) => `no. ${n}` } }, children: page }));
+  assert.deepEqual(m.all('.pu-timeline__ordinal').map((el) => el.textContent), ['no. 1', 'no. 2']);
+  assert.deepEqual(m.all('[data-pu-group]').map((el) => el.getAttribute('aria-label')), ['Comes in no. 1', 'Comes in no. 2']);
+});
+
 // ------------------------------------------------------------------------------------- the third review's asks
 
 test('a word of the easing parts translated once reads the same in the timeline: its menus and its quick picks', async () => {

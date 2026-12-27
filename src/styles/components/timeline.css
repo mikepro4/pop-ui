@@ -715,6 +715,14 @@
   }
 
   /* How many layers a group holds: under a finger too, where there is nothing else beside its name. */
+  /* What tells a row from the others of its name; whatever is cut of the name, this is not. */
+  .pu-timeline__ordinal {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
   .pu-timeline__many {
     flex: none;
     padding-inline: 4px;
