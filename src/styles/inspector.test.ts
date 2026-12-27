@@ -133,9 +133,10 @@ test('a rail’s flyout is as wide inside as the panel at rest, and is measured 
   assert.equal(decl('inspector', '.pu-inspectorrail__fly', 'container'), 'pu-inspector / inline-size');
 });
 
-test('beside a long name what it is stands whole, and the name gives way in its middle', () => {
-  assert.equal(decl('inspector', '.pu-inspector__what', 'flex'), 'none');
-  assert.equal(decl('inspector', '.pu-inspector__word', 'flex'), '0 1 auto');
+test('beside a long name what it is stands whole, and the name gives way in its middle; neither is cut while there is room', () => {
+  // Both long, two fifths and three; else each as long as it is, and what one leaves is the other's, also where a page hides one.
+  assert.deepEqual(['word', 'what'].map((one) => decl('inspector', `.pu-inspector__${one}`, 'flex')), ['1 1 40%', '1 1 60%']);
+  for (const one of ['word', 'what']) assert.deepEqual(['min-width', 'max-width'].map((prop) => decl('inspector', `.pu-inspector__${one}`, prop)), ['0', 'max-content'], one);
   assert.equal(decl('cut-name', '.pu-cut__tail', 'flex'), '0 1 auto');
   assert.equal(decl('cut-name', '.pu-cut__head:has(+ .pu-cut__tail)', 'flex-shrink'), '10000', 'the end gives way only after the start');
   assert.equal(decl('cut-name', '.pu-cut__head', 'text-overflow'), 'ellipsis');

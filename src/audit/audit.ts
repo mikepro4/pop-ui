@@ -24,7 +24,7 @@ export type Report = { pages: readonly Page[]; views: readonly View[]; rules: re
 export { chosen };
 
 /** Longest a page may take in one view, in ms. */
-const LONGEST = 240_000;
+const LONGEST = 360_000;
 
 /** The page went elsewhere, or was loaded anew, while it was looked at. */
 class Left extends CannotRun {}

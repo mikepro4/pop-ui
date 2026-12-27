@@ -54,6 +54,8 @@ export type HandsNow = {
   onPress(i: number, how: PressHow): void;
   /** And let go where it went down: it was not the start of a drag that takes every chosen one along. */
   onStill(i: number): void;
+  /** Whether a press on this scene has nothing to open and no choice to let go of. */
+  rests(i: number): boolean;
   /** The moment under the hand: moving, or where it is let go, on a frame. */
   onScrub(moment: FilmMoment, how: 'input' | 'end'): void;
   /** The scrub is given up: the moment is again the one it began at; null: the film had none to show. */
@@ -82,7 +84,7 @@ type PressHow = 'open' | 'run' | 'toggle';
  * What went down (`pointer`, its id), on what: the ruler, or a scene (by its place in the film), or an end of one: `end`
  * is then the scene whose length that is, else -1. And whether a hold has lifted the scene.
  */
-type Press = { pointer: number; on: Element; ruler: boolean; scene: number; end: number; how: PressHow; finger: boolean; lifted: boolean };
+type Press = { pointer: number; on: Element; ruler: boolean; scene: number; end: number; how: PressHow; finger: boolean; lifted: boolean; rests: boolean };
 
 /** In hand, once it travels: the moment, and the one it began at. */
 type Scrub = { kind: 'scrub'; from: FilmMoment | null };
@@ -287,6 +289,8 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
     // An end pressed and let go is a press on its scene; a scene heard its own as the pointer went down.
     if (p.end >= 0) now.onPress(scene, p.how);
     if (p.how === 'open') now.onStill(scene);
+    // The scene that is open already: a press on it is the moment too.
+    if (p.rests) now.onScrub(camera.axis.onFrame({ i: scene, t: under.t }, now.fps), 'end');
   };
 
   const options: PointerDragOptions = {
@@ -373,7 +377,8 @@ export function sceneHands(stage: FilmStage, read: () => HandsNow): SceneHands {
       const grip = now.trims && !finger ? on.closest('[data-pu-grip]')?.getAttribute('data-pu-grip') : undefined;
       const end = grip === 'start' ? scene - 1 : grip ? scene : -1;
       const how: PressHow = event.shiftKey ? 'run' : event.metaKey || event.ctrlKey ? 'toggle' : 'open';
-      pressed = { pointer: event.pointerId, on, ruler, scene, end, how, finger, lifted: false };
+      const rests = !finger && !ruler && end < 0 && how === 'open' && now.rests(scene);
+      pressed = { pointer: event.pointerId, on, ruler, scene, end, how, finger, lifted: false, rests };
       if (!finger && !ruler && end < 0) now.onPress(scene, how);
       loopView = view;
       engine.press(event, area);

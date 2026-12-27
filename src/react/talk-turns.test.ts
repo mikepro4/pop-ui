@@ -111,6 +111,19 @@ test('an answer that is done: its changes, one Undo for all of them, and a foot'
   assert.equal(t.button('Undo this').textContent, 'Undo this');
 });
 
+test('an answer that ends without words has no empty line of them, and its foot stays: what it did is all there is of it', () => {
+  const steps = [{ id: '1', label: 'Reads', state: 'done' as const }];
+  const t = talk([answer({ text: ' ', steps, took: '19 s' }), said(), answer({ id: 'a2', steps }), said({ id: 's2' })]);
+  const [mute, , wordy] = t.articles();
+  assert.deepEqual([mute, wordy].map((turn) => [Boolean(turn!.querySelector('.pu-talk__text')), turn!.querySelector('.pu-talk__foot')!.hasAttribute('data-stays')]), [[false, true], [true, false]]);
+  assert.deepEqual(Array.from(mute!.querySelectorAll('button')).map((button) => button.textContent), ['1 step'], 'and nothing to copy');
+  // While it is on its way, the dot stands where its words would begin.
+  t.give([answer({ text: '', state: 'arriving' })]);
+  assert.ok(t.find('.pu-talk__text'));
+  t.give([answer({ text: '', state: 'failed', steps, reason: 'The server is away.' })]);
+  assert.deepEqual(Array.from(t.articles()[0]!.children).map((part) => part.className), ['pu-talk__end', 'pu-talk__foot']);
+});
+
 test('taken back, the same button puts it back, and keeps the keyboard; the second press of a double press does nothing', () => {
   const done = answer({ changes: CHANGES, undoable: true });
   const t = talk([done]);

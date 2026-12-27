@@ -234,5 +234,5 @@ export type MotionMessages = {
     { do: 'Edit the pace as a curve on the same pad as every easing.', dont: 'Offer Even, Slowing and Quickening as a separate setting from the curve.' },
     { do: 'Keep the random order’s seed in the value.', dont: 'Shuffle again on every draw: the pieces would start in another order each time.' },
   ],
-  size: 80204,
+  size: 82914,
 };

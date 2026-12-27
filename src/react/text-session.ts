@@ -7,12 +7,18 @@
 // What is typed is drawn from the session, not from what the application echoes of it: an echo that comes late, or
 // changed, would move the caret. The application's value is drawn again when the session ends.
 //
+// An application ends the session itself by emptying the field: a message is sent by a key of its own, and the keyboard
+// stays. An empty value that follows the last text it was told is no echo of the typing. Nothing is told of that end:
+// what was typed is kept neither by ↵ nor by leaving, and is not put back. Any other text of the application's own waits
+// for the end, as a changed echo does (keepEdits() makes one).
+//
 // While an input method is composing (a word half built from its keys) nothing is sent, kept or put back: the
 // composition's end is the change.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useChoice } from './choice.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
+import { useBrowserLayoutEffect } from './parts.ts';
 import type { ValueEvents } from './types.ts';
 import { useTyping } from './typing.ts';
 import type { Controlled } from './value.ts';
@@ -117,6 +123,17 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
       if (element) registerField(element, () => changed(session.current));
     },
   };
+  // Emptied by the application while it is typed in. (A word being composed is not cut: it is told as it ends.)
+  const was = useRef(props.value);
+  useBrowserLayoutEffect(() => {
+    const now = session.current;
+    const echoed = Boolean(now?.told) && was.current === now?.told;
+    was.current = props.value;
+    if (!echoed || props.value !== '' || ime.current) return;
+    session.current = null;
+    listed.end();
+    redraw((n) => n + 1);
+  }, [props.value]);
   // The field gone with something typed: taken back, never kept half-done.
   const going = useRef(own);
   going.current = own;

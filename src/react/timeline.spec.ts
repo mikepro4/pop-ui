@@ -27,7 +27,7 @@ export const SPEC: Spec = {
     { part: 'Head giving way', measure: 'By its own width (a container query): under 780 px the read-out and the speed go into ⋯ More; under 700 px Snapping and the zoom’s − and + follow. The transport stays centred; nothing in the head changes size or place with a press' },
     { part: 'Corner', measure: 'The top of the name column on the ruler’s row: the label (11 px weight 500, ink 2, cut) and the length (11 px tabular, ink 3; not with cornerLength false)' },
     { part: 'Name column', measure: '200 px (`namesWidth`), dragged by its edge from 160 px to 360 (--pu-timeline-names-most; a 6 px grip, col-resize, an accent line on hover); sticky at the left, drawn over every lane', note: 'Touch: 128 px, fixed' },
-    { part: 'Rows', measure: 'look bars: a bar’s row 24 px, a track’s 20; blocks 32 and 24; dope 20 and 16. Straight (radius 0), a hairline over each: the ink at 4% inside one bar’s rows, the line colour where a new bar begins', note: 'Touch: 44 px every row' },
+    { part: 'Rows', measure: 'look bars: a bar’s row 24 px, a track’s 20; blocks 32 and 24; dope 20 and 16. Straight (radius 0), a hairline over each: the ink at 4% inside one bar’s rows, the line colour where a new bar begins. A row that says its own `height` has that, from 16 px to 160: its bar fills it, its keys and its name stand in its middle', note: 'Touch: 44 px every row, and none lower' },
     { part: 'Name cell', measure: 'Indent 14 px a level; the twist a 20 × 20 target (a 12 px chevron turning 90° in 200 ms); the row’s icon in an 18 × 18 well tinted 16% with its hue; the name 12 px (a bar’s weight 500 in ink 1, a group’s 600, a track’s 11 px in ink 2); after it the number (`ordinal`) of a row beside others of its name, 11 px in ink 3, whole where the name is cut; a track shows its value at the playhead (11 px tabular, ink 3) and its diamond (Keyframe, 20 × 20)', note: 'Touch: neither the value nor the diamond stands in the column' },
     { part: 'Lane', measure: 'As wide as the room times the zoom, with 12 px kept at each end before 0 and after the length' },
     { part: 'Folded row', measure: 'At its foot a 4 px diamond at 80% for each moment that has a key beneath it, one however many keys stand there; not pressable' },
@@ -63,6 +63,8 @@ export type TimelineGroup = {
   name: string;
   /** Beside another group of its name: a row's number. */
   ordinal?: number;
+  /** Its row's own height, as a row says it. */
+  height?: number | string;
   icon?: ReactNode;
   /** Its moment, in seconds: the groups stand in the order of their moments. */
   t: number;
@@ -341,13 +343,17 @@ export type TimelineMessages = {
 
 type KindSlot = '1' | '2' | '3' | '4' | '5' | '6' | '7' | 'group';
 
-/** A value over time. \`ordinal\`, here as on a bar and a group: the number that tells a row from the others of its name, drawn after
- *  the name ("#2") and said with it. It is yours to count; left out, the name stands alone. */
+/** A value over time. Here as on a bar and a group:
+ *  \`ordinal\`: the number that tells a row from the others of its name, drawn after the name ("#2") and said with it. It is yours to
+ *  count; left out, the name stands alone.
+ *  \`height\`: a height of the row's own, in px or as a length of CSS ("var(--strip)"), from --pu-timeline-sub-dope (16 px, 44 under a
+ *  finger) to 160. Left out, it is as tall as its kind is in the look. */
 type TrackRow = {
   kind: 'track';
   id: string;
   name: string;
   ordinal?: number;
+  height?: number | string;
   depth?: number;
   hue?: Hue;
   keys: readonly Key[];
@@ -360,6 +366,7 @@ type BarRow = {
   id: string;
   name: string;
   ordinal?: number;
+  height?: number | string;
   depth?: number;
   hue?: Hue;
   icon?: ReactNode;
@@ -384,6 +391,7 @@ type GroupRow = {
   id: string;
   name: string;
   ordinal?: number;
+  height?: number | string;
   icon?: ReactNode;
   depth?: number;
   open: boolean;
@@ -410,6 +418,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'A key that lands within SAME_MOMENT of another key of its row takes its place: the commit lists the other as deleted, and from brings it back.',
     'A track row’s name cell holds the diamond (Keyframe, with its words “Add a keyframe” and “Delete the keyframe”). Its menu has that line, Keyframe before (,), Keyframe after (.) and, with a key here, Easing… (the key’s popover).',
     'Rows of one name: give each its `ordinal`, the number you count it by (“Glow #1”, “Glow #2”). It is drawn after the name and said with it wherever the row is named: its bar, its keys, its diamond, its menu, the popover of a key. messages.timeline.ordinal writes it. Left out, a name stands alone, as it does where no other row has it.',
+    'A row of its own height, a film’s main strip among its layers: `height` on a track, a bar or a group, in px or as a length of CSS (“var(--strip)”), held to what any row has at the least (16 px, 44 under a finger) and 160 px. Under a finger no row is lower than its target, whatever your page sets `--pu-timeline-row` and its like to for a desk. The rows under it, the marquee, the keyboard’s way from row to row and which of many are drawn all go by it. It is read again as the row says another, and as a token it is written with changes; so is what every row has by the look.',
     'K (on the row in focus, else the one under the pointer) and a press on a track’s diamond: a key at the playhead, snapped to a frame, with the model’s value there and newKeyEase; with a key already here, the same press deletes it. A double-click on an empty stretch of a track’s lane adds a key there. Each is one commit.',
     '⌫ deletes the chosen keys; ⌘ C keeps them (rows, times relative to the first, values, easings) inside the Timeline and writes them to the clipboard as JSON; ⌘ V adds what the Timeline kept, the first on the playhead, in the same rows, leaving out what would fall past the end; ⌘ D does both at once, a frame on where the copy would land on its source. Each change is one commit.',
     'The keys of easing act on the chosen keys, one commit each: ⇧ F9 eases the side arriving at each, ⇧ ⌘ F9 the side leaving it (written on the next key, which holds that easing), F9 both; H holds (again: back to what they were), ] and [ make the arriving easing a step stronger and softer within its own family (`stronger`, of the time model); ⌃ ⌘ C copies the first one’s easing and ⌃ ⌘ V gives it to all of them.',
@@ -481,7 +490,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'Ruler or flag: press and drag to scrub; the playhead lands on a frame on release.',
     'A key: press chooses it alone and moves the playhead to it; ⇧ Click or ⌘ Click adds or takes away; drag moves every chosen key (3 px slop); while it goes on ⇧ snaps to the playhead only, ⌥ stretches, ⌃ frees.',
     'An empty stretch of a lane: drag draws the marquee, choosing every key within 5 px of it (⇧ adds); a press without travel chooses nothing; a double-click on a track’s lane adds a key there.',
-    'A bar: drag the body to move it, the 7 px at either end to trim; ⌥ Click on a row’s name chooses every key of the row, or under it; ⌥ Click on a twist opens or folds every row.',
+    'A bar: press chooses it alone (one of several chosen: as it is let go without a pull); ⇧ Click or ⌘ Click adds or takes away; drag the body to move it, the 7 px at either end to trim; ⌥ Click on a row’s name chooses every key of the row, or under it; ⌥ Click on a twist opens or folds every row.',
     'A group’s bar, by moment: a press chooses its layers (⇧ Click or ⌘ Click adds or takes them away), a drag moves all of them. ⌥ Click on its twist unfolds or folds every group.',
     'Double-click a key: its popover.',
     'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200. A width given as `names` stands from the first drawing on, a server’s too.',

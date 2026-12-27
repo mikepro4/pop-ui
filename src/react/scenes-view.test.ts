@@ -122,7 +122,7 @@ test('a press opens a scene, once and as it goes down, says its number and name,
   assert.deepEqual(app.having('data-open'), ['scene-20']);
   assert.equal(app.scroller.scrollLeft, 0);
   await app.press(20);
-  assert.deepEqual(app.told, ['open scene-20'], 'the open one is open');
+  assert.deepEqual(app.told, ['open scene-20', 'time 0.167 scrub'], 'the open one is open: pressed again, it is the moment under the pointer, on a frame');
   cleanup();
   // An application that loads a scene first, or asks before it leaves one: asked once by a press, and by one on an end.
   const slow = openFilm({ open: 'scene-7', refuses: true });

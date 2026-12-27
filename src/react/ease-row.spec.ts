@@ -126,5 +126,5 @@ export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | '
     { do: 'Store on onCommit, draw on onInput.', dont: 'Store every move of a bend.' },
     { do: 'Use the same row for every easing (a key, a motion, a transition).', dont: 'Draw an easing as a select of names.' },
   ],
-  size: 67655,
+  size: 70007,
 };

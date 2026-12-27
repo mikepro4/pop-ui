@@ -24,8 +24,9 @@
  * account, and none is mended when it goes. With less motion asked for it only stands there.
  *
  * What is wanted now and then, Back to here and the foot of an answer, is seen while the pointer or the focus is in
- * that turn; the newest answer always shows its foot. It keeps its room, or stands in room that is free, so nothing
- * moves as it comes. A finger rests on nothing: under one, all of it is always seen (--pu-talk-acts is 1).
+ * that turn; the newest answer always shows its foot, and so does one without words. It stands in room that is free, so
+ * nothing moves as it comes: the foot of an older answer in the room between two turns. A finger rests on nothing: under
+ * one, all of it is always seen (--pu-talk-acts is 1).
  */
 
 @layer pop-ui.components {
@@ -629,7 +630,6 @@
 
   /* -------------------------------------------------------------------------------------------- an answer's foot */
 
-  /* It keeps its room while it is not seen. */
   .pu-talk__foot {
     display: flex;
     flex-wrap: wrap;
@@ -642,7 +642,7 @@
     opacity: var(--pu-talk-acts);
     transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
 
-    &[data-open] {
+    &:is([data-open], [data-stays]) {
       opacity: 1;
     }
 
@@ -671,6 +671,12 @@
 
   .pu-talk__turn:is([data-last], :hover, :focus-within) > .pu-talk__foot {
     opacity: 1;
+  }
+
+  /* The room of one that is seen only now and then is the room to the next turn, which begins at its end; and it does so from
+     the moment it comes, before that turn is an older one. (Under a finger every foot is seen, and has the room after it.) */
+  .pu-talk__turn:not(:last-child) > .pu-talk__foot:not([data-open], [data-stays]) {
+    margin-block-end: calc(var(--pu-talk-gap) * (var(--pu-talk-acts) - 1));
   }
 
   .pu-talk__foot > .pu-talk__copy[data-went="copied"] {

@@ -96,6 +96,10 @@ h2:hover a, h2 a:focus-visible { opacity: 1; }
 .fades { display: flex; gap: 20px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 40%, transparent 90%); }
 .veiled { position: relative; height: 66px; overflow: hidden; }
 .veiled::after, .veiled i { content: ""; position: absolute; inset: 24px 0 0; background: linear-gradient(transparent, light-dark(#fff, #121316) 80%); pointer-events: none; }
+/* Faces over one another, each cut round the next: its letter is in the middle of what is left of it. */
+.faces { display: flex; }
+.faces b { display: grid; place-items: center; width: 32px; height: 32px; font-size: 13px; line-height: 1; color: #fff; background: #1d4ed8; border-radius: 50%; }
+.faces b:not(:last-child) { padding-right: 8px; margin-right: -8px; mask-image: radial-gradient(circle 18px at calc(150% - 8px) 50%, transparent 97%, #000); }
 /* What opens a search: its word begins where a field's would, and leaves room for a key at the end. */
 .search { display: inline-flex; align-items: center; justify-content: flex-start; width: 240px; max-width: 100%; min-height: 44px; padding: 0 64px 0 14px; font: inherit; color: inherit; background: light-dark(#eef0f4, #22252c); border: 0; border-radius: 10px; }
 /* A picture in a narrow place, its corners as round as a large one's. */
@@ -152,6 +156,7 @@ main > * { max-width: 700px; }
     <pre>npm install what-is-needed</pre>
     <p><button class="search">Search all of it</button></p>
     <img class="sketch" alt="Three rounded corners and a square one">
+    <div class="faces" role="img" aria-label="Ana, Ken and Mo"><b>A</b><b>K</b><b>M</b></div>
     <div class="fades"><span>Sequence</span><span>Paint</span><span>Effects</span><span>Library</span><span>Exports</span><span>Seeds</span><span>Archive</span></div>
     <div class="veiled">A list that goes on under the edge of what holds it, so that the last of what is seen of it goes away softly, line by line, before it ends.<br>And one more line.<i></i></div>
     <p aria-hidden="true" style="color: light-dark(#eee, #1c1d20)">An ornament that nobody is to read</p>

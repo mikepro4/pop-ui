@@ -101,12 +101,13 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
   const key = path.join('/');
   const usable = entries.map((entry, index) => (isItem(entry) && !isOff(entry) ? index : -1)).filter((i) => i >= 0);
 
-  const focusLine = useCallback((index: number) => {
+  /** `pointed`: the line is under a pointer, which nothing scrolls away from. */
+  const focusLine = useCallback((index: number, pointed = false) => {
     setActive(index);
     const el = list.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
     if (!el) return;
     el.focus({ preventScroll: true });
-    el.scrollIntoView?.({ block: 'nearest' });
+    if (!pointed) el.scrollIntoView?.({ block: 'nearest' });
   }, []);
 
   // The page on top tells the sheet how to go back. A page that comes back into view gives focus to the line that
@@ -240,7 +241,7 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
         onFocus: () => setActive(index),
         onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
         onPointerEnter: (event: { pointerType: string }) => {
-          if (event.pointerType === 'mouse' && !off) focusLine(index);
+          if (event.pointerType === 'mouse' && !off) focusLine(index, true);
         },
       },
       icons ? createElement('span', { className: 'pu-sheetmenu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,

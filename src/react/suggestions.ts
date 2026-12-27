@@ -1,6 +1,7 @@
 'use client';
 // Suggestions: the next steps that came with an answer, as a row of pills over the field. It has none to offer by itself:
-// it draws what the application gives, the first four of it, in that order; where that is nothing, not even a row.
+// it draws what the application gives, the first of it (four, or `max`), in that order; where that is nothing, not even a
+// row.
 //
 // - A press sends the words of a step, once (ask-once.ts): held, doubled, or pressed again while the application has yet
 //   to take the step away, it is one request. "Not this" is on its menu, and on ⌫.
@@ -39,8 +40,10 @@ import { keysOf, type Suggestion } from './talk-model.ts';
 import { byKeyboard, Tooltip } from './tooltip.ts';
 
 export type SuggestionsProps = {
-  /** What came with the last answer. Four are drawn at most; none, and nothing is. */
+  /** What came with the last answer. Those after `max` are not drawn; none, and nothing is. */
   items: readonly Suggestion[];
+  /** The most that are drawn. Default 4: few, and to the point. More where an answer asks to choose among as many. */
+  max?: number;
   /**
    * A press: send its words. Asked once: until the step has left `items`, another press of it asks for nothing, unless
    * this answers `false` or gives a promise that fails.
@@ -56,8 +59,6 @@ export type SuggestionsProps = {
   label?: string;
 };
 
-/** Fewer, and to the point: a fifth is not drawn. */
-const MOST = 4;
 /** How long one that was refused takes to leave: --pu-duration-fast. */
 const LEAVE_MS = 140;
 const FADE = '--pu-suggestions-fade';
@@ -67,7 +68,7 @@ type Step = { key: string; item: Suggestion };
 
 export function Suggestions(props: SuggestionsProps): JSX.Element | null {
   const row = useRef<HTMLDivElement | null>(null);
-  const items = props.items.filter((item) => item.text.trim()).slice(0, MOST);
+  const items = props.items.filter((item) => item.text.trim()).slice(0, props.max ?? 4);
   // (Other words under the same id are another step.)
   const keys = keysOf(items.map(({ id, text }) => ({ id: `${id}\n${text}` })));
   const steps = items.map((item, i) => ({ key: keys[i]!, item }));

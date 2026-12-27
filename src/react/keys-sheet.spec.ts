@@ -116,5 +116,5 @@ export type KeysSheetProps = {
     { do: 'Open on the place the keyboard was in.', dont: 'Open on every key of the application when the person asked from the timeline.' },
     { do: 'Draw the keyboard of the platform the page runs on.', dont: 'Light a Mac’s ⌘ for a Windows reader.' },
   ],
-  size: 45085,
+  size: 46675,
 };

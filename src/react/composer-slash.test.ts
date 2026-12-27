@@ -424,6 +424,12 @@ test('it stands on the box however many lines are left, and scrolls to the lit o
     list()!.scrollTop = 0;
     const scrolled = (): number => (c.key('ArrowDown'), list()!.scrollTop);
     assert.deepEqual([scrolled(), scrolled(), scrolled(), scrolled(), scrolled()], [0, 0, 0, 60, 0], 'by the least that shows it');
+    const fifth = all('.pu-slashlist .pu-menu__line')[4]!;
+    move(fifth, 10);
+    move(fifth, 14);
+    assert.deepEqual([fifth.hasAttribute('data-active'), list()!.scrollTop], [true, 0], 'and not away from under a pointer that has lit it');
+    c.key('ArrowUp');
+    assert.deepEqual([scrolled(), fifth.hasAttribute('data-active')], [60, true], 'the keys bring the same one into view');
     undo();
     undo = sizeAll('pu-slashlist', 272, 40);
     c.type('li');

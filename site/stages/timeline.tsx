@@ -30,7 +30,7 @@ const start: TimelineRow[] = [
       { id: 'r2', t: 1, v: 0, ease: 'spring(0.8, 0.3)' },
     ],
   },
-  { kind: 'bar', id: 'picture', name: 'Picture', from: 1, to: 3 },
+  { kind: 'bar', id: 'picture', name: 'Picture', from: 1, to: 3, height: 52 },
 ];
 
 /** What comes together, for the rows by moment. */

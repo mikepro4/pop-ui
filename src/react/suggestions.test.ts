@@ -1,6 +1,6 @@
-// Suggestions: only what is given, four at most, and nothing at all when nothing is; one request a step, whatever presses
-// it; a step refused with its key or from its menu, and where the keyboard goes; a preview told once and ended once;
-// steps that close up; the sideways row of a finger, with why at the head of the menu.
+// Suggestions: only what is given, four at most or as many as asked for, and nothing at all when nothing is; one request
+// a step, whatever presses it; a step refused with its key or from its menu, and where the keyboard goes; a preview told
+// once and ended once; steps that close up; the sideways row of a finger, with why at the head of the menu.
 import { dom } from './dom.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -107,6 +107,14 @@ test('six are given, the first four drawn as they came, and how many is written 
   assert.deepEqual([says(), q('.pu-suggestions')!.dataset.count], [['Do 1', 'Do 2', 'Do 3', 'Do 4'], '4']);
   t.set([A, A, step('a', { text: 'Other words' })]);
   assert.deepEqual([says(), q('.pu-suggestions')!.dataset.count], [['Do a', 'Do a', 'Other words'], '3']);
+});
+
+test('with `max` as many as an answer asks to choose among, each with its turn by the arrows', () => {
+  next(['1', '2', '3', '4', '5', '6', '7'].map((id) => step(id)), { max: 6 });
+  assert.deepEqual([says().length, says().at(-1), q('.pu-suggestions')!.dataset.count], [6, 'Do 6', '6']);
+  focusByKeys(chips()[0]!);
+  key('End');
+  assert.equal(at(), 'Do 6');
 });
 
 test('a toolbar named by who wrote the steps, or as next steps; each a button of its own words, with why as its description', () => {

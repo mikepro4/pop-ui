@@ -184,6 +184,23 @@ test('a folded row says how many moments under it have keys, as its marks show i
   assert.equal(tells(by, 'g'), null);
 });
 
+test('a group’s bar pressed and let go without a pull chooses its layers alone; with ⇧ it adds them, or takes them away, and they stay so', async () => {
+  const { m } = scene();
+  const chosen = (): string[] => ['g0', 'g1', 'g2'].filter((id) => groupEl(m, id).getAttribute('aria-selected') === 'true');
+  const tap = async (id: string, more: { shiftKey?: boolean } = {}): Promise<void> => {
+    await act(async () => pointer(groupEl(m, id), 'pointerdown', xAt(1), more));
+    await letGo(xAt(1), more);
+  };
+  await tap('g0');
+  await tap('g1', { shiftKey: true });
+  assert.deepEqual(chosen(), ['g0', 'g1']);
+  await tap('g0');
+  assert.deepEqual(chosen(), ['g0']);
+  await tap('g1', { shiftKey: true });
+  await tap('g0', { shiftKey: true });
+  assert.deepEqual(chosen(), ['g1']);
+});
+
 test('its `open` given, a group shows its layers by it alone; the rows by layer are as they were', async () => {
   const { m, log } = scene({ groups: [{ ...FIVE[0]!, open: false }] });
   await act(async () => twist(m, 'g0').click());

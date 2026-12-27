@@ -334,6 +334,74 @@ test('what the application makes of an input does not move the caret: the field 
   assert.equal(input().value, 'AB');
 });
 
+/** A field whose application gives it what it likes, when it likes: `echoes`, and what is typed at once as well. */
+function given(part: typeof TextField | typeof Textarea, echoes = true) {
+  const to = heard();
+  let set: (text: string) => void = () => {};
+  function Field() {
+    const [value, setValue] = useState('');
+    set = setValue;
+    const own = {
+      label: 'Message',
+      value,
+      onInput: (v: string, g: string) => {
+        to.inputs.push([v, g]);
+        if (echoes) setValue(v);
+      },
+      onCommit: (c: Commit<string>) => void to.commits.push(c),
+      onCancel: (v: string, g: string) => void to.cancels.push([v, g]),
+    };
+    return h(part as typeof TextField, own);
+  }
+  const m = mount(h(Field));
+  const field = m.find<HTMLInputElement>('input, textarea')!;
+  focusByKeys(field);
+  return { to, field, set: (text: string) => act(() => set(text)), unmount: m.unmount };
+}
+
+test('emptied by its application while it is typed in, a field is empty and the typing over: neither ↵ nor leaving keeps what was typed', async () => {
+  for (const part of [TextField, Textarea]) {
+    const { to, field, set, unmount } = given(part);
+    await type(field, 'hello');
+    set('');
+    assert.equal(field.value, '');
+    key('Enter', { metaKey: part === Textarea });
+    assert.ok(dom.document.activeElement === field, 'the keyboard stays');
+    assert.deepEqual([to.commits.length, to.cancels.length], [0, 0]);
+    // What is typed next is another typing.
+    await type(field, 'b');
+    act(() => field.blur());
+    assert.deepEqual(to.commits.map(({ value, from }) => [value, from]), [['b', '']]);
+    assert.equal(new Set(to.inputs.map(([, gesture]) => gesture)).size, 2);
+    unmount();
+  }
+});
+
+test('an empty text that is given back late answers the typing, and what is typed since stays; once all is given back it is the application’s own', async () => {
+  const { field, set } = given(TextField, false);
+  await type(field, 'a');
+  await typeInto(field, '');
+  await type(field, 'bc');
+  for (const late of ['a', '', 'b', 'bc']) {
+    set(late);
+    assert.equal(field.value, 'bc', `given “${late}”`);
+  }
+  set('');
+  assert.equal(field.value, '');
+});
+
+test('emptied in the middle of an input method’s word, the word is not cut: it is told whole as it ends', async () => {
+  const { to, field, set } = given(TextField);
+  await type(field, 'a');
+  fire(field, new dom.Event('compositionstart', { bubbles: true }));
+  set('');
+  assert.equal(field.value, 'a');
+  await typeInto(field, 'aに');
+  assert.equal(field.value, 'aに');
+  fire(field, new dom.Event('compositionend', { bubbles: true }));
+  assert.equal(to.inputs.at(-1)![0], 'aに');
+});
+
 test('a label above, a hint under; an error takes the hint’s place, is the description, and is said once', () => {
   const m = mount(h(One, { heard: heard(), showLabel: true, hint: 'On the canvas', id: 'title' }));
   assert.equal(m.find<HTMLLabelElement>('label')!.htmlFor, 'title');

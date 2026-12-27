@@ -101,17 +101,21 @@
     white-space: nowrap;
   }
 
+  /* A name and what it is stand each as long as they are. Where the line has not the room, two fifths of it are the name's and
+     three the other's, and what the one does not need the other has. */
   .pu-inspector__word {
     display: flex;
-    flex: 0 1 auto;
+    flex: 1 1 40%;
     min-width: 0;
+    max-width: max-content;
     font: var(--pu-weight-title) var(--pu-type) / 1.35 var(--pu-font-sans);
   }
 
-  /* What it is is a word or two, and says nothing cut to half of one: the name gives way, in its middle. */
+  /* It is a word or two, and says nothing cut to half of one: the name gives way first, in its middle. */
   .pu-inspector__what {
-    flex: none;
-    max-width: 60%;
+    flex: 1 1 60%;
+    min-width: 0;
+    max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--pu-ink-3);

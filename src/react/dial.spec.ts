@@ -154,5 +154,5 @@ export type NumberPadProps = {
     { do: 'Show the fine chip in the empty space beside plus.', dont: 'Put anything between minus and plus, or move Reset when the chip appears.' },
     { do: 'Keep 8 px between minus, plus and anything else.', dont: 'Let two targets touch.' },
   ],
-  size: 42205,
+  size: 43868,
 };

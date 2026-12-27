@@ -262,6 +262,43 @@ test('a length refused leaves nothing of itself, and can be asked for again at o
   }
 });
 
+test('a press on the scene that is open is the moment under it, on a frame; on another it opens that, and leaves the moment to it', async () => {
+  const app = openFilm({ scenes: WIDE, open: 'scene-37' });
+  const { from } = app.at(2);
+  await app.drag(app.tile(2), [from + 100]);
+  const [words] = app.told;
+  assert.match(words!, /^time 6\.\d+ scrub$/);
+  const t = Number(words!.split(' ')[1]);
+  near(t, 100 / PPS, 1 / 60 + 1e-3);
+  near(t * 30, Math.round(t * 30), 0.02);
+  near(playhead(app), from + t * PPS, 0.05);
+  app.told.length = 0;
+  await app.press(3);
+  assert.deepEqual(app.told, ['open scene-38'], 'the press that opened it is no moment');
+  // Pressed at its end, chosen with ⌘, or one of several let go: none of these is a press on it alone.
+  app.told.length = 0;
+  await app.drag(app.grip(3), [endOf(app, 3)]);
+  assert.deepEqual(app.told, []);
+  await app.press(2, { metaKey: true });
+  await app.press(3);
+  assert.deepEqual(app.told, ['chosen scene-37 scene-38', 'chosen']);
+  await app.press(3);
+  assert.match(app.told.at(-1)!, /^time .* scrub$/);
+  // Carried a little way and back, it is where it was, and so is the moment.
+  app.told.length = 0;
+  const { middle } = app.at(3);
+  await app.drag(app.tile(3), [middle, middle + 40, middle]);
+  assert.deepEqual(app.told, ['order back']);
+});
+
+test('in a film that keeps its own moment a press on the open scene tells it in seconds of the film', async () => {
+  const ended: [number, string][] = [];
+  const app = openFilm({ scenes: WIDE, open: 'scene-37', alone: true, view: { onTime: (seconds, how) => void ended.push([seconds, how]) } });
+  await app.drag(app.tile(2), [app.at(2).from + 100]);
+  assert.deepEqual([app.told, ended.length, ended[0]![1]], [[], 1, 'scrub']);
+  near(ended[0]![0], 9.7 + 100 / PPS, 1 / 60 + 1e-3);
+});
+
 test('an end pressed and let go where it was is a press on its scene', async () => {
   const app = openFilm({ scenes: WIDE });
   const { to } = app.at(3);

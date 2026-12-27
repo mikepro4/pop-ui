@@ -25,7 +25,7 @@ export const SPEC: Spec = {
   api: `import type { JSX, Ref } from 'react';
 // Controlled: see Value.
 // ValueEvents: see useValue.
-// Align: see Menu.
+// Align, Side: see Menu.
 
 export function FontPicker(props: FontPickerProps): JSX.Element;
 
@@ -74,6 +74,9 @@ export type FontPickerProps = Controlled<string | null> & ValueEvents<string | n
   preview?: boolean;
   /** A line at the list's foot. It opens nothing itself: yours to answer. */
   onUpload?(): void;
+  /** Where its list opens beside the field, if there is room: over it, for a field in a bar at the foot of what it is about.
+   *  Default bottom. */
+  side?: Side;
   align?: Align;
   /** Several things in different families: a choice sets them all. */
   mixed?: boolean;

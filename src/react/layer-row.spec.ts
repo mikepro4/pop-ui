@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Twist', measure: '16 px of room (a 20 × 28 target), a 12 px chevron in ink 3 (ink 2 on the row’s hover) turning 90° when open in 200 ms; empty for a layer without children' },
     { part: 'Kind', measure: '20 × 20 px tile, 2 px after the twist, radius 5 as a superellipse, its hue at 14% with the kind’s icon at 14 px in the hue (touch 28 and 20)' },
     { part: 'Name', measure: '6 px after the kind, 12 px weight 450 in ink 2 (ink 1 on hover and chosen; touch 15); cut in the middle: of a name over 16 letters the end keeps 11, or from a word near there, and the start ends in an ellipsis; in a narrower row the end keeps 7, and in the narrowest the start stands alone, so that it never has less than the end' },
-    { part: 'Marks', measure: '6 px apart before the actions, in this order: “#1”, “#2” in ink 3 where a name repeats among its neighbours (ordinal); each tag its 12 px icon and count at 10 px weight 600 in its hue; the key diamond 12 px in the key colour, or without keys a 6 px ring in ink 3 for moves; a 12 px ring filling by its share for loading; a 6 px danger dot for failed' },
+    { part: 'Marks', measure: '6 px apart before the actions, or in their room while those are hidden, where a mark only tells (all but loading and failed), and hidden as they show; in this order: “#1”, “#2” in ink 3 where a name repeats among its neighbours (ordinal); each tag its 12 px icon and count at 10 px weight 600 in its hue; the key diamond 12 px in the key colour, or without keys a 6 px ring in ink 3 for moves; a 12 px ring filling by its share for loading; a 6 px danger dot for failed' },
     { part: 'Actions', measure: 'The lock and the eye, 20 × 20 px, 2 px apart, 4 px from the end (touch 44 × 44, 8 px apart, the eye always shown, the lock only when closed); at a desk hidden until the row is hovered or has the keyboard’s focus, their space always kept; shown at rest when on (locked, hidden, solo), and at 40% when a group round it is hidden or locked' },
     { part: 'Mark', measure: 'While several are being chosen (`choosing`, draft): a round 18 px mark in the eye’s place; the lock shows only on a locked row and takes no press' },
   ],
@@ -183,5 +183,5 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
     { do: 'Keep the row square with a line along its top.', dont: 'Round the row or draw its line as a box-shadow on one edge.' },
     { do: 'Cut a long name in the middle so its end stays.', dont: 'Cut every name at its end, so “Background light left” and “Background light right” read the same.' },
   ],
-  size: 34229,
+  size: 35432,
 };

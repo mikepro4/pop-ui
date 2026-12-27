@@ -1,0 +1,469 @@
+/*
+ * Who else is here: their discs, their pointers and what they have chosen.
+ *
+ *   disc       24 px across (28 under a finger and in a comfortable scope), a true circle in the person's colour with the
+ *              first letters of the name; a picture fills it, in a ring of 2 px of that colour. Away: the colour is a line round
+ *              it and no longer its ground, a picture is grey
+ *   apart      each disc a button, 4 px from the next: the ring it is hovered in is of the ground's ink, that of whom the page
+ *              follows of their own colour
+ *   together   6 px over one another, each cut 2 px round the one after it, whatever lies behind, so it has room for one letter,
+ *              in the middle of what is seen of it; the whole is one button; the ring of whom the page follows is inside the disc
+ *   the rest   "+3" on a disc of the fill, in figures of one width
+ *   list       a row of the list's height for each: the disc, the name, what they are at under it, a tick on whom one follows
+ *
+ *   pointer    an arrow of 13 px in the person's colour, rimmed in white, its tip where the pointer is
+ *   name       in a pill of that colour 15 px under the tip, over it near the foot, never cut by an edge
+ *   edge       who is outside the view: their disc on a drop whose point shows the way out to them
+ *   lines      1.5 px round what somebody has chosen, 1 px out of the line inside it
+ *
+ * A colour is read from --pu-person, which the parts write. The words on it are white, and black on one that is too light for
+ * them. Where forced colours are asked for these stay: a colour here says who it is.
+ */
+
+@layer pop-ui.components {
+  .pu-person,
+  .pu-people__name,
+  .pu-people__edge {
+    background: var(--pu-person);
+    color: var(--pu-on-person);
+    forced-color-adjust: none;
+  }
+
+  /* Black where white is read less well than that: by how light a colour is to the eye (its Y), 4.58 to 1 at the least. */
+  @supports (color: color(from red xyz-d65 x y z)) {
+    .pu-person,
+    .pu-people__name {
+      --pu-on-person: color(from var(--pu-person) xyz-d65 clamp(0, (0.179 - y) * 9999, 0.9505) clamp(0, (0.179 - y) * 9999, 1) clamp(0, (0.179 - y) * 9999, 1.0888) / 1);
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------------------ a disc */
+
+  .pu-person {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-presence-disc);
+    block-size: var(--pu-presence-disc);
+    overflow: hidden;
+    border-radius: 50%;
+    corner-shape: round;
+    font: var(--pu-weight-title) calc(var(--pu-presence-disc) * 0.42) / 1 var(--pu-font-sans);
+    letter-spacing: 0;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-person__picture {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    border: 2px solid var(--pu-person);
+    border-radius: 50%;
+    corner-shape: round;
+    object-fit: cover;
+  }
+
+  .pu-person[data-away] {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--pu-person);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-person[data-away] > .pu-person__picture {
+    border-color: transparent;
+    filter: grayscale(1);
+  }
+
+  /* On a picture the words need a ground. */
+  .pu-people__name[data-away],
+  .pu-people__edge > .pu-person[data-away] {
+    background: var(--pu-over-ground);
+    box-shadow: inset 0 0 0 1px var(--pu-person);
+    color: var(--pu-over-ink);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the row of them */
+
+  .pu-presence {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-presence button {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    corner-shape: round;
+    background: none;
+    color: inherit;
+    font: inherit;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-presence__one {
+    display: flex;
+    flex: none;
+    border-radius: 50%;
+    corner-shape: round;
+    transition: box-shadow var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* On the disc itself, which has the colour. */
+  .pu-presence__one[data-followed] > .pu-person {
+    box-shadow:
+      0 0 0 1px var(--pu-ground-panel),
+      0 0 0 2.5px var(--pu-person);
+  }
+
+  .pu-presence__one[data-followed] > .pu-person[data-away] {
+    box-shadow:
+      inset 0 0 0 1.5px var(--pu-person),
+      0 0 0 1px var(--pu-ground-panel),
+      0 0 0 2.5px var(--pu-person);
+  }
+
+  .pu-presence__rest {
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    min-inline-size: var(--pu-presence-disc);
+    block-size: var(--pu-presence-disc);
+    padding-inline: 4px;
+    border-radius: 999px;
+    corner-shape: round;
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) calc(var(--pu-presence-disc) * 0.42) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-presence button.pu-presence__one:hover,
+  .pu-presence button.pu-presence__more:hover {
+    box-shadow: 0 0 0 2px var(--pu-fill-3);
+  }
+
+  .pu-presence button:focus-visible {
+    box-shadow: 0 0 0 var(--pu-focus-gap) var(--pu-ground-panel), 0 0 0 calc(var(--pu-focus-gap) + var(--pu-focus-width)) var(--pu-accent);
+  }
+
+  /* One button: a finger's height, the discs in its middle. */
+  .pu-presence button.pu-presence__all {
+    min-block-size: max(var(--pu-presence-disc), var(--pu-target));
+  }
+
+  .pu-presence__all > .pu-presence__one:not(:first-child),
+  .pu-presence__all > .pu-presence__rest:not(:first-child) {
+    margin-inline-start: -6px;
+  }
+
+  .pu-presence__all > .pu-presence__one:not(:last-child) > .pu-person {
+    box-sizing: border-box;
+    padding-inline-end: 6px;
+    mask: radial-gradient(circle calc(var(--pu-presence-disc) / 2 + 2px) at calc(150% - 6px) 50%, transparent calc(100% - 0.5px), #000);
+  }
+
+  .pu-presence__all > .pu-presence__one:not(:last-child):dir(rtl) > .pu-person {
+    mask-image: radial-gradient(circle calc(var(--pu-presence-disc) / 2 + 2px) at calc(-50% + 6px) 50%, transparent calc(100% - 0.5px), #000);
+  }
+
+  /* A ring round it would be cut away with what lies under the next. */
+  .pu-presence__all > .pu-presence__one[data-followed] > .pu-person {
+    box-shadow: none;
+  }
+
+  .pu-presence__all > .pu-presence__one[data-followed] > .pu-person::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    corner-shape: round;
+    box-shadow:
+      inset 0 0 0 1.5px var(--pu-person),
+      inset 0 0 0 3px var(--pu-ground-panel);
+    content: '';
+  }
+
+  /* ------------------------------------------------------------------------------------------------------- the list */
+
+  .pu-presence__list {
+    display: grid;
+    min-inline-size: 184px;
+    max-inline-size: 280px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font: var(--pu-weight-body) var(--pu-type) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-sheet .pu-presence__list {
+    max-inline-size: none;
+  }
+
+  /* Where there is no room for all of them the rows go under the surface's edge, and are not cut at its padding. */
+  .pu-popover__body:has(> .pu-presence__list) {
+    margin-block: calc(-1 * var(--pu-panel-pad));
+    padding-block: var(--pu-panel-pad);
+  }
+
+  .pu-presence__line {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: max(var(--pu-presence-disc) + 16px, var(--pu-target));
+    margin: 0;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    corner-shape: var(--pu-corner-shape);
+    background: none;
+    color: var(--pu-ink-1);
+    font: inherit;
+    text-align: start;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button.pu-presence__line:not([data-gone]):hover {
+    background: var(--pu-fill-2);
+  }
+
+  button.pu-presence__line:focus-visible {
+    box-shadow: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+  }
+
+  .pu-presence__line[data-gone] {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-presence__words {
+    display: grid;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .pu-presence__name,
+  .pu-presence__doing {
+    overflow: hidden;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-presence__name {
+    font-weight: var(--pu-weight-label);
+  }
+
+  .pu-presence__doing {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-presence__tick {
+    display: grid;
+    flex: none;
+    inline-size: var(--pu-icon-sm);
+    color: var(--pu-ink-2);
+  }
+
+  /* ---------------------------------------------------------------------------------- what stands over a picture or a box */
+
+  .pu-people {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    overflow: hidden;
+    overflow: clip;
+    border-radius: inherit;
+    pointer-events: none;
+    /* A picture has its left and its top in any page. */
+    direction: ltr;
+    font-family: var(--pu-font-sans);
+  }
+
+  /* Under your own box, whose squares stand over the lines. */
+  .pu-people[data-chosen] {
+    z-index: -1;
+  }
+
+  .pu-people__pointer,
+  .pu-people__name,
+  .pu-people__edge {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--pu-duration-fast) var(--pu-ease-out),
+      visibility 0s var(--pu-duration-fast);
+  }
+
+  :is(.pu-people__pointer, .pu-people__name, .pu-people__edge)[data-seen] {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .pu-people__pointer[data-seen][data-away] {
+    opacity: 0.5;
+  }
+
+  .pu-people__name[data-still] {
+    opacity: 0;
+  }
+
+  .pu-people__pointer {
+    inline-size: 0;
+    block-size: 0;
+  }
+
+  .pu-people__arrow {
+    display: block;
+    inline-size: 13px;
+    block-size: 13px;
+    overflow: visible;
+    fill: var(--pu-person);
+    stroke: var(--pu-canvas-handle);
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+
+  /* Half a pixel of dark round the white, as round everything that stands on a picture. */
+  .pu-people__arrow > :first-child {
+    stroke: var(--pu-canvas-halo);
+    stroke-width: 3.5px;
+  }
+
+  .pu-people__name {
+    max-inline-size: 160px;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 2px 6px 3px;
+    border-radius: 999px;
+    corner-shape: round;
+    font: var(--pu-weight-label) 11px / 1.25 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ----------------------------------------------------------------------------------------------- at the edge */
+
+  .pu-people__edge {
+    display: grid;
+    place-items: center;
+    inline-size: 22px;
+    block-size: 22px;
+    margin: -11px 0 0 -11px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    corner-shape: round;
+    background: none;
+    outline: none;
+    font: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button.pu-people__edge {
+    pointer-events: auto;
+  }
+
+  /* What a press may reach round it, up to the next one; under a finger, which has them farther apart, 44 px. */
+  button.pu-people__edge::before {
+    position: absolute;
+    inset: min(-5px, calc((22px - var(--pu-target)) / 2));
+    content: "";
+  }
+
+  /* A drop, its point on the way out to them. */
+  .pu-people__pin {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border-top-right-radius: 3px;
+    corner-shape: round;
+    background: var(--pu-person);
+    box-shadow:
+      0 0 0 1.25px var(--pu-canvas-handle),
+      0 0 0 1.75px var(--pu-canvas-halo);
+    rotate: calc(var(--pu-person-way) + 45deg);
+  }
+
+  .pu-people__edge > .pu-person {
+    --pu-presence-disc: 22px;
+  }
+
+  .pu-people__edge[data-more] {
+    inline-size: auto;
+    min-inline-size: 22px;
+    padding-inline: 4px;
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: var(--pu-weight-label) 10px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ----------------------------------------------------------------------------------------- what they have chosen */
+
+  .pu-people__lines {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    fill: none;
+    stroke-width: 1.5px;
+
+    & > path {
+      stroke: var(--pu-person);
+    }
+  }
+
+  .pu-people__names {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    gap: 2px;
+    padding-block-end: 1px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & > .pu-people__name {
+      position: static;
+      opacity: 1;
+      visibility: visible;
+      border-radius: calc(3px * var(--pu-radius-scale));
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-presence__rest {
+      border: 1px solid ButtonBorder;
+    }
+  }
+}

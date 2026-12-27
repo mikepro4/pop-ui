@@ -16,7 +16,8 @@
  * swatch and a row's toggles, the room between a control's tool buttons, a row of the lights' list
  * (26 px, 32, 44), and the form of that list (a column of rows at a desk, a strip of chips under a finger, which
  * --pu-lights-strip turns on as 1). A timeline's names may be made up to 360 px wide at a desk, and under a finger no
- * wider than they are there (--pu-timeline-names-most).
+ * wider than they are there (--pu-timeline-names-most). A person's disc is 24 px across, and 28 in the other two
+ * (--pu-presence-disc).
  *
  * A scope sets sizes and strengths only (how strong a well, ink 3 and the pressed fill are, as --pu-scope-*); their
  * colour comes from the theme. The parts' own measures that change with density (a value's height, prefix and padding;
@@ -275,6 +276,8 @@
     --pu-selection-hit: 20px;
     --pu-selection-free: 6px;
     --pu-selection-readout-gap: 8px;
+    /* The disc of a person. */
+    --pu-presence-disc: 24px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -516,6 +519,8 @@
     --pu-selection-hit: 20px;
     --pu-selection-free: 6px;
     --pu-selection-readout-gap: 8px;
+    /* The disc of a person. */
+    --pu-presence-disc: 28px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -758,6 +763,8 @@
     --pu-selection-hit: 44px;
     --pu-selection-free: 24px;
     --pu-selection-readout-gap: 12px;
+    /* The disc of a person. */
+    --pu-presence-disc: 28px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 16px;
     --pu-command-field: 56px;
@@ -998,6 +1005,8 @@
       --pu-selection-hit: 44px;
       --pu-selection-free: 24px;
       --pu-selection-readout-gap: 12px;
+      /* The disc of a person. */
+      --pu-presence-disc: 28px;
       /* The command palette: how far under the window's top it stands, its field and its rows. */
       --pu-command-top: 16px;
       --pu-command-field: 56px;
@@ -1074,8 +1083,10 @@
     --pu-timeline-beat: rgb(var(--pu-ink-rgb) / 0.1);
     --pu-timeline-key-mark: color-mix(in oklab, var(--pu-key-mark), #000 var(--pu-timeline-key-shade-share));
     --pu-timeline-key-hover: color-mix(in oklab, var(--pu-timeline-key-mark) 60%, var(--pu-ink-1));
-    --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.08);
-    --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.11);
+    /* On a phone the strip is all there is of time, 6 px tall: its spans stand 1.41 to 1 from the light grounds and 1.48 to 1.64
+       from the dark ones (at 8% it was 1.18 and 1.16 to 1.25), and under the pointer 1.55 and 1.71 to 1.90. */
+    --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.2);
     --pu-timeline-grip: rgb(var(--pu-ink-rgb) / 0.85);
     /* A Beats part: a beat's and a bar's tick on the ruler, and their lines through the lanes. */
     --pu-beats-tick: rgb(var(--pu-ink-rgb) / 0.16);

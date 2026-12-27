@@ -152,11 +152,12 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
 test('until the page is measured the stylesheet says where things stand, in any density and at any width; then they are in pixels, on the same places', () => {
   const sheets = loadSheets();
   /** Where the rows, a bar, a key, the playhead and the ruler's ticks stand in a page's timeline, in pixels. */
-  const places = (page: Element, density: (typeof SCOPES)[number], wide: number) => {
+  const places = (page: Element, density: (typeof SCOPES)[number], wide: number, own: Record<string, string> = {}) => {
     const el = (part: string): Element => page.querySelector(`.pu-timeline__${part}`)!;
     // As it is written: this small DOM keeps no sum within a sum.
     const written = (at: Element, name: string): string => new RegExp(`(?:^|; ?)${name}: ?([^;]+)`).exec(at.getAttribute('style') ?? '')?.[1] ?? '';
     const tokens = context(sheets, 'dark', density);
+    for (const [name, value] of Object.entries(own)) tokens.set(name, value);
     for (const name of ['--pu-timeline-pps', '--pu-timeline-at']) tokens.set(name, written(el('playhead'), name) || written(el('sheet'), name));
     const given = written(page.querySelector('.pu-timeline')!, '--pu-timeline-names');
     if (given) tokens.set('--pu-timeline-names', given);
@@ -191,6 +192,19 @@ test('until the page is measured the stylesheet says where things stand, in any 
     assert.deepEqual([phone.lanes, phone.playhead], [390, 12 + (390 - 128 - 24) / LENGTH]);
     cleanup();
   }
+  // Rows that say their own height: from the first drawing, and under a finger none lower than its target.
+  const tall = [{ ...ROWS[0]!, height: 56 }, { ...ROWS[1]!, height: 8 }, ROWS[2]!, { ...ROWS[3]!, height: 400 }];
+  const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: tall, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
+  const drawn = dom.document.createElement('div');
+  drawn.innerHTML = renderToString(tree);
+  const now = places(mount(tree).host, 'compact', 0);
+  assert.deepEqual(places(drawn, 'compact', 960), now);
+  assert.deepEqual([now.rows, now.tall], [[[0, 56], [56, 16], [72, 20], [92, 160]], 252]);
+  assert.deepEqual(places(drawn, 'touch', 390).rows, [[0, 56], [56, 44], [100, 44], [144, 160]]);
+  // (A page's own heights are its word on a phone as well.)
+  const own = { '--pu-timeline-row': '30px', '--pu-timeline-sub': '24px' };
+  assert.deepEqual([places(drawn, 'compact', 960, own).rows[2], places(drawn, 'touch', 390, own).rows], [[72, 24], [[0, 56], [56, 44], [100, 44], [144, 160]]]);
+  cleanup();
   // The names in a width that is given: at a desk from the first drawing, held to what they may be; under a finger as the
   // stylesheet has them.
   for (const [names, wide] of [[240, 240], [90, 160], [900, 360]] as const) {
@@ -318,6 +332,27 @@ test('a press without travel chooses the key alone and moves the playhead to it'
   assert.deepEqual(log.times.at(-1), [2, 'key']);
   assert.equal(keyEl(m, 'c').getAttribute('aria-selected'), 'true');
   assert.equal(log.commits.length, 0);
+});
+
+test('one of several chosen bars, pressed and let go without a pull, is chosen alone, as a keyframe is; told once, and not where it is so already', async () => {
+  const all = ['one', 'two', 'three'];
+  const rows: TimelineRow[] = all.map((id, i) => ({ kind: 'bar', id, name: id, from: i, to: i + 1 }));
+  const told: (readonly string[])[] = [];
+  const two = (): HTMLElement => {
+    cleanup();
+    told.length = 0;
+    const m = mount(h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime: () => {}, rows, defaultSelected: all, onSelect: (ids) => void told.push(ids), onBarCommit: () => {}, children: h(Timeline.Ruler) }));
+    return m.find<HTMLElement>('[data-pu-bar="two"]')!;
+  };
+  for (const pointerType of ['mouse', 'touch']) {
+    const bar = two();
+    await drag(bar, xAt(1.5), xAt(2), { pointerType });
+    assert.deepEqual(told, [], `${pointerType}: pulled, they stay as chosen`);
+    for (const _ of [1, 2]) await click(bar, xAt(1.5), { pointerType });
+    assert.deepEqual(told, [['two']], pointerType);
+  }
+  await click(two(), xAt(1.5), { shiftKey: true });
+  assert.deepEqual(told, [['one', 'three']], 'with ⇧ it is taken away, and letting go brings nothing back');
 });
 
 test('snapping: to the playhead within 6 px; ⌃ frees it; a key on another’s moment replaces it, and from brings it back', async () => {

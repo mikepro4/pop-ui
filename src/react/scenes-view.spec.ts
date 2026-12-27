@@ -331,7 +331,7 @@ type Lasting = {
     'Every scene is as wide as it lasts and never narrower than `least` (24 px; 46 under the touch scope): placeScenes finds the pixels a second at which the widened scenes and the rest together fill the room, and where even the least of each is too wide the strip scrolls. When nothing is widened a moment’s place is exactly its time times the pixels a second.',
     'The film’s ruler and the playhead are read through each scene’s own scale (filmX, filmT), so a widened scene keeps its true time where time is read; the Timeline’s length and time stay the open scene’s, and the flag says the film’s moment.',
     'onPeek tells the moment under a mouse that rests on the ruler or the strip, in seconds of the film: at most once a frame and only as it changes; null at once as it leaves, a press begins or the timeline is folded. It draws nothing by itself, and a finger has none.',
-    'A press on a tile opens its scene (onOpen) and leaves the strip where it is; ⇧ Click chooses every scene up to it and ⌘ Click adds or takes one (onSelect), and the side says how many and how long. A scrub on the film’s ruler crosses scenes, told by onTimeInput in seconds of the film; on release the scene it stops in is opened first, then the Timeline’s onTime gives the moment in that scene, on a frame.',
+    'A press on a tile opens its scene (onOpen) and leaves the strip where it is; on the scene that is open it takes the playhead to the moment under it, on a frame, as a finger’s tap does; ⇧ Click chooses every scene up to it and ⌘ Click adds or takes one (onSelect), and the side says how many and how long. A scrub on the film’s ruler crosses scenes, told by onTimeInput in seconds of the film; on release the scene it stops in is opened first, then the Timeline’s onTime gives the moment in that scene, on a frame.',
     'An act pressed fits it to the view: the zoom that makes its scenes fill the lanes, its first scene at the start; a zoom is never history. Acts change nothing that plays: they are how a long film is held.',
     'With overlap, each `join` is a stretch where the next scene is already there: the strip, its ruler, the map and every moment told are those of the film as it plays, shorter by every one of them. A `join` counts for at most half the shorter of its two scenes, as on a TransitionLane’s chip, and a scene’s end stops at twice its transition. Without it the scenes stand one after the other, and a `join` only keeps a scene from being made too short.',
     'A TransitionLane as its child stands over the seams of the strip; with a tempo it sets each cut against the beat, and a cut moved near a beat lands on it.',
@@ -373,7 +373,7 @@ type Lasting = {
     { keys: '⇧ F10', does: 'The menu of the scene the keys are on, or of the act in focus.' },
   ],
   pointer: [
-    'Press a tile: open its scene. ⌘ Click: choose it beside the open one, or let it go; ⇧ Click: every scene up to it.',
+    'Press a tile: open its scene; the open one: the playhead goes to the moment under the press. ⌘ Click: choose it beside the open one, or let it go; ⇧ Click: every scene up to it.',
     'Press and drag on the film’s ruler: scrub across the film; release opens the scene the playhead stops in.',
     'Drag a tile’s end (8 px, a quarter of a narrow tile): its length on frames, the scenes after it following. Drag a tile itself: carry it to another place.',
     'Press an act: fit it. Rest on a narrow tile: its number, name and length.',

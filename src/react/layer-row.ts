@@ -170,9 +170,12 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       tag.count !== undefined ? h('span', { className: 'pu-layerrow__count' }, tag.count) : null,
     ),
   );
+  // What only tells stands where the lock and the eye come, and gives way to them; not where one of them is there at rest, nor
+  // what is waited for, or went wrong.
+  const yields = !(node.hidden || node.locked || hiddenByGroup || lockedByGroup || solo || choosing || m.loading !== undefined || m.failed !== undefined);
   const marks = h(
     'span',
-    { key: 'marks', className: 'pu-layerrow__marks', 'aria-hidden': true },
+    { key: 'marks', className: 'pu-layerrow__marks', 'data-yields': yields || undefined, 'aria-hidden': true },
     ordinal !== undefined ? h('span', { className: 'pu-layerrow__ordinal' }, words.ordinal(ordinal)) : null,
     ...tags,
     m.keyed ? h('span', { className: 'pu-layerrow__keyed' }, h(DiamondFilledIcon, { size: 'sm' })) : null,

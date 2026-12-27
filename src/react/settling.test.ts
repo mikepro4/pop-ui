@@ -58,9 +58,9 @@ test('a row is pressed in its place and not where it is seen, until it is nearly
   const passing = (): number => dom.document.querySelectorAll('[data-passing]').length;
   const settles = (): number => dom.document.querySelectorAll('[data-settling]').length;
   assert.deepEqual([passing(), settles()], [4, 4]);
-  // Within 5 px: a row's height off, by some 0.3 of its time; three of them off, by some 0.43.
+  // Within 8 px: a row's height off, by some 0.22 of its time; three of them off, by some 0.38.
   const { b, a } = rows.passing();
-  assert.deepEqual([b, a].map((part) => part!.toFixed(2)), ['0.29', '0.43']);
+  assert.deepEqual([b, a].map((part) => part!.toFixed(2)), ['0.22', '0.38']);
   rows.near();
   assert.deepEqual([passing(), settles()], [0, 4], 'its own buttons and its grip are pressed while it goes the rest');
   rows.finish();

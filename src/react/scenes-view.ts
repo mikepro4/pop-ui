@@ -485,6 +485,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     onStill: (i) => {
       if (chosen.size > 1 && chosen.has(scenes[i]?.id ?? '')) chooseNone();
     },
+    rests: (i) => scenes[i]?.id === props.open && waiting() === null && chosen.size < 2,
     onScrub: (moment, how) => {
       if (how === 'end') {
         had.current = null;

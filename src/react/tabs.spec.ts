@@ -151,5 +151,5 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`
     { do: 'Give a count its words (`countLabel`: “3 effects”).', dont: 'Let a reader hear a bare number, or read one beside the key in the tooltip.' },
     { do: 'Show chosen as one step of fill.', dont: 'Draw a coloured bar along an edge of the chosen tab.' },
   ],
-  size: 12322,
+  size: 12940,
 };

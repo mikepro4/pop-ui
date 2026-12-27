@@ -122,5 +122,5 @@ export type StepsCardProps = {
     { do: 'Give only the next step a button.', dont: 'Put a button on every step: the person has to work out which comes first.' },
     { do: 'Draw the number in a true circle (corner-shape round).', dont: 'Let the superellipse turn it into a squircle.' },
   ],
-  size: 13392,
+  size: 14387,
 };

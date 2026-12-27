@@ -5,7 +5,7 @@
 import { createElement, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { useRow, type RowAround } from './row-context.ts';
-import { Tooltip } from './tooltip.ts';
+import { WhyTooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
 
@@ -88,7 +88,7 @@ export function useStanding(label: string, disabled: boolean | string | undefine
  * only once it has would be drawn afresh as the reason comes, and lose the focus and what is typed in it.
  */
 export function whyTip(words: string | undefined, control: ReactElement, quiet = false): ReactElement {
-  return createElement(Tooltip, { label: words ?? '', kind: 'label', ...(quiet || !words ? { open: false } : {}), children: control });
+  return createElement(WhyTooltip, { label: words ?? '', kind: 'label', ...(quiet || !words ? { open: false } : {}), children: control });
 }
 
 /** The reason a part is wrong or off, written under it where there is no pointer to rest (a finger). */

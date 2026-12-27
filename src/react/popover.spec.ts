@@ -91,7 +91,7 @@ type Closed = 'escape' | 'button' | 'outside' | 'tab';`,
     'Right click inside: the menus of its controls.',
   ],
   touch: [
-    'A sheet fitted to its content, titled by `title` or `label`; a pull down or Done closes it. sheet={false} keeps it a popover, and `sheet` takes a Sheet’s own props.',
+    'A sheet fitted to its content, titled by `title` or `label`; a pull down or Done closes it. sheet={false} keeps it a popover, and `sheet` takes a Sheet’s own props. Its content stands in an element with `data-sheet`, by which yours can be drawn otherwise there.',
     'Its controls at touch sizes; 44 px targets 8 px apart.',
   ],
   a11y: {

@@ -113,7 +113,9 @@ test('a long answer is held at whole lines, before it is known to be long as aft
 test('what shows under the pointer or the keyboard keeps its room: an answer’s foot by its ink alone, Back to here out of the flow', () => {
   assert.equal(decl('.pu-talk__foot', 'opacity'), 'var(--pu-talk-acts)');
   assert.equal(decl('.pu-talk__turn:is([data-last], :hover, :focus-within) > .pu-talk__foot', 'opacity'), '1');
-  assert.equal(decl('.pu-talk__foot[data-open]', 'opacity'), '1', 'steps that are open are never hidden');
+  assert.equal(decl('.pu-talk__foot:is([data-open], [data-stays])', 'opacity'), '1', 'steps that are open are never hidden, nor is what an answer without words did');
+  // The room it keeps is the room to the next turn: no empty row between two.
+  assert.equal(decl('.pu-talk__turn:not(:last-child) > .pu-talk__foot:not([data-open], [data-stays])', 'margin-block-end'), 'calc(var(--pu-talk-gap) * (var(--pu-talk-acts) - 1))');
   const back = '.pu-talk__back';
   assert.deepEqual([decl(back, 'opacity'), decl(back, 'position'), decl(back, 'pointer-events'), decl(`${back} > .pu-button`, 'pointer-events')], ['var(--pu-talk-acts)', 'var(--pu-talk-back-place)', 'none', 'var(--pu-talk-back-press)']);
   assert.equal(decl(`.pu-talk__turn:is(:hover, :focus-within) > ${back}`, 'opacity'), '1');

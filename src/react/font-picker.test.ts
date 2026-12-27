@@ -9,7 +9,7 @@ import { CONSUMERS, holds, inHold, judge, judgeTwo, newProbe, typeInto, useConsu
 import type { FaceLoad } from './font-faces.ts';
 import { FontPicker, type FontFamily, type FontPickerProps } from './font-picker.ts';
 import { fakeResize } from './frame.test-helper.ts';
-import { cleanup, mountTree, press, rightClick, sizeAll } from './render.test-helper.ts';
+import { cleanup, mountTree, placeAt, press, rightClick, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -596,6 +596,16 @@ test('a list of its own at each opening: what was typed and narrowed is gone', a
   press(field());
   assert.equal(search().value, '');
   assert.equal(rows().length > 10, true);
+});
+
+test('its list opens at the side asked for; under the field when none is', () => {
+  for (const side of [undefined, 'top', 'right'] as const) {
+    const m = mountTree(h(FontPicker, { label: 'Font', value: null, families: many(3), onCommit: () => {}, ...(side ? { side } : {}) }));
+    placeAt(field(), { left: 400, top: 380, width: 120, height: 28 });
+    press(field());
+    assert.equal(one('.pu-popover').getAttribute('data-side'), side ?? 'bottom');
+    m.unmount();
+  }
 });
 
 // ------------------------------------------------------------------------------------------------- under a finger

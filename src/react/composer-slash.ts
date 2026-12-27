@@ -245,8 +245,9 @@ type ListProps = {
 
 function SlashList(props: ListProps): JSX.Element | null {
   const { id, label, under, lines, at, panel, field, box, light, take } = props;
-  /** Where the pointer was last seen over the list. */
+  /** Where the pointer was last seen over the list, and the line it has lit there: nothing scrolls away from under it. */
   const pointer = useRef<{ x: number; y: number } | null>(null);
+  const pointed = useRef(-1);
   const marks = lines.some((line) => isItem(line) && (line.items || line.checked !== undefined));
   const icons = lines.some((line) => isItem(line) && line.icon !== undefined);
 
@@ -274,7 +275,8 @@ function SlashList(props: ListProps): JSX.Element | null {
   useBrowserLayoutEffect(stand, [shape]);
   useBrowserLayoutEffect(() => {
     const line = panel.current?.querySelector<HTMLElement>('[data-active]');
-    if (line && panel.current) revealIn(panel.current, line);
+    if (line && panel.current && at !== pointed.current) revealIn(panel.current, line);
+    pointed.current = -1;
   }, [at, shape]);
 
   const lineUnder = (event: { target: EventTarget | null }): number => Number((event.target as Element | null)?.closest?.('[data-line]')?.getAttribute('data-line') ?? -1);
@@ -321,7 +323,9 @@ function SlashList(props: ListProps): JSX.Element | null {
         const { clientX: x, clientY: y } = event;
         const was = pointer.current;
         pointer.current = { x, y };
-        if (was && (was.x !== x || was.y !== y) && event.pointerType !== 'touch') light(lineUnder(event));
+        if (!was || (was.x === x && was.y === y) || event.pointerType === 'touch') return;
+        pointed.current = lineUnder(event);
+        light(pointed.current);
       },
       onClick: (event: ReactMouseEvent) => {
         guardSecondPress(event.nativeEvent);

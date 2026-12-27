@@ -136,5 +136,5 @@ export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
     { do: 'Draw the switch’s track and thumb as true circles and pills.', dont: 'Let the superellipse turn the track into a rounded rectangle.' },
     { do: 'Say on by the accent fill and the thumb’s place together.', dont: 'Write “On” or “Off” beside the switch.' },
   ],
-  size: 10418,
+  size: 10894,
 };

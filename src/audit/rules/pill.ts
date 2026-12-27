@@ -131,9 +131,10 @@ export function pills(t: Tools) {
       const others = t.everything(box).filter((one) => one !== el && !t.holds(one, el) && t.shown(one)).map((one) => one.getBoundingClientRect());
       if (others.some((one) => one.top >= line.bottom - 2 || one.bottom <= line.top + 2)) continue;
       const signs = others.length > 0 || [...t.upFrom(el)].some((one) => t.holds(box, one) && hasSign(one));
-      // Meant to be in the middle across: what it lies in says so, or its box is no wider than it asks for.
+      // Meant to be in the middle across: what it lies in says so, or its box is no wider than it asks for. Where a mask cuts the
+      // box (faces over one another, each cut round the next), that is the middle of what is left of it, which no box tells.
       const [left, right] = [line.left - outer.left, outer.right - line.right];
-      const isCentred = !signs && (Math.abs(left - right) < 3 || isMeant(el, box, line.width));
+      const isCentred = !signs && boxStyle.maskImage === 'none' && (Math.abs(left - right) < 3 || isMeant(el, box, line.width));
       // A pill is about as wide as its word asks for. A line at the start of a wide block (a line of code), or one that goes on
       // past its end, is text on a panel.
       if (!box.matches(t.CONTROLS) && !isCentred && (Math.max(left, right) > 2 * outer.height || Math.min(left, right) < 0)) continue;
