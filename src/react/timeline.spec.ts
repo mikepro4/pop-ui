@@ -480,7 +480,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'The top edge, with `resizable`: drag it up and the timeline grows by as much; a double-click returns it to its first height. onHeight is told once, on release.',
   ],
   touch: [
-    'Its touch form: the head is two lines, the play strip (Transport’s touch form with FoldStrip as its scrub) and under it a row of tools of 44 px, 8 apart (Add a keyframe, Delete keyframes, Easing) with More and Fold at its end; opening a bar by its twist folds the others.',
+    'Its touch form: the head is two lines, the play strip (Transport’s touch form with FoldStrip as its scrub) and under it a row of tools of 44 px, 8 apart (Add a keyframe, Delete keyframes, Easing) with More and Fold at its end; folded on the rail of a dock it is one line, the play strip and More; opening a bar by its twist folds the others.',
     'Rows 44 px with a straight line between, names in a fixed 128 px column, every key a 44 px target drawn about 12 px. Where targets overlap, a press takes the key whose mark is nearest; Keyframe before and Keyframe after are lines of More, or tools from 780 px of width.',
     'A tap chooses a key or a bar, and a tap on a chosen key opens its sheet; a drag on what is chosen moves it, the time shown in a loupe 112 px above the finger (beside it where there is no room); a drag anywhere else in the lanes scrolls the rows and the time (touch-action pan-x pan-y, none on what is chosen).',
     'A tap on a group’s bar, by moment, chooses its layers, and a drag on it then moves them all.',

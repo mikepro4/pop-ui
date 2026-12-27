@@ -381,9 +381,9 @@ function Editor({ onTheme }: { onTheme(): void }) {
     />
   );
   const values = one ? <Values key={one.id} one={one} time={time} keys={picks} edit={edit} /> : <p className="editor__none">Choose a layer, on the picture or in the list.</p>;
-  const timeline = (
+  const timeline = (folded = false) => (
     <Timeline
-      length={LENGTH} fps={FPS} clock={clock} time={time} rows={rows} selected={picks} onSelect={(ids) => setPicks(ids)} namesWidth={232} foldButton={false} flush
+      length={LENGTH} fps={FPS} clock={clock} time={time} rows={rows} selected={picks} onSelect={(ids) => setPicks(ids)} namesWidth={232} folded={folded} foldButton={false} flush
       onTime={seek} onTimeInput={clock.seek} onOpen={(id, on) => setOpen(on ? [...open, id] : open.filter((was) => was !== id))}
       onKeysInput={(moves) => edit.draw(keysMoved(moves))} onKeysCommit={({ value, label, gesture }) => void edit.keep(label, gesture, keysMoved(value))} onKeysCancel={edit.putBack}
       onBarInput={({ row, from, to, edge }) => edit.draw(barMoved(row, from, to, edge === 'move'))} onBarCancel={edit.putBack}
@@ -393,6 +393,16 @@ function Editor({ onTheme }: { onTheme(): void }) {
       <Timeline.Playhead />
       <Timeline.Transport playing={playing} onPlay={play} />
     </Timeline>
+  );
+  // What stands on the rail of a panel that is folded: the layers, and what is done with the one in hand.
+  const layerRail = doc.map((layer) => <IconButton key={layer.id} icon={KINDS[layer.kind].icon} label={layer.name} side="right" pressed={layer === one} onClick={() => choose([layer.id])} />);
+  const valueRail = one && (
+    <>
+      <IconButton icon={CopyIcon} label="Duplicate" keys="⌘ D" side="left" onClick={() => duplicate(one.id)} />
+      <IconButton icon={BringForwardIcon} label="Bring forward" side="left" onClick={() => step(one.id, -1)} />
+      <IconButton icon={SendBackwardIcon} label="Send backward" side="left" onClick={() => step(one.id, 1)} />
+      <IconButton icon={TrashIcon} label="Delete" side="left" onClick={() => remove(one.id)} />
+    </>
   );
   const undo = (
     <Fragment key="undo">
@@ -416,14 +426,14 @@ function Editor({ onTheme }: { onTheme(): void }) {
         <EditorShell
           label="Motion editor"
           bar={bar(undo, light, <Button key="copy" tone="chosen" onClick={copyCss}>Copy CSS</Button>)}
-          start={<Panel id="layers" title="Layers" flush dock={{ side: 'start', min: 180, max: 320, rest: 220 }}>{tree}</Panel>}
-          end={<Panel id="values" title={one?.name ?? 'Values'} dock={{ side: 'end', min: 236, max: 340, rest: 252 }}>{values}</Panel>}
-          bottom={<PanelGroup.Dock id="time" title="Timeline" dock={{ side: 'end', min: 150, max: 420, rest: 236 }}>{timeline}</PanelGroup.Dock>}
+          start={<Panel id="layers" title="Layers" flush dock={{ side: 'start', min: 180, max: 320, rest: 220, rail: layerRail }}>{tree}</Panel>}
+          end={<Panel id="values" title={one?.name ?? 'Values'} dock={{ side: 'end', min: 244, max: 340, rest: 252, rail: valueRail }}>{values}</Panel>}
+          bottom={<PanelGroup.Dock id="time" title="Timeline" dock={{ side: 'end', min: 150, max: 420, rest: 236, rail: <div className="editor__foot">{timeline(true)}</div> }}>{timeline()}</PanelGroup.Dock>}
           phone={{
             bar: bar(light, <IconButton key="copy" icon={CopyIcon} label="Copy the motion as CSS" onClick={copyCss} />),
             strip: <Transport playing={playing} onPlay={play} time={time} length={LENGTH} fps={FPS} clock={clock} onTime={seek} start={undo} />,
             tabs: <TabBar label="Panels" value={sheet} open={sheet} onSelect={toggleSheet} items={[{ id: 'layers', label: 'Layers', icon: LayersIcon }, { id: 'values', label: 'Values', icon: SlidersIcon }, { id: 'time', label: 'Time', icon: ClockIcon }]} />,
-            sheet: sheet && <PhoneSheet key={sheet} title={sheet === 'values' ? (one?.name ?? 'Values') : sheet === 'time' ? 'Time' : 'Layers'} onClose={() => setSheet(null)}>{sheet === 'values' ? values : sheet === 'time' ? timeline : tree}</PhoneSheet>,
+            sheet: sheet && <PhoneSheet key={sheet} title={sheet === 'values' ? (one?.name ?? 'Values') : sheet === 'time' ? 'Time' : 'Layers'} onClose={() => setSheet(null)}>{sheet === 'values' ? values : sheet === 'time' ? timeline() : tree}</PhoneSheet>,
           }}
         >
           <CanvasView frame={FRAME} label="Picture" onSpace={() => play()}>
@@ -456,6 +466,7 @@ const STYLES = `
 .editor__bar h1 { flex: 1; margin: 0; overflow: hidden; font: 600 13px/1 var(--pu-font-sans); text-overflow: ellipsis; white-space: nowrap; }
 .editor__bar > :last-child { margin-inline-start: 8px; }
 .editor__none { margin: 8px; color: var(--pu-ink-3); }
+.editor__foot { flex: 1; min-width: 0; }
 .picture { position: relative; width: 1280px; height: 720px; overflow: hidden; background: linear-gradient(#0e1330, #2b2f6b 38%, #7a5794 62%, #e98f86 80%, #ffc695 86%); }
 .picture > * { position: absolute; left: 0; top: 0; }
 .picture__moon { border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fffaf0, #ffe2bd 55%, #ffc08f); box-shadow: 0 0 60px rgb(255 214 170 / 0.55), 0 0 190px rgb(255 190 150 / 0.5); }

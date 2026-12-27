@@ -291,11 +291,17 @@ test('ValueRow: the container query measures the row itself, and under a finger 
   assert.deepEqual(areas, ['"head control key"', '"head control key"', '"head head key" "control control control"', '"head head key" "control control control"'], 'one line at a desk; under touch, chosen or by the pointer, stacked');
 });
 
+const says = (of: (prelude: string) => boolean, prop: string): string | undefined => blocks.find((b) => of(b.prelude))?.decls.find((d) => d.prop === prop)?.value;
+
 test('a panel’s title begins where the names of the rows under it do: the pad of its body and their inset, less what the head has', () => {
-  const says = (of: (prelude: string) => boolean, prop: string): string | undefined => blocks.find((b) => of(b.prelude))?.decls.find((d) => d.prop === prop)?.value;
   assert.equal(says((one) => one.startsWith('.pu-panel__head:has('), 'margin-inline-start'), 'calc(var(--pu-panel-pad) + var(--pu-row-inset) - 12px)');
   assert.match(says((one) => one === '.pu-panel__head', 'padding-inline') ?? '', /^12px /);
   assert.equal(says((one) => one === '.pu-panel__body', 'padding'), 'var(--pu-panel-pad)');
+});
+
+test('a timeline folded on the rail of a dock is one line, under a finger too', () => {
+  assert.equal(says((one) => one === '.pu-dock__rail-body .pu-timeline__head', 'grid-template-areas'), '"lead play tail"');
+  assert.equal(says((one) => one === '.pu-dock__rail-body .pu-timeline__tools', 'display'), 'none');
 });
 
 test('Keyframe: three shapes, hover, pressed and disabled in one box', () => {

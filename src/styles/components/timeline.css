@@ -208,6 +208,17 @@
     min-width: 120px;
   }
 
+  /* On the rail of a dock there is one line, under a finger too: the play strip and More. The tools are for the keys of
+     rows, and those are folded away. */
+  .pu-dock__rail-body .pu-timeline__head {
+    grid-template-areas: "lead play tail";
+    column-gap: var(--pu-gap);
+  }
+
+  .pu-dock__rail-body .pu-timeline__tools {
+    display: none;
+  }
+
   /* The head gives way by its own width: the read-out and the speed go into More (drawn from 780 px down), then
      snapping and the zoom. */
   @container pu-timeline (width < 780px) {
