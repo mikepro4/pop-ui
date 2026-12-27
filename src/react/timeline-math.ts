@@ -36,10 +36,18 @@ export function onFrame(t: number, fps: number): number {
   return Math.round(t * fps) / fps + 0;
 }
 
-/** A moment written as the clock and the names write it: seconds to two decimals, in the document's language. */
-export function seconds(t: number, locale?: string): string {
-  return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(t + 0);
+const writers = new Map<string, Intl.NumberFormat>();
+/** A number in a language's figures, with so many decimals at least and at most. (What writes it is made once: while it
+ *  plays, a value of every row is written at each frame.) */
+export function inFigures(n: number, least: number, most: number, locale?: string): string {
+  const key = `${locale}|${least}|${most}`;
+  let writer = writers.get(key);
+  if (!writer) writers.set(key, (writer = new Intl.NumberFormat(locale, { minimumFractionDigits: least, maximumFractionDigits: most })));
+  return writer.format(n + 0);
 }
+
+/** A moment written as the clock and the names write it: seconds to two decimals, in the document's language. */
+export const seconds = (t: number, locale?: string): string => inFigures(t, 2, 2, locale);
 
 /**
  * The whole number of frames a second that counting uses: a fractional rate (23.976, 29.97, 59.94) is counted at its
@@ -101,7 +109,7 @@ export function rulerLabel(frame: number, fps: number, format: 'seconds' | 'time
   const rate = nominal(fps);
   const second = Math.floor(frame / rate);
   const within = frame % rate;
-  const n = (v: number, digits = 0): string => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v);
+  const n = (v: number, digits = 0): string => inFigures(v, 0, digits, locale);
   if (within === 0) return `${n(second)}${words.s}`;
   return within * 2 === rate ? `${n(second + 0.5, 1)}${words.s}` : `${within}${words.f}`;
 }

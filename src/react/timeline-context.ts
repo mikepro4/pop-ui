@@ -1,9 +1,10 @@
 'use client';
-// What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the context
-// the Timeline gives the parts drawn inside it (its scale, its words, the chosen keys and a bus that carries the
-// moment outside React).
-import { createContext, useContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefCallback } from 'react';
-import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
+// What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the contexts the
+// Timeline gives the parts drawn inside it. There are four, by how often each changes, so that a part is drawn again for
+// what it draws and for nothing else: the scale, the words and what can be done there (TimelineContext, with a bus that
+// carries the moment outside React); the moment at rest; what a row is drawn from, with what is chosen in it; and the rows.
+import { createContext, createElement as h, useContext, type JSX, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefCallback } from 'react';
+import type { Ease, Key, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import type { MenuEntry } from './menu.ts';
 import type { Messages } from './messages.ts';
@@ -171,11 +172,10 @@ export type TimelineLanes = {
   dock(width: number): void;
 };
 
-/** What the Timeline gives every part inside it. */
+/** What the Timeline gives every part inside it: nothing here changes as it plays, at a step or as something is chosen. */
 export type TimelineShared = {
   messages: Messages;
   words: TimelineWords;
-  time: number;
   length: number;
   fps: number;
   tempo: number | undefined;
@@ -188,22 +188,22 @@ export type TimelineShared = {
   zoom: number;
   lanes: TimelineLanes;
   look: 'bars' | 'blocks' | 'dope';
-  chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
   editable: boolean;
   /** Groups can be moved, by moment. */
   groupsEditable: boolean;
   barsEditable: boolean;
-  /** The key or bar held by a drag, for its tag. */
-  held: string | null;
-  /** The item that holds the grid's one tab stop. */
-  focusId: string | null;
   bus: TimeBus;
   /** Refs for what stands at the playhead and at the peek: each is told its place itself, by --pu-timeline-at or -peek. */
   playheadAt: RefCallback<HTMLElement>;
   peekAt: RefCallback<HTMLElement>;
-  clock: TimeClock | undefined;
-  /** Rows by id. */
+  /** The playhead at rest, asked outside a drawing: what draws it takes `useMoment`, and is drawn as it changes. */
+  timeAtRest(): number;
+  /** Whether it plays now: by its Transport, or by its clock. */
+  playing(): boolean;
+  /** Whether a key is chosen. */
+  keyChosen(): boolean;
+  /** Rows by id. What draws one takes `useRows` too, and is drawn as they change. */
   rowOf(id: string): TimelineRow | undefined;
   /** The press on a track's diamond, or K. */
   toggleKeyHere(row: string): void;
@@ -235,10 +235,6 @@ export type TimelineShared = {
    * its inputs and its commit under one id.
    */
   previewKeys(moves: readonly KeyMove[] | null, gesture?: string): void;
-  /** Keys drawn apart from the run they stand in while a preview moves some of the run and not the rest. */
-  apart: ReadonlySet<string>;
-  /** The consumer's commit, when there is one (the KeyPopover's default). */
-  onKeysCommit: ((c: Commit<readonly KeyMove[]>) => void) | undefined;
   newKeyEase: Ease;
   /** An id for a key made by a part. */
   newKey(): string;
@@ -249,8 +245,6 @@ export type TimelineShared = {
   resizable: boolean;
   /** The Transport drawn inside it, for Space, ⇧ Space and ⇧ L. */
   transport: { current: TransportControl | null };
-  /** The rows as given (a part that reads them draws again when they change). */
-  rows: readonly TimelineRow[];
   /** Folded to its head: a view draws nothing but its strip. */
   folded: boolean;
   /**
@@ -297,6 +291,46 @@ export const TimelineContext = createContext<TimelineShared | null>(null);
 /** The Timeline a part is drawn in, or null outside one. */
 export function useTimeline(): TimelineShared | null {
   return useContext(TimelineContext);
+}
+
+export const MomentContext = createContext<number>(0);
+/** The playhead at rest, for what draws it: such a part is drawn again at every step and as a play ends. */
+export const useMoment = (): number => useContext(MomentContext);
+
+/** Whether any row has a key before the playhead at rest, and after it: what the buttons that go there say. */
+export type KeysBeside = { before: boolean; after: boolean };
+export const BesideContext = createContext<KeysBeside>({ before: false, after: false });
+
+export const RowsContext = createContext<readonly TimelineRow[]>([]);
+/** The rows as they stand, for what draws them. */
+export const useRows = (): readonly TimelineRow[] => useContext(RowsContext);
+
+/** What of the rows is picked. */
+export type TimelinePicks = {
+  chosen: ReadonlySet<string>;
+  /** The key, the bar or the group held by a drag, for its tag. */
+  held: string | null;
+  /** Keys drawn apart from the run they stand in while a preview moves some of the run and not the rest. */
+  apart: ReadonlySet<string>;
+  /** The item that holds the grid's one tab stop. */
+  focusId: string | null;
+};
+
+/** What a row is drawn from beside itself and what is picked in it. */
+export type TimelineLane = Pick<
+  TimelineShared,
+  'messages' | 'words' | 'model' | 'pps' | 'length' | 'look' | 'editable' | 'barsEditable' | 'groupsEditable' | 'bus' | 'timeAtRest' | 'rowOf' | 'toggleKeyHere' | 'goTo' | 'keyBefore' | 'keyAfter' | 'openPopover'
+>;
+
+/** What a key, a track and a bar are drawn from. The Timeline gives it with all that is picked, for one drawn wherever a
+ *  page wants it; each of its own rows gives it with what is picked in that row. */
+export const LaneContext = createContext<(TimelineLane & TimelinePicks) | null>(null);
+
+/** What a Timeline draws, with what it gives the parts in it. */
+export function givenTo(given: { shared: TimelineShared; moment: number; beside: KeysBeside; lane: TimelineLane & TimelinePicks; rows: readonly TimelineRow[] }, drawn: ReactNode): JSX.Element {
+  const { shared, moment, beside, lane, rows } = given;
+  const rowsIn = h(LaneContext.Provider, { value: lane }, h(RowsContext.Provider, { value: rows }, drawn));
+  return h(TimelineContext.Provider, { value: shared }, h(MomentContext.Provider, { value: moment }, h(BesideContext.Provider, { value: beside }, rowsIn)));
 }
 
 /** Where a part is being drawn inside the Timeline: on the ruler's row, through the lanes under the rows, over them

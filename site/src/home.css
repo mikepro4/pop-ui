@@ -257,9 +257,11 @@
     border-top: 1px solid var(--pu-line);
   }
 
-  /* The names stand under the layers, before the timeline runs as after. */
+  /* The names stand under the layers, before the timeline runs as after; under a finger too, where they are else no wider
+     than the scope has them. */
   .home-editor__time .pu-timeline {
     --pu-timeline-names: 208px;
+    --pu-timeline-names-most: 360px;
   }
 
   /* The picture, in its own units. */

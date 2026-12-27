@@ -30,7 +30,7 @@ test('a part on the moments is drawn on the ruler under the playhead’s flag, u
   const Plain = () => h('i', { 'data-at': `plain:${useContext(PlaceContext) ?? 'nowhere'}` });
   // One that says another place is, to this, a child like any other.
   const Other = Object.assign(() => h('i', { 'data-at': `other:${useContext(PlaceContext) ?? 'nowhere'}` }), { timelinePlace: 'elsewhere' });
-  const seen = (node: Parameters<typeof renderToString>[0]): string[] => [...renderToString(node).matchAll(/data-at="([^"]*)"|class="(pu-timeline__(?:ruler|flag|rows|overlay|playhead|frame))"|(<\/div><div class="pu-timeline__grip")/g)].map((m) => m[1] ?? m[2]?.replace('pu-timeline__', '') ?? 'edge');
+  const seen = (node: Parameters<typeof renderToString>[0]): string[] => [...renderToString(node).matchAll(/data-at="([^"]*)"|class="(?:pu-figures )?(pu-timeline__(?:ruler|flag|rows|overlay|playhead|frame))"|(<\/div><div class="pu-timeline__grip")/g)].map((m) => m[1] ?? m[2]?.replace('pu-timeline__', '') ?? 'edge');
   const parts = [h(Timeline.Playhead, { key: 'p' }), h(Plain, { key: 'plain' }), h(Placed, { key: 'm' })];
   // Whatever the order they are given in: the ruler first, what stands on the moments over it, the playhead's flag on top.
   assert.deepEqual(seen(h(Timeline, GIVEN, h(Timeline.Ruler), parts)), ['frame', 'ruler', 'mark:ruler', 'flag', 'mark:under', 'rows', 'overlay', 'mark:lanes', 'playhead', 'edge', 'plain:nowhere']);
