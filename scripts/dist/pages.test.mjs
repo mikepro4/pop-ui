@@ -14,6 +14,7 @@ import { pageOf } from '../../site/src/sections.ts';
 import { findParts, readSetup } from '../../site/src/specs.ts';
 import { agentsTwin, startOf } from '../../site/src/start.ts';
 import { contractsTwin, foundationTwin, llmsOf, twinOf } from '../../site/src/twin.ts';
+import { RULES } from '../../src/audit/rules/rule.ts';
 import { ICON_NAMES } from '../../src/icons/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -45,8 +46,8 @@ const anywhere = new Set([...given.values()].flatMap((names) => [...names]));
 const declarations = globSync('dist/**/*.d.ts', { cwd: root }).map((file) => bare(read(file))).join('\n');
 const members = new Set([...declarations.matchAll(/(?<![\w.])(?:readonly )?([A-Za-z]\w*)\??(?=\s*[:(])/g)].map(([, name = '']) => name));
 
-/** Not of the package: the language's, the browser's, a file's or a shell's. */
-const ELSEWHERE = new Set('rgb true dark light false null type string number void boolean unknown document activeElement blur key style aria hidden html div body env node npm install spec ts tsx css md react React dom link id undo redo from value reset theme base prefix source'.split(' '));
+/** Not of the package's entries: the language's, the browser's, a file's or a shell's, and the audit's rules. */
+const ELSEWHERE = new Set([...RULES, ...'rgb true dark light false null type string number void boolean unknown document activeElement blur key style aria hidden html div body env node npm install spec ts tsx css md react React dom link id undo redo from value reset theme base prefix source fixed'.split(' ')]);
 
 /** Every import of the package in a text is of names its entry gives. @param {string} text @param {string} where */
 function imports(text, where) {
@@ -76,7 +77,7 @@ function names(text, where) {
 const parts = await findParts();
 const setup = readSetup();
 /** The pages that are not a part's, as text. @type {Record<string, string>} */
-const BOOKS = { 'README.md': read('README.md'), '/foundations': foundationTwin(FOUNDATIONS), '/contracts': contractsTwin(contractsOf(setup)), '/llms.txt': llmsOf(parts, setup), '/start.md': startOf(setup), '/agents': agentsTwin(setup) };
+const BOOKS = { 'README.md': read('README.md'), 'docs/in-your-application.md': read('docs/in-your-application.md'), 'docs/audit.md': read('docs/audit.md'), '/foundations': foundationTwin(FOUNDATIONS), '/contracts': contractsTwin(contractsOf(setup)), '/llms.txt': llmsOf(parts, setup), '/start.md': startOf(setup), '/agents': agentsTwin(setup) };
 
 test('every import the site and the README give is of a name that entry of the built package has', () => {
   const wrong = Object.entries(BOOKS).flatMap(([where, text]) => imports(text, where));

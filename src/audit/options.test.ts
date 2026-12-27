@@ -72,11 +72,15 @@ test('a flag of the caller’s that is a list goes on with the audit’s own', (
 
 test('wherever it is said how to run it, it is the one that is installed', () => {
   // The package is on no registry, and npx would ask npm’s for one of its name.
-  for (const file of ['README.md', 'CHANGELOG.md', 'docs/pictures/audit-light.svg', 'docs/pictures/audit-dark.svg']) assert.doesNotMatch(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), /npx (?!--no )pop-ui/, file);
+  for (const file of ['README.md', 'docs/audit.md', 'CHANGELOG.md', ...['audit', 'audit-few'].flatMap((one) => [`docs/pictures/${one}-light.svg`, `docs/pictures/${one}-dark.svg`])]) assert.doesNotMatch(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), /npx (?!--no )pop-ui/, file);
 });
 
-test('the help names every rule', () => {
-  for (const rule of RULES) assert.match(HELP, new RegExp(`^  ${rule} +\\S`, 'm'));
+test('the help names every rule, and docs/audit.md in the same words', () => {
+  const written = readFileSync(new URL('../../docs/audit.md', import.meta.url), 'utf8');
+  for (const rule of RULES) {
+    const [, words = ''] = new RegExp(`^  ${rule} +(\\S.*)`, 'm').exec(HELP) ?? [];
+    assert.ok(words && written.includes(`- \`${rule}\`: ${words}\n`), rule);
+  }
 });
 
 test('the help says that things of the page are really pressed, and which', () => {

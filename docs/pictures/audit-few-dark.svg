@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="734" height="496" viewBox="0 0 734 496" role="img" aria-label="a desk, 360, 390 and 430 wide, light and dark · 11 controls, 19 texts · 5 s">
+<style>text { font: 13px/1 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; fill: #ececf0; white-space: pre } .strong { font-weight: 700 } .quiet { fill: #9094a1 } .place { fill: #7db4ff }</style>
+<rect x="0.5" y="0.5" width="733" height="495" rx="12" fill="#15161a" stroke="#2a2c33"/>
+<text x="4" y="33" xml:space="preserve">  <tspan class="quiet">$</tspan> npx --no pop-ui audit http://localhost:3000</text>
+<text x="4" y="71" xml:space="preserve">  <tspan class="strong">http://localhost:3000</tspan></text>
+<text x="4" y="90" xml:space="preserve">  <tspan class="quiet">a desk, 360, 390 and 430 wide, light and dark · 11 controls, 19 texts · 5 s</tspan></text>
+<text x="4" y="128" xml:space="preserve">  <tspan class="strong">name        </tspan>no name: a screen reader says “button”, and no more</text>
+<text x="4" y="147" xml:space="preserve">              <tspan class="place">.row:nth-of-type(4) &gt; .icon</tspan>, by “Title.mov”</text>
+<text x="4" y="166" xml:space="preserve">              <tspan class="quiet">and 1 more like it</tspan></text>
+<text x="4" y="185" xml:space="preserve">              → words in it, or aria-label</text>
+<text x="4" y="223" xml:space="preserve">  <tspan class="strong">sideways    </tspan>at 360 px the page scrolls sideways by 296: this is 640 px wide</text>
+<text x="4" y="242" xml:space="preserve">              <tspan class="place">.table</tspan> “Length 12.4 s 1920 × 1080 24 frames a sec…”<tspan class="quiet">  on a phone</tspan></text>
+<text x="4" y="261" xml:space="preserve">              → max-width: 100%, or a scroller of its own round it</text>
+<text x="4" y="299" xml:space="preserve">  <tspan class="strong">contrast    </tspan>1.30 to 1 (#ffffff on #ffdca8), needs 3 for large text (WCAG AA)</text>
+<text x="4" y="318" xml:space="preserve">              <tspan class="place">h1</tspan> “Films, cut to the beat”</text>
+<text x="4" y="337" xml:space="preserve">              → a darker ground, or dark words on it</text>
+<text x="4" y="375" xml:space="preserve">  <tspan class="strong">target      </tspan>18 × 18 px to press, needs 44 under a finger (WCAG 2.5.5, AAA)</text>
+<text x="4" y="394" xml:space="preserve">              <tspan class="place">.row:nth-of-type(4) &gt; .icon</tspan>, by “Title.mov”<tspan class="quiet">  on a phone</tspan></text>
+<text x="4" y="413" xml:space="preserve">              <tspan class="quiet">and 1 more like it</tspan></text>
+<text x="4" y="432" xml:space="preserve">              → make it larger, or give it room that is pressed with it</text>
+<text x="4" y="470" xml:space="preserve">  4 kinds of fault in 6 places. Every place: --all</text>
+</svg>

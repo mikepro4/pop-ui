@@ -1,6 +1,6 @@
 // What an application must know to get an editor right, in plain words. What is said here is what the code does: the names
 // stand in the package's own sources, the numbers in its styles (parts.test.ts holds the page to both), and the rules of
-// typing are the README's, read from it.
+// typing are those of docs/in-your-application.md, read from it.
 import { HOLD_MOST } from '../../src/react/commit-hold.ts';
 import { PACKAGE, type Block } from './sections.ts';
 import { inWords } from './tokens.ts';

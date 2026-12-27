@@ -2,14 +2,29 @@
 
 An open design system for building motion and design editors on the web.
 
-<a href="https://ui.poppp.design/editor"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/editor-dark.png">
-  <img src="docs/pictures/editor-light.png" alt="A small motion editor. In the middle a moon stands over the sea with the words Low tide; at the left are the layers, under the picture their keys on a timeline, at the right the values of the words that are chosen.">
-</picture></a>
+<p>
+  <a href="https://ui.poppp.design/editor">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/editor-dark.png">
+      <img src="docs/pictures/editor-light.png" alt="A small motion editor. In the middle a moon stands over the sea with the words Low tide; at the left are the layers, under the picture their keys on a timeline, at the right the values of the words that are chosen.">
+    </picture>
+  </a>
+</p>
 
 This editor is [one file](examples/one-file-editor/editor.tsx) written with POP UI: layers, a timeline with keys and easing, values, undo, and a menu on every right click, at a desk and on a phone. [Use it](https://ui.poppp.design/editor), then take the file.
 
-POP UI is the interface of a professional motion tool, given away: the timeline, keyframes, easing and curve editors, layers, panels, an inspector's value rows, selection and handles on a canvas, menus, and the contracts that hold them together. It is made for a desk and for a phone. Anyone may use it to build an editor of their own. POP, a motion design tool, is built on it.
+An editor for motion or design needs what no ordinary kit has: a timeline, a curve, a number that is scrubbed, a box round what is chosen, a tree of layers. POP UI is 132 parts for React that are made to work together, at a desk and on a phone. A drag is many inputs and one step of undo, what a mouse does the keyboard does too, and a right click has a menu wherever it lands. It is plain CSS, it needs nothing but React, and it is free under the MIT licence. POP, a motion design tool, is built on it.
+
+<p>
+  <a href="https://ui.poppp.design/components">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/parts-dark.png">
+      <img src="docs/pictures/parts-light.png" alt="Eight of the parts: a curve editor, the scenes of a film, a colour picker, a row with a value, the layers of a picture, a pad for a spring, the stops of a gradient, and a dial.">
+    </picture>
+  </a>
+</p>
+
+These are eight of them. See [all 132 parts on one page, 129 of them live](https://ui.poppp.design/components), and [what is new in 0.2.0](CHANGELOG.md#020-2026-12-27).
 
 ## Begin
 
@@ -40,17 +55,47 @@ export default function Page() {
 }
 ```
 
-[Every part](https://ui.poppp.design/components) can be taken alone in the same way: `timeline.json` in place of `one-file-editor.json`. Without shadcn, [Start](https://ui.poppp.design/start) goes from an empty page to a first panel in three steps.
+[Every part](https://ui.poppp.design/components) can be taken alone in the same way: `timeline.json` in place of `one-file-editor.json`.
 
-## Status
+**By hand**, in any project with React 19, install the package. It is not on npm yet, so the line names the file of its release:
 
-**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, the opening of the documentation and runs on real phones are still to come. What it holds:
+```sh
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0/mikepro4-pop-ui-0.2.0.tgz
+```
 
-- **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the type roles, the kind hues, motion's durations and curves, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
-- **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
-- **The value contract and the hooks of the motion core** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum (every gesture is many inputs and exactly one commit; Esc commits nothing); `usePointerDrag`, a drag measured in the element's own pixels; `useTrackpad`, pinch and two-finger pan; `useTouchView`, two fingers for the view; `useLongPress`, a finger or a pen held still as the right click; `useHistory`, one undo step a gesture with the platform's keys; `HoldCommits`, for a store that applies a commit late; and `MessagesProvider` with `MESSAGES` for their words.
-- **The parts.** A settled one comes from `/react` (the foundations from `/styles.css` and `/icons`, the time model from `/time`): a break in it is written in the changelog, with what to change. A draft comes from `/draft`: it works and is tested, and may change in any release. The names that have left the drafts are still given there for one minor version.
-- **154 icons drawn for editors**, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`), and the lights' geometry and drawing with no React (`/lights`), for a server, a worker or Node.
+```tsx
+import '@mikepro4/pop-ui/styles.css';
+import { useState } from 'react';
+import { useHistory, ValueRow } from '@mikepro4/pop-ui/react';
+
+export function Glow() {
+  const [glow, setGlow] = useState(60);
+  const history = useHistory({ keys: true }); // ⌘ Z takes back one gesture.
+  return (
+    <ValueRow label="Glow" value={glow} min={0} max={160} resetValue={60} unit="px"
+      onInput={setGlow}
+      onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }}
+      onCancel={setGlow} />
+  );
+}
+```
+
+That is a row of an inspector, whole: its name is scrubbed, its number typed as a sum, stepped by the arrows and put back by a double press, its menu opens on a right click, and under a finger it is a dial. [Start](https://ui.poppp.design/start) goes on from here to a first panel, in three steps.
+
+## What is in it
+
+- **Time.** A timeline with layers, groups, keys and a playhead; a curve editor, with 58 easings to begin from; springs, staggers, markers, beats, the scenes of a film.
+- **Values.** A row that is scrubbed, typed as a sum and keyed, and a dial under a finger; an angle, a pair, a range, a choice; colour, with its picker and its gradients.
+- **The picture.** A view that zooms about the pointer or the fingers; a box that moves, resizes and turns what is chosen; words typed where they stand; lights, rulers, a frame.
+- **The editor's frame.** A shell whose panels fold by its own room, and which is a phone's editor under 640 px; layers, sections, tabs, sheets, a phone's bars.
+- **Commands.** One registry behind every right click; dialogs, toasts with Undo, a palette of commands, every key written as the platform writes it.
+- **People.** Who else is here, their pointers, and what they have chosen; a chat with its composer, its turns and its list.
+- **Under them.** A model of time with no React in it, hooks for the hand and for undo, tokens in three tiers, two themes, three densities, and 154 icons drawn for editors.
+
+**74 of the parts are settled.** They come from `/react`, and a break in one is written in the changelog with what to change. **58 are drafts**, from `/draft`: they work and are tested, and may still change in any release.
+
+<details>
+<summary>All 132 by name, with a page for each</summary>
 
 <!-- parts: npm run specs writes this table, from what is written of each part beside its code -->
 | | Settled, from `/react` | Drafts, from `/draft` |
@@ -65,147 +110,50 @@ export default function Page() {
 | **Foundations** | [Colour roles](https://ui.poppp.design/components/colour), [Cursors](https://ui.poppp.design/components/cursors), [Density scopes](https://ui.poppp.design/components/density), [Icons](https://ui.poppp.design/components/icons), [Kind hues](https://ui.poppp.design/components/kinds), [Motion timings](https://ui.poppp.design/components/motion), [Shape glyphs](https://ui.poppp.design/components/shape-glyphs), [Superellipse corners](https://ui.poppp.design/components/corners), [Tokens, three tiers](https://ui.poppp.design/components/tokens), [Type roles](https://ui.poppp.design/components/type), [useHistory](https://ui.poppp.design/components/use-history), [useLongPress](https://ui.poppp.design/components/use-long-press), [useLoupe](https://ui.poppp.design/components/use-loupe), [usePointerDrag](https://ui.poppp.design/components/use-pointer-drag), [useTouchView](https://ui.poppp.design/components/use-touch-view), [useTrackpad](https://ui.poppp.design/components/use-trackpad), [useValue](https://ui.poppp.design/components/use-value), [useVirtualRows](https://ui.poppp.design/components/use-virtual-rows) | [useKeys](https://ui.poppp.design/components/use-keys), [useLeaving](https://ui.poppp.design/components/use-leaving) |
 <!-- /parts -->
 
-Try it at [ui.poppp.design](https://ui.poppp.design): a small editor made of the parts, and all 132 parts on one page, 129 of them live (`/components`). To build it yourself:
-
-```sh
-npm ci
-npm ci --prefix site   # what the site alone is built with
-npm run site           # writes the first page and the documentation to site/out
-npm start              # serves site/out on port 4391
-```
-
-What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
-
-[Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in three steps. The package is not on npm yet: each release's is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
-
-```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
-```
-
-What this page shows is of the prerelease of 0.2, which may still change. In it the parts that are settled come from `/react`, where 0.1.0 has them in `/draft`, and it holds what has been merged since (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`):
-
-```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.19/mikepro4-pop-ui-0.2.0-rc.19.tgz
-```
-
-```tsx
-import '@mikepro4/pop-ui/styles.css';
-import { useState } from 'react';
-import { useHistory, ValueRow } from '@mikepro4/pop-ui/react';
-
-export function Editor() {
-  const [glow, setGlow] = useState(0.64);
-  // One history for the whole editor, handed down to its rows: one in each would take changes back out of order.
-  // One undo step a gesture; ⌘ Z and ⇧ ⌘ Z (Ctrl Z, Ctrl Y elsewhere) on the document.
-  const history = useHistory({ keys: true });
-  return (
-    <ValueRow label="Glow" look="track" value={glow} min={0} max={2} step={0.01} resetValue={0} unit="s"
-      onInput={setGlow}
-      onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }}
-      onCancel={setGlow} />
-  );
-}
-```
-
-Import the styles once, at the root. What resets bare elements has to come before their cascade layer, `pop-ui`, or buttons lose their ground, corners and padding. The first stylesheet a page loads settles the order of its layers, so import your own before any that brings POP UI's, with the order as its first line. With Tailwind 4 it begins so, and nothing else imports either:
-
-```css
-@layer theme, base, pop-ui, components, utilities;
-@import 'tailwindcss';
-@import '@mikepro4/pop-ui/styles.css';
-```
-
-Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Styles of your own for bare elements, a reset or `h2 { … }`, belong in a layer named before `pop-ui`, as `reset` is: outside any layer they win over every layer. Tailwind 3's are outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
-
-The parts follow your page into dark and light. `data-theme="dark"` or `"light"` on any element says the theme of what is inside it, and so does the class `dark`, as Tailwind and shadcn have it. A page that says neither is looked at as the first part comes to stand in it: its `color-scheme` counts, and with none the words round the part, for a dark page is written in light. What a server sends is light until then, so a dark page from a server says so. `color-scheme: light` on the root settles it for a page that is never dark, and a dark bar over a light page says `data-theme="dark"` itself.
-
-A project that has shadcn's `components.json` can begin with one part. This puts a small file into its components that uses the part well, with the state it needs and the styles, and installs the package behind it. The file is the one the part's page shows, and yours to change from then on:
-
-```sh
-npx shadcn@latest add https://ui.poppp.design/r/timeline.json
-```
-
-[`/r/registry.json`](https://ui.poppp.design/r/registry.json) lists them all. With `"registries": { "@popui": "https://ui.poppp.design/r/{name}.json" }` in your `components.json`, it is `npx shadcn@latest add @popui/timeline`.
-
-A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
-
-```tsx
-<ValueRow key={`${layer.id} glow`} label="Glow" value={layer.glow} step={0.01} resetValue={0} onCommit={(c) => setGlow(layer.id, c)} />
-```
-
-A number typed and not yet kept is kept by the next press on anything else, and a dial let go with speed by that or by the next key, before what was pressed hears its click. Where your page chooses, removes, closes or saves something with neither (a timer, somebody else's change, an assistant's act), hears the press before the part does, or acts on a key it hears itself (a ⌘ S of its own), it asks for that first:
-
-```tsx
-import { keepEdits } from '@mikepro4/pop-ui/react';
-
-keepEdits(); // Each is one commit, told and drawn by the time this returns.
-choose(next);
-```
-
-What is not there yet: the drafts are not at the definition of done, there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
+</details>
 
 ## The audit
 
-The rules the parts are made by can be asked of any page, whatever it is made with. With the page running, and the package installed (`--no` holds npx to what is installed: POP UI is not on npm's registry):
+The package brings a command that looks in a page for what these parts are held to: that every control has a name, that the keyboard gets everywhere, that words can be read on their ground, that a finger can hit what it should, that nothing runs off a phone. The page can be made with anything. With it running, and the package installed:
 
 ```sh
 npx --no pop-ui audit http://localhost:3000
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/audit-dark.svg">
-  <img alt="What the command says of a page with a fault of each kind: ten faults, the worst first, each with the place it is in, how far off it is and what mends it." src="docs/pictures/audit-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/audit-few-dark.svg">
+  <img alt="What the command says of a page with four kinds of fault: a button with no name, a page that scrolls sideways on a phone, words too pale for their ground, and a button too small for a finger; each with the place it is in, how far off it is and what mends it." src="docs/pictures/audit-few-light.svg">
 </picture>
 
-It opens the page in the Chrome that is on your computer, without a window, at a desk and at 360, 390 and 430 pixels wide, light and dark, and goes through it as a person would: it reads what is drawn, walks it with the Tab key, opens its menus, and makes a right click where a part says that it has a menu of its own. What it finds it says once, the worst first: what is wrong, where (a selector you can paste, and the words on it), by how much, and what mends it. It holds sizes and contrast to WCAG 2.2, and the kit's own parts to the density they stand in. Where a reset of your own takes something from the parts, it names the style and the file it is in, says what mends it, and looks at the rest with that done. It speaks only of what it is sure of, and says what it did not look at: what is in a frame, the menu of a link that leads elsewhere too, for the keyboard what lies behind a dialog that stands open, and the rest of a page where it was lost.
+It opens the page in the Chrome on your computer, without a window, at a desk and on phones of three widths, light and dark, and goes through it as a person would. It names each fault, where it is, by how much, and what mends it. It speaks only of what it is sure of, and it sends nothing to anybody. [More of it](docs/audit.md): its rules, what a page can tell it, and how it stands in your CI.
 
-Two things a page has to tell it, for they cannot be seen from outside. What has a menu of its own on a right click says so with `data-menu-own`, and is then asked for it. What takes the nearest of several by its own code (points on a curve, keys in a lane) says how far each answers with `data-reach="44"`, across and down in pixels.
+## In an application of your own
 
-`pop-ui audit --help` lists the eleven rules and the options: `--only` and `--ignore` for rules and places, `--views`, `--all`, `--json` for a program, `--cookie` for a page behind a sign-in. It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look, so it can stand in your CI. It adds no dependency. The audit itself sends nothing to anybody; the page asks for whatever it asks for. While it looks, the page, every frame in it and every tab it opens are kept from your clipboard, your printer, your files, your mail program and any other application, and such a tab is closed at once.
+- **Dark and light.** The parts follow your page: `data-theme`, the class `dark`, or, where it says neither, the page's own colours.
+- **Beside Tailwind, or a reset.** The kit's styles stand in a cascade layer, `pop-ui`. What resets bare elements belongs in one before it.
+- **Undo.** One `useHistory` for the whole editor: each part tells you once what a gesture came to, and that is one step.
+- **With a coding agent.** [`llms.txt`](https://ui.poppp.design/llms.txt) has a line for every part, and every page is there as Markdown too: add `.md` to its address. [The rules for an agent](https://ui.poppp.design/agents) are one page to paste.
 
-It is in the package from `v0.2.0-rc.18` on; in this repository it is `npm run audit -- http://localhost:3000`.
+[In your application](docs/in-your-application.md) has each of these in full.
 
-## Undo, and words still being typed
+## What is not there yet
 
-A text that is being typed is kept by the press that leaves it, on another layer as on a toast's Undo. Four rules for what you write:
-
-- Bind a commit to the thing that is drawn, and choose another thing at the click, as the package's lists do. A row that chooses as the pointer goes down has the next thing drawn in the field before what was typed for the last one is kept: the wrong one is renamed or, with the thing's id as the field's `key`, the name is lost. A row that must choose that early lets the field go first: it blurs `document.activeElement`, and then chooses.
-- A name may come for a thing that is gone: its adding was undone while the name was typed. Ignore it, or ⇧ ⌘ Z cannot bring the thing back.
-- What a server has to hear, and what to say when it refuses, goes in the step's own `undo` and `redo`; the toast is given what `push` gave back. A server that only the toast's Undo tells never hears of a ⌘ Z pressed after a later change, or once the toast has left.
-- Where the act changed the very value that is typed over, ⌘ Z gives the act's value back, and the older one is out of reach.
-
-```tsx
-// At the click: by then the field has kept its text, for the layer it was typed for.
-const row = (one: Layer) => <li key={one.id} onClick={() => choose(one.id)}>{one.name}</li>;
-
-<TextField label="Name" value={layer.name} onCommit={(c) => {
-  if (!store.has(layer.id)) return; // Gone with an undo. `layer` is the one drawn here.
-  history.record(c, (name) => store.rename(layer.id, name));
-  store.rename(layer.id, c.value);
-}} />
-
-const remove = (layer: Layer) => {
-  // Both tell the server, whoever runs them: the toast's Undo, ⌘ Z or ⇧ ⌘ Z.
-  const gone = () => { store.remove(layer.id); server.remove(layer.id); };
-  const back = () => { store.add(layer); server.restore(layer.id); };
-  gone();
-  toast.show({ title: 'Layer deleted', undo: history.push({ label: 'Delete', undo: back, redo: gone }) });
-};
-```
-
-## What is coming
-
-- The parts above at their definition of done, their pages of docs opened (what is written of each stands beside its code, `<part>.spec.ts`), and the drafts moved into the React entry as they reach it.
-- Time in full (markers, a loop, a tempo, a film's scenes and their minimap, the transitions between scenes, the curves of a timeline's values, a spring pad and a stagger pad are in the prerelease above, as drafts).
-- The canvas: selection by a marquee, snapping and guides, rulers.
-- Structure: a chat, its window and its list of chats, an application's commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, the layers, an inspector's housing and rows, colour, pictures and type, where one is in an application (a side list, a tab bar), dialogs and toasts are in the prerelease above, as drafts.
-- Demos, and materials that make the system easy for coding agents to use.
-
-## What it is not
-
-POP UI is pure interface. It holds no rendering engines, layouts or other content.
+- **npm.** The package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there.
+- **Runs on real phones, on Windows and with a screen reader.** Every page of the documentation is held to the audit in Chrome, and the editor of the picture opens in WebKit and Firefox too. More than that is not recorded.
+- **The canvas in full.** Guides that things hold to, and align and distribute, are still to come. The [roadmap](ROADMAP.md) says what comes when, the [changelog](CHANGELOG.md) what is known to be missing.
+- **Engines and content, on purpose.** POP UI is pure interface: it draws no film and holds no layouts, looks or effects.
 
 ## Working here
+
+```sh
+npm ci
+npm ci --prefix site   # what the site alone is built with
+npm run site           # writes the documentation to site/out
+npm start              # serves it on port 4391
+npm run examples       # builds the examples with the packed package, in new projects
+```
+
+What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. Its page, the same page as Markdown, its line in `llms.txt` and its item in the registry are made from it. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how a change gets in, the sign-off, and the definition of done for a component.
 - [AGENTS.md](AGENTS.md): the rules and contracts for coding agents, and for people.
