@@ -273,5 +273,5 @@ export type EaseMessages = {
     { do: 'Give your saved curves through `own`.', dont: 'Add them to the standard presets: the 58 are the same for everybody.' },
     { do: 'Leave out by `allows` what your player cannot play.', dont: 'Offer an easing and refuse it once it is picked.' },
   ],
-  size: 43060,
+  size: 44476,
 };

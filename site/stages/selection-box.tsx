@@ -44,7 +44,7 @@ export default function Chosen() {
           onSelect={setSelected}
           onInput={place}
           onCommit={(commit) => place(commit.value)}
-          onCancel={(gesture, back) => place(back)}
+          onCancel={(_, back) => place(back)}
         />
       </CanvasView>
     </div>

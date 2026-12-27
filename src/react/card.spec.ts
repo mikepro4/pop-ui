@@ -198,5 +198,5 @@ export type BeforeAfterProps = {
     { do: 'Let a few pictures play, the rest stills.', dont: 'Play every card of a grid at once: the page runs out of graphics memory.' },
     { do: 'Keep the ⋯’s room while it is hidden.', dont: 'Let the name widen and shrink as the ⋯ comes and goes.' },
   ],
-  size: 32356,
+  size: 33563,
 };

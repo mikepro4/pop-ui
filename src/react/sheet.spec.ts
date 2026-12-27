@@ -158,5 +158,5 @@ type StackApi = {
     { do: 'Give it a title: it is its name, and the head with Done comes with it.', dont: 'Leave out both `title` and `label`: the sheet then has no name.' },
     { do: 'Say `closable` where a pull down should put it away.', dont: 'Leave a sheet that is not closable with no other way out.' },
   ],
-  size: 12658,
+  size: 13425,
 };

@@ -57,7 +57,7 @@ ${RULES.map((rule) => `  ${rule.padEnd(10)} ${RULE_WORDS[rule]}`).join('\n')}
   --jobs <number>       how many views are looked at side by side
 
 It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look.
-Nothing leaves this computer but what the page itself asks for, and nothing is written to it.
+The audit itself sends nothing to anybody, and leaves no file behind; the page asks for whatever it asks for.
 
 pop-ui upgrade <folder>…
 
@@ -135,7 +135,7 @@ export function readOptions(words: readonly string[]): Options {
     else if (name === '--cookie') {
       const text = given();
       const at = text.indexOf('=');
-      if (at < 1) throw new CannotRun(`--cookie ${text}: write it name=value.`);
+      if (at < 1) throw new CannotRun('--cookie: write it name=value.');
       options.cookies.push({ name: text.slice(0, at), value: text.slice(at + 1) });
     } else if (name === '--jobs') {
       const jobs = Number(given());

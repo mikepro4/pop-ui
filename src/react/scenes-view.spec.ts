@@ -432,5 +432,5 @@ type Lasting = {
     { do: 'Keep every scene a target (the least width) and let the ruler keep the time true.', dont: 'Draw a 3 px scene because it lasts a tenth of a second.' },
     { do: 'Say open by the whole ring and an act by its whole fill.', dont: 'Underline the open scene or mark an act with a bar along one edge.' },
   ],
-  size: 84800,
+  size: 87835,
 };

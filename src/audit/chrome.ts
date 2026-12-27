@@ -75,12 +75,17 @@ export const FLAGS: readonly string[] = [
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
   '--disable-background-timer-throttling',
-  // A copy of the whole application would be made for each run on a Mac, and left behind by one that was stopped.
-  '--disable-features=MacAppCodeSignClone,Translate,MediaRouter,OptimizationHints',
+  // The first: a copy of the whole application would be made for each run on a Mac, and left behind by one that was stopped. The
+  // last four ask Google for the time, for what a new tab offers and for a list of dangerous pages, and connect to where one
+  // searches, whatever page is open; and the address under them is where it would ask who is signed in. Nobody is there.
+  '--disable-features=MacAppCodeSignClone,Translate,MediaRouter,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,SafeBrowsingHashPrefixRealTimeLookups,PreconnectToSearch',
+  '--gaia-url=http://localhost:9',
 ];
 
 /** The words a message ends with. */
 const END = '\0';
+/** Whatever comes that is a page of its own to Chrome is told of, and stands still until it is let go. */
+export const HOLD = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true } as const;
 
 export type Chrome = {
   /** Asks Chrome, or one page of it (`session`), and waits for the answer. */
@@ -89,6 +94,8 @@ export type Chrome = {
   hear(session: string, listener: (told: Told) => void): () => void;
   /** Ends it, and takes its profile away. */
   stop(): Promise<void>;
+  /** Once it has ended, by this or by itself. */
+  ended: Promise<void>;
 };
 
 /** Starts it. `flags` are the caller's own, after the audit's. */
@@ -166,9 +173,16 @@ export async function startChrome(file: string, flags: readonly string[] = []): 
       // Its helpers may still be writing as it goes.
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
+    ended,
   };
+  // A tab that a page opens is closed before anything in it runs: nobody looks at it, and nothing would keep it from the person's
+  // clipboard. Every page is held as it begins, so that none is too quick for that; one of the audit's own goes on at once.
+  chrome.hear('', ({ params: { sessionId, targetInfo } }) => {
+    if (!sessionId || !targetInfo) return;
+    void (targetInfo.openerId ? chrome.send('Target.closeTarget', { targetId: targetInfo.targetId }) : chrome.send('Runtime.runIfWaitingForDebugger', {}, sessionId)).catch(() => undefined);
+  });
   try {
-    await chrome.send('Browser.getVersion', {});
+    await chrome.send('Target.setAutoAttach', { ...HOLD, filter: [{ type: 'page' }] });
   } catch (error) {
     await chrome.stop();
     throw error;

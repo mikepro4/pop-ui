@@ -140,7 +140,8 @@ export function tools(passes: readonly { rule: string | null; selector: string |
 
   /** Ways to say which element this is, by itself, the plainest first. */
   const namesOf = (el: Element): string[] => {
-    const tag = el.localName;
+    // A tag may have a colon in it (<o:p>, out of a text written elsewhere).
+    const tag = CSS.escape(el.localName);
     const out: string[] = [];
     if (el.id && !isMade(el.id)) out.push(`#${CSS.escape(el.id)}`);
     // Where a class stands for one measure each, there are many, and none of them names the thing.
@@ -183,8 +184,8 @@ export function tools(passes: readonly { rule: string | null; selector: string |
     const steps: string[] = [];
     for (let one: Element | null = el; one; one = one.parentElement) {
       const beside = [...(one.parentElement?.children ?? [one])];
-      const [first, tag] = [namesOf(one).find((name) => /^[.#][\w-]+$/.test(name)) ?? one.localName, one.localName];
-      const [alike, same] = [beside.filter((other) => other.matches(first)), beside.filter((other) => other.localName === tag)];
+      const first = namesOf(one).find((name) => /^[.#][\w-]+$/.test(name)) ?? CSS.escape(one.localName);
+      const [alike, same] = [beside.filter((other) => other.matches(first)), beside.filter((other) => other.localName === one.localName)];
       steps.unshift(alike.length === 1 ? first : `${first}:nth-of-type(${same.indexOf(one) + 1})`);
       if (only(steps.join(' > '))) break;
     }

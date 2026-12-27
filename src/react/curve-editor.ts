@@ -20,6 +20,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
@@ -677,6 +678,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (best.what === 'graph' && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) return { what: 'box' };
     return best;
   };
+  /** The same by the window's own measures. */
+  const hitOn = (el: Element, x: number, y: number): Hit => {
+    const r = el.getBoundingClientRect();
+    const scale = (el.clientWidth > 0 ? r.width / el.clientWidth : 1) || 1;
+    return hitAt((x - r.left) / scale, (y - r.top) / scale);
+  };
   // In the lanes it is a part on the moments: what is dragged there holds to the keys of every value it has (not each has
   // a row), and a press its keys or handles are in reach of is theirs, so a finger's two taps there do not fit the lanes.
   const onLanes = useLatest({
@@ -1302,9 +1309,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (at.pointerType !== 'mouse') drag.cancel();
     const el = svg.current;
     if (!el) return openMenu('graph', placeOf(at));
-    const r = el.getBoundingClientRect();
-    const sx = el.clientWidth > 0 ? r.width / el.clientWidth : 1;
-    const hit = hitAt((at.x - r.left) / (sx || 1), (at.y - r.top) / (sx || 1));
+    const hit = hitOn(el, at.x, at.y);
     if (hit.what === 'key') {
       setInHand(hit.id);
       if (!chosen.has(hit.id)) choose([hit.id]);
@@ -1491,6 +1496,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           'aria-pressed': isChosen,
           'aria-label': words.keyAt(track?.name ?? '', two(k.t), `${trim(k.v)}${unit}`, words.kindNames[kindOf(k.ease)]),
           'data-pu-key': p.id,
+          'data-reach': '',
           'data-shape': p.shape,
           'data-tie': p.tie ? '' : undefined,
           'data-chosen': isChosen ? '' : undefined,
@@ -1528,14 +1534,18 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
               'aria-valuenow': segHandles[i * 2],
               'aria-valuetext': words.handleAt(two(segHandles[i * 2]!), two(segHandles[i * 2 + 1]!)),
               'data-pu-handle': String(i),
+              'data-reach': '',
               'data-held': dragging === 'handle' && live.current?.hit.what === 'handle' && live.current.hit.which === i ? '' : undefined,
               'data-pu-cursor': 'arrow',
-              onDoubleClick: () => {
-                if (!seg) return;
+              // The nearer one's, as a press is: in a narrow graph the two stand closer than their rooms are wide.
+              onDoubleClick: (event: ReactMouseEvent) => {
+                if (!seg || !svg.current) return;
+                const hit = hitOn(svg.current, event.clientX, event.clientY);
+                const which = hit.what === 'handle' ? hit.which : i;
                 const hh = handlesOf(seg.b.ease);
-                const next: Bezier = i === 0 ? [0, 0, hh[2], hh[3]] : [hh[0], hh[1], 1, 1];
+                const next: Bezier = which === 0 ? [0, 0, hh[2], hh[3]] : [hh[0], hh[1], 1, 1];
                 unjoined.current = [];
-                commitNow(setSegment(row, keys, segIndex, next, i === 0 ? 'out' : 'in', false, unjoined.current), words.easing, 'set');
+                commitNow(setSegment(row, keys, segIndex, next, which === 0 ? 'out' : 'in', false, unjoined.current), words.easing, 'set');
               },
             },
             h('circle', { className: 'pu-curves__hit' }),

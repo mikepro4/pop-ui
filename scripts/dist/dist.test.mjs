@@ -33,6 +33,12 @@ const built = existsSync(dist) ? walk(dist) : [];
 const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
 const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
 
+// What the page's theme weighs in a part that draws in its colours (src/react/page-theme.ts): 600 to 800 bytes gzip, and once
+// for a page however many parts stand on it. The ceilings further down were measured without it, so it is counted beside them.
+const THEME = 850;
+const within = (/** @type {number} */ bytes, /** @type {number} */ ceiling, /** @type {{ outputFiles: { text: string }[] }} */ out) =>
+  bytes < ceiling + (out.outputFiles[0]?.text.includes('data-pu-theme') ? THEME : 0);
+
 test('dist/ is built: one .js and one .d.ts per source file, no test, no spec, and every stylesheet', () => {
   assert.ok(built.length > 0, 'dist/ is missing: run npm run build');
   const js = built.filter((f) => f.endsWith('.js')).sort();
@@ -349,7 +355,7 @@ test('the picture’s parts from the built package, bundled and minified (React 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < budget, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, budget, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -440,7 +446,7 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -476,7 +482,7 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, file))}; export default ${name};`;
       const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
       const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-      assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+      assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
     }
   }
 });
@@ -535,7 +541,7 @@ test('the layers and the hook under them, bundled and minified (React outside): 
       const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, file))}; export default ${name};`;
       const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
       const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-      assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+      assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
     }
   }
 });
@@ -587,7 +593,7 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -622,7 +628,7 @@ test('looks, from dist: they are read, checked and written with no page and no R
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -697,7 +703,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -749,7 +755,7 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -787,7 +793,7 @@ test('several at once and an item of a list, from dist: the parts render on a se
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -821,7 +827,7 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -867,7 +873,7 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -902,7 +908,7 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -932,7 +938,7 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -967,7 +973,7 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1012,7 +1018,7 @@ test('how things move, from dist: the pads render on a server, what they are wor
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1046,7 +1052,7 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
   const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
   const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-  assert.ok(bytes < 80100, `Palette: ${bytes} bytes gzip`);
+  assert.ok(within(bytes, 80100, out), `Palette: ${bytes} bytes gzip`);
 });
 
 test('keys, from dist: a table is data, what binds it and shows it renders on a server, and each is within its ceiling (React outside)', async () => {
@@ -1085,7 +1091,7 @@ test('keys, from dist: a table is data, what binds it and shows it renders on a 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1119,7 +1125,7 @@ test('what a piece waits for, from dist: the store needs no page, the badge is a
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${names}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1176,7 +1182,7 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1214,7 +1220,7 @@ test('where one is, from dist: the side, its shell, the two bars and the scroll 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1290,7 +1296,7 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1322,7 +1328,7 @@ test('a chat’s window, from dist: it, its round button and the list of chats r
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1359,7 +1365,7 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${names}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1392,7 +1398,7 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1437,7 +1443,7 @@ test('the whole film, from dist: its scenes in a timeline and a map render on a 
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1478,7 +1484,7 @@ test('the curves of a timeline and the transitions of a film, from dist: they re
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1507,6 +1513,6 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    assert.ok(within(bytes, ceiling, out), `${name}: ${bytes} bytes gzip`);
   }
 });

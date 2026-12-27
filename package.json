@@ -1,7 +1,7 @@
 {
   "name": "@mikepro4/pop-ui",
   "private": true,
-  "version": "0.2.0-rc.16",
+  "version": "0.2.0-rc.17",
   "description": "POP UI: an open design system for building motion and design editors on the web. Not published to a registry yet: each release's package is attached to its GitHub release.",
   "license": "MIT",
   "homepage": "https://ui.poppp.design",
@@ -85,6 +85,7 @@
     "guard": "node scripts/guard.mjs",
     "audit": "node src/cli.ts audit",
     "audit:docs": "node scripts/audit-docs.mjs",
+    "registry": "node scripts/registry-page.mjs",
     "examples": "node scripts/examples.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",

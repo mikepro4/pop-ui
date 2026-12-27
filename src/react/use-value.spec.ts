@@ -398,5 +398,5 @@ export function keepEdits(page?: Document | undefined): void;`,
     { do: 'Pass resetValue (where a double-click goes) and, for a component, defaultValue (the first value when uncontrolled) as two different things.', dont: 'Use defaultValue as the reset target: it is only where an uncontrolled value starts.' },
     { do: 'Give the same change by keys as by the pointer.', dont: 'Build a control on scrubProps alone, with no keys.' },
   ],
-  size: 12672,
+  size: 13483,
 };

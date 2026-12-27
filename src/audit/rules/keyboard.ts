@@ -88,9 +88,9 @@ export function stops(t: Tools) {
         isAway: t.isAway(el),
       };
     },
-    /** Those the keyboard should come to, by their numbers, in the order of the page. */
+    /** Those the keyboard should come to, by their numbers, in the order of the page. One that hands it on to what is in it has none itself. */
     all: (): number[] =>
-      t.everything().filter((el) => (el as HTMLElement).tabIndex >= 0 && el.matches(`${t.CONTROLS}, [tabindex]`) && el.checkVisibility({ visibilityProperty: true }) && !el.matches(':disabled, input[type="radio"]') && !t.around(el, '[inert]')).map((el) => t.hold(el)),
+      t.everything().filter((el) => (el as HTMLElement).tabIndex >= 0 && !el.shadowRoot?.delegatesFocus && el.matches(`${t.CONTROLS}, [tabindex]`) && el.checkVisibility({ visibilityProperty: true }) && !el.matches(':disabled, input[type="radio"]') && !t.around(el, '[inert]')).map((el) => t.hold(el)),
     /** Puts the keyboard there. */
     async put(id: number): Promise<void> {
       (t.give(id) as HTMLElement | undefined)?.focus();

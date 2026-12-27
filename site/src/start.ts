@@ -57,7 +57,7 @@ export function startOf(setup: Setup): string {
       'One drag is one step of undo, and Esc in the middle of it puts the value back.',
       'Every control works by the keyboard alone.',
       'It reads in dark and in light, and at 390 px wide nothing scrolls sideways.',
-      `\`npx pop-ui audit <address>\` finds nothing on the running page. The command came with the package; it looks with the Chrome that is on the computer, opens no window, and says of each fault where it is and what to do.`,
+      `\`npx --no pop-ui audit <address>\` finds nothing on the running page. The command came with the package; it looks with the Chrome that is on the computer, opens no window, and says of each fault where it is and what to do.`,
     ].map((one) => `- ${one}`).join('\n'),
     `When the package is brought up to a newer release, read ${SITE}/changelog.md first.`,
   ].join('\n\n') + '\n';
