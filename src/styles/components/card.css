@@ -4,7 +4,7 @@
  * its own ratio (16:9 by default), as large as the well allows less 12 px each side, radius 4, flat: never a shadow
  * under it. A tag stands in one of the picture's own top corners, 6 px in and wholly on it whatever its shape; the badge in
  * the well's bottom end corner, 8 px in. The foot: the name (12.5 px, weight 550, ink 1) and a line or two of facts (11 px,
- * ink 3), each one line, cut; the actions at the end (the ⋯, 24 px), hidden until hover or focus but always holding their
+ * ink 3), each one line, cut (of two facts on a line the first alone); the actions at the end (the ⋯, 24 px), hidden until hover or focus but always holding their
  * room, so the name never widens and shrinks.
  *
  *   hover      the well at 6% in 140 ms; the ⋯ shown
@@ -196,6 +196,25 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Two facts: the first gives way, and the last, with the dot before it, stands whole for as long as the card is as
+     wide as that. */
+  .pu-card__facts[data-two]:not([hidden]) {
+    display: flex;
+  }
+
+  .pu-card__first {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-card__last {
+    flex: none;
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: pre;
   }
 
   .pu-card__line {

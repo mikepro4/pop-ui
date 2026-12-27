@@ -20,6 +20,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import { MoreIcon } from '../icons/icons.ts';
 import { keepPressKeys } from './button.ts';
@@ -38,10 +39,11 @@ export type { PictureSlot, PictureState } from './live-limit.ts';
 
 export type CardProps = {
   name: string;
-  /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". */
-  facts?: string;
-  /** A second line, under that one: "Edited 2 h ago". */
-  moreFacts?: string;
+  /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". Or two facts, with a dot between them: where there is no room
+   *  the first gives way, and the last stands whole: ["Office tour, second cut", "2 h ago"]. */
+  facts?: string | readonly [first: string, last: string];
+  /** A second line, under that one: "Edited 2 h ago"; or two facts, as above. */
+  moreFacts?: string | readonly [first: string, last: string];
   picture: PictureSlot;
   /** Width over height of the asset. Default 16 / 9. */
   ratio?: number;
@@ -73,9 +75,16 @@ export type CardProps = {
   render?: RenderProp<{ selected: boolean; live: boolean }>;
 };
 
+/** What stands between two facts on one line. */
+const BETWEEN = ' · ';
+
+/** A line of facts as it is drawn: one, or two of which the first gives way. */
+const factsOf = (facts: CardProps['facts']): readonly string[] => (typeof facts === 'string' ? [facts] : (facts ?? [])).filter(Boolean);
+
 /** Draws a card of one thing. */
 export function Card(props: CardProps): JSX.Element {
-  const { name, facts, moreFacts, picture, ratio, badge, tag, tagAt = 'start', selected = false, onOpen, onDetails, onRename, menu, actions, loading = false, failed, disabled = false, ref, render } = props;
+  const { name, picture, ratio, badge, tag, tagAt = 'start', selected = false, onOpen, onDetails, onRename, menu, actions, loading = false, failed, disabled = false, ref, render } = props;
+  const [facts, moreFacts] = [factsOf(props.facts), factsOf(props.moreFacts)];
   const words = useLookingMessages();
   const messages = useMessages();
   const id = useId();
@@ -141,7 +150,7 @@ export function Card(props: CardProps): JSX.Element {
       type: render ? undefined : 'button',
       tabIndex: render ? undefined : 0,
       'aria-labelledby': nameId,
-      'aria-describedby': [tagged ? tagId : '', facts ? factsId : '', moreFacts ? moreId : '', reason ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined,
+      'aria-describedby': [tagged ? tagId : '', facts.length ? factsId : '', moreFacts.length ? moreId : '', reason ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined,
       'aria-disabled': off || loading || undefined,
       'aria-busy': loading || undefined,
       onClick: (event: ReactMouseEvent<HTMLElement>) => {
@@ -194,6 +203,19 @@ export function Card(props: CardProps): JSX.Element {
       })
     : null);
 
+  /** `cut`: what of the line is asked whether it is cut. */
+  const line = ([first, last]: readonly string[], lineId: string, cut$: RefObject<HTMLSpanElement | null>): JSX.Element | null => {
+    if (!first) return null;
+    const box = { id: lineId, className: 'pu-card__facts', hidden: loading || undefined };
+    if (!last) return createElement('span', { ...box, ref: cut$ }, first);
+    return createElement(
+      'span',
+      { ...box, 'data-two': '' },
+      createElement('span', { ref: cut$, className: 'pu-card__first' }, first),
+      createElement('span', { className: 'pu-card__last' }, BETWEEN, last),
+    );
+  };
+
   const foot = createElement(
     'div',
     { className: 'pu-card__foot' },
@@ -202,16 +224,16 @@ export function Card(props: CardProps): JSX.Element {
       { className: 'pu-card__text' },
       loading ? createElement('span', { className: 'pu-card__line pu-skeleton', 'aria-hidden': true }) : null,
       loading ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
-      loading && moreFacts ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
+      loading && moreFacts.length ? createElement('span', { className: 'pu-card__line pu-card__line--short pu-skeleton', 'aria-hidden': true }) : null,
       createElement('span', { ref: nameEl, id: nameId, className: 'pu-card__name', hidden: loading || undefined }, name),
-      facts ? createElement('span', { ref: factsEl, id: factsId, className: 'pu-card__facts', hidden: loading || undefined }, facts) : null,
-      moreFacts ? createElement('span', { ref: moreEl, id: moreId, className: 'pu-card__facts', hidden: loading || undefined }, moreFacts) : null,
+      line(facts, factsId, factsEl),
+      line(moreFacts, moreId, moreEl),
     ),
     createElement('div', { className: 'pu-card__actions' }, more),
   );
 
   // The name, where it is cut, with the facts; where it is not, what is: a line of facts, the tag. Each on a line.
-  const [whole, ...rest] = [cut.name && name, cut.tag, (cut.name || cut.facts) && facts, (cut.name || cut.more) && moreFacts].filter((line): line is string => Boolean(line));
+  const [whole, ...rest] = [cut.name && name, cut.tag, (cut.name || cut.facts) && facts.join(BETWEEN), (cut.name || cut.more) && moreFacts.join(BETWEEN)].filter((line): line is string => Boolean(line));
   const tip = off && reason ? createElement(Tooltip, { label: reason, kind: 'label', children: press }) : createElement(Tooltip, { label: whole ?? name, more: rest, kind: 'label', ...(whole ? {} : { open: false }), children: press });
 
   return createElement(
