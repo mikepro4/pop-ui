@@ -2,7 +2,7 @@
 // A few of POP UI's parts as they stand in a panel, to show what a density, an accent or a font does to them. They are drawn
 // and not live here: each is live on its own page.
 import { createElement as h, type ReactElement } from 'react';
-import { Segmented, Switch, ValueRow } from '../../src/draft/index.ts';
+import { Segmented, Switch, ValueRow } from '../../src/react/index.ts';
 import { Button } from '../../src/react/button.ts';
 
 const still = (): void => undefined;

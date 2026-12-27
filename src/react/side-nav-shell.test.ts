@@ -276,7 +276,7 @@ test('a row of the application’s own in the side, gone as a question over it i
     const [asked, ask] = useState<string | null>(null);
     const own = rows.map((id) => h('button', { key: id, id: `row-${id}`, type: 'button', onClick: () => ask(id) }, id));
     const yes = h('button', { id: 'yes', type: 'button', onClick: () => (setRows(rows.filter((id) => id !== asked)), ask(null)) }, 'Remove');
-    return h(Fragment, null, tree({ side: h('div', null, SIDE, h('div', null, own)) }), h(Dialog, { open: asked !== null, title: 'Remove it?', onClose: () => ask(null), footer: yes }));
+    return h(Fragment, null, tree({ side: h('div', null, SIDE, h('div', null, own)) }), h(Dialog, { open: asked !== null, title: 'Remove it?', onClose: () => ask(null), foot: yes }));
   }
   widthOf(900);
   mount(h(Rows));

@@ -7,6 +7,8 @@ export const SOURCES: Readonly<Record<string, readonly string[]>> = {
   readiness: ['readiness-store', 'readiness-badge', 'readiness-list'],
   'selection-box': ['selection-press', 'turning', 'turn-knob'],
   switch: ['toggle'],
+  'text-field': ['writing'],
+  'text-in-place': ['writing'],
   'turn-handle': ['turning', 'turn-knob'],
 };
 

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ValueRow } from '@mikepro4/pop-ui/draft';
-import { Frame, Handle } from '@mikepro4/pop-ui/react';
+import { Frame, Handle, ValueRow } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Spot() {

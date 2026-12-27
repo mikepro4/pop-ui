@@ -29,7 +29,7 @@ function View(props: { onChange?: (id: string) => void; icons?: 'auto' | 'always
       value: view,
       tabs: TABS,
       ...(props.icons ? { icons: props.icons } : {}),
-      onChange: (id) => {
+      onSelect: (id) => {
         props.onChange?.(id);
         setView(id as typeof view);
       },

@@ -289,7 +289,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       return h(
         'div',
         { key: 'first', className: 'pu-lookeditor__first' },
-        h(Segmented<V>, { label: name, fill: true, options: kinds(options, field, make), value: now, mixed, disabled, ...heard(at, says, events(groupOf(at), field, make)) }),
+        h(Segmented<V>, { label: name, wide: true, options: kinds(options, field, make), value: now, mixed, disabled, ...heard(at, says, events(groupOf(at), field, make)) }),
       );
     });
   const number = (at: LookRow, name: string, spec: Omit<ValueSpec, 'label'>, told: Required<ValueEvents<number>>): JSX.Element =>
@@ -519,7 +519,7 @@ export function LookEditor(props: LookEditorProps): JSX.Element {
       { className: 'pu-lookeditor__states' },
       h(Segmented<LookState>, {
         label: words.state,
-        fill: true,
+        wide: true,
         options: STATES.map((one) => ({ value: one, label: words.states[one] })),
         value: state,
         onCommit: ({ value: next }) => {

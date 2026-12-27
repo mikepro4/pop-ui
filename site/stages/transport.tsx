@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Transport } from '@mikepro4/pop-ui/draft';
+import { Transport } from '@mikepro4/pop-ui/react';
 import { createClock } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

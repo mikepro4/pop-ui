@@ -1,7 +1,7 @@
 'use client';
 // A card of the first page: one value under a hand, and what it tells the application, counted.
 import { createElement as h, useState, type ReactElement } from 'react';
-import { ValueRow } from '../../src/draft/index.ts';
+import { ValueRow } from '../../src/react/index.ts';
 import type { Commit } from '../../src/react/types.ts';
 
 const count = (n: number, one: string, many: string): ReactElement => h('div', null, h('dd', null, n), h('dt', null, n === 1 ? one : many));

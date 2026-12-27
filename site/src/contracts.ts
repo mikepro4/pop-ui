@@ -15,8 +15,7 @@ export type Contracts = { address: string; name: string; lead: string; sections:
 export const ONE_HISTORY = 'Make one history, above everything that changes a value, and hand it down. With one in each row every one of them answers ⌘ Z, and changes are taken back out of order.';
 
 /** The example of a value and its undo. It is run as it stands, with two rows (books.test.ts). */
-export const STEP = `import { ValueRow } from '${PACKAGE}/draft';
-import { useHistory, type History } from '${PACKAGE}/react';
+export const STEP = `import { useHistory, ValueRow, type History } from '${PACKAGE}/react';
 
 type Layer = { id: string; name: string; size: number };
 type Save = (id: string, size: number) => void;

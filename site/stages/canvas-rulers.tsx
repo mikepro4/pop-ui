@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react';
-import { CanvasRulers, type Guide } from '@mikepro4/pop-ui/draft';
+import type { Guide } from '@mikepro4/pop-ui/react';
+import { CanvasRulers } from '@mikepro4/pop-ui/draft';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const frame = { width: 1920, height: 1080 };
@@ -31,7 +32,7 @@ export default function OwnPicture() {
       <CanvasRulers
         {...knobs}
         frame={frame}
-        look={look}
+        place={look}
         selection={{ x: 480, y: 270, w: 640, h: 320 }}
         guides={guides}
         onGuidesInput={setGuides}
@@ -48,7 +49,7 @@ export const stage: StageOf = {
   defaults: { rulers: true },
   inCode: {
     frame: 'The picture’s own size in its units.',
-    look: 'Where your picture is drawn now: drag it, and the rulers follow.',
+    place: 'Where your picture is drawn now: drag it, and the rulers follow.',
     guides: 'The lines: pull one out of a ruler, drop it back to take it away.',
     onGuidesInput: 'Where they are while one is in the hand.',
     onGuidesCommit: 'Given, a guide can be pulled, moved, typed and taken away.',

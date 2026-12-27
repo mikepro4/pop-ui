@@ -1,6 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { Switch, Value } from '@mikepro4/pop-ui/draft';
-import { Button } from '@mikepro4/pop-ui/react';
+import { Button, Switch, Value } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function Themed() {

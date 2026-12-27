@@ -1,6 +1,5 @@
 import { useRef } from 'react';
-import { ContextMenuProvider, defineMenus } from '@mikepro4/pop-ui/draft';
-import { Button } from '@mikepro4/pop-ui/react';
+import { Button, ContextMenuProvider, defineMenus } from '@mikepro4/pop-ui/react';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const registry = defineMenus({

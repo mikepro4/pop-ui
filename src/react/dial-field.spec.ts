@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'DialField',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'DialField',
     'DialFieldProps',

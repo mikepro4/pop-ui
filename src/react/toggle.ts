@@ -1,10 +1,10 @@
 'use client';
 // Switch and Checkbox: on or off. A Switch takes effect at once (a setting); a Checkbox ticks one of several in a list
-// or a form, and can say "some" for a group partly ticked. Both are the browser's own checkbox underneath, drawn over,
+// or a form. Both are the browser's own checkbox underneath, drawn over,
 // so a form, a keyboard and a reader know them before any script runs.
 //
 // The value contract: a press anywhere on the control or its label is one commit, and so is Space on it. While several
-// things differ (`mixed`, `some`) a press turns them all on. Nothing of the line moves between on and off.
+// things differ (`mixed`) a press turns them all on. Nothing of the line moves between on and off.
 import {
   createElement as h,
   useId,
@@ -42,25 +42,21 @@ export type ToggleBaseProps = Controlled<boolean> & {
   error?: string;
   /** A still well of its size; the label stays. */
   loading?: boolean;
+  /** It stands for several, and some of them are on: a Switch's thumb in the middle, a Checkbox's dash. A press turns all on. */
+  mixed?: boolean;
   /** Its name in a form. */
   name?: string;
   id?: string;
   ref?: Ref<HTMLInputElement>;
 };
 
-export type SwitchProps = ToggleBaseProps & {
-  /** Several chosen, some of them on: the thumb in the middle; a press turns all on. */
-  mixed?: boolean;
-};
+export type SwitchProps = ToggleBaseProps;
 
-export type CheckboxProps = ToggleBaseProps & {
-  /** Some of what it stands for is ticked: the dash. A press ticks all. */
-  some?: boolean;
-};
+export type CheckboxProps = ToggleBaseProps;
 
 /** Both, by what is drawn over the native checkbox. */
-function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'checkbox', drawn: ReactElement): JSX.Element {
-  const { label, hint, labelFirst = false, error, loading = false } = props;
+function useToggle(props: ToggleBaseProps, kind: 'switch' | 'checkbox', drawn: ReactElement): JSX.Element {
+  const { label, hint, labelFirst = false, error, loading = false, mixed = false } = props;
   const messages = useMessages();
   const own = useId();
   const id = props.id ?? own;
@@ -68,14 +64,14 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
   const { value, commit } = useChoice<boolean>(props, input);
   const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled, input);
   const showLabel = props.showLabel ?? row === null;
-  const on = value && !partly;
+  const on = value && !mixed;
   const locked = off || loading;
   // Whether the press in hand is Space: its commit is a key's.
   const byKey = useRef(false);
 
   // "Some" is a property the browser drops at every press, and has no attribute: written after every drawing.
   useBrowserLayoutEffect(() => {
-    if (input.current) input.current.indeterminate = partly && kind === 'checkbox';
+    if (input.current) input.current.indeterminate = mixed && kind === 'checkbox';
   });
 
   const control = h(
@@ -90,11 +86,11 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
       name: props.name,
       checked: on,
       disabled: native || loading,
-      'data-pu-focus': on || (partly && kind === 'checkbox') ? 'on-accent' : undefined,
+      'data-pu-focus': on || (mixed && kind === 'checkbox') ? 'on-accent' : undefined,
       ...(showLabel ? { 'aria-labelledby': `${own}-label` } : named),
       'aria-describedby': describedBy(
         hint !== undefined && `${own}-hint`,
-        kind === 'switch' && partly && `${own}-mixed`,
+        kind === 'switch' && mixed && `${own}-mixed`,
         (error || reason) && `${own}-why`,
       ),
       'aria-disabled': (off && !native) || undefined,
@@ -120,7 +116,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
         const kindOf = byKey.current ? 'key' : 'set';
         byKey.current = false;
         if (locked) return;
-        if (partly) commit(true, false, nextGesture(kindOf));
+        if (mixed) commit(true, false, nextGesture(kindOf));
         else if (event.currentTarget.checked !== value) commit(event.currentTarget.checked, value, nextGesture(kindOf));
       },
     }),
@@ -142,7 +138,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
     'div',
     {
       className: cx('pu-field', kind === 'switch' ? 'pu-switch' : 'pu-checkbox'),
-      'data-state': loading ? 'loading' : partly ? (kind === 'switch' ? 'mixed' : 'some') : on ? 'on' : 'off',
+      'data-state': loading ? 'loading' : mixed ? 'mixed' : on ? 'on' : 'off',
       'data-disabled': off || undefined,
       'data-wrong': error ? true : undefined,
       'data-keyed': keyed,
@@ -150,7 +146,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
     },
     whyTip(tip, line),
     !showLabel && hint !== undefined ? h('span', { id: `${own}-hint`, hidden: true }, hint) : null,
-    kind === 'switch' && partly ? h('span', { id: `${own}-mixed`, hidden: true }, messages.mixed) : null,
+    kind === 'switch' && mixed ? h('span', { id: `${own}-mixed`, hidden: true }, messages.mixed) : null,
     // What is wrong is written under it wherever there is room for a line of its own; in a row, under a finger.
     error && !row ? h('span', { id: `${own}-why`, className: 'pu-field__hint', 'data-wrong': true }, error) : caption(why, `${own}-why`, !!error),
   );
@@ -158,14 +154,12 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
 
 /** A setting that takes effect at once: on by the accent and the thumb's place together. */
 export function Switch(props: SwitchProps): JSX.Element {
-  return useToggle(props, !!props.mixed, 'switch', h('span', { className: 'pu-switch__track', 'aria-hidden': true }, h('span', { className: 'pu-switch__thumb' })));
+  return useToggle(props, 'switch', h('span', { className: 'pu-switch__track', 'aria-hidden': true }, h('span', { className: 'pu-switch__thumb' })));
 }
 
 function CheckboxBase(props: CheckboxProps): JSX.Element {
-  const some = !!props.some;
   return useToggle(
     props,
-    some,
     'checkbox',
     h('span', { className: 'pu-checkbox__box', 'aria-hidden': true }, h('span', { className: 'pu-checkbox__tick' }, h(Glyph, { name: 'check' })), h('span', { className: 'pu-checkbox__dash' })),
   );

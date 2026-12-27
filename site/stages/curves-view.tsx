@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CurvesView, Timeline } from '@mikepro4/pop-ui/draft';
-import type { CurveTrack } from '@mikepro4/pop-ui/react';
+import { CurvesView } from '@mikepro4/pop-ui/draft';
+import { type CurveTrack, Timeline } from '@mikepro4/pop-ui/react';
 import { applyMoves, type KeyMove } from '@mikepro4/pop-ui/time';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 

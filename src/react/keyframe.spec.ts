@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Keyframe (the diamond)',
   family: 'values',
   release: '0.0',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Keyframe',
     'KeyframeProps',

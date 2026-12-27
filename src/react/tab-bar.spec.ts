@@ -4,11 +4,14 @@ export const SPEC: Spec = {
   name: 'TabBar',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'TabBar',
     'TabBarItem',
     'TabBarProps',
+    'PlaceState',
+    'PLACES_MESSAGES',
+    'PlacesMessages',
   ],
   purpose: 'The phone’s places at the foot of the screen, up to five, each an icon over its word, all of one width: where one is in the application, or which sheet of the editor is open. Distinctly unlike the tool rail above it, which holds what can be done with the thing in hand.',
   anatomy: [
@@ -22,7 +25,6 @@ export const SPEC: Spec = {
   api: `import type { JSX, MouseEvent as ReactMouseEvent, Ref } from 'react';
 // IconLike: see Menu.
 // RenderProp: see Value.
-// PlaceState: see SideNav.
 
 export function TabBar(props: TabBarProps): JSX.Element;
 
@@ -61,6 +63,39 @@ export type TabBarProps = {
   render?: RenderProp<PlaceState>;
   className?: string;
   ref?: Ref<HTMLElement>;
+};
+
+/** What \`render\` draws a place's link from. */
+export type PlaceState = {
+  id: string;
+  href: string;
+  current: boolean;
+};
+
+export const PLACES_MESSAGES: PlacesMessages;
+
+export type PlacesMessages = {
+  /** The tab bar's name, when it is given no label. */
+  places: string;
+  /** The fold button of a side that is whole, and of one that is a rail. */
+  foldSide: string;
+  openSide: string;
+  /** Said once, as a person folds the side or opens it. */
+  sideFolded: string;
+  sideOpened: string;
+  /** A place with how many it holds: "Northwind, 42". */
+  counted: (name: string, count: number) => string;
+  /** What is new in a place, after its name: how many, or a dot that gives no number. */
+  newCount: (count: number) => string;
+  news: string;
+  /** The line of a place's menu, the field its name is typed in, and what the commit is called. */
+  rename: string;
+  /** The first line of a link's own menu, which stands where the browser's would. */
+  openInTab: string;
+  /** The tool rail's name one level down: "Effects tools". */
+  toolsOf: (name: string) => string;
+  /** What a tool that holds others says of them. */
+  moreTools: (count: number) => string;
 };`,
   contract: [
     'A press on an item calls onSelect(id); what it means (go to a place, open or close a sheet) is yours. Pressing the open item again calls it too: lower its sheet then.',

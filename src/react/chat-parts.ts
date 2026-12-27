@@ -220,7 +220,7 @@ export function menuLines(own: ChatOwn, more: readonly MenuEntry[] = []): MenuEn
 export function useChatMenu(own: ChatOwn, lines: readonly MenuEntry[]): { handlers: Record<string, unknown>; menu: ReactElement | null } {
   const menu = useOwnMenu(own.root, lines, 'chat', {
     name: own.label,
-    accepts: (target: Element, how: MenuHow) => how !== 'touch' || target.closest('.pu-chat__head') !== null,
+    accepts: (target: Element, how: MenuHow) => how !== 'hold' || target.closest('.pu-chat__head') !== null,
   });
   return {
     handlers: {

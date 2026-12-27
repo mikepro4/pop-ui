@@ -112,6 +112,7 @@ export const SHEETS = [
   'components/canvas.css',
   'components/canvas-rulers.css',
   'components/selection.css',
+  'components/text-in-place.css',
   'components/loupe.css',
   'components/looks.css',
 ] as const;

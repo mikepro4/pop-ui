@@ -6,17 +6,17 @@ import { fileURLToPath } from 'node:url';
 import { SITE, type Part } from './sections.ts';
 
 export type Entry = { text: string; under: readonly Entry[]; code?: string };
-export type ChangeBlock = { kind: 'text'; text: string } | { kind: 'entries'; entries: readonly Entry[] };
+export type ChangeBlock = { kind: 'text'; text: string } | { kind: 'entries'; entries: readonly Entry[] } | { kind: 'table'; heads: readonly string[]; rows: readonly (readonly string[])[] };
 export type ChangeGroup = { id: string; title: string; count: number; blocks: readonly ChangeBlock[] };
 export type Release = { slug: string; name: string; date: string; says: string; groups: readonly ChangeGroup[]; source: string };
 
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'CHANGELOG.md');
 const idOf = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/** The lines of a group as its paragraphs and its lists. A line that is none of what the file is written in stops the build. */
+/** The lines of a group as its paragraphs, its lists and its tables. A line that is none of what the file is written in stops the build. */
 function blocksOf(lines: readonly string[]): ChangeBlock[] {
   type Open = { text: string; under: Open[]; code?: string };
-  const out: ({ kind: 'text'; text: string } | { kind: 'entries'; entries: Open[] })[] = [];
+  const out: (Exclude<ChangeBlock, { kind: 'entries' }> | { kind: 'entries'; entries: Open[] })[] = [];
   let open: Open[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -43,6 +43,14 @@ function blocksOf(lines: readonly string[]): ChangeBlock[] {
       const room = /^ */.exec(line)?.[0].length ?? 0;
       over.code = lines.slice(i + 1, end).map((one) => one.slice(room)).join('\n');
       i = end;
+    } else if (line.startsWith('|')) {
+      const after = lines.findIndex((other, at) => at > i && !other.startsWith('|'));
+      const end = after < 0 ? lines.length : after;
+      // Its second line is only what makes it a table.
+      const [heads = [], , ...rows] = lines.slice(i, end).map((one) => one.split('|').slice(1, -1).map((cell) => cell.trim()));
+      out.push({ kind: 'table', heads, rows });
+      open = [];
+      i = end - 1;
     } else if (/^\S/.test(line)) {
       out.push({ kind: 'text', text: line });
       open = [];

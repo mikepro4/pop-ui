@@ -288,7 +288,7 @@ export function Talk(props: TalkProps): JSX.Element {
     const change = rowOf(target, '.pu-talk__changes');
     const reply = rowOf(target, '.pu-talk__replies');
     // A finger held on words selects them, and one on a button is that button's.
-    if (how === 'touch' && change < 0 && reply < 0 && (controlAt(target) || selectable(target))) return false;
+    if (how === 'hold' && change < 0 && reply < 0 && (controlAt(target) || selectable(target))) return false;
     let picked = pickedNow();
     if (picked && how === 'pointer' && picked !== pickedBefore.current) {
       log.current!.ownerDocument.getSelection()?.removeAllRanges();
