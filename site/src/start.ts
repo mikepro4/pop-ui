@@ -59,7 +59,7 @@ export function startOf(setup: Setup): string {
       'It reads in dark and in light, and at 390 px wide nothing scrolls sideways.',
       `\`npx --no pop-ui audit <address>\` finds nothing on the running page. The command came with the package; it looks with the Chrome that is on the computer, opens no window, and says of each fault where it is and what to do.`,
     ].map((one) => `- ${one}`).join('\n'),
-    `When the package is brought up to a newer release, read ${SITE}/changelog.md first.`,
+    `When the package is brought up to a newer release, read ${SITE}/changelog.md first. Then \`npx --no pop-ui upgrade <folder>\` brings the imports and the props of the code in that folder to it, and says what it did to each file.`,
   ].join('\n\n') + '\n';
 }
 

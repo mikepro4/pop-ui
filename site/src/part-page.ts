@@ -71,12 +71,13 @@ function Head({ address }: { address: string }): ReactElement {
   return h('header', { className: 'doc-head' }, h('div', { className: 'doc-head__in' },
     h('a', { className: 'doc-head__home', href: '/', 'aria-current': address === '' ? 'page' : undefined }, h('span', { className: 'doc-mark', 'data-theme': 'dark', 'aria-hidden': true }), 'POP UI'),
     h('nav', { 'aria-label': 'POP UI' },
+      link('start', 'Start'),
       link('components', 'Components'),
       h('details', { className: 'doc-drop' }, h('summary', { 'data-current': GUIDES.some((one) => one.to === book) || undefined }, 'Guides', chevron), h('div', { className: 'doc-drop__list' }, guides)),
       link('agents', 'For agents'),
       link('changelog', 'Changelog')),
     h('div', { className: 'doc-head__acts' }, h(Search), h('span', { className: 'doc-head__wide' }, github), h(ThemeSwitch),
-      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
+      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('start', 'Start', h('span', null, 'Five steps to a first panel')), link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
 }
 
 const chevron = h('svg', { viewBox: '0 0 10 10', 'aria-hidden': true }, h('path', { d: 'M2 3.5 5 6.5 8 3.5' }));

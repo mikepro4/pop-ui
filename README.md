@@ -45,7 +45,7 @@ npm start              # serves site/out on port 4391
 
 What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
-It is not on npm yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
+[Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in five steps. The package is not on npm yet: each release's is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz

@@ -6,6 +6,7 @@
 //   foundations.html, foundations/tokens.html every token of the package's styles, shown
 //   contracts.html                            what an application must know, with a few of its rules live
 //   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
+//   start.html                                the first five steps, with a first panel live (examples/first-panel)
 //   agents.html, start.md                     how POP UI is given to a coding agent, and what that reads first
 //   editor.html, editor/alone.html            an editor in one file, live, and the file (examples/one-file-editor)
 //   <page>.md, llms.txt                       the same words for a program
@@ -42,7 +43,7 @@ import { TILES } from './src/wall-tiles.ts';
 import { pageOf, SITE } from './src/sections.ts';
 import { buildLive, bundled, hash, LIVE, settled, sheetWith } from './live.mjs';
 import { itemFor, itemOf, registryFiles } from './src/registry.ts';
-import { editorFiles, readEditor } from './editor.mjs';
+import { editorFiles, readEditor, readStart, startFiles } from './editor.mjs';
 import { readStages, SEEN, sheetsFor, sheetsOf, startCode, withOf } from './stages.mjs';
 import { readSetup } from './src/specs.ts';
 import { agentsTwin, startOf } from './src/start.ts';
@@ -156,7 +157,7 @@ export function unlinked(text, left) {
 }
 
 /** The pages the site cannot go without: /start.md and other texts write their bare addresses, which `unlinked` leaves. */
-export const NEEDED = ['components', 'contracts', 'foundations', 'foundations/tokens', 'changelog', 'editor', 'editor/alone'];
+export const NEEDED = ['start', 'components', 'contracts', 'foundations', 'foundations/tokens', 'changelog', 'editor', 'editor/alone'];
 
 /**
  * The pages that are as they should be. Each that is wrong goes into `left` with why, and the rest are made again without a
@@ -267,7 +268,9 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
   const seen = Object.fromEntries(pages.flatMap((page) => (page.seen ? [[page.slug, page.seen]] : [])));
   const editor = { ...await readEditor(parts), install: install(setup.version) };
   const { script: editorScript, sheet: editorSheet } = await editorFiles();
-  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, wall, seen, editor, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
+  const start = { ...await readStart(), install: install(setup.version) };
+  const { script: startScript, sheet: startSheet } = await startFiles();
+  writeFileSync(path.join(made, 'pages.json'), JSON.stringify({ firstScript: script, reader: reader.address, install: install(setup.version), parts, pages, foundations: FOUNDATIONS, tokens, contracts, drawn, wall, seen, editor, start, livesSheet: livesSheet.address, releases, released: RELEASED, byName: pagesByName(parts), stages: Object.fromEntries(stages) }));
   // Each page brings its own part and no other.
   writeFileSync(path.join(made, 'stages.js'), `'use client';\nimport dynamic from 'next/dynamic';\nexport const STAGES = {\n${[...stages.keys()].map((slug) => `  ${JSON.stringify(slug)}: dynamic(() => import(${JSON.stringify(`../stages/${slug}.tsx`)})),`).join('\n')}\n};\n`);
   const run = spawnSync(process.execPath, [next, 'build'], { cwd: here, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' } });
@@ -284,6 +287,8 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
     [wallSheet.address, wallSheet.text],
     [editorScript.address, editorScript.text],
     [editorSheet.address, editorSheet.text],
+    [startScript.address, startScript.text],
+    [startSheet.address, startSheet.text],
     ...live.files,
   ]);
   for (const [name, text] of /** @type {[string, string][]} */ ([
@@ -299,7 +304,7 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
     const from = path.join(exported, file);
     if (statSync(from).isFile()) staged.set(`/${file.split(path.sep).join('/')}`, readFileSync(from));
   }
-  const books = ['agents', 'editor', 'editor/alone', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
+  const books = ['start', 'agents', 'editor', 'editor/alone', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
   const names = ['components', ...parts.map((one) => `components/${one.slug}`), ...books];
   /** Each page as Next made it, before it is known which of the others there are. @type {Map<string, ReturnType<typeof still> & { css?: string }>} */
   const raw = new Map();
@@ -345,6 +350,7 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
       const head = (/** @type {string} */ more) => files.set(`/${name}.html`, html.replace('</head>', () => `${type}${more}</head>`));
       // The examples of the contracts are live, but by one small file: they are not Next's.
       if (name === 'components') head(`<link rel="stylesheet" href="${wallSheet.address}"/>${live.preload('wall-client').join('')}<script type="module" src="${live.asked('wall-client')}"></script>`);
+      else if (name === 'start') head(`<link rel="stylesheet" href="${startSheet.address}"/><meta name="later" content="${startScript.address}"/>`);
       else if (name.startsWith('editor')) head(`<link rel="stylesheet" href="${editorSheet.address}"/><meta name="later" content="${editorScript.address}"/>`);
       else if (!page.css) head(name === 'contracts' ? `<meta name="later" content="${lives.address}"/>` : '');
       else {

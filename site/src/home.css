@@ -124,6 +124,12 @@
     color: var(--pu-ink-1);
   }
 
+  .home-start {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
   /* With no script there is no press that copies: the prompt and the whole of the line are there to be chosen. */
   .home-words {
     max-width: 34em;
@@ -442,6 +448,15 @@
     .home-head .home-prompt,
     .home-install {
       height: 44px;
+    }
+
+    .home-start {
+      margin-block: -8px -12px;
+    }
+
+    .home-start a {
+      display: inline-block;
+      padding-block: 12px;
     }
 
     .home-all {
