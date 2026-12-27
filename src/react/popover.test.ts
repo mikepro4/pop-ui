@@ -604,6 +604,37 @@ test('held to its room, its body scrolls: its own scroll does not place it again
   m.unmount();
 });
 
+test('drawn open and held to its room, its first control is in sight', () => {
+  const restore = sizeAll('pu-popover', 200, 900);
+  const proto = dom.HTMLElement.prototype;
+  const [rect, width] = [proto.getBoundingClientRect, Object.getOwnPropertyDescriptor(proto, 'offsetWidth')!];
+  const isBody = (el: Element): boolean => el.classList?.contains('pu-popover__body');
+  let top = 0;
+  // As a browser has it: laid out with the held height let go, a body has nothing to scroll, and is at its top.
+  Object.defineProperty(proto, 'offsetWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList?.contains('pu-popover') && this.style.maxHeight === '') top = 0;
+      return width.get!.call(this);
+    },
+  });
+  Object.defineProperty(proto, 'scrollTop', { configurable: true, get(this: Element) { return isBody(this) ? top : 0; }, set(this: Element, to: number) { if (isBody(this)) top = to; } });
+  // The body shows 380 px of itself, and its field stands 500 down.
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const at = isBody(this) ? { y: 20, height: 380 } : this.id === 'find' ? { y: 520 - top, height: 28 } : null;
+    return at ? ({ x: 0, left: 0, right: 200, width: 200, y: at.y, top: at.y, height: at.height, bottom: at.y + at.height, toJSON() {} } as DOMRect) : rect.call(this);
+  };
+  const m = mount(h(Popover, { label: 'Easings', open: true, anchor: { x: 100, y: 410 }, children: h('input', { id: 'find' }) }));
+  assert.ok(surface()!.style.maxHeight, 'it is held');
+  same(active(), dom.document.getElementById('find'));
+  assert.equal(top, 148, 'the body stands where its field is whole at the foot');
+  m.unmount();
+  proto.getBoundingClientRect = rect;
+  Object.defineProperty(proto, 'offsetWidth', width);
+  delete (proto as unknown as Record<string, unknown>).scrollTop;
+  restore();
+});
+
 test('a popover stays open when the window loses focus', async () => {
   const m = form();
   press(m.find('#trigger')!);

@@ -2,6 +2,12 @@
 
 Every change that matters to someone using POP UI, newest first. Until 1.0 a minor version may break things; each break is written here with what to change.
 
+## Unreleased
+
+### Changed
+
+- A `Popover` that is drawn open, as an `EaseRow`'s is, has its first control in sight where it has less room than it asks for. In a low window it took the keyboard below its fold: what had been brought into sight went back to the top as the popover was placed a second time.
+
 ## 0.2.0 (2026-12-27)
 
 POP UI is an open design system for building motion and design editors on the web: parts for React that are made to work together, at a desk and on a phone. 0.1 held time and light: a timeline, curves, values that are scrubbed. With 0.2.0 a whole editor can be built, for it holds the program round them: a window with panels, tabs and a phone's bars, one menu for every right click, dialogs and toasts with Undo, the view of a picture and what is chosen on it, words typed in place, layers, and all the controls of an inspector.

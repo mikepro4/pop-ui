@@ -167,6 +167,11 @@ export function Popover(props: PopoverProps): JSX.Element {
   const fromLatest = useRef(scopeFrom);
   fromLatest.current = scopeFrom;
 
+  // Placed again when the side, the alignment or the distance asked for change while open. It stands before the next one: drawn open
+  // from the start, both run, and a placement lets the held height go, which takes the body back to its top.
+  useBrowserLayoutEffect(() => {
+    if (open) placeLatest.current();
+  }, [side, align, offset, asSheet]);
   // As it opens, in this order: remember what had focus; take the scope it was opened from (and keep it while open);
   // stand beside its anchor, which shows it (a hidden element cannot take focus); then move focus in.
   useBrowserLayoutEffect(() => {
@@ -177,6 +182,8 @@ export function Popover(props: PopoverProps): JSX.Element {
     opener.current = rememberOpener(triggerEl.current ?? hadKeyboard(home));
     closing.current = null;
     const stop = followScope(scopeFrom, el);
+    // From here on, so that what is brought into sight under this is heard as well.
+    const stopKeep = keepScroll(el);
     placeNow();
     if (initialFocus !== 'none') {
       // Its first control: in its body, before the head's close button.
@@ -186,14 +193,13 @@ export function Popover(props: PopoverProps): JSX.Element {
       // Held to its room, it may open with that control below its fold.
       if (body instanceof HTMLElement && body.contains(target)) revealIn(body, target);
     }
-    return stop;
+    return () => {
+      stop();
+      stopKeep();
+    };
   }, [open, asSheet]);
   // Modal, it has no scrim that a press beside it could land on.
   useBrowserLayoutEffect(() => (open && modal && surface.current ? keepFocusIn(surface.current) : undefined), [open, modal, asSheet]);
-  // Placed again when the side, the alignment or the distance asked for change while open.
-  useBrowserLayoutEffect(() => {
-    if (open) placeLatest.current();
-  }, [side, align, offset, asSheet]);
   // As it closes by any way but a press outside, focus that was in it (or was lost with it) goes back to what opened
   // it. After the commit, once the surface (and an opener closed with it) has left the page, and after a modal layer
   // has made the page live again.
@@ -222,11 +228,9 @@ export function Popover(props: PopoverProps): JSX.Element {
     };
     const stopView = watchPlace(view, { at: () => fromLatest.current(), own: (scrolled) => el.contains(scrolled), gone: () => placeLatest.current() });
     const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
-    const stopKeep = keepScroll(el);
     return () => {
       stopView();
       stopSize();
-      stopKeep();
       if (frame) view?.cancelAnimationFrame(frame);
     };
   }, [open, asSheet]);
