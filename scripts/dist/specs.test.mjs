@@ -82,7 +82,10 @@ function homesOf(/** @type {string} */ name, /** @type {string} */ word) {
 
 test('what a stylesheet’s spec shows is what the stylesheets say, and every token named is one of theirs', () => {
   const sheets = loadSheets();
-  const key = (/** @type {readonly string[]} */ where, /** @type {string} */ prop) => `${where.join(' > ')} { ${prop} }`.replace(/\s+/g, ' ').replace(/ ?, ?/g, ', ');
+  // A theme is shown by what a page writes for it. Left out is what the sheet says for its own sake: that a light part of a dark
+  // page is light, what the parts find out where a page says nothing, and that the root's own weighs nothing.
+  const written = (/** @type {readonly string[]} */ where) => where.join(' > ').replaceAll(':where(:not([data-theme="light"]))', '').replace(/,\s*:root:where\(\[data-pu-theme.*$/s, '').replaceAll(':where(:root)', ':root');
+  const key = (/** @type {readonly string[]} */ where, /** @type {string} */ prop) => `${written(where)} { ${prop} }`.replace(/\s+/g, ' ').replace(/ ?, ?/g, ', ');
   /** @type {Map<string, Set<string>>} */
   const say = new Map();
   /** @type {Set<string>} */

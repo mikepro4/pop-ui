@@ -149,5 +149,5 @@ type LightsCanvas = {
     { do: 'Use it to make Lights work with no renderer of your own, in docs, demos and tests.', dont: 'Expect an engine’s look from it: it is plain on purpose.' },
     { do: 'Pass rough while a gesture goes on if your devices are slow.', dont: 'Raise cells past 320 on the main thread.' },
   ],
-  size: 7805,
+  size: 8505,
 };

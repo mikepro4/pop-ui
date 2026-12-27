@@ -128,5 +128,5 @@ export type TileState = {
     { do: 'Use Tiles when a picture says it better than a word (a look, a form, a style).', dont: 'Use Tiles for two or three short words: that is a Segmented.' },
     { do: 'Lay a picture flat in its well.', dont: 'Put a shadow under it.' },
   ],
-  size: 10182,
+  size: 11120,
 };

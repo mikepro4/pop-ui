@@ -70,5 +70,5 @@ export type EaseGlyphProps = {
     { do: 'Choose easings by their picture.', dont: 'Show a list of names alone.' },
     { do: 'Set the glyph’s size from its place (the two tokens).', dont: 'Pass a width and a height to each glyph.' },
   ],
-  size: 3764,
+  size: 4524,
 };

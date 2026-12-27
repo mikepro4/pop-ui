@@ -96,5 +96,5 @@ export type LoupePlace = {
     { do: 'Put the place the point has reached in its middle, held to the picture’s edge as the point is.', dont: 'Show the place under the finger when the point has stopped short of it.' },
     { do: 'Draw the picture from a canvas or an image you already hold.', dont: 'Draw a heavy picture anew at every frame of the drag.' },
   ],
-  size: 1128,
+  size: 1179,
 };

@@ -117,5 +117,5 @@ export function iconByName(name: string): ReactNode;`,
     { do: 'Give it onClick or href when it does something.', dont: 'Put a click handler on a span label.' },
     { do: 'Keep the words in the middle; let a dot hang off them.', dont: 'Keep room on one side for a dot or a count.' },
   ],
-  size: 20042,
+  size: 21078,
 };
