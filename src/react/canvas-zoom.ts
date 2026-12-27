@@ -31,10 +31,10 @@ export function CanvasViewZoom(props: CanvasViewZoomProps): JSX.Element {
     const text = words.zoomOf(percentOf(now));
     if (number.current && number.current.textContent !== text) number.current.textContent = text;
   };
-  useBrowserLayoutEffect(() => surface?.follow(({ look }) => write(look.scale)), [surface, words]);
+  useBrowserLayoutEffect(() => surface?.follow(({ place: look }) => write(look.scale)), [surface, words]);
   useBrowserLayoutEffect(() => {
     const now = surface?.drawn();
-    if (now) write(now.look.scale);
+    if (now) write(now.place.scale);
   });
 
   const lines: readonly MenuEntry[] = [

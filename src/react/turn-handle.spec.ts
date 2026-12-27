@@ -8,6 +8,13 @@ export const SPEC: Spec = {
   exports: [
     'TurnHandle',
     'TurnHandleProps',
+    'SnapEdge',
+    'SnapEdges',
+    'Snapper',
+    'Cursor',
+    'Grab',
+    'Spot',
+    'Taker',
   ],
   purpose: 'Turn a box of your own about a point, inside its CanvasView, by pulling just outside a corner: the cursor becomes the turning arrow drawn for that corner, a read-out under the box says the angle, ⇧ keeps to steps of 15°, and the release is one commit. Under touch, a round knob above the box does the same. In a SelectionBox it is the `turn` prop.',
   anatomy: [
@@ -21,6 +28,8 @@ export const SPEC: Spec = {
 // Box, Point: see Hit-test interface.
 // LoupePaint: see useLoupe.
 // Commit: see useValue.
+// HandleAt: see SelectionBox.
+// MenuPlace: see ContextMenu and registry.
 
 /** Turns a box of your own, inside its \`CanvasView\`. */
 export function TurnHandle(props: TurnHandleProps): JSX.Element;
@@ -45,6 +54,90 @@ export type TurnHandleProps = {
   disabled?: boolean;
   /** Its name, and what a commit is called. Default "Turn". */
   label?: string;
+};
+
+// What a part that stands on a picture beside these is written to.
+
+export type SnapEdge = 'start' | 'middle' | 'end';
+
+/** What of a box may be lined up now, across and down: nothing on an axis the hand is kept off, and in a resize only the
+ *  side that is pulled. */
+export type SnapEdges = {
+  x: readonly SnapEdge[];
+  y: readonly SnapEdge[];
+};
+
+export type Snapper = {
+  /**
+   * Where a box should stand that the hand has here: upright, in the frame's units. The answer is taken as it is, and not
+   * rounded to whole units again. \`moving\` is what is held, the same array through the whole gesture; \`free\`: ⌃ is down,
+   * and nothing should hold it.
+   */
+  snap(box: Box, moving: readonly string[], edges: SnapEdges, free: boolean): Box;
+  /** The gesture is over, however it ended. */
+  clear(): void;
+};
+
+/** A cursor by its name in the stylesheet (\`data-pu-cursor\`, \`data-pu-gesture\`). */
+export type Cursor = 'arrow' | 'grab' | 'resize-ns' | 'resize-ew' | 'resize-nwse' | 'resize-nesw' | \`turn-\${HandleAt}\`;
+
+/** What a part does with a press it takes. */
+export type Grab = {
+  /** What the press does at once, by what the application gives now: a field elsewhere has kept what was typed in it. A
+   *  mouse's and a pen's as they come down; a finger's, which may be the first of two or a hold, before its tap or its drag. */
+  begin?(): void;
+  /** The release, when the press has not travelled. */
+  tap?(spot: Spot): void;
+  /** It has travelled past the slop (3 px, 8 for a finger): what is dragged is this. False: there is nothing to drag after
+   *  all. Left out, its travel is offered to the part asked next; \`null\`, nothing is dragged and nobody else is asked. */
+  start?: ((from: Spot) => boolean | void) | null;
+  /** At most once a frame. The picture may have moved under the pointer too: \`spot\` is where it is on it now. */
+  move?(spot: Spot, gesture: string): void;
+  end?(spot: Spot, gesture: string): void;
+  /** Esc, a second finger, a pointer that is lost, the part or the view that goes. */
+  cancel?(gesture: string): void;
+  /** However it ended, a press that never travelled too. */
+  done?(): void;
+  /** The cursor wherever the pointer goes, from the drag's start to its end. */
+  cursor?: Cursor | 'carry' | 'pan';
+};
+
+/** A place of the picture a pointer is at, and the keys held with it. */
+export type Spot = {
+  /** In the area's own pixels. */
+  px: Point;
+  /** In the frame's units. */
+  at: Point;
+  /** How many of the area's pixels one unit takes there. */
+  scale: number;
+  /** How near a thing counts as on it, in the frame's units: 4 px of the screen, 14 under a finger. */
+  slack: number;
+  touch: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** ⌘ on a Mac, Ctrl elsewhere. */
+  command: boolean;
+  /** ⌃, or Ctrl. */
+  control: boolean;
+};
+
+/**
+ * A part that takes presses. A finger's hold is never offered to it (the ground's menu opens first), and \`over\` is asked as
+ * the pointer moves, not as ⌘ goes down or up over one that rests.
+ */
+export type Taker = {
+  /** Who is asked first: see \`ORDER\`. */
+  order: number;
+  /** What it does with a press there; null where that is not its own. Nothing is chosen yet: that is for \`begin\`. */
+  press?(spot: Spot): Grab | null;
+  /** The pointer rests here (null: elsewhere, or on what is asked before): the cursor, where the place is this part's. */
+  over?(spot: Spot | null): Cursor | undefined;
+  /** A double press; true when it is this part's. */
+  double?(spot: Spot): boolean;
+  /** A right click or a hold; true when it has opened its menu. */
+  menu?(spot: Spot, place: MenuPlace): boolean;
+  /** A hold there opens a menu of the part's own, whatever is round the picture. */
+  holds?(spot: Spot): boolean;
 };`,
   contract: [
     'A press in a zone and 3 px of travel (8 under a finger) starts a turn about `pivot` (the box’s middle by default): the angle is the turn at the press plus what the pointer has gone round, in whole degrees, unbounded (a full turn and more is kept, never wrapped to 0); ⇧ keeps it to steps of 15° (`step`) from 0, ⌥ to tenths of a degree, both read as it goes.',

@@ -6,8 +6,8 @@ import { createContext, useContext, useRef, type MouseEvent as ReactMouseEvent, 
 import type { MenuEntry } from './menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
-/** How a menu was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (touch). */
-export type MenuHow = 'pointer' | 'keyboard' | 'touch';
+/** How a menu was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (hold). */
+export type MenuHow = 'pointer' | 'keyboard' | 'hold';
 
 /** What a part that joined tells the provider, beyond its lines. */
 export type HostWays = {

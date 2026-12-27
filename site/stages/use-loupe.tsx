@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { useLoupe } from '@mikepro4/pop-ui/draft';
+import { useLoupe } from '@mikepro4/pop-ui/react';
 import { type StageOf } from '../src/knob.ts';
 
 const size = { width: 320, height: 240 };

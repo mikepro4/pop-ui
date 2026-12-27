@@ -17,7 +17,7 @@ export type HeldValue<T = unknown> = {
   /** Its words. Default: a number as its row writes it, anything else as text. */
   label?: string;
   /** Drawn in place of its words, which are then its name and its tooltip: a Swatch, a word in its own font. */
-  look?: ReactNode;
+  picture?: ReactNode;
 };
 
 /** Those drawn; the others are under "5 more". One more than these is drawn too: "1 more" would take its place. */
@@ -82,9 +82,9 @@ export function HeldValues<T>(props: HeldValuesProps<T>): JSX.Element | null {
     root.current?.querySelectorAll<HTMLElement>('.pu-held__value')[Math.min(stops - 1, Math.max(0, to))]?.focus({ preventScroll: true });
   };
   const inOne = (one: HeldValue<T>): ReactNode[] => [
-    one.look === undefined
+    one.picture === undefined
       ? h('bdi', { key: 'words', className: 'pu-held__words' }, words(one))
-      : h('span', { key: 'look', className: 'pu-held__look', 'aria-hidden': true }, one.look),
+      : h('span', { key: 'look', className: 'pu-held__look', 'aria-hidden': true }, one.picture),
     h('span', { key: 'count', className: 'pu-held__count', 'aria-hidden': true }, one.count),
   ];
   const one = (each: HeldValue<T>, index: number): JSX.Element => {
@@ -117,7 +117,7 @@ export function HeldValues<T>(props: HeldValuesProps<T>): JSX.Element | null {
   const lines: MenuEntry[] = rest.map((each, index) => ({
     id: String(index),
     label: words(each),
-    ...(each.look !== undefined ? { icon: each.look } : {}),
+    ...(each.picture !== undefined ? { icon: each.picture } : {}),
     hint: String(each.count),
     ...(still || !onKeep ? { disabled: true } : {}),
     onSelect: () => onKeep?.(each.value),

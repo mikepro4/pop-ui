@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'ValueRow',
   family: 'values',
   release: '0.0',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'ValueRow',
     'RowParts',
@@ -40,7 +40,7 @@ export type HeldValue<T = unknown> = {
   /** Its words. Default: a number as its row writes it, anything else as text. */
   label?: string;
   /** Drawn in place of its words, which are then its name and its tooltip: a Swatch, a word in its own font. */
-  look?: ReactNode;
+  picture?: ReactNode;
 };
 
 export const HELD_MESSAGES: HeldMessages;

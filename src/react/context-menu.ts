@@ -47,7 +47,8 @@ export type MenuTarget = {
   /** How many things it stands for (3 layers chosen). */
   count: number;
   at: { x: number; y: number };
-  how: 'pointer' | 'keyboard' | 'touch';
+  /** How it was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (hold). */
+  how: MenuHow;
 };
 
 export type Command = {
@@ -366,7 +367,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       const field = typedFieldAt(element);
       let found = registry.resolve(element);
       // A finger's hold in text is the system's: its loupe, its selection and its bar.
-      if (field) return how === 'touch' ? null : found;
+      if (field) return how === 'hold' ? null : found;
       // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
       // not take this press (a panel off its ground under a finger) is passed over for what is round it, whether it
       // has lines of its own or names its kind (data-menu): one rule either way.
@@ -377,7 +378,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       for (let at: Element | null = element; at; at = at.parentElement) {
         const entry = own.get(at);
         if (at === found.element && found.tier === 'thing' && entry?.named && entry.accepts && !entry.accepts(element, how)) {
-          if (how === 'touch') return null;
+          if (how === 'hold') return null;
           const above = at.parentElement;
           if (!above) break;
           found = registry.resolve(above);
@@ -387,7 +388,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         const inside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
         if (entry.accepts && !entry.accepts(element, how)) {
           if (inside) return found;
-          if (how === 'touch') return null;
+          if (how === 'hold') return null;
           continue;
         }
         if (inside) return found;
@@ -396,7 +397,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // A finger's hold on a control, or on words, that nothing of its own answers (no part's lines, no rule, no
       // data-menu) opens nothing, whatever surface or window stands round it: a control is pressed, words are the
       // system's to select. Only bare ground is held for the menu of where it stands. A right click is not this rule's.
-      if (how === 'touch' && (found.tier === 'surface' || found.tier === 'window') && (controlAt(element) || onWords(element))) return null;
+      if (how === 'hold' && (found.tier === 'surface' || found.tier === 'window') && (controlAt(element) || onWords(element))) return null;
       // And where even the window's menu has no lines, nothing does.
       return found.menu ? found : null;
     },
@@ -545,7 +546,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         if (mouse.defaultPrevented || leftToBrowser.has(event)) return;
         // One that nothing answers is the browser's or the system's (a finger's in text, on a control, on words): not
         // prevented.
-        const how = askedBy(event) === 'mouse' ? 'pointer' : 'touch';
+        const how = askedBy(event) === 'mouse' ? 'pointer' : 'hold';
         if (!resolve(target, how)) return;
         event.preventDefault();
         open(target, { x: mouse.clientX, y: mouse.clientY }, how);
@@ -604,11 +605,11 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       };
       const stop = timeHold(view, id, HOLD_MS, () => {
         release();
-        if (wasAnswered(id) || isDragging(id) || !resolve(target, 'touch')) return;
+        if (wasAnswered(id) || isDragging(id) || !resolve(target, 'hold')) return;
         answerHold(view, id);
         // What is typed elsewhere is kept first: the menu is made of what is true as it opens, if its thing is still there.
         keepTyped(target);
-        if (target.isConnected) open(target, { x, y }, 'touch');
+        if (target.isConnected) open(target, { x, y }, 'hold');
       });
       view.addEventListener('pointermove', move, true);
       view.addEventListener('pointerup', up, true);
@@ -670,7 +671,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         label: opened.label,
         open: true,
         anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.from },
-        openedBy: opened.target.how === 'touch' ? 'hold' : opened.target.how,
+        openedBy: opened.target.how,
         onOpenChange: (next: boolean) => {
           if (!next) setOpened((now) => (now?.key === opened.key ? null : now));
         },

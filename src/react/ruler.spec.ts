@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Ruler',
   family: 'time',
   release: '0.1',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Ruler',
     'RulerProps',

@@ -14,9 +14,6 @@ export const SPEC: Spec = {
     'useSideNavShell',
     'SideNavRange',
     'SideNavShellProps',
-    'PlaceState',
-    'PLACES_MESSAGES',
-    'PlacesMessages',
   ],
   purpose: 'The application’s places beside its main area: a head of your own (a workspace switcher), Find, groups of places (a few fixed ones, then a growing list with its add), and a foot. It folds to a 48 px rail of icons by its shell’s own width, and under 640 px gives way to what you give for a phone (a TabBar).',
   anatomy: [
@@ -31,6 +28,7 @@ export const SPEC: Spec = {
 // IconLike, MenuEntry: see Menu.
 // Commit: see useValue.
 // RenderProp: see Value.
+// PlaceState: see TabBar.
 
 /** The side, and SideNav.Shell (also the named export SideNavShell: a server component reaches a client component's parts
  *  only by their own names). */
@@ -139,39 +137,6 @@ export type SideNavShellProps = {
   phone?: ReactNode;
   className?: string;
   ref?: Ref<HTMLDivElement>;
-};
-
-/** What \`render\` draws a place's link from. */
-export type PlaceState = {
-  id: string;
-  href: string;
-  current: boolean;
-};
-
-export const PLACES_MESSAGES: PlacesMessages;
-
-export type PlacesMessages = {
-  /** The tab bar's name, when it is given no label. */
-  places: string;
-  /** The fold button of a side that is whole, and of one that is a rail. */
-  foldSide: string;
-  openSide: string;
-  /** Said once, as a person folds the side or opens it. */
-  sideFolded: string;
-  sideOpened: string;
-  /** A place with how many it holds: "Northwind, 42". */
-  counted: (name: string, count: number) => string;
-  /** What is new in a place, after its name: how many, or a dot that gives no number. */
-  newCount: (count: number) => string;
-  news: string;
-  /** The line of a place's menu, the field its name is typed in, and what the commit is called. */
-  rename: string;
-  /** The first line of a link's own menu, which stands where the browser's would. */
-  openInTab: string;
-  /** The tool rail's name one level down: "Effects tools". */
-  toolsOf: (name: string) => string;
-  /** What a tool that holds others says of them. */
-  moreTools: (count: number) => string;
 };
 
 // Not exported: what the types above are made of.

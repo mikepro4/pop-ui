@@ -1,4 +1,4 @@
-import { TextField } from '@mikepro4/pop-ui/draft';
+import { TextField } from '@mikepro4/pop-ui/react';
 import { useKnob, useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function LayerName() {

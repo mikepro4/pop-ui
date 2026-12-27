@@ -56,7 +56,7 @@ export const SPEC: Spec = {
 // CommandMessages: see Command palette.
 // ChatMessages: see Chat.
 // ScenesMessages: see Scenes and acts.
-// PlacesMessages: see SideNav.
+// PlacesMessages: see TabBar.
 // CanvasMessages: see View.
 // TransitionsMessages: see TransitionLane.
 

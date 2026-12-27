@@ -4,10 +4,11 @@ export const SPEC: Spec = {
   name: 'KeyHint',
   family: 'keys',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'KeyHint',
     'Platform',
+    'KEYS_MESSAGES',
     'KeyMessages',
     'KeyHintProps',
     'formatKeys',
@@ -18,7 +19,7 @@ export const SPEC: Spec = {
   anatomy: [
     { part: 'Tile', measure: '15 px tall (comfortable 18), at least 15 px wide, 3 px sides, radius 4 (comfortable 6) as a superellipse; fill 3; 10 px weight 500 in ink 2 (comfortable 11)', note: 'One tile per key; 2 px between tiles' },
     { part: 'Text look', measure: 'look="text": the keys in 11 px ink 3, 2 px apart, no tiles' },
-    { part: 'Words on Windows', measure: 'Ctrl, Alt, Shift, then the key (Win only where `other` writes it); Enter for ↵, Backspace for ⌫, Delete for ⌦, Tab for ⇥, Esc, Space; arrows stay arrows' },
+    { part: 'Words on Windows', measure: 'Ctrl, Alt, Shift, then the key (Win only where `otherKeys` writes it); Enter for ↵, Backspace for ⌫, Delete for ⌦, Tab for ⇥, Esc, Space; arrows stay arrows' },
     { part: 'Order', measure: 'Mac: ⌃ ⌥ ⇧ ⌘ then the key. Windows and Linux: Ctrl, Alt, Shift then the key' },
   ],
   api: `import type { JSX } from 'react';
@@ -27,13 +28,15 @@ export function KeyHint(props: KeyHintProps): JSX.Element;
 
 export type Platform = 'mac' | 'windows' | 'linux' | 'other';
 
+export const KEYS_MESSAGES: KeyMessages;
+
 export type KeyMessages = SpokenKeys & KeysSheetMessages;
 
 export type KeyHintProps = {
   /** The Mac's way: its signs, a space between tiles, ⌃ ⌥ ⇧ ⌘ then the key: "⌥ ⌘ 1". */
   keys: string;
   /** Its spelling on Windows and Linux when it is not the one the rule gives: "Ctrl Shift [". */
-  other?: string;
+  otherKeys?: string;
   /** tiles (default), or text: the keys as quiet letters, as at the end of a menu's line. */
   look?: 'tiles' | 'text';
   /** Default: the page's (data-os on <html>, else the browser's). */
@@ -90,8 +93,8 @@ type KeysSheetMessages = {
 /** The keys' spoken names on each platform, by the tile that is written; and the word between two presses. */
 type KeyNames = Readonly<Record<string, string>>;`,
   contract: [
-    'keys is written as the key table writes it (the Mac’s glyphs, a space between tiles, modifiers ⌃ ⌥ ⇧ ⌘); KeyHint draws it for the platform: on a Mac as written; on Windows and Linux ⌘ becomes Ctrl, ⌥ Alt, ⇧ Shift, the named keys their words, in the order Ctrl, Alt, Shift; given `other`, that is what is written.',
-    'A key with both ⌃ and ⌘ has no mechanical Windows form (both would be Ctrl): give `other`. Without it KeyHint warns once in development and shows the Mac’s; Menu and Tooltip write none.',
+    'keys is written as the key table writes it (the Mac’s glyphs, a space between tiles, modifiers ⌃ ⌥ ⇧ ⌘); KeyHint draws it for the platform: on a Mac as written; on Windows and Linux ⌘ becomes Ctrl, ⌥ Alt, ⇧ Shift, the named keys their words, in the order Ctrl, Alt, Shift; given `otherKeys`, that is what is written.',
+    'A key with both ⌃ and ⌘ has no mechanical Windows form (both would be Ctrl): give `otherKeys`. Without it KeyHint warns once in development and shows the Mac’s; Menu and Tooltip write none.',
     'The platform is read from data-os on <html> (written before the first paint by the foundations’ osScript); where they differ the markup carries both spellings and CSS shows the one for the page, so the server’s markup and the client’s agree and nothing changes after load. A page without data-os is asked once it runs in the browser.',
     'The tiles are aria-hidden; the element carries the spoken form (saidKeys) as its accessible text, so a reader says “Option Command 1”, never the glyphs’ Unicode names.',
     'Under the touch scope it draws nothing unless showOnTouch.',
@@ -129,5 +132,5 @@ type KeyNames = Readonly<Record<string, string>>;`,
     { do: 'Write every key the table’s way and let KeyHint write it for the platform.', dont: 'Write “Ctrl” in one place and “⌘” in another by hand.' },
     { do: 'Give the table a Windows spelling where ⌃ and ⌘ meet.', dont: 'Let ⌃ ⌘ C become “Ctrl Ctrl C”.' },
   ],
-  size: 2392,
+  size: 2594,
 };

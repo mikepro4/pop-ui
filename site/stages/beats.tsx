@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Beats, Timeline, type Tempo, type TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline, type TimelineRow } from '@mikepro4/pop-ui/react';
+import { Beats, type Tempo } from '@mikepro4/pop-ui/draft';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const tempo: Tempo = { bpm: 128, first: 0.12 };

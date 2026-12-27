@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { KeyHint, useKeys } from '@mikepro4/pop-ui/draft';
+import { KeyHint } from '@mikepro4/pop-ui/react';
+import { useKeys } from '@mikepro4/pop-ui/draft';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 export default function PictureKeys() {

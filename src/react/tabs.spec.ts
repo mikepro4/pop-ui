@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Tabs',
   family: 'shell',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Tabs',
     'Tab',
@@ -59,7 +59,7 @@ export type TabsProps<T extends string = string> = ({
   label: string;
   tabs: readonly Tab<T>[];
   /** A view changed: not a document change, so not a commit. */
-  onChange?(id: NoInfer<T>): void;
+  onSelect?(id: NoInfer<T>): void;
   /** The base of the ids that join each tab to its Tabs.Panel. */
   id?: string;
   /** The icon form: 'auto' (default) when the words do not fit, always, or never. */
@@ -83,7 +83,7 @@ export function TabsPanel(props: {
 
 function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element;`,
   contract: [
-    'Choosing another tab calls onChange(id); a view change is not a step of history and not a commit. Uncontrolled, it begins at defaultValue, else at the first tab that is not disabled.',
+    'Choosing another tab calls onSelect(id); a view change is not a step of history and not a commit. Uncontrolled, it begins at defaultValue, else at the first tab that is not disabled.',
     'The arrows move focus and the view together; one tab stop, the chosen tab.',
     'A tab’s keys (“⌥ 1”) are shown in its tooltip and not bound: hear them yourself.',
     'The word stands in the middle of its tab whatever hangs off it: the count and the dot are placed out of the flow at the top end, and no room is kept for them.',

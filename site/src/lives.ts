@@ -2,8 +2,8 @@
 // The live examples of the contracts: small, with sample words, and built as an application would build them. The page is
 // written with them as they stand at first (pages.mjs); lives-client.ts takes them over when a reader comes near.
 import { createElement as h, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { TextField, useKeys, ValueRow } from '../../src/draft/index.ts';
-import { Button, useHistory } from '../../src/react/index.ts';
+import { useKeys } from '../../src/draft/index.ts';
+import { Button, TextField, useHistory, ValueRow } from '../../src/react/index.ts';
 
 const facts = (rows: readonly (readonly [string, ReactNode])[]): ReactElement => h('dl', { className: 'doc-live__facts' }, rows.map(([name, value]) => h('div', { key: name }, h('dt', null, name), h('dd', null, value))));
 

@@ -800,7 +800,7 @@ function Item(props: ListItemProps): JSX.Element {
     name: label,
     before: () => latest.current.list?.menuOpens(id),
     from: () => from.current,
-    accepts: (target, how) => how !== 'touch' || !ofControl(target),
+    accepts: (target, how) => how !== 'hold' || !ofControl(target),
   });
   const hasMenu = lines === false ? owned.joined : lines.length > 0;
   // An item that is off keeps the room of its ⋯, so that every item's control and toggles stand in one column.
@@ -810,7 +810,7 @@ function Item(props: ListItemProps): JSX.Element {
   // still release opens the menu. On a control inside it the hold is that control's, whether it answers it or not.
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => latest.current.list?.lift(id) } : {}),
-    accept: (at) => !ofControl(at.target) && (movable || owned.opens('touch', at.target)),
+    accept: (at) => !ofControl(at.target) && (movable || owned.opens('hold', at.target)),
     yieldInside: true,
   });
   // A press on the ⋯ of an open menu closes it (the menu's own press outside does) and does not open it again.

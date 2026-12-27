@@ -87,6 +87,7 @@ export const TILES: Readonly<Record<string, Tile>> = {
 
   // The picture and the canvas
   'selection-box': three('Press a shape to choose it, drag it, pull a handle, turn it from outside a corner.'),
+  'text-in-place': three('Double-click the words, and type where they stand. A press anywhere else keeps them.'),
   lights: one('Drag a light on the picture. Its row and its numbers follow.', { tall: true }),
   'plain-lights': one('The same lights, drawn by a small renderer of their own.'),
   frame: one('Drag the dot: a frame gives every control on a picture one way to be moved.'),

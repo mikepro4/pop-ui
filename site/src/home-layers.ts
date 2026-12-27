@@ -1,9 +1,8 @@
 'use client';
 // What the first page's picture is made of, as a list: chosen, renamed, reordered, hidden and locked, each act one step to undo.
 import { createElement as h, useMemo, type ReactElement } from 'react';
-import { Layers, type LayerFlag, type LayerNode, type LayerPlace } from '../../src/draft/index.ts';
 import { ImageIcon, ShapeIcon, TextIcon } from '../../src/icons/index.ts';
-import { Panel, type Commit } from '../../src/react/index.ts';
+import { Layers, Panel, type Commit, type LayerFlag, type LayerNode, type LayerPlace } from '../../src/react/index.ts';
 import { changed, editor, useEditor, type Doc, type Editor } from './home-store.ts';
 
 const KINDS = {

@@ -410,7 +410,7 @@ const PLACES: Record<string, { around(field: ReactNode): ReactNode; pressed: rea
   'a popover': { around: (field) => h('div', null, h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button', id: 'trigger' }), children: h('div', null, X(), field) }), h('p', { id: 'beside' })), pressed: ['#x', '.pu-popover__body', '#trigger', '#beside'] },
   'a sheet': { around: (field) => h(Sheet, { modal: true, closable: true, title: 'S', defaultDetent: 'half', children: h('div', null, X(), field) }), pressed: ['#x', '.pu-sheet__body', '.pu-sheet__title', '.pu-sheet__grab', '.pu-sheet__scrim'] },
   'a sheet beside the page': { around: (field) => h('div', null, X(), h(Sheet, { title: 'S', defaultDetent: 'half', children: field })), pressed: ['#x', '.pu-sheet__body', '.pu-sheet__title'] },
-  'a dialog': { around: (field) => h(Dialog, { open: true, onClose() {}, title: 'New preset', footer: X(), children: field }), pressed: ['#x', '.pu-dialog__body', '.pu-dialog__title', '.pu-dialog__close', '.pu-dialog__scrim'] },
+  'a dialog': { around: (field) => h(Dialog, { open: true, onClose() {}, title: 'New preset', foot: X(), children: field }), pressed: ['#x', '.pu-dialog__body', '.pu-dialog__title', '.pu-dialog__close', '.pu-dialog__scrim'] },
   'an inspector': {
     around: (field) => h(Inspector, { id: 'i', tabs: [{ id: 'design', label: 'Design', icon: () => h('svg') }], tab: 'design', onTab() {}, subject: { kind: 'one', name: 'Title', icon: () => h('svg') }, children: h(Section, { title: 'Glow', children: h('div', null, X(), field) }) } as never),
     pressed: ['#x', '.pu-section__toggle', '.pu-panel__body'],
@@ -1171,7 +1171,7 @@ test('a dialog that comes by itself over what is typed in takes the keyboard: th
       const Asks = (): ReactNode => {
         const [open, set] = useState(false);
         come = () => set(true);
-        return h(Dialog, { open, onClose: () => set(false), title: 'Export', footer: h(Button, { id: 'x', onClick: () => heard.push('pressed'), children: 'Export' }) });
+        return h(Dialog, { open, onClose: () => set(false), title: 'Export', foot: h(Button, { id: 'x', onClick: () => heard.push('pressed'), children: 'Export' }) });
       };
       useClock();
       const { probe, part } = await type(kind, consumer, (field) => h('div', null, field, h(Asks)));

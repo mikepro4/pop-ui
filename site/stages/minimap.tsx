@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Minimap, Timeline, type TimelineRow } from '@mikepro4/pop-ui/draft';
+import { Timeline, type TimelineRow } from '@mikepro4/pop-ui/react';
+import { Minimap } from '@mikepro4/pop-ui/draft';
 import { useKnobs, type StageOf } from '../src/knob.ts';
 
 const rows: TimelineRow[] = [

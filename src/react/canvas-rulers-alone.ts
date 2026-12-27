@@ -4,10 +4,10 @@
 // the presses on a ruler or a guide; every other goes through it to what is under it.
 import { createElement as h, useRef, useState, type JSX, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type SyntheticEvent } from 'react';
 import type { Guide } from './canvas-guides.ts';
-import type { Area, Box, Look, Size } from './canvas-math.ts';
+import type { Area, Box, FramePlace, Size } from './canvas-math.ts';
 import { createPresses, type PressSurface } from './canvas-press.ts';
 import { RulersOver, type RulersKit } from './canvas-rulers.ts';
-import { areaOf, type Drawn } from './canvas-surface.ts';
+import { areaOf, type CanvasDrawn } from './canvas-surface.ts';
 import { askedBy } from './hold.ts';
 import { neverTheBrowsers } from './menu-host.ts';
 import { placeOf } from './part-menu.ts';
@@ -20,7 +20,7 @@ export type CanvasRulersProps = {
   frame: Size;
   /** Where the frame is drawn now, in the pixels of the area the rulers lie over: how many of them one unit takes, and
    *  where the frame's corner stands. Give it anew in the same drawing that moves the picture. */
-  look: Look;
+  place: FramePlace;
   /** The rulers along the top and the left. Default true; false leaves the guides alone. */
   rulers?: boolean;
   /** Lines across the picture, in the frame's units. */
@@ -36,7 +36,7 @@ export type CanvasRulersProps = {
   ref?: Ref<HTMLDivElement>;
 };
 
-type Given = { frame: Size; look: Look; selection: Box | null };
+type Given = { frame: Size; look: FramePlace; selection: Box | null };
 
 /** What of it takes a press: a strip over each ruler, the corner between them, and a guide. */
 const MARKS = '.pu-canvas-rulers__strip, .pu-guide';
@@ -50,12 +50,12 @@ function createTold(): RulersKit & { tell(given: Given): void; attach(element: H
   let element: HTMLElement | null = null;
   let area: Area | null = null;
   let given: Given | null = null;
-  let drawn: Drawn | null = null;
-  const followers = new Set<(now: Drawn) => void>();
+  let drawn: CanvasDrawn | null = null;
+  const followers = new Set<(now: CanvasDrawn) => void>();
 
   const place = (): void => {
     if (!element || !area || !given) return;
-    drawn = { look: given.look, area, frame: given.frame };
+    drawn = { place: given.look, area, frame: given.frame };
     element.toggleAttribute('data-placed', true);
     for (const follower of [...followers]) follower(drawn);
   };
@@ -124,7 +124,7 @@ function createTold(): RulersKit & { tell(given: Given): void; attach(element: H
  * element the picture is drawn in, which is positioned, and tell it the view.
  */
 export function CanvasRulers(props: CanvasRulersProps): JSX.Element {
-  const { frame, look, rulers = true, selection = null, guides, onGuidesInput, onGuidesCommit, onGuidesCancel } = props;
+  const { frame, place: look, rulers = true, selection = null, guides, onGuidesInput, onGuidesCommit, onGuidesCancel } = props;
   const area = useRef<HTMLDivElement | null>(null);
   const [kit] = useState(createTold);
   const { presses } = kit;

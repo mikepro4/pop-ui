@@ -326,7 +326,7 @@ function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly M
     ownFields: number,
     fields: true,
     before: (how) => {
-      if (how === 'touch') beforeHold?.();
+      if (how === 'hold') beforeHold?.();
     },
     from: focusable,
   });
@@ -442,7 +442,7 @@ function ValueRowBase(given: ValueRowProps): JSX.Element {
           ...(props.onInput ? { onInput: props.onInput } : {}),
           onCommit: control.commit,
           onCancel: control.cancel,
-          ...(!own.opens('touch')
+          ...(!own.opens('hold')
             ? {}
             : {
                 onMenu: () => {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   AIR, KEEP, LIMITS, boundsOf, boxFromShares, canPan, boxToShares, clean, cornersOf, distanceTo, fitScale, fromPage, heldView, holdLook, boxHolds, intoBox, intoGroup,
   isFitted, keepView, lookAt, lookBetween, lookOf, middleOf, nextScale, outOfGroup, boxesOverlap, panLook, percentOf, restLook, toPage, toPixels, toUnits, turnPoint, viewOf, zoomLook,
-  type Area, type Box, type Look, type Point, type Size,
+  type Area, type Box, type FramePlace, type Point, type Size,
 } from './canvas-math.ts';
 import { FIT } from './frame-view.ts';
 
@@ -116,7 +116,7 @@ test('zooming keeps the unit under the pointer under it, wherever on the frame i
 
 test('zooming out brings the frame home to the middle with no jump', () => {
   for (const about of [{ x: 40, y: 560 }, { x: 990, y: 5 }]) {
-    let look: Look = holdLook(lookOf({ zoom: 6, x: 0.02, y: 0.98 }, HD, DESK), HD, DESK, LIMITS);
+    let look: FramePlace = holdLook(lookOf({ zoom: 6, x: 0.02, y: 0.98 }, HD, DESK), HD, DESK, LIMITS);
     let most = 0;
     for (let n = 0; n < 400; n += 1) {
       const next = zoomLook(look, look.scale * 0.99, about, HD, DESK, LIMITS);
@@ -138,7 +138,7 @@ test('panning moves by the very pixels, and stops where the frame would leave', 
 });
 
 test('nowhere to go: a fitted frame, and one at the end of its way, which is drawn on a whole pixel', () => {
-  const can = (look: Look, dx: number, dy: number): boolean => canPan(look, dx, dy, HD, DESK, LIMITS);
+  const can = (look: FramePlace, dx: number, dy: number): boolean => canPan(look, dx, dy, HD, DESK, LIMITS);
   const fitted = lookOf(FIT, HD, DESK);
   assert.ok(!can(fitted, 1, 1) && !can(restLook(fitted, DESK, 1), -1, 1));
   const large = { scale: 0.777, x: -10, y: -10 };

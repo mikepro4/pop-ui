@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'View',
   family: 'canvas',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'CanvasView',
     'CanvasMessages',
@@ -14,7 +14,7 @@ export const SPEC: Spec = {
     'CanvasViewZoom',
     'CanvasViewNow',
     'CanvasViewZoomProps',
-    'Drawn',
+    'CanvasDrawn',
     'HowSeen',
     'Guide',
     'CANVAS_MESSAGES',
@@ -25,12 +25,12 @@ export const SPEC: Spec = {
     { part: 'Frame', measure: 'The picture’s box at the view: fitted, it is the largest that leaves 24 px of air at each side and 28 px above and below (in a small area at most half of it), never larger than its own pixels (100%)' },
     { part: 'Transform', measure: 'translate and scale written as --pu-view-zoom, --pu-view-x, --pu-view-y on the area, outside React during a gesture' },
     { part: 'Zoom read-out', measure: 'CanvasView.Zoom: a 28 px quiet button with the true percentage (“60%”) and a chevron; its menu: Zoom in, Zoom out, Fit, 100%, Zoom to the selection, each with its key', note: 'Inside the view it stands over the picture’s bottom end corner; in a bar of your own, with a CanvasViewProvider round both, it stands where you put it' },
-    { part: 'Limits', measure: 'True scale 10% to 800% (`least`, `most`), and always the fitted one; steps 10, 25, 50, 75, 100, 150, 200, 300, 400, 600, 800 with fit among them; at least 48 px of the frame always in view' },
+    { part: 'Limits', measure: 'True scale 10% to 800% (`minScale`, `maxScale`), and always the fitted one; steps 10, 25, 50, 75, 100, 150, 200, 300, 400, 600, 800 with fit among them; at least 48 px of the frame always in view' },
     { part: 'Rulers', measure: '`rulers`: 20 px along the top and the left, over the picture. A number at least 56 px from the next, every 1, 2 or 5 and its tens (never less than one unit), ten marks to a number; the extent of what is chosen in the selection’s colour at a third', note: 'Where the two meet is nothing' },
     { part: 'Guide', measure: 'A line of 1 px in --pu-canvas-guide with half a pixel of dark at each side, from its ruler to the far edge; 3 px, with its number in a pill by the ruler, under a hand, with the keyboard and while it holds what is moved', note: 'The view draws it over the picture, never in it' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
-// Area, Box, Look, Point, Size: see Hit-test interface.
+// Area, Box, FramePlace, Point, Size: see Hit-test interface.
 // View: see Frame.
 // Commit: see useValue.
 
@@ -96,8 +96,8 @@ export type CanvasViewProps = {
   /** Once a gesture ends (never per move). A view is never a step of history. */
   onView?(view: View, how: HowSeen): void;
   /** The true scales it may be zoomed to. Default 0.1 and 8. The fitted scale is always one of them. */
-  least?: number;
-  most?: number;
+  minScale?: number;
+  maxScale?: number;
   /** The box ⇧ 2 zooms to, in the frame's units. Default: what a SelectionBox inside has chosen. */
   selection?: Box | null;
   /** Space tapped without a drag: the application's (Play). Space held with a drag pans. */
@@ -156,7 +156,7 @@ export type CanvasViewNow = {
    * For what is drawn over the picture by a script (a ruler, somebody's pointer): \`place\` is called now, and once in
    * every frame that draws the picture elsewhere, with where it stands. Returns the way to stop.
    */
-  follow(place: (now: Drawn) => void): () => void;
+  follow(place: (now: CanvasDrawn) => void): () => void;
 };
 
 export type CanvasViewZoomProps = {
@@ -165,9 +165,9 @@ export type CanvasViewZoomProps = {
 };
 
 /** The picture as it is drawn now. Read it when it is needed: the next frame may have another. */
-export type Drawn = {
+export type CanvasDrawn = {
   /** The area's pixels one unit of the frame takes, and where the frame's corner stands in the area. */
-  look: Look;
+  place: FramePlace;
   area: Area;
   frame: Size;
 };

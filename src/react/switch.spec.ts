@@ -4,7 +4,7 @@ export const SPEC: Spec = {
   name: 'Switch, Checkbox',
   family: 'values',
   release: '0.2',
-  entry: '/draft',
+  entry: '/react',
   exports: [
     'Switch',
     'ToggleBaseProps',
@@ -12,12 +12,12 @@ export const SPEC: Spec = {
     'CheckboxProps',
     'Checkbox',
   ],
-  purpose: 'On or off. A Switch takes effect at once (a setting); a Checkbox ticks one of several in a list, and can say “some” for a group whose items are partly ticked. Both are native checkboxes underneath, so forms, keyboards and readers know them before any script runs.',
+  purpose: 'On or off. A Switch takes effect at once (a setting); a Checkbox ticks one of several in a list, and can say that only some of a group are ticked (`mixed`). Both are native checkboxes underneath, so forms, keyboards and readers know them before any script runs.',
   anatomy: [
     { part: 'Switch track', measure: '28 × 16 px (comfortable 32 × 20, touch 44 × 26), a true pill (corner-shape round); off: the fill 3 (10%); on: --pu-accent-fill', note: 'Centred in a target of the scope’s height (24, 32, 44)' },
     { part: 'Switch thumb', measure: '12 px (comfortable 16, touch 22), a true circle, 2 px inset; off: ink 2 at the start; on: white (--pu-on-accent) at the end; moves in 140 ms on the out curve' },
-    { part: 'Checkbox box', measure: '14 px (comfortable 18, touch 22) in a target of the scope’s height; radius 4 as a superellipse; off: the fill 3 with an even 1 px ring of ink 3; ticked or some: the accent fill' },
-    { part: 'Tick and dash', measure: 'A 12 px tick (or an 8 × 1.5 px dash for some) in white (--pu-on-accent) on the accent fill, drawn inline' },
+    { part: 'Checkbox box', measure: '14 px (comfortable 18, touch 22) in a target of the scope’s height; radius 4 as a superellipse; off: the fill 3 with an even 1 px ring of ink 3; ticked or mixed: the accent fill' },
+    { part: 'Tick and dash', measure: 'A 12 px tick (or an 8 × 1.5 px dash where it is mixed) in white (--pu-on-accent) on the accent fill, drawn inline' },
     { part: 'Label', measure: '12 px in ink 1 after the control, 8 px from it (labelFirst: before it, the control at the line’s far end); part of the target; a hint under it at 11 px in ink 3', note: 'In a ValueRow.Custom the row’s name is the label, and its own is not drawn unless showLabel is true' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
@@ -43,21 +43,17 @@ export type ToggleBaseProps = Controlled<boolean> & {
   error?: string;
   /** A still well of its size; the label stays. */
   loading?: boolean;
+  /** It stands for several, and some of them are on: a Switch's thumb in the middle, a Checkbox's dash. A press turns all on. */
+  mixed?: boolean;
   /** Its name in a form. */
   name?: string;
   id?: string;
   ref?: Ref<HTMLInputElement>;
 };
 
-export type SwitchProps = ToggleBaseProps & {
-  /** Several chosen, some of them on: the thumb in the middle; a press turns all on. */
-  mixed?: boolean;
-};
+export type SwitchProps = ToggleBaseProps;
 
-export type CheckboxProps = ToggleBaseProps & {
-  /** Some of what it stands for is ticked: the dash. A press ticks all. */
-  some?: boolean;
-};
+export type CheckboxProps = ToggleBaseProps;
 
 /** One of several in a list, or an item of a form that is sent later. */
 export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
@@ -68,7 +64,7 @@ export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
 };`,
   contract: [
     'A press anywhere on the control or its label is one commit ({ value, from, gesture: "set:n", label }); Space on the focused control is one commit with gesture "key:n".',
-    'mixed (Switch) and some (Checkbox): a press turns everything on (value true, from false); the consumer sets each of its things.',
+    '`mixed`: a press turns everything on (value true, from false); the consumer sets each of its things.',
     'disabled={true}: a native disabled input. disabled="a reason": focusable, aria-disabled, no change, the reason in the tooltip and the description.',
     'loading: the control holds its place as an empty well, aria-busy, no change.',
     'Nothing about the line moves between on and off: the thumb moves inside its track and the label stays.',
@@ -81,7 +77,7 @@ export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
     { state: 'pressed', shows: 'The thumb widens by 2 px toward the travel while pressed; the box gives to 0.97 in 90 ms.' },
     { state: 'focus', shows: 'The focus ring inside the track’s or box’s edge, round with it: the accent when off, white (--pu-focus-ring-on-accent) on the accent fill when on.' },
     { state: 'disabled', shows: 'At 40%, the label in the disabled ink; the reason on rest.' },
-    { state: 'mixed', shows: 'Switch: the thumb in the middle of a fill 3 track. Checkbox (some): the accent-fill box with the white dash.' },
+    { state: 'mixed', shows: 'Switch: the thumb in the middle of a fill 3 track. Checkbox: the accent-fill box with the white dash.' },
     { state: 'keyed', shows: 'A switch keyed in time: the track’s on fill is the key colour instead of the accent, its thumb dark; its row’s name and diamond say it.' },
     { state: 'error', shows: 'An even 1 px danger ring inside the track or box, and the words under it. In a row the words are its tooltip, and a caption under a finger.' },
     { state: 'loading', shows: 'An empty well of the track’s or box’s size; the label stays.' },
@@ -101,7 +97,7 @@ export const Checkbox: ((props: CheckboxProps) => JSX.Element) & {
     'A long press: the row’s menu as a sheet of lines.',
   ],
   a11y: {
-    role: 'Switch: an input type checkbox with role switch (the APG Switch pattern). Checkbox: a native checkbox (the APG Checkbox pattern), set `indeterminate` for some, which a browser gives as mixed.',
+    role: 'Switch: an input type checkbox with role switch (the APG Switch pattern). Checkbox: a native checkbox (the APG Checkbox pattern), set `indeterminate` where it is `mixed`, as a browser gives it.',
     name: 'The label (visible, or aria-label when it is not drawn), or in a row the row’s name; the hint, the error and the reason as the description.',
     says: 'The name, the role and the state (on or off; ticked, not ticked or mixed), all of them the native input’s own.',
     notes: [
