@@ -151,12 +151,12 @@ test('what an agent is given: a skill as it stands, the lines and addresses it n
     assert.ok(copied[0]?.includes(START));
     assert.deepEqual(copied.slice(1, 1 + AGENTS.length), AGENTS.map((one) => keepLine(one.folder)));
   }
-  const there = new Set(['start.md', 'llms.txt', 'contracts.md', 'foundations.md', 'changelog.md', 'components/<part>.md', ...parts.map((one) => `components/${one.slug}.md`)]);
+  const there = new Set(['start.md', 'llms.txt', 'editor.md', 'contracts.md', 'foundations.md', 'changelog.md', 'components/<part>.md', ...parts.map((one) => `components/${one.slug}.md`)]);
   for (const text of [start, agentsTwin(setup), ...parts.map(({ slug, spec }) => promptFor({ name: spec.name, slug }))]) {
     for (const [, address = ''] of text.matchAll(/https:\/\/ui\.poppp\.design\/([^\s)`,]*[^\s)`,.])/g)) assert.ok(there.has(address), `/${address} is not of the site`);
   }
   // The way in is the one that works today: its release, and no other.
-  for (const text of [start, agentsTwin(setup), page]) assert.doesNotMatch(text, /\bMCP\b|marketplace|\bregistry\b|npx /i);
+  for (const text of [start, agentsTwin(setup), page]) assert.doesNotMatch(text, /\bMCP\b|marketplace|\bregistry\b|npx (?!pop-ui audit )/i);
 });
 
 test('what a press copies is said where a script runs, and nowhere else', () => {

@@ -28,8 +28,15 @@ export const addWith = (name: string): string => `npx shadcn@latest add ${SITE}/
 /** What that does. `file` is what the file is called where this is read. */
 export const addsOf = (file: string): string => `The command puts ${file} into your components, in a folder \`pop-ui\`, and installs the package. The file brings the styles, and from then on it is yours to change.`;
 
-/** A file as it stands in somebody's own project: it runs in the browser, and brings the styles, which come once however many bring them. */
-export const owned = (code: string): string => `'use client';\n\nimport '${PACKAGE}/styles.css';\n${code.trim()}\n`;
+/**
+ * A file as it stands in somebody's own project: it runs in the browser, and brings the styles, which come once however many
+ * bring them. One that says both itself is given as it is.
+ */
+export function owned(code: string): string {
+  const own = code.trim();
+  if (own.startsWith(`'use client';`)) return `${own}\n`;
+  return `'use client';\n\nimport '${PACKAGE}/styles.css';\n${own.startsWith('import ') ? '' : '\n'}${own}\n`;
+}
 
 /** `code` is a file that gives a component by default, as a page shows it. */
 export const itemFor = (type: RegistryItem['type'], name: string, words: { title: string; description: string; category: string; docs: string }, code: string, setup: Setup): RegistryItem => ({

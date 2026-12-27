@@ -55,6 +55,7 @@ const BESIDE = [
   ['foundations', 'Foundations', 'the shared tokens with their values: colour in both themes, type, space, corners, motion, icons, density, layers; your own accent and font.'],
   ['foundations/tokens', 'The parts’ tokens', 'each part’s own.'],
   ['contracts', 'Contracts', 'what an application must know: inputs and commits, undo while typing, who gets a key, what scrolls, touch, accessibility. Read it before you write an editor.'],
+  ['editor', 'An editor in one file', 'a small motion editor, whole: layers, a timeline with keys and easing, values, one history, menus, a phone’s form. Begin with it when an editor is asked for.'],
   ['changelog', 'Changelog', 'by release, with what to change at each break.'],
   ['agents', 'Agents', 'the prompt that begins with this, and the line that keeps it in a project for each agent.'],
 ] as const;

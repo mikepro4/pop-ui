@@ -56,5 +56,5 @@ export function HomePage({ parts, tried, version, install, drawn }: HomeProps): 
         h('section', { key: one.live, className: `home-card home-card--${one.live}`, 'aria-labelledby': `card-${one.live}` },
           h('div', { className: 'home-card__stage' }, island(one.live)),
           h('h2', { id: `card-${one.live}` }, one.name), h('p', null, one.says)))),
-      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, ${tried} of them live`))));
+      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, ${tried} of them live`), h('a', { href: '/editor' }, 'An editor in one file, to take'))));
 }

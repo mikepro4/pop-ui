@@ -6,7 +6,7 @@ import path from 'node:path';
  * @returns {{
  *   firstScript: string, reader: string, install: string, livesSheet: string, parts: import('../src/sections.ts').Part[], pages: import('../src/sections.ts').Page[],
  *   foundations: import('../src/foundations.ts').Foundation, tokens: import('../src/foundations-page.ts').TokenList, contracts: import('../src/contracts.ts').Contracts, drawn: Record<string, string>, wall: Record<string, import('../src/wall-page.ts').Drawn>,
- *   seen: Record<string, import('../src/wall-page.ts').Seen>,
+ *   seen: Record<string, import('../src/wall-page.ts').Seen>, editor: import('../src/editor-page.ts').EditorPageProps,
  *   releases: import('../src/changelog.ts').Release[], released: string, byName: Record<string, string>, stages: Record<string, import('../stages.mjs').Staged>
  * }}
  */

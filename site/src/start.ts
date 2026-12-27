@@ -31,6 +31,7 @@ export function startOf(setup: Setup): string {
     '5. With React Server Components (Next.js), a file that draws a part begins with `\'use client\'`.',
     '## Find the part',
     [
+      `Asked for a whole editor, begin with the one in one file (${SITE}/editor.md): a picture and its layers, a timeline with keys and easing, values, one history, menus, and a phone’s form. Change what it draws and what its changes mean.`,
       `${SITE}/llms.txt has a line for every part, under what it does in an editor.`,
       `Read the part’s own page (\`${SITE}/components/<part>.md\`) before you write its props. Do not guess one from another library.`,
       `\`${PACKAGE}/react\` holds what is out of the drafts: a break is written in the changelog. \`${PACKAGE}/draft\` works and is tested, and may change in any release. Each part’s page says which it is in.`,
@@ -56,6 +57,7 @@ export function startOf(setup: Setup): string {
       'One drag is one step of undo, and Esc in the middle of it puts the value back.',
       'Every control works by the keyboard alone.',
       'It reads in dark and in light, and at 390 px wide nothing scrolls sideways.',
+      `\`npx pop-ui audit <address>\` finds nothing on the running page. The command came with the package; it looks with the Chrome that is on the computer, opens no window, and says of each fault where it is and what to do.`,
     ].map((one) => `- ${one}`).join('\n'),
     `When the package is brought up to a newer release, read ${SITE}/changelog.md first.`,
   ].join('\n\n') + '\n';

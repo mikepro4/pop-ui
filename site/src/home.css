@@ -430,20 +430,26 @@
   }
 
   .home-all {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 32px;
     margin-top: 72px;
-    text-align: center;
   }
 
-  /* A finger's height: the presses of the head grow by the few pixels they lack, and the link at the foot has its room round it. */
+  /* A finger's height: the presses of the head grow by the few pixels they lack, and the links at the foot have their room round them. */
   @media (pointer: coarse) {
     .home-head .home-prompt,
     .home-install {
       height: 44px;
     }
 
+    .home-all {
+      row-gap: 0;
+      margin-block: 61px -11px;
+    }
+
     .home-all a {
-      display: inline-block;
-      margin-block: -11px;
       padding-block: 11px;
     }
   }

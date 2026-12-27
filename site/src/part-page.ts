@@ -53,6 +53,7 @@ export function drawBlock(block: Block): ReactElement {
 const GUIDES = [
   { to: 'foundations', name: 'Foundations', says: 'Colour, type, space, motion, density' },
   { to: 'contracts', name: 'Contracts', says: 'Undo, typing, keys, touch, accessibility' },
+  { to: 'editor', name: 'An editor in one file', says: 'Live, and the file to take' },
 ] as const;
 
 /** What finds any page: a word in the bar, and ⌘ K. Its list is a file of its own, asked for at the first press (reader.ts). */

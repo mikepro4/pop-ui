@@ -13,13 +13,13 @@ const src = path.join(here, '..', 'src');
 
 /** The package by its own name, from its sources beside this folder: what a reader copies is what runs here. */
 export const ENTRIES = { '@mikepro4/pop-ui/react': 'react/index.ts', '@mikepro4/pop-ui/draft': 'draft/index.ts', '@mikepro4/pop-ui/icons': 'icons/index.ts', '@mikepro4/pop-ui/icons/shapes': 'icons/shapes.ts', '@mikepro4/pop-ui/lights': 'lights/index.ts', '@mikepro4/pop-ui/time': 'time/index.ts' };
-export const alias = Object.fromEntries(Object.entries(ENTRIES).map(([name, file]) => [name, path.join(src, file)]));
+export const alias = Object.fromEntries(Object.entries({ ...ENTRIES, '@mikepro4/pop-ui/styles.css': 'styles/index.css' }).map(([name, file]) => [name, path.join(src, file)]));
 
 /** @typedef {import('./src/knob.ts').StageOf} StageOf */
 /** @typedef {{ code: string, knobs: import('./src/panel-of.ts').Knob[], first: number, start: import('./src/knob.ts').Values, touch?: import('./src/knob.ts').Values, width?: number, height?: number, wide?: true }} Staged  what a page carries of its stage */
 
-/** The options every bundle of the stages has. @satisfies {import('esbuild').BuildOptions} */
-export const BUNDLE = /** @type {const} */ ({ bundle: true, format: 'esm', jsx: 'automatic', alias, external: ['react', 'react-dom', 'react/*', 'react-dom/*'], define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
+/** The options every bundle of the stages has. A sheet that a file brings is left out of it: a page has those of its own parts. @satisfies {import('esbuild').BuildOptions} */
+export const BUNDLE = /** @type {const} */ ({ bundle: true, format: 'esm', jsx: 'automatic', alias, external: ['react', 'react-dom', 'react/*', 'react-dom/*'], define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty' }, logLevel: 'warning' });
 
 /**
  * The parts that show nothing by themselves, each with the one sentence its page has in the place of a stage: where it is seen.

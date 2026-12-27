@@ -131,7 +131,7 @@ test('with no script the prompt is there to be read', () => {
 test('the page leads only to pages there are', () => {
   const own = [...page.matchAll(/href="(\/[^"#]*)"/g)].map(([, to]) => to!);
   assert.ok(own.includes('/components'));
-  assert.deepEqual([...new Set(own)].filter((to) => !['/', '/components', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
+  assert.deepEqual([...new Set(own)].filter((to) => !['/', '/components', '/editor', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
 });
 
 test('its frame keeps the noindex, loads nothing from elsewhere and holds no script', () => {
