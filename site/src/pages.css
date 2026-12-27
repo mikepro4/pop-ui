@@ -659,11 +659,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
-    max-width: 820px;
   }
 
   .doc-section--wide .doc-section__body {
-    max-width: none;
     gap: 36px;
   }
 

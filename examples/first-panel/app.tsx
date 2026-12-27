@@ -1,5 +1,5 @@
 import '@mikepro4/pop-ui/styles.css';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Panel, useHistory, ValueRow, type Commit } from '@mikepro4/pop-ui/react';
 
 // A first panel: two values that move a picture, and one undo for both.
@@ -27,7 +27,7 @@ export default function App() {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, padding: 16 }}>
       <Moon {...moon} />
-      <div style={{ flex: '1 1 240px' }}>
+      <div style={BESIDE}>
         {/* On a phone a panel is a sheet at the foot of the window. This one stays here. */}
         <Panel id="moon" title="Moon" sheet={false}>
           <ValueRow label="Size" {...row('size')} min={24} max={220} resetValue={120} />
@@ -37,6 +37,9 @@ export default function App() {
     </div>
   );
 }
+
+// Every size is a token, set where it applies. No value here has keys: no room is kept for them.
+const BESIDE = { flex: '1 1 240px', '--pu-row-key': '0px' } as CSSProperties;
 
 // The picture is yours. This one is two gradients: the moon in its glow, and the night.
 function Moon({ size, glow }: { size: number; glow: number }) {

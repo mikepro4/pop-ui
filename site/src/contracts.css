@@ -1,9 +1,5 @@
 /* The live examples of the contracts, after pages.css; the parts in them bring their own sheets (pages.mjs). */
 @layer site {
-  .doc-section--wide .doc-section__body > :is(p, .doc-list, .doc-rows) {
-    max-width: 820px;
-  }
-
   .doc-live {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
