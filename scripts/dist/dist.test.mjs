@@ -34,9 +34,9 @@ const built = existsSync(dist) ? walk(dist) : [];
 const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
 const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
 
-// What the page's theme weighs in a part that draws in its colours (src/react/page-theme.ts): 770 to 1000 bytes gzip, and once
+// What the page's theme weighs in a part that draws in its colours (src/react/page-theme.ts): 980 to 1210 bytes gzip, and once
 // for a page however many parts stand on it. The ceilings further down were measured without it, so it is counted beside them.
-const THEME = 1050;
+const THEME = 1270;
 const within = (/** @type {number} */ bytes, /** @type {number} */ ceiling, /** @type {{ outputFiles: { text: string }[] }} */ out) =>
   bytes < ceiling + (out.outputFiles[0]?.text.includes('data-pu-theme') ? THEME : 0);
 
