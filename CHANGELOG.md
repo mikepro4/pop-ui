@@ -278,6 +278,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.17`, its package attached 
 - After `v0.2.0-rc.16`: a tab of `Tabs`, and so of an `Inspector` and its rail (draft), takes `countLabel`, what its count is of, in words ("3 effects"). Its tooltip and a screen reader say that in the place of the bare number ("Effects, 3 effects"); what is drawn beside the word stays the number.
 - After `v0.2.0-rc.16`: `DialField` (draft), with its type `DialFieldProps`: a number in a place of its own, for a hand and for a finger. At a desk it is a `Value` and nothing more; under the touch scope it is a readout whose tap opens the `Dial` in a sheet, as a `ValueRow`'s does. `BezierPad` and `CurveEditor` had it inside, for their numbers.
 - After `v0.2.0-rc.16`: `Card` (draft) takes `moreFacts`, a second line under `facts`, and `tag`, a word or two in a top corner of its picture (`tagAt`: `start`, the default, or `end`). The tag lies wholly on the picture whatever its ratio, is cut where that is narrow, and reads 5.7 : 1 on a white picture and more on any other. A screen reader hears it with the facts.
+- After `v0.2.0-rc.17`: `useLeaving` (draft), with its type `LeavingOptions`: how a floating part of your own is seen to go, as a `Menu`, a `Popover` or a `Select`'s list is. Called in the component that is there only while the part is open, it leaves a picture of the part, inert and unheard, where that stood for `--pu-duration-close`; the part itself is gone at once, with the keyboard and the presses. `goes` says what in it fades and what draws in too.
 
 ### Changed
 
