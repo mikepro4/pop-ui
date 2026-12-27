@@ -6,7 +6,7 @@
 //   node scripts/registry-page.mjs                          the package as this checkout packs it   (npm run registry)
 //   node scripts/registry-page.mjs --audit --only menu,dial these alone are opened
 //   node scripts/registry-page.mjs --audit --way scheme     a page with no class: `scheme`, by its color-scheme; `words`, by its colours alone
-//   node scripts/registry-page.mjs --audit --views 390-dark  the views of `pop-ui audit`; without it, a desk and a phone in light and dark
+//   node scripts/registry-page.mjs --audit --views 360-dark  the views of `pop-ui audit`; without it, a desk and the narrowest phone in light and dark
 //   node scripts/registry-page.mjs --from <package>         a release's: the address of its tarball, or a file
 //   node scripts/registry-page.mjs --keep                   the project stays, and it says where
 import { itemOf } from '../site/src/registry.ts';
@@ -99,6 +99,6 @@ await inNewFolder(async (folder, from) => {
   buildProject(folder);
   console.log(`\nEvery item of the registry, ${items.length}, is built in one project, from ${from}.`);
   if (!has('audit')) return;
-  await audited(folder, vitePreview, names.map((name) => `/${way}/${name}`), ['--views', said('views') ?? 'desk,390', '--all']);
+  await audited(folder, vitePreview, names.map((name) => `/${way}/${name}`), ['--views', said('views') ?? 'desk,360', '--all']);
   console.log(`\nThe audit finds nothing in ${names.length === items.length ? 'any of them' : names.join(', ')}.`);
 });

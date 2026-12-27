@@ -24,6 +24,9 @@
 
   .pu-suggestions[data-scroll] {
     flex-wrap: nowrap;
+    /* It is as wide as what it stands in, and never makes that any wider, however much there is to push. */
+    contain: inline-size;
+    contain-intrinsic-inline-size: 240px;
     overflow: auto hidden;
     overscroll-behavior-x: contain;
     scrollbar-width: none;

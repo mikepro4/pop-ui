@@ -133,6 +133,9 @@
     align-self: stretch;
     gap: var(--pu-space-2);
     min-inline-size: 0;
+    /* However many the chips are, the strip never makes what it stands in any wider: it asks for four of them. */
+    contain: inline-size;
+    contain-intrinsic-inline-size: calc(4 * var(--pu-toolrail-chip));
     padding-inline-start: var(--pu-toolrail-apart);
     scroll-padding-inline-end: calc(2 * var(--pu-space-2) + var(--pu-toolrail-end));
     overflow-x: auto;
