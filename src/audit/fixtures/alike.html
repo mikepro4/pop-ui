@@ -95,6 +95,12 @@ h2:hover a, h2 a:focus-visible { opacity: 1; }
 .fades { display: flex; gap: 20px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 40%, transparent 90%); }
 .veiled { position: relative; height: 66px; overflow: hidden; }
 .veiled::after, .veiled i { content: ""; position: absolute; inset: 24px 0 0; background: linear-gradient(transparent, light-dark(#fff, #121316) 80%); pointer-events: none; }
+/* What opens a search: its word begins where a field's would, and leaves room for a key at the end. */
+.search { display: inline-flex; align-items: center; justify-content: flex-start; width: 240px; max-width: 100%; min-height: 44px; padding: 0 64px 0 14px; font: inherit; color: inherit; background: light-dark(#eef0f4, #22252c); border: 0; border-radius: 10px; }
+/* A picture in a narrow place, its corners as round as a large one's. */
+.sketch { display: block; width: 9px; height: 8px; border-radius: 4px; overflow: hidden; font-size: 0; }
+/* A line of code in a block of its own: text on a panel, as high as the typeface puts it. */
+pre { overflow-x: auto; margin: 0; padding: 14px 16px 20px; font: 13px/20px ui-monospace, Menlo, monospace; border-radius: 12px; background: light-dark(#eef0f4, #22252c); }
 mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-dark(#fdf0c4, #4a3d12); }
 /* A list in groups, whose heads stay while it goes by under them: its rows are lines of one list, and half of them are cut off. */
 .eases { position: relative; height: 190px; overflow: auto; border-radius: 10px; }
@@ -127,6 +133,9 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
     <p class="quote">A quote with a line at its side, and no corner that is round.</p>
     <p>Press <kbd>K</kbd> or <kbd>Shift</kbd> to go on. <span class="pill">Beta</span> <span class="pill">jumpy</span> <span class="pill">3 of 14</span></p>
     <p>What was <mark>chosen here</mark> is a highlight, as tall as its letters are.</p>
+    <pre>npm install what-is-needed</pre>
+    <p><button class="search">Search all of it</button></p>
+    <img class="sketch" alt="Three rounded corners and a square one">
     <div class="fades"><span>Sequence</span><span>Paint</span><span>Effects</span><span>Library</span><span>Exports</span><span>Seeds</span><span>Archive</span></div>
     <div class="veiled">A list that goes on under the edge of what holds it, so that the last of what is seen of it goes away softly, line by line, before it ends.<br>And one more line.<i></i></div>
     <p aria-hidden="true" style="color: light-dark(#eee, #1c1d20)">An ornament that nobody is to read</p>
