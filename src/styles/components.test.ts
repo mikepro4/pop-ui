@@ -415,6 +415,12 @@ test('one key colour in the timeline: the name column’s Keyframe draws in the 
   assert.ok(mark.decls.some((d) => d.prop === 'background' && d.value === 'var(--pu-timeline-key-mark)'), 'and so do the lanes’ marks');
 });
 
+test('as narrow as a phone, what an application puts at the start of a timeline’s head has a line of its own where the tools need theirs', () => {
+  const narrow = sheets.find((s) => s.file === 'components/timeline.css')!.blocks.filter((b) => b.path.includes('@container pu-timeline (width < 480px)'));
+  const says = (of: string): [string, string][] => narrow.filter((b) => b.prelude === of).flatMap((b) => b.decls.map(({ prop, value }): [string, string] => [prop, value]));
+  assert.deepEqual([says('.pu-timeline__start'), says('.pu-timeline__end')], [[['flex-wrap', 'wrap']], [['align-self', 'end']]], 'and the menu at the end stands in the line of the tools');
+});
+
 test('a sheet and its title take the keyboard only to hold it: neither draws a ring round itself', () => {
   const held = (of: string): string | undefined =>
     blocks.find((b) => b.file === 'components/sheet.css' && b.path.at(-1) === '&:focus-visible' && b.path.at(-2) === of)?.decls.find((d) => d.prop === 'box-shadow')?.value;

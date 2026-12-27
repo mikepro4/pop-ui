@@ -13,6 +13,8 @@ export type Pill = {
   box: number;
   at: Place;
   make: string;
+  /** How far in its corners are round. */
+  round: number;
   /** Over the line it stands on: a capital, a small letter, this word; and this word under it. */
   cap: number;
   small: number;
@@ -69,7 +71,21 @@ export function pills(t: Tools) {
     }
     return false;
   };
-  const isRounded = (style: CSSStyleDeclaration): boolean => [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius].every((one) => t.pixels(one) >= 2);
+  const cornersOf = (style: CSSStyleDeclaration): string[] => [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+  const isRounded = (style: CSSStyleDeclaration): boolean => cornersOf(style).every((one) => t.pixels(one) >= 2);
+  /**
+   * How far a word goes over the line it stands on, and under it. Where a system says so in whole pixels only (Linux, most often),
+   * which is too coarse for a word of ten, it is asked of one eight times as large.
+   */
+  const reachOf = (style: CSSStyleDeclaration, words: string): { over: number; under: number } => {
+    const at = (by: number): { over: number; under: number } => {
+      draw.font = `${style.fontStyle} ${style.fontWeight} ${t.pixels(style.fontSize) * by}px ${style.fontFamily}`;
+      const { actualBoundingBoxAscent, actualBoundingBoxDescent } = draw.measureText(words);
+      return { over: actualBoundingBoxAscent / by, under: actualBoundingBoxDescent / by };
+    };
+    const plain = at(1);
+    return Number.isInteger(plain.over) && Number.isInteger(plain.under) ? at(8) : plain;
+  };
 
   return (within?: number): Pill[] => {
     const root = within === undefined ? document : t.give(within);
@@ -100,13 +116,12 @@ export function pills(t: Tools) {
       const style = getComputedStyle(el);
       if (style.writingMode !== 'horizontal-tb' || style.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth) continue;
       if ([...t.upFrom(box)].some((one) => getComputedStyle(one).transform !== 'none' && !/^matrix\(1, 0, 0, 1,/.test(getComputedStyle(one).transform))) continue;
-      draw.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const word = draw.measureText(words);
-      const [cap, small] = [draw.measureText('H').actualBoundingBoxAscent, draw.measureText('x').actualBoundingBoxAscent];
+      const [{ over, under }, { over: cap }, { over: small }] = [reachOf(style, words), reachOf(style, 'H'), reachOf(style, 'x')];
       if (!cap || !small) continue;
       const outer = box.getBoundingClientRect();
       const middle = (outer.top + outer.bottom) / 2;
-      const base = line.top + Math.round(word.fontBoundingBoxAscent);
+      draw.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const base = line.top + Math.round(draw.measureText(words).fontBoundingBoxAscent);
       const guess = Math.max(base - cap / 2 - middle, middle - (base - small / 2), 0);
       const boxStyle = getComputedStyle(box);
       if (!box.matches(t.CONTROLS) && !isRounded(boxStyle) && !boxStyle.display.startsWith('inline')) continue;
@@ -122,13 +137,14 @@ export function pills(t: Tools) {
       // A pill is about as wide as its word asks for. A line at the start of a wide block (a line of code), or one that goes on
       // past its end, is text on a panel.
       if (!box.matches(t.CONTROLS) && !isCentred && (Math.max(left, right) > 2 * outer.height || Math.min(left, right) < 0)) continue;
-      out.push({ id: t.hold(el), box: t.hold(box), at: t.placeOf(box), make: t.makeOf(box), cap, small, over: word.actualBoundingBoxAscent, under: word.actualBoundingBoxDescent, isCentred, guess: Math.max(guess, isCentred ? Math.abs(left - right) / 2 : 0) });
+      const round = Math.min(outer.width / 2, outer.height / 2, Math.max(...cornersOf(boxStyle).map((one) => (one.endsWith('%') ? (t.pixels(one) / 100) * outer.height : t.pixels(one)))));
+      out.push({ id: t.hold(el), box: t.hold(box), at: t.placeOf(box), make: t.makeOf(box), round, cap, small, over, under, isCentred, guess: Math.max(guess, isCentred ? Math.abs(left - right) / 2 : 0) });
     }
     return out;
   };
 }
 
-type Edges = { left: number; top: number; right: number; bottom: number };
+export type Edges = { left: number; top: number; right: number; bottom: number };
 
 /** How far the word is from the middle, by where its ink is; null where the ink is not this word's alone. */
 export function offMiddle(pill: Pill, ink: Edges, box: Edges): { down: number; across: number } | null {
