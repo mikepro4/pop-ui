@@ -111,6 +111,7 @@ test('a finger beside a tablet’s window closes it by its tap, told once: not a
   sizeWindow(1024, 768);
   const g = got();
   mount(h(Page, { got: g, touch: true, startOpen: false }));
+  act(() => q('#opener')!.focus());
   press(q('#opener')!);
   const beside = q('.pu-librarybrowser')!;
   const tell = (type: string, on: Element = beside): Event => {
