@@ -106,7 +106,9 @@ test('every copy has a name of its own, however many steps there were before it'
   one.done();
 });
 
-test('its keys are heard where nothing has the keyboard, as when it opens, and nowhere else on a page', async () => {
+test('its keys are heard where nothing has the keyboard, as when it opens, and nowhere else on a page', async (t) => {
+  // It plays and no frame comes: here they come with no time between them, and `act` waits until there is nothing to draw.
+  t.mock.method(globalThis, 'requestAnimationFrame', () => 0);
   const one = await woken();
   const press = (at: Element, name: string, more = {}): Promise<void> => act(async () => key(at, 'keydown', name, more));
   const beside = dom.document.createElement('button');
