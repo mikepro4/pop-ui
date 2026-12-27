@@ -197,6 +197,20 @@ test('the speed graph: dragging the leaving handle up raises the speed there; th
   t.unmount();
 });
 
+test('two handles closer than their rooms are wide: a double press is the nearer one’s, whichever is drawn over the other', async () => {
+  // At the top both of them, and 24 px from one another: the second is drawn last, and lies over the first’s right side.
+  const t = editor({}, true, [{ ...START[0]!, keys: START[0]!.keys.map((k) => (k.id === 'b' ? { ...k, ease: 'cubic-bezier(0.16, 1, 0.3, 1)' } : k)) }]);
+  const [first, second] = [at('.pu-curves__handle[data-pu-handle="0"]'), at('.pu-curves__handle[data-pu-handle="1"]')];
+  const apart = second[0] - first[0];
+  assert.ok(apart > 4 && first[1] === second[1], `${apart} px`);
+  const upper = dom.document.querySelector('.pu-curves__handle[data-pu-handle="1"]')!;
+  await act(async () => void upper.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, clientX: first[0] + apart * 0.4, clientY: first[1] })));
+  assert.deepEqual(bezierOf(keyOf(t.log.tracks(), 'b').ease), [0, 0, 0.3, 1], 'the first is back in its corner, and the second where it was');
+  // The graph finds the nearest by itself, and says so to whoever measures what can be pressed.
+  for (const el of t.host.querySelectorAll('.pu-curves__key, .pu-curves__handle')) assert.equal(el.getAttribute('data-reach'), '');
+  t.unmount();
+});
+
 test('F9 eases the chosen keys; H holds and H again puts them back; ⇧ 3 the speed graph; E the library', async () => {
   const t = editor();
   const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
