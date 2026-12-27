@@ -40,7 +40,9 @@ const RULE_WORDS: Readonly<Record<RuleName, string>> = {
 export const HELP = `pop-ui audit <address>…
 
 Opens a page that is running, in the Chrome on this computer and without a window: at a desk and at 360, 390 and 430 wide, in
-light and in dark. It says what breaks these rules, the worst first:
+light and in dark. It walks the page with the Tab key, right-clicks what has a menu of its own, and really presses whatever says
+that it opens a menu or a list (aria-haspopup): if such a press does anything else, that is done. What breaks these rules it says,
+the worst first:
 
 ${RULES.map((rule) => `  ${rule.padEnd(10)} ${RULE_WORDS[rule]}`).join('\n')}
 
