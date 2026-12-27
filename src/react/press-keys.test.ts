@@ -44,6 +44,8 @@ import { Pair } from './pair.ts';
 import { Palette } from './palette.ts';
 import { PanelGroup } from './panel-group.ts';
 import { Panel } from './panel.ts';
+import { PresenceCursors } from './presence-cursors.ts';
+import { Presence } from './presence.ts';
 import { ReadinessBadge } from './readiness-badge.ts';
 import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
@@ -99,6 +101,7 @@ const library = (more = {}): ReactNode => h(LibraryBrowser, { open: true, onOpen
 const eases = (layout: 'dock' | 'sheet' | 'strip'): ReactNode => h(EaseLibrary, { layout, value: 'out', first: [{ name: 'Slowing', ease: 'out' }], onPick: tell, onSave: tell });
 const places = [{ id: 'a', label: 'Start', icon: LockIcon }, { id: 'b', label: 'Drafts', icon: LockIcon, href: '#drafts' }];
 const chat = (housing: 'floating' | 'folded'): ReactNode => h(Chat, { housing, onHousing: tell, title: 'The harbour', list: 'The others', last: 'It is wider now', composer: h(Composer, { onSend: tell }), children: 'What is said' });
+const here$ = [{ id: 'ada', name: 'Ada' }, { id: 'ben', name: 'Ben' }, { id: 'cleo', name: 'Cleo' }];
 const waits = createReadiness({ showAfter: 0 });
 waits.set({ id: 'a', kind: 'k', name: 'Night harbour', state: 'failed' });
 const film = h(ScenesView, { scenes: [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Home', seconds: 8 }], open: 'a', onOpen: tell, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] });
@@ -176,6 +179,10 @@ const LINES: readonly Line[] = [
   { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
   { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
   { of: 'readiness-badge', at: '.pu-readybadge__button', part: h(ReadinessBadge, { store: waits, onOpen: tell }) },
+  { of: 'presence', at: 'button.pu-presence__one, .pu-presence__more', part: h(Presence, { people: here$, most: 2, onPick: tell }) },
+  { of: 'presence', at: '.pu-presence__all', part: h(Presence, { people: here$ }) },
+  { of: 'presence', at: 'button.pu-presence__line', part: h(Presence, { people: here$, most: 2, onPick: tell }), before: () => press(one('.pu-presence__more')) },
+  { of: 'presence-cursors', at: 'button.pu-people__edge', part: h(PresenceCursors, { people: here$, places: { ada: { x: -900, y: 40 } }, onPick: tell }) },
   { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__place, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [{ id: 'a', label: 'All projects', onSelect: tell }], place: 'Northwind', onPlace: tell, title: 'Spring launch', onRename: tell, add: { onAdd: tell } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: tell, form: 'phone' }) },
   { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: tell }, groups: [{ id: 'g', items: places }] }) },
