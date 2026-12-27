@@ -14,22 +14,27 @@ const { stdout, stderr } = process;
 /** Written whole before the program ends, into a pipe too. */
 const write = (text: string): Promise<void> => new Promise((done) => stdout.write(text, () => done()));
 
-/** Code of an earlier version brought to this one, and what was done to each file of it. */
-async function brought(words: readonly string[]): Promise<void> {
+/** Code of an earlier version brought to this one, and what was done to each file of it. 2 where one of them had to be left alone. */
+async function brought(words: readonly string[]): Promise<number> {
   const isDry = words.includes('--dry');
   const [unknown] = words.filter((one) => one.startsWith('-') && one !== '--dry');
   const places = words.filter((one) => !one.startsWith('-'));
   const [missing] = places.filter((one) => !existsSync(one));
   if (unknown || missing || !places.length) throw new CannotRun(unknown ? `There is no option “${unknown}”. There is one: --dry` : missing ? `There is no ${missing}.` : 'Say which folder: pop-ui upgrade src');
   const files = upgrade(places, { isDry });
-  const count = `${files.length} ${files.length === 1 ? 'file' : 'files'}`;
-  await write(`${files.map(({ file, done }) => `${file}\n${done.map((one) => `  ${one}\n`).join('')}`).join('')}${!files.length ? 'Nothing to change.' : isDry ? `${count} would change.` : `${count} changed. What is left for your hand, TypeScript will say.`}\n`);
+  const alone = files.filter((one) => one.left).length;
+  const count = (many: number): string => `${many} ${many === 1 ? 'file' : 'files'}`;
+  const changed = files.length - alone;
+  const said = files.map(({ file, done, left }) => `${file}\n${(left ? [`left alone: ${left}`] : done).map((one) => `  ${one}\n`).join('')}`).join('');
+  const sum = `${changed ? `${count(changed)} ${isDry ? 'would change' : 'changed'}` : 'Nothing to change'}${alone ? `, ${count(alone)} left alone` : ''}.`;
+  await write(`${said}${sum}\n${changed ? 'It does not see a prop in an object: one spread into a tag, or given to createElement. TypeScript says nothing of those,\nnor of a .jsx file: look there yourself for the names above.\n' : ''}`);
+  return alone ? 2 : 0;
 }
 
 async function run(): Promise<number> {
   if (command === '--version' || command === '-v') return await write(`${version}\n`), 0;
   if (!command || command === 'help' || [command, ...words].some((one) => one === '--help' || one === '-h')) return await write(`${HELP}\n`), 0;
-  if (command === 'upgrade') return await brought(words), 0;
+  if (command === 'upgrade') return brought(words);
   if (command !== 'audit') throw new CannotRun(`There is no command “${command}”. There are two: pop-ui audit <address>, and pop-ui upgrade <folder>`);
 
   const options = readOptions(words);

@@ -38,16 +38,16 @@ npm start              # serves site/out on port 4391
 
 What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
-It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
+It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
-The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
+What this page shows is of the prerelease of 0.2, which may still change. In it the parts that are settled come from `/react`, where 0.1.0 has them in `/draft`, and it holds what has been merged since (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`):
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.17/mikepro4-pop-ui-0.2.0-rc.17.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.18/mikepro4-pop-ui-0.2.0-rc.18.tgz
 ```
 
 ```tsx
@@ -117,7 +117,7 @@ Two things a page has to tell it, for they cannot be seen from outside. What has
 
 `pop-ui audit --help` lists the ten rules and the options: `--only` and `--ignore` for rules and places, `--views`, `--all`, `--json` for a program, `--cookie` for a page behind a sign-in. It ends with 0 where nothing was found, 1 where something was, and 2 where it could not look, so it can stand in your CI. It adds no dependency. The audit itself sends nothing to anybody; the page asks for whatever it asks for. While it looks, the page and every frame in it are kept from your clipboard, your printer and your files, and a tab that the page opens is closed before anything in it runs.
 
-It is in the package after `v0.2.0-rc.17`; in this repository it is `npm run audit -- http://localhost:3000`.
+It is in the package from `v0.2.0-rc.18` on; in this repository it is `npm run audit -- http://localhost:3000`.
 
 ## Undo, and words still being typed
 
