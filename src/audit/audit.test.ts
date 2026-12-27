@@ -110,10 +110,10 @@ test('a page’s reset outside any layer is told once: what of it wins over the 
     const { kinds } = await looked(address, 'styles');
     assert.deepEqual(kinds.map(({ rule, says, needs, todo, places }) => ({ rule, says, needs, todo, places: places.map((one) => one.selector) })), [{
       rule: 'styles',
-      says: '* { margin: 0px; padding: 0px } in globals.css and 2 more are outside any layer and so win over the parts’ own styles: 3 of their 3 elements look otherwise',
+      says: '* { margin: 0px; padding: 0px } in globals.css and 2 more are outside any layer and so win over the parts’ own styles: 2 of their 3 elements look otherwise',
       needs: null,
       todo: 'put what is said of bare elements in globals.css into @layer reset { … }, which the parts’ stylesheet sets before its own',
-      places: ['.pu-row'],
+      places: ['.pu-button:nth-of-type(1)'],
     }]);
     assert.deepEqual((await looked(`${address}mended`, 'styles')).kinds, []);
   });

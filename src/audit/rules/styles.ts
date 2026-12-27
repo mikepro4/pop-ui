@@ -5,7 +5,8 @@
 // That is tried: such styles are taken from the parts and put into the layer, and the parts are looked at both ways. So nothing is
 // said of a style that leaves them as they are, nor of what they say nothing of themselves. Left out is what names a class or an id
 // (it means what it is put on), what is written to win (`!important`), and what no picture of a page at rest shows: a cursor, an
-// easing, a line round what has the keyboard.
+// easing, a line round what has the keyboard. And where a part stands that is in no other, and how wide it is there, is the page's
+// to say: it gives room between two buttons, or holds all that is in a column to a measure.
 import type { Place, Tools } from '../tools.ts';
 import type { Fault } from './rule.ts';
 
@@ -25,6 +26,9 @@ export function styles(t: Tools) {
   /** The most of the parts' elements looked at, and the most styles tried one by one. */
   const [ALL, TRIED] = [1500, 40];
   const PARTS = '[class^="pu-"], [class*=" pu-"]';
+  /** What says where a thing stands, and how large it is there. */
+  const PLACE = /^(?:(?:scroll-)?margin|inset|(?:(?:min|max)-)?(?:width|height|(?:inline|block)-size)$|flex-(?:grow|shrink|basis)$|(?:align|justify)-self$|grid-(?:row|column)-|(?:top|right|bottom|left|float|clear|order|position|z-index)$)/;
+  const isInner = (el: Element): boolean => t.around(t.parentOf(el), PARTS) !== null;
 
   /** Each selector of a list by itself. */
   const parted = (list: string): string[] => {
@@ -50,21 +54,23 @@ export function styles(t: Tools) {
     }
   };
 
-  /** `own` is each of its selectors as it is written, `full` the same with what it is nested in. */
-  type Style = { rule: CSSStyleRule; own: string[]; full: string[]; sheet: CSSStyleSheet };
+  /** `own` is each of its selectors as it is written, `full` the same with what it is nested in, `round` the containers it asks for. */
+  type Style = { rule: CSSStyleRule; own: string[]; full: string[]; sheet: CSSStyleSheet; round: string[] };
   /** Those of a sheet that apply here, stand in no layer and speak of bare elements. */
-  const ofRules = (sheet: CSSStyleSheet, rules: CSSRuleList, within: string, out: Style[]): Style[] => {
+  const ofRules = (sheet: CSSStyleSheet, rules: CSSRuleList, within: string, out: Style[], round: string[] = []): Style[] => {
     for (const rule of rules) {
       if (rule instanceof CSSStyleRule) {
         const own = parted(rule.selectorText);
         const full = own.map((one) => (!within ? one : one.includes('&') ? one.replaceAll('&', `:is(${within})`) : `:is(${within}) ${one}`));
-        if (full.some(isBare) && ![...rule.style].some((name) => rule.style.getPropertyPriority(name))) out.push({ rule, own, full, sheet });
-        ofRules(sheet, rule.cssRules, full.join(', '), out);
+        if (full.some(isBare) && ![...rule.style].some((name) => rule.style.getPropertyPriority(name))) out.push({ rule, own, full, sheet, round });
+        ofRules(sheet, rule.cssRules, full.join(', '), out, round);
       } else if (rule instanceof CSSImportRule) {
         if (rule.layerName === null && rule.styleSheet) ofSheet(rule.styleSheet, out);
       } else if (rule instanceof CSSMediaRule) {
-        if (matchMedia(rule.media.mediaText).matches) ofRules(sheet, rule.cssRules, within, out);
-      } else if (rule instanceof CSSSupportsRule || rule instanceof CSSContainerRule) ofRules(sheet, rule.cssRules, within, out);
+        if (matchMedia(rule.media.mediaText).matches) ofRules(sheet, rule.cssRules, within, out, round);
+      } else if (rule instanceof CSSSupportsRule) {
+        if (CSS.supports(rule.conditionText)) ofRules(sheet, rule.cssRules, within, out, round);
+      } else if (rule instanceof CSSContainerRule) ofRules(sheet, rule.cssRules, within, out, [...round, `@container ${rule.conditionText}`]);
     }
     return out;
   };
@@ -83,11 +89,12 @@ export function styles(t: Tools) {
   };
 
   const near = (n: number): number => Math.round(n * 2) / 2;
-  /** An element as it is drawn: where it stands in what holds it, where its words stand in it, and what all of it is painted with. */
+  /** An element as it is drawn: where it stands in the part that holds it, where its words stand in it, and what all of it is painted with. */
   const drawn = (el: Element): string => {
     const style = getComputedStyle(el);
     const [box, room] = [el.getBoundingClientRect(), t.parentOf(el)?.getBoundingClientRect()];
-    const out: (string | number)[] = [near(box.x - (room?.x ?? 0)), near(box.y - (room?.y ?? 0)), near(box.width), near(box.height), style.opacity, style.backgroundColor, style.backgroundImage, style.boxShadow];
+    const out: (string | number)[] = [near(box.width), near(box.height), style.opacity, style.backgroundColor, style.backgroundImage, style.boxShadow];
+    if (isInner(el)) out.push(near(box.x - (room?.x ?? 0)), near(box.y - (room?.y ?? 0)));
     for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) if (t.pixels(style[`border${side}Width`])) out.push(style[`border${side}Width`], style[`border${side}Style`], style[`border${side}Color`]);
     // Its corners, where there is anything that has them.
     if (style.boxShadow !== 'none' || style.backgroundImage !== 'none' || t.pixels(style.borderTopWidth) || !/^rgba\(.*, 0\)$/.test(style.backgroundColor)) out.push(style.borderRadius);
@@ -118,7 +125,11 @@ export function styles(t: Tools) {
     // A page may have a `pu-` of its own: the kit is there where its styles are.
     if (!getComputedStyle(document.documentElement).getPropertyValue('--pu-ink-rgb')) return null;
     const parts = [...document.querySelectorAll(PARTS)].filter((el) => t.shown(el) && !t.isAway(el)).slice(0, ALL);
-    const all = [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => ofSheet(sheet, [])).filter(({ full }) => parts.some((el) => el.matches(full.filter(isBare).join(', '))));
+    const inner = parts.filter(isInner);
+    const all = [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => ofSheet(sheet, [])).filter(({ rule, full }) => {
+      const bare = full.filter(isBare).join(', ');
+      return ([...rule.style].every((name) => PLACE.test(name)) ? inner : parts).some((el) => el.matches(bare));
+    });
     if (!all.length) return null;
 
     // What eases from one look to the other would be read as it was.
@@ -129,7 +140,7 @@ export function styles(t: Tools) {
     /** What `look` sees with these mended: no longer for the parts, but in the layer. */
     const mended = <T>(some: readonly Style[], look: () => T): T => {
       const were = some.map(({ rule }) => rule.selectorText);
-      layer.replaceSync(`@layer reset { ${some.map(({ rule, full }) => `${full.filter(isBare).join(', ')} { ${rule.style.cssText} }`).join('\n')} }`);
+      layer.replaceSync(`@layer reset { ${some.map(({ rule, full, round }) => `${round.map((one) => `${one} { `).join('')}${full.filter(isBare).join(', ')} { ${rule.style.cssText} }${' }'.repeat(round.length)}`).join('\n')} }`);
       try {
         for (const { rule, own, full } of some) rule.selectorText = own.map((one, i) => (isBare(full[i]!) ? `${one}:where(:not(${PARTS}))` : one)).join(', ');
         return look();
