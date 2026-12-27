@@ -25,8 +25,8 @@ export type Pill = {
 
 /** What the page's own lines say is off by this much may be off by a pixel. */
 export const DOUBT = 0.45;
-/** Off by more than this is seen: a pixel, and in a tall one a little more. */
-const mostOf = (height: number): number => Math.max(1, height * 0.03);
+/** Off by more than this is seen: a pixel, and in a tall one a little more. The quarter is what a drawing's own pixels give or take. */
+const mostOf = (height: number): number => Math.max(1.25, height * 0.03);
 
 export function pills(t: Tools) {
   const draw = new OffscreenCanvas(1, 1).getContext('2d')!;
@@ -50,6 +50,25 @@ export function pills(t: Tools) {
       const { content, display, position, width } = getComputedStyle(el, which);
       return content !== 'none' && content !== 'normal' && display !== 'none' && position !== 'absolute' && t.pixels(width) > 1;
     });
+  /** Whether what lies in it is laid in its middle, by what it says itself. */
+  const isMiddling = ({ display, flexDirection, alignItems, justifyContent, justifyItems, textAlign }: CSSStyleDeclaration): boolean =>
+    display.includes('flex') ? /center|around|evenly/.test(flexDirection.startsWith('column') ? alignItems : justifyContent)
+    : display.includes('grid') ? /center/.test(justifyItems + justifyContent)
+    : textAlign === 'center';
+  /** Whether a word is meant to be in the middle: wherever there is room beside it, on the way out to its box, the room says so. */
+  const isMeant = (el: Element, box: Element, width: number): boolean => {
+    let [inner, isSaid] = [width, false];
+    for (const one of t.upFrom(el)) {
+      const style = getComputedStyle(one);
+      const room = style.display === 'inline' ? 0 : one.clientWidth - t.pixels(style.paddingLeft) - t.pixels(style.paddingRight) - inner;
+      if (room > 3 && !isMiddling(style)) return false;
+      // A button says so of its words by itself; with no room beside them, only what somebody wrote counts.
+      isSaid ||= room > 3 || (one === box && style.display !== 'inline-block' && isMiddling(style));
+      if (one === box) return isSaid;
+      inner = one.getBoundingClientRect().width;
+    }
+    return false;
+  };
   const isRounded = (style: CSSStyleDeclaration): boolean => [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius].every((one) => t.pixels(one) >= 2);
 
   return (within?: number): Pill[] => {
@@ -97,10 +116,12 @@ export function pills(t: Tools) {
       const others = t.everything(box).filter((one) => one !== el && !t.holds(one, el) && t.shown(one)).map((one) => one.getBoundingClientRect());
       if (others.some((one) => one.top >= line.bottom - 2 || one.bottom <= line.top + 2)) continue;
       const signs = others.length > 0 || [...t.upFrom(el)].some((one) => t.holds(box, one) && hasSign(one));
-      // Meant to be in the middle across: it says so, or its box is no wider than it asks for.
+      // Meant to be in the middle across: what it lies in says so, or its box is no wider than it asks for.
       const [left, right] = [line.left - outer.left, outer.right - line.right];
-      const saysSo = style.textAlign === 'center' || (/flex|grid/.test(boxStyle.display) && /center/.test(boxStyle.justifyContent));
-      const isCentred = !signs && (saysSo || Math.abs(left - right) < 3);
+      const isCentred = !signs && (Math.abs(left - right) < 3 || isMeant(el, box, line.width));
+      // A pill is about as wide as its word asks for. A line at the start of a wide block (a line of code), or one that goes on
+      // past its end, is text on a panel.
+      if (!box.matches(t.CONTROLS) && !isCentred && (Math.max(left, right) > 2 * outer.height || Math.min(left, right) < 0)) continue;
       out.push({ id: t.hold(el), box: t.hold(box), at: t.placeOf(box), make: t.makeOf(box), cap, small, over: word.actualBoundingBoxAscent, under: word.actualBoundingBoxDescent, isCentred, guess: Math.max(guess, isCentred ? Math.abs(left - right) / 2 : 0) });
     }
     return out;
