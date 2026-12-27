@@ -19,7 +19,7 @@ export function startOf(setup: Setup): string {
     '## Set it up',
     `1. If \`${PACKAGE}\` is not in the project’s \`package.json\`, install it. It is not on npm, only attached to its GitHub release, so this is the whole line:`,
     fenced('sh', install(setup.version)),
-    `   With another package manager give that one the same address. ${WARNING}`,
+    `   With pnpm, Yarn or Bun it is \`add ${PACKAGE}@\` and the same address. ${WARNING}`,
     '2. The project needs React 19 or later and `react-dom`. The package does not bring them.',
     '3. Import the styles once, at the root:',
     fenced('ts', BRING),

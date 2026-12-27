@@ -6,7 +6,7 @@
 //   foundations.html, foundations/tokens.html every token of the package's styles, shown
 //   contracts.html                            what an application must know, with a few of its rules live
 //   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
-//   start.html                                the first five steps, with a first panel live (examples/first-panel)
+//   start.html                                the first steps, with a first panel live (examples/first-panel)
 //   agents.html, start.md                     how POP UI is given to a coding agent, and what that reads first
 //   editor.html, editor/alone.html            an editor in one file, live, and the file (examples/one-file-editor)
 //   <page>.md, llms.txt                       the same words for a program
@@ -113,7 +113,7 @@ export function faults(/** @type {string} */ html, /** @type {(address: string) 
   if (!/<meta name="robots" content="noindex"\s*\/?>/.test(html)) out.push('it is not marked noindex');
   if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) out.push('a script stands in the page');
   if (/<(?:script|img|iframe|video|audio|source|form)\b[^>]*\b(?:src|action)="(?!\/(?!\/))/.test(html)) out.push('it asks another address for something');
-  if (/<(?:img|video|audio|iframe)\b/.test(html)) out.push('it holds a picture or a frame');
+  if (/<(?:img(?![^>]*\bsrc="\/editor-(?:light|dark)-[^"]+\.webp")|video|audio|iframe)\b/.test(html)) out.push('it holds a picture or a frame');
   const words = html.replace(/<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<script[\s\S]*?<\/script>|<[^>]+>/g, ' ');
   const unfilled = /\bundefined\b|\[object Object\]|\{\{|\bTODO\b|\bNaN\b(?!:)/.exec(words);
   if (unfilled) out.push(`it says “${unfilled[0]}”`);

@@ -1,5 +1,5 @@
-// Draws the editor in one file (examples/one-file-editor) into docs/pictures, for the head of the README: as it opens on the
-// built site, at a desk, once in each theme.
+// Draws the editor in one file (examples/one-file-editor) into docs/pictures, as it opens on the built site, at a desk, once in
+// each theme: for the head of the README, and half as wide for the site's own pages in a window with no room for the editor.
 //
 //   npm run site && node scripts/editor-picture.mjs
 import { existsSync, statSync, writeFileSync } from 'node:fs';
@@ -26,10 +26,17 @@ try {
   for (const view of VIEWS.filter((one) => one.size === 'desk')) {
     const page = await openPage(heard, { ...view, height: 760 });
     await page.open(`http://localhost:${port}/editor/alone`);
-    const { data } = await chrome.send('Page.captureScreenshot', { format: 'png' }, session);
-    const file = path.join(root, `docs/pictures/editor-${view.theme}.png`);
-    writeFileSync(file, Buffer.from(data, 'base64'));
-    console.log(`Drew docs/pictures/editor-${view.theme}.png, ${Math.round(statSync(file).size / 1000)} kB.`);
+    /** @type {[name: string, asks: import('../src/audit/protocol.ts').Asks<'Page.captureScreenshot'>][]} */
+    const pictures = [
+      [`editor-${view.theme}.png`, { format: 'png' }],
+      [`editor-small-${view.theme}.webp`, { format: 'webp', quality: 86, clip: { x: 0, y: 0, width: view.width, height: 760, scale: 0.5 } }],
+    ];
+    for (const [name, asks] of pictures) {
+      const { data } = await chrome.send('Page.captureScreenshot', asks, session);
+      const file = path.join(root, 'docs/pictures', name);
+      writeFileSync(file, Buffer.from(data, 'base64'));
+      console.log(`Drew docs/pictures/${name}, ${Math.round(statSync(file).size / 1000)} kB.`);
+    }
     await page.close();
   }
 } finally {

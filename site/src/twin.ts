@@ -42,7 +42,7 @@ export function twinOf(page: Page, setup: Setup): string {
     fenced('ts', page.bring),
     `${WARNING} It is not on npm yet, and installs from its release:`,
     fenced('sh', install(setup.version)),
-    ...(page.live ? [`With shadcn’s command: \`${addWith(page.slug)}\`. ${addsOf('the file under “In use”')}`] : []),
+    ...(page.live ? [`With shadcn’s command: \`${addWith(page.slug)}\`. ${addsOf('the file under “In use”', page.slug)}`] : []),
     ...page.sections.flatMap((one) => [`## ${one.title}`, ...one.blocks.map(written)]),
     `All parts: ${SITE}/llms.txt`,
     '',

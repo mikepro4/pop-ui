@@ -1,26 +1,100 @@
-/* The page of the first five steps (start-page.ts), after pages.css and the sheets of what its panel is drawn with. */
+/* The page of the first steps (start-page.ts), after pages.css and the sheets of what its panel is drawn with. */
 @layer site {
-  /* The number stands in a room of its own, and the words of every step begin on one line. */
-  .start-step > :first-child {
-    position: relative;
-    padding-left: 28px;
-  }
-
   .start-step__n {
-    position: absolute;
-    left: 0;
+    margin-right: 5px;
     color: var(--pu-ink-3);
     font-variant-numeric: tabular-nums;
   }
 
-  /* A box is as tall as its line, however much is said beside it; and a line is seen whole, however narrow the page. */
+  /* A box is as tall as its line, however much is said beside it. */
   .start-step > .doc-section__body {
     align-content: start;
   }
 
-  .start-step .doc-copied:not(.doc-copied--file) > .doc-code {
-    white-space: pre-wrap;
+  /* What the audit prints: its rule, and beside it what is said, each line under the beginning of the first. */
+  .start-said {
+    padding: 12px 18px;
+    white-space: normal;
+  }
+
+  .start-said > code {
+    display: grid;
+    grid-template-columns: 12ch minmax(0, 1fr);
+  }
+
+  .start-said span {
+    grid-column: 2;
     overflow-wrap: anywhere;
+  }
+
+  /* The file, cut after its first lines until all of it is asked for: the next step stands near. */
+  .start-file {
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .start-file > .doc-copied {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .start-file:has(input:not(:checked)) .doc-code {
+    max-height: 350px;
+    overflow-y: hidden;
+    mask-image: linear-gradient(#000 calc(100% - 120px), transparent calc(100% - 12px)), linear-gradient(to right, #000 calc(100% - var(--doc-more)), transparent);
+    mask-composite: intersect;
+  }
+
+  .start-file > label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 48px;
+    border-top: 1px solid var(--pu-line);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .start-file > label > svg {
+    width: 14px;
+    color: var(--pu-ink-3);
+  }
+
+  .start-file :checked ~ svg {
+    rotate: 180deg;
+  }
+
+  .start-file > label:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--pu-ink-3);
+    text-underline-offset: 0.22em;
+  }
+
+  .start-file > label:has(:focus-visible) {
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: -6px;
+  }
+
+  .start-file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  /* It fills a window of its own; here it is a picture in the page. */
+  .start-live > .doc-waits > div {
+    position: static !important;
+  }
+
+  .start-live > .doc-waits > div > div:first-child {
+    min-height: 260px !important;
   }
 
   .start-live {
@@ -30,9 +104,26 @@
     box-shadow: inset 0 0 0 1px var(--pu-line);
   }
 
-  /* With no script nothing in it would answer. */
+  .start-tries {
+    margin-top: 12px;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    text-wrap: pretty;
+  }
+
+  .start-step > .doc-section__body > p {
+    margin-bottom: -12px;
+    font-size: 14px;
+    text-wrap: pretty;
+  }
+
+  /* With no script it is a picture, and nothing in it answers. */
   @media (scripting: none) {
     .start-live {
+      pointer-events: none;
+    }
+
+    .start-tries {
       display: none;
     }
   }

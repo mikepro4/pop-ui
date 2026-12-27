@@ -6,7 +6,7 @@
 //   node scripts/examples.mjs --only vite         one of the two
 //   node scripts/examples.mjs --audit             each is opened, too, and gone through by the package's own audit (it asks for a Chrome)
 //   node scripts/examples.mjs --keep              the projects stay, and it says where
-import { cpSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, globSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { audited, buildProject, compiler, has, inNewFolder, root, said, TYPES, VITE, vitePreview, writeProject } from './project.mjs';
 
@@ -55,8 +55,6 @@ await inNewFolder(async (folder, from) => {
       console.log(`\n${file}, in a new project of ${project.name}`);
       writeProject(at, from, project);
       cpSync(path.join(root, file), path.join(at, project.at, 'example.tsx'));
-      // A file that does not say itself that it runs in the browser is drawn there by a page that does.
-      if (kind === 'next' && !/^'use client'/.test(readFileSync(path.join(root, file), 'utf8'))) writeFileSync(path.join(at, 'app/page.tsx'), `'use client';\n\n${project.files['app/page.tsx']}`);
       buildProject(at);
       if (has('audit')) await audited(at, project.serve, ['/']);
       if (!has('keep')) rmSync(at, { recursive: true, force: true });

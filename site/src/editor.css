@@ -1,7 +1,7 @@
 /* The page of the editor in one file (editor-page.ts): its window at a desk, its picture on a phone, and the editor by itself. */
 @layer site {
   .one-window {
-    height: clamp(620px, 78vh, 820px);
+    height: clamp(664px, 84vh, 860px);
     overflow: hidden;
     border-radius: var(--doc-corner);
     corner-shape: var(--pu-corner-shape);
@@ -12,8 +12,15 @@
     height: 100%;
   }
 
-  .one-still {
+  .one-still,
+  .one-phone {
     display: none;
+  }
+
+  /* On its own page it is the one thing to press; the first page has another. */
+  .doc-still.one-still > span {
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
   }
 
   .one-under {
@@ -57,46 +64,18 @@
       display: none;
     }
 
-    .one-still {
-      container-type: inline-size;
-      position: relative;
+    .one-still,
+    .one-phone {
       display: block;
-      overflow: hidden;
-      aspect-ratio: 16 / 9;
-      border-radius: var(--doc-corner);
-      corner-shape: var(--pu-corner-shape);
-      box-shadow: 0 0 0 1px var(--pu-line-strong);
     }
 
-    .one-still__picture {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 1280px;
-      height: 720px;
-      transform-origin: 0 0;
-      /* Its width of the picture's 1280 px, as a number. */
-      scale: tan(atan2(100cqw, 1280px));
-    }
-
-    .one-still__open {
-      position: absolute;
-      bottom: 16px;
-      left: 50%;
-      display: grid;
-      place-items: center;
-      height: 44px;
-      padding: 0 20px;
-      border-radius: 22px;
-      background: #fff;
-      color: #15161a;
-      font-size: 15px;
-      font-weight: 600;
-      white-space: nowrap;
-      translate: -50%;
+    .one-phone {
+      margin-top: 12px;
+      color: var(--pu-ink-2);
+      font-size: 14px;
+      text-wrap: pretty;
     }
   }
-
 }
 
 /* The file has its styles outside any layer, and asks for the height of the window: here its window is a part of the page. */

@@ -4,8 +4,8 @@
 // that failed leaves the site standing. It has no dependency, keeps no state, sets no cookie, reads no secret and calls no other
 // service. It answers GET and HEAD only.
 //
-// Caching: the build puts a hash of a script's or a stylesheet's content in its name (page-XXXXXXXX.js), so such a
-// file never changes under its name and is kept a year, immutable. Everything else, the HTML first, is asked for
+// Caching: the build puts a hash of a script's, a stylesheet's or a picture's content in its name (page-XXXXXXXX.js), so
+// such a file never changes under its name and is kept a year, immutable. Everything else, the HTML first, is asked for
 // again each time (no-cache), so a deploy is seen at once and new HTML never meets an old script.
 //
 // Size: where the build left a file compressed beside it (.br, .gz), a browser that takes it is sent that.
@@ -51,8 +51,8 @@ const ALWAYS = {
   'x-robots-tag': 'noindex',
 };
 
-/** A script, a stylesheet or a typeface whose name carries the build's hash of its content. */
-const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2)$/;
+/** A script, a stylesheet, a typeface or a picture whose name carries the build's hash of its content. */
+const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css|woff2|webp)$/;
 
 /** Next's own, whose every name is made from what it holds. */
 const EXPORTED = /[\\/]_next[\\/]static[\\/]/;

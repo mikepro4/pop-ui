@@ -211,7 +211,7 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
   [/\b(?:contrast (?:is )?measured|measured (?:on|at) (?:the tokens|a |an |real)|(?!4\.5 ?:)(?<![\d.])\d+\.\d+ ?: ?1\b)/i, 'a measurement, which a change of a token makes untrue'],
   [/\b(?:20[12]\d|(?:before|since|until|after|not in|a part of|in|for) v?0\.\d(?:\.\d)?(?![\d%])(?! (?:s|ms|px|em|of)\b))/i, 'a date or a release'],
   [/\b(?:to come later|in a later|will be added|next release|roadmap|TODO)\b/i, 'what is to come'],
-  [/\bPOP(?! UI)\b/, 'another product'],
+  [/\bPOP(?!\sUI)\b/, 'another product'],
 ];
 
 test('no page says how a part came to be, what it was tried on, or what is to come', () => {
