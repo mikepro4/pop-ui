@@ -41,6 +41,8 @@ test('what is written in a frame, the clock’s field too, is laid out and paint
   for (const [written, box] of [['.pu-figures__now', '.pu-figures'], ['.pu-transport__time', '.pu-transport__field']] as const) {
     assert.deepEqual([values(written, 'contain'), values(written, 'position'), values(written, 'inset').length, values(box, 'position')], [['strict'], ['absolute'], 1, ['relative']], written);
   }
+  // The field stands on the line of the length beside it: with a height of its own its words are centred in that.
+  assert.deepEqual(values('.pu-transport__time', 'height'), ['auto']);
   // Whatever else a box of figures is called, it is none of the two there.
   const called = ['.pu-figures', '.pu-transport__field', '.pu-timeline__value', '.pu-timeline__flag', '.pu-transport__now'].flatMap((box) => values(box, 'display'));
   assert.deepEqual(called.filter((display) => /grid|flex/.test(display)), []);
