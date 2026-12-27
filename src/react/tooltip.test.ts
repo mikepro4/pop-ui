@@ -6,8 +6,9 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
 import { act, createElement as h } from 'react';
+import { typeInto } from './consumers.test-helper.ts';
 import { Menu } from './menu.ts';
-import { TIP_CLEARS, Tooltip } from './tooltip.ts';
+import { TIP_CLEARS, Tooltip, WhyTooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
 afterEach(cleanup);
@@ -372,4 +373,108 @@ test('gone by Esc it does not come back by itself: not as what is under the poin
   same(dom.document.activeElement, button);
   same(tip(), null);
   n.unmount();
+});
+
+/** Two texts, each with a tooltip: a text shows the ring of the keyboard however it got the focus. */
+const texts = (Tip = Tooltip) =>
+  mount(h('div', null, ...['one', 'two'].map((id) => h(Tip, { key: id, label: id, delay: 0, children: h('input', { id, defaultValue: '' }) }))));
+
+test('a text says nothing as it is pressed, nor as it is given the keyboard after ↵ or Esc in another; come to by a key, it does', () => {
+  const m = texts();
+  const [one, two] = [m.find('#one')!, m.find('#two')!];
+  press(one);
+  focusByKeys(one);
+  same(tip(), null, 'pressed to be typed in');
+  typeKey(one, 'Tab');
+  focusByKeys(two);
+  assert.equal(tip()?.textContent, 'two');
+  for (const end of ['Enter', 'Escape']) {
+    typeKey(two, end);
+    focusByKeys(one);
+    same(tip(), null, `after ${end}`);
+    typeKey(one, 'Tab');
+    focusByKeys(two);
+    assert.equal(tip()?.textContent, 'two');
+  }
+  m.unmount();
+});
+
+test('the first thing typed in its control sends it away, until the control is left and come back to', async () => {
+  const m = texts();
+  const one = m.find<HTMLInputElement>('#one')!;
+  focusByKeys(one);
+  assert.ok(tip());
+  await typeInto(one, 'a');
+  same(tip(), null);
+  // (Something in the control is drawn anew under a pointer that rests there.)
+  hover(one);
+  await wait(10);
+  same(tip(), null);
+  leave(one);
+  hover(one);
+  await wait(10);
+  assert.ok(tip());
+  m.unmount();
+});
+
+test('why a control is wrong is said for as long as it has the focus: pressed, typed in, and after its ↵', async () => {
+  const m = texts(WhyTooltip);
+  const one = m.find<HTMLInputElement>('#one')!;
+  press(one);
+  focusByKeys(one);
+  assert.equal(tip()?.textContent, 'one');
+  await typeInto(one, 'a');
+  typeKey(one, 'Enter');
+  assert.equal(tip()?.textContent, 'one');
+  m.unmount();
+});
+
+test('a control moved by no scroll takes it along; one no longer drawn takes it away, and nothing goes on looking', () => {
+  type Eye = { told(entries: { intersectionRatio: number }[]): void; ask: IntersectionObserverInit };
+  const eyes = new Set<Eye>();
+  const had = Object.getOwnPropertyDescriptor(dom, 'IntersectionObserver');
+  const value = class {
+    eye: Eye;
+    constructor(told: Eye['told'], ask: IntersectionObserverInit) {
+      this.eye = { told, ask };
+    }
+    observe = () => void eyes.add(this.eye);
+    disconnect = () => void eyes.delete(this.eye);
+  };
+  Object.defineProperty(dom, 'IntersectionObserver', { configurable: true, writable: true, value });
+  const look = (intersectionRatio: number) => act(() => [...eyes][0]!.told([{ intersectionRatio }]));
+  const root = dom.document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: 1000 });
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: 700 });
+  const sized = sizeAll('pu-tooltip', 120, 23);
+  try {
+    const m = row();
+    const one = m.find('#one')!;
+    one.getClientRects = () => [one.getBoundingClientRect()] as unknown as DOMRectList;
+    placeAt(one, { left: 100.4, top: 300.4, width: 24, height: 24 });
+    focusByKeys(one);
+    assert.equal(eyes.size, 1);
+    assert.equal([...eyes][0]!.ask.rootMargin, '-300px -875px -375px -100px', 'a frame it just fills');
+    look(1);
+    assert.equal(tip()!.style.top, '269px');
+    // Half of it is under the edge of what it scrolls in: looked at by that half.
+    look(0.5);
+    assert.equal([...eyes][0]!.ask.threshold, 0.5);
+    look(0.5);
+    placeAt(one, { left: 100.4, top: 420.4, width: 24, height: 24 });
+    look(0);
+    assert.equal(tip()!.style.top, '389px');
+    assert.equal([...eyes][0]!.ask.rootMargin, '-420px -875px -255px -100px');
+    one.getClientRects = () => [] as unknown as DOMRectList;
+    placeAt(one, { left: 0, top: 0, width: 0, height: 0 });
+    look(0);
+    same(tip(), null);
+    assert.equal(eyes.size, 0);
+    m.unmount();
+  } finally {
+    sized();
+    if (had) Object.defineProperty(dom, 'IntersectionObserver', had);
+    else delete (dom as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+    for (const name of ['clientWidth', 'clientHeight']) delete (root as unknown as Record<string, unknown>)[name];
+  }
 });

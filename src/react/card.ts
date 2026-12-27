@@ -63,7 +63,8 @@ export type CardProps = {
   onRename?(): void;
   /** Its menu after its own lines (Open, Details, Rename); false for none of its own (a provider's registry answers). */
   menu?: readonly MenuEntry[] | false;
-  /** At the foot's end, shown on hover and focus. Default: the ⋯ that opens its menu. */
+  /** At the foot's end, shown on hover and focus. Default: the ⋯ that opens its menu. `false`: none, and the words have
+   *  their room. */
   actions?: ReactNode;
   loading?: boolean;
   /** The picture could not be drawn: the reason, shown in the well. */
@@ -229,7 +230,8 @@ export function Card(props: CardProps): JSX.Element {
       line(facts, factsId, factsEl),
       line(moreFacts, moreId, moreEl),
     ),
-    createElement('div', { className: 'pu-card__actions' }, more),
+    // With none of either it leaves its room to the words.
+    more === null || more === false ? null : createElement('div', { className: 'pu-card__actions' }, more),
   );
 
   // The name, where it is cut, with the facts; where it is not, what is: a line of facts, the tag. Each on a line.

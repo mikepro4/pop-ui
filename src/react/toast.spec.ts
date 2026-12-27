@@ -82,8 +82,8 @@ export type ToasterProps = {
   /** Draft, and may still change. Pixels at the window's end side to keep clear (the right; the left in a right-to-left page):
    *  a panel that is open there. The toasts stand in the middle of what is left. */
   end?: number;
-  /** Draft, and may still change. 2: where the toasts have little room (a phone), a title, and the text under it, may each take
-   *  a second line before it is cut. Default 1. */
+  /** Draft, and may still change. 2: a title, and the text under it, may each take a second line before it is cut, in a window
+   *  of any width. Default 1. */
   lines?: 1 | 2;
   /** Names the region. Default messages.overlays.notifications. */
   label?: string;
@@ -113,7 +113,7 @@ export type OverlaysMessages = {
     'With useHistory give as undo what `push` or `record` gave back, which takes back that very step; history.undo would undo whatever came last.',
     'While its toast shows, ⌘ Z runs the last act’s undo and no step of a history too: the Toaster hears the key first, in the capture phase, and stops it. It leaves the key alone in a field with something of its own to undo, in a dialog opened since, and when later steps stand over that act.',
     'At most three show; a fourth makes the oldest leave. A toast with a shown id replaces it, and the same words said again with nothing to press are one toast.',
-    'A title is one line and never wraps; what does not fit is cut with an ellipsis, and still read whole. `text` (a draft) is a second, quieter line under it, said with it. With `lines` 2 on the Toaster (a draft) each may take two lines where the toasts have 512 px or less.',
+    'A title is one line and never wraps; what does not fit is cut with an ellipsis, and still read whole. `text` (a draft) is a second, quieter line under it, said with it. With `lines` 2 on the Toaster (a draft) each may take two lines before it is cut, in a window of any width.',
     '`end` (a draft) keeps the window’s end side clear for a panel that is open there: the toasts stand in the middle of what is left, and are never left less than 240 px.',
     'Status toasts are role status (said politely, after what is being said); a danger toast is role alert. The region is a landmark that F6 reaches, so a keyboard can reach Undo.',
     'The store is the Toaster’s own state, reached through context by useToast: no module-level singleton; two Toasters on one page are two stores. Without a Toaster over it useToast throws in development and shows nothing in production.',

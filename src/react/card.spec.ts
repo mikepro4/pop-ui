@@ -22,7 +22,7 @@ export const SPEC: Spec = {
     { part: 'Picture', measure: 'In its own ratio (`ratio`, 16:9 by default), as large as the well allows less 12 px each side, radius 4; flat: no shadow' },
     { part: 'Tag', measure: 'In a top corner of the picture itself, start or end, 6 px in (6% of a picture narrower than 100 px, at least 2; on a low one the middle of its height): 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, white; one line, cut where the picture is narrower', note: 'None is drawn on a picture under 28 px wide or 17 px tall; the card still says it' },
     { part: 'Badge', measure: 'The bottom end corner, 8 px in: 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, tabular, white' },
-    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and a line or two of facts at 11 px in ink 3, each cut (of two facts on one line, the first alone); at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown' },
+    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and a line or two of facts at 11 px in ink 3, each cut (of two facts on one line, the first alone); at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown; with neither (`menu` false and no `actions`) the words have that room, and the foot is as tall as ever' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // MenuEntry: see Menu.
@@ -66,7 +66,8 @@ export type CardProps = {
   onRename?(): void;
   /** Its menu after its own lines (Open, Details, Rename); false for none of its own (a provider's registry answers). */
   menu?: readonly MenuEntry[] | false;
-  /** At the foot's end, shown on hover and focus. Default: the ⋯ that opens its menu. */
+  /** At the foot's end, shown on hover and focus. Default: the ⋯ that opens its menu. \`false\`: none, and the words have
+   *  their room. */
   actions?: ReactNode;
   loading?: boolean;
   /** The picture could not be drawn: the reason, shown in the well. */

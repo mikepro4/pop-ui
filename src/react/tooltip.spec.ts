@@ -8,6 +8,7 @@ export const SPEC: Spec = {
   exports: [
     'Tooltip',
     'TooltipProps',
+    'TIP_CLEARS',
   ],
   purpose: 'A control’s name, its key and, when wanted, one sentence of what it does, shown after the pointer rests 350 ms (at once on keyboard focus), on any side. An IconButton draws its own.',
   anatomy: [
@@ -55,6 +56,10 @@ export type TooltipProps = {
   children: ReactElement;
 };
 
+/** Written on a bar not much taller than its controls (a toast): a tooltip over or under one of them clears the whole bar,
+ *  and does not end on its edge. */
+export const TIP_CLEARS = 'data-pu-tip-clears';
+
 // Not exported: what the types above are made of.
 
 /** A line under a tooltip's name: words, or words with the keys that do them. */
@@ -64,11 +69,13 @@ type TooltipLine = string | {
   otherKeys?: string;
 };`,
   contract: [
-    'It opens after the pointer rests `delay` ms on its control (350 by default), at once on focus by the keyboard, and never on a touch.',
+    'It opens after the pointer rests `delay` ms on its control (350 by default), at once on focus by the keyboard, and never on a touch. A text that is pressed to be typed in shows none, and neither does what is given the focus after ↵ or Esc in a text: nobody came to it by a key.',
     'Moving from one control to the next while a tooltip shows, or within 400 ms of one closing, opens the next at once: no second wait along a row of icons.',
-    'It closes at once when the pointer leaves, on a press, on Esc, when a scroll moves its control, and when the window changes size.',
-    'Sent away by Esc, it stays away until its control is left and come back to. What comes under a pointer that has not moved since its press was not pointed at, and shows none.',
+    'It closes at once when the pointer leaves, on a press, as soon as something is typed in its control, on Esc, when a scroll moves its control, and when the window changes size. A control that is moved by anything else (what is drawn before it, the application) takes it along.',
+    'What is wrong with a control, or why it is off, which the parts say by a tooltip themselves, is said for as long as the control has the focus, typed in too.',
+    'Sent away by Esc, or by typing, it stays away until its control is left and come back to. What comes under a pointer that has not moved since its press was not pointed at, and shows none.',
     'It takes no press: it lets the pointer through to whatever is under it.',
+    '`TIP_CLEARS` is the name of an attribute, and no measure. Over or under a control in a bar that carries it (a toast does) the tooltip stands 8 px from the bar, and not from the control.',
     'kind="label": aria-hidden (the control’s own name is the same words); kind="description": joined to the control by aria-describedby while it shows.',
     'It wraps its one child, which must take a ref and pass its props on: it gives it a ref and, for kind="description", aria-describedby while it shows. It hears the control through listeners on the control itself, replaces no handler of the child, and draws no element round it.',
     '`open` shows it whatever the pointer does, and Esc then leaves it be; open={false} keeps it away.',

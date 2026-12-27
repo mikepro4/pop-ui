@@ -3,14 +3,16 @@
 // control, at once on focus from the keyboard, never on a touch. It wraps its one child, giving it a ref and, while
 // it shows, an accessible description (no element of its own round the child, no handler of the child replaced): it
 // hears the control through listeners on the control itself. It draws itself at the end of the body, beside the
-// control on the side asked for or the one that fits, takes no press, and goes with Esc, a press, a scroll that moves its
-// control or a change of the window's size.
+// control on the side asked for or the one that fits, takes no press, and goes with Esc, a press, the first thing typed in
+// its control, a scroll that moves its control or a change of the window's size. A control that is moved by anything else
+// takes it along.
 import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, isRtl, standBeside, watchPlace } from './float.ts';
+import { edgesOf, followScope, isRtl, standBeside, watchMove, watchPlace } from './float.ts';
 import { isGivenBack } from './focus.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { justEscaped, useLayer } from './layers.ts';
+import { typedFieldAt } from './menu-host.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
 
 export type TooltipProps = {
@@ -60,6 +62,35 @@ const WARM_MS = 400;
 const row: { showing: number; wentAt: number; pressed: { x: number; y: number } | null } = { showing: 0, wentAt: Number.NEGATIVE_INFINITY, pressed: null };
 /** Whether the pointer is where it pressed. (An event a program makes is taken at its word.) */
 const hasStayed = ({ isTrusted, clientX, clientY }: PointerEvent): boolean => isTrusted && row.pressed?.x === clientX && row.pressed.y === clientY;
+/** What a person did last in a window that has tooltips: a key is a way to a control. A press is none, nor is the end of a
+ *  typing (↵ or Esc in a text): what has the focus after them was given it, and nobody asks what it is called. */
+type Last = { key: boolean; tips: number; stop(): void };
+const lasts = new WeakMap<Window, Last>();
+/** What was done last there, heard for as long as somebody asks (`tips`). */
+function hearLast(view: Window): Last {
+  const had = lasts.get(view);
+  if (had) return had;
+  const key = (event: KeyboardEvent): void => {
+    last.key = !(/^(?:Enter|Escape)$/.test(event.key) && typedFieldAt(event.target as Element));
+  };
+  const press = (): void => {
+    last.key = false;
+  };
+  const last: Last = {
+    key: true,
+    tips: 0,
+    stop() {
+      if (last.tips) return;
+      view.removeEventListener('keydown', key, true);
+      view.removeEventListener('pointerdown', press, true);
+      lasts.delete(view);
+    },
+  };
+  view.addEventListener('keydown', key, true);
+  view.addEventListener('pointerdown', press, true);
+  lasts.set(view, last);
+  return last;
+}
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const warm = (): boolean => row.showing > 0 || clock() - row.wentAt < WARM_MS;
 
@@ -91,6 +122,16 @@ export function byKeyboard(el: Element): boolean {
 }
 
 export function Tooltip(props: TooltipProps): JSX.Element {
+  return useTooltip(props, false);
+}
+
+/** What is wrong with a control, or why it is off: a tooltip that is said for as long as its control has the focus, however
+ *  that came there and whatever is typed in it. (An error comes with the ↵ that ends a typing.) */
+export function WhyTooltip(props: TooltipProps): JSX.Element {
+  return useTooltip(props, true);
+}
+
+function useTooltip(props: TooltipProps, why: boolean): JSX.Element {
   const { label, keys, otherKeys, more, side = 'top', align = 'center', fallback, delay = 350, kind = 'description', disabled = false, open, children } = props;
   const id = useId();
   // Whether the pointer or the keyboard asks for it; `open` overrides either way.
@@ -111,7 +152,10 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     if (heard.current?.el === el) return;
     heard.current?.off();
     heard.current = null;
-    if (!el) return;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return;
+    const last = hearLast(view);
+    last.tips += 1;
     let wait: ReturnType<typeof setTimeout> | undefined;
     const drop = (): void => {
       clearTimeout(wait);
@@ -142,9 +186,14 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       drop();
     };
     const focusIn = (event: FocusEvent): void => {
-      // The keyboard given back by the Esc that closed something: nobody has come to this control.
-      if (isGivenBack() && justEscaped(event.timeStamp)) return;
+      // The keyboard given back by the Esc that closed something, or put here by no key: nobody has come to this control.
+      if ((isGivenBack() && justEscaped(event.timeStamp)) || !(why || last.key)) return;
       if (event.target instanceof Element && byKeyboard(event.target)) ask(true);
+    };
+    const typed = (event: Event): void => {
+      if (why || !typedFieldAt(event.target as Element)) return;
+      sentAway.current = true;
+      drop();
     };
     const focusOut = (event: FocusEvent): void => {
       const to = event.relatedTarget as Node | null;
@@ -157,6 +206,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       ['pointerout', out as EventListener],
       ['pointerdown', down as EventListener],
       ['focusin', focusIn as EventListener],
+      ['input', typed],
       ['focusout', focusOut as EventListener],
     ];
     for (const [name, fn] of events) el.addEventListener(name, fn);
@@ -165,6 +215,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       off: () => {
         clearTimeout(wait);
         for (const [name, fn] of events) el.removeEventListener(name, fn);
+        last.tips -= 1;
+        last.stop();
       },
     };
   });
@@ -202,13 +254,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   useEffect(() => {
     if (!shown) return;
     row.showing += 1;
-    const stop = watchPlace(control.current?.ownerDocument.defaultView, {
-      at: () => control.current,
-      gone: () => setAsked(false),
-      along: () => setAlong((n) => n + 1),
-    });
+    const at = (): Element | null => control.current;
+    const gone = (): void => setAsked(false);
+    const go = (): void => setAlong((n) => n + 1);
+    const stop = watchPlace(control.current?.ownerDocument.defaultView, { at, gone, along: go });
+    // Moved by no scroll: by what is drawn before it, by the application. (Hidden, it has no place.)
+    const still = watchMove(at, () => (at()?.getClientRects().length ? go() : gone()));
     return () => {
       stop();
+      still();
       row.showing -= 1;
       row.wentAt = clock();
     };

@@ -598,6 +598,15 @@ test('a list of its own at each opening: what was typed and narrowed is gone', a
   assert.equal(rows().length > 10, true);
 });
 
+test('its list opens at the side asked for; under the field when none is', () => {
+  for (const side of [undefined, 'top', 'right'] as const) {
+    const m = mountTree(h(FontPicker, { label: 'Font', value: null, families: many(3), onCommit: () => {}, ...(side ? { side } : {}) }));
+    press(field());
+    assert.equal(one('.pu-popover').getAttribute('data-side'), side ?? 'bottom');
+    m.unmount();
+  }
+});
+
 // ------------------------------------------------------------------------------------------------- under a finger
 
 test('under a finger: a full sheet, the keyboard down; a tap shows a family, a second tap on it keeps it; Done takes it back', async () => {

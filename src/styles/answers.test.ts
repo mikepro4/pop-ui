@@ -107,6 +107,14 @@ test('in a contrast theme a badge keeps an edge, a dot is the theme’s text, an
   for (const file of ['dialog', 'toast']) assert.ok(reader(file).blocks.some((b) => b.path.includes(forced)), file);
 });
 
+test('two lines of a notice, where they are asked for, are there in a window of any width', () => {
+  const { blocks, decl } = reader('toast');
+  assert.deepEqual(blocks.flatMap((b) => b.path).filter((p) => p.startsWith('@container')), []);
+  assert.equal(decl('.pu-toasts[data-lines] .pu-toast__line', 'white-space'), 'normal');
+  assert.equal(decl('.pu-toasts[data-lines] .pu-toast__line > span', '-webkit-line-clamp'), '2');
+  assert.equal(decl('.pu-toasts[data-lines] .pu-toast', 'height'), 'auto');
+});
+
 test('toasts that make room for one more go up together and set off slowly, the one pushed out too; the new one is seen once they are on their way', () => {
   const { decl } = reader('toast');
   const going = decl('.pu-toast', 'transition')!;

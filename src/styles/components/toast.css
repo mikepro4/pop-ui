@@ -176,29 +176,23 @@
     font-size: var(--pu-type-sm);
   }
 
-  /* With little room, two lines of each. */
-  .pu-toasts[data-lines] {
-    container: pu-toasts / inline-size;
+  /* Two lines of each, where they are asked for (`lines`). */
+  .pu-toasts[data-lines] .pu-toast {
+    height: auto;
+    min-height: var(--pu-toast-h);
   }
 
-  @container pu-toasts (max-width: 512px) {
-    .pu-toasts[data-lines] .pu-toast {
-      height: auto;
-      min-height: var(--pu-toast-h);
-    }
+  .pu-toasts[data-lines] .pu-toast__line {
+    padding-block: 7px;
+    white-space: normal;
+  }
 
-    .pu-toasts[data-lines] .pu-toast__line {
-      padding-block: 7px;
-      white-space: normal;
-    }
-
-    .pu-toasts[data-lines] .pu-toast__line > span {
-      display: -webkit-box;
-      overflow: hidden;
-      overflow-wrap: anywhere;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-    }
+  .pu-toasts[data-lines] .pu-toast__line > span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .pu-toast__line + * {

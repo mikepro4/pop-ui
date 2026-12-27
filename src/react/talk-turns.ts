@@ -215,6 +215,8 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
   const { id, state, undone = false } = turn;
   const text = useText(props, turn.text);
   const ended = state !== 'arriving';
+  /** Ended with no words at all: what it did, and its foot, are all there is of it. */
+  const wordless = ended && !says(turn.text);
   const [open, setOpen] = useState(false);
 
   const changes = changesOf(turn);
@@ -269,7 +271,7 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
   const steps = turn.steps ?? [];
 
   return [
-    h(LongText, { key: 'text', arriving: !ended, lines, words, talk, children: text }),
+    wordless ? null : h(LongText, { key: 'text', arriving: !ended, lines, words, talk, children: text }),
     changes.length ? h('ul', { key: 'changes', className: 'pu-talk__changes', role: 'list', 'data-undone': undone || undefined }, changes.map(change)) : null,
     undoable && (count || undo(words.undoThis)) ? h('div', { key: 'undo', className: 'pu-talk__undo' }, h('span', null, count), undo(words.undoThis)) : null,
     state === 'failed' || state === 'stopped'
@@ -281,11 +283,11 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
           on || undo(words.undoDone) ? h('div', { className: 'pu-talk__acts' }, on, undo(words.undoDone, 'quiet')) : null,
         )
       : null,
-    ended && (says(turn.text) || steps.length || turn.took || turn.foot)
+    ended && (!wordless || steps.length || turn.took || turn.foot)
       ? h(
           'div',
-          { key: 'foot', className: 'pu-talk__foot', 'data-open': open || undefined },
-          says(turn.text) ? h(CopyButton, { turn, words, talk }) : null,
+          { key: 'foot', className: 'pu-talk__foot', 'data-open': open || undefined, 'data-stays': wordless || undefined },
+          wordless ? null : h(CopyButton, { turn, words, talk }),
           steps.length ? h(Steps, { steps, over: state, onOpenChange: setOpen }) : null,
           turn.took || turn.foot ? h('span', { className: 'pu-talk__meta' }, turn.took ? h('span', { className: 'pu-talk__took' }, turn.took) : null, turn.foot ? h('span', { dir: 'auto' }, turn.foot) : null) : null,
         )
