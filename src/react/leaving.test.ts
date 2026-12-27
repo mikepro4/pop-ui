@@ -5,8 +5,9 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { withTimers } from './scenes.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useEffect, useRef, useState } from 'react';
+import { act, createElement as h, StrictMode, useEffect, useRef, useState, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useLeaving } from './leaving.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Menu } from './menu.ts';
 import { Popover } from './popover.ts';
@@ -85,6 +86,36 @@ test('a menu goes so too, with the keyboard back at its button; the library’s 
   await settle();
   assert.deepEqual(moved.map(({ on, to }) => [on.className, 'scale' in to]), [['pu-librarybrowser__dim', false], ['pu-librarybrowser__sheet', true]]);
 });
+
+test('a floating part of an application’s own goes as they do: a picture of it, in which what it names fades and draws in, gone as it is open again', () =>
+  withTimers(async (tick) => {
+    moving(100);
+    function Note({ part }: { part: RefObject<HTMLElement | null> }) {
+      const note = useRef<HTMLDivElement | null>(null);
+      useLeaving(note, { part, goes: [{ at: '.dim' }, { at: '.page', shrinks: true }] });
+      return h('div', { ref: note, id: 'note', role: 'status' }, h('i', { className: 'dim' }), h('p', { className: 'page' }, 'Every scene is saved.'));
+    }
+    function Saved({ open }: { open: boolean }) {
+      const around = useRef<HTMLDivElement | null>(null);
+      return h('div', { ref: around, id: 'around' }, open ? h(Note, { part: around }) : null);
+    }
+    const app = mount(h(Saved, { open: true }));
+    assert.equal(pictures().length, 0);
+    app.render(h(Saved, { open: false }));
+    await settle();
+    assert.equal(app.all('#note, [role="status"]').length, 0, 'it is out of the page');
+    const [picture] = pictures();
+    assert.ok(picture!.parentElement === app.find('#around'), 'where it stood');
+    assert.deepEqual([picture!.textContent, picture!.hasAttribute('inert')], ['Every scene is saved.', true]);
+    assert.deepEqual(moved.map(({ on, to }) => [on.className, to.opacity, to.scale]), [['dim', 0, undefined], ['page', 0, '0.98']]);
+    app.render(h(Saved, { open: true }));
+    await settle();
+    assert.equal(pictures().length, 0, 'not under what is open again');
+    app.render(h(Saved, { open: false }));
+    await settle();
+    await tick(100);
+    assert.equal(pictures().length, 0, 'its time is over');
+  }));
 
 test('less motion asked for: nothing is left to be seen', async () => {
   moving(0);

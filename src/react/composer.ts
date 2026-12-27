@@ -58,6 +58,7 @@ import { MayBeCut } from './may-be-cut.ts';
 import { controlAt, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
+import { useOpeningRow } from './opening-row.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
@@ -321,6 +322,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const chipKeys = keysOf(attachments);
   const toField = (): HTMLElement | null => field.current;
   const chipsPlace = useInPlace(chips, chipKeys, toField);
+  useOpeningRow(chips, field, chipKeys.length ? `${chipKeys.length} ${chipKeys.join('\n\n')}` : '', folded);
   const lines = useRef<HTMLUListElement | null>(null);
   const lineKeys = keysOf(waiting);
   const linesPlace = useInPlace(lines, lineKeys, toField);

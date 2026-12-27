@@ -13,7 +13,7 @@ export const SPEC: Spec = {
   purpose: 'The field that grows from one line to six, with what goes with the message as chips over it, Add and the consumer’s tools on its left, who answers and Send on its right. Send becomes Stop in the same place while work goes on; what is typed then waits; a draft is never lost.',
   anatomy: [
     { part: 'Box', measure: 'Radius 12, the well, an even 1 px ring of the line inside; padding 9 8 6 10 px; 8 px between its rows', note: 'Focused: one step lighter (the well’s hover) and a 1.5 px ring in the accent' },
-    { part: 'Chips', measure: 'What goes with the message: 24 px tall, radius 7, the second fill; an 18 px thumb or an icon, the label at 11 px weight 500 cut at 168 px, and with onRemoveAttachment a 20 px × (messages.chat.leaveOut)', note: 'They wrap; 4 px apart' },
+    { part: 'Chips', measure: 'What goes with the message: 24 px tall, radius 7, the second fill; an 18 px thumb or an icon, the label at 11 px weight 500 cut at 168 px, and with onRemoveAttachment a 20 px × (messages.chat.leaveOut)', note: 'They wrap; 4 px apart. The box opens and closes with their row in 200 ms, by its top edge: the field stays where it is' },
     { part: 'Field', measure: 'A textarea at the reading size (12.5 px at 1.5), one line at first, growing to six, then it scrolls; 16 px under touch (no zoom on focus)' },
     { part: 'Row', measure: 'Add (24 px IconButton opening `addMenu`) and the consumer’s tools on the left, 4 px apart; `end` (the AnswererChip) and Send on the right; Send 28 px with 4 px more on its left' },
     { part: 'The Add menu under “/”', measure: 'Typing “/” as the field’s first character opens `addMenu` itself over the box’s left end, where Add’s own menu stands: the same Menu (its box, its width of 272 px, its two-line rows of 40 px: a 12 px icon and the title in the first ink at the label weight, 500; what it does under it at 11 px in the regular weight and the second ink), 6 px above the box, at most 420 px and 62% of the window tall, then it scrolls', note: 'Focus stays in the field; the first line is lit (the fill a line has under the pointer)' },
@@ -184,6 +184,7 @@ export type ComposerProps = (Controlled<string> | {
       'Send’s tooltip has its key (↵, or Esc for Stop) in aria-keyshortcuts.',
       'The menu under “/” is a listbox named messages.chat.add (“Add to the message”); the field takes aria-controls (the listbox) and aria-activedescendant (the lit line) while it is open, so a screen reader says each line as it is walked while the caret stays in the field. Add’s own menu, opened by a press, is a menu of menuitems with the focus on its lines.',
       'A chip is text; its × is a button named messages.chat.leaveOut(label).',
+      'Reduced motion: the box is as tall as what goes with the message at once.',
     ],
   },
   tokens: [
@@ -210,6 +211,8 @@ export type ComposerProps = (Controlled<string> | {
     '--pu-talk-leading',
     '--pu-duration-fast',
     '--pu-duration-press',
+    '--pu-duration-open',
+    '--pu-ease-out',
     '--pu-focus-ring',
     '--pu-composer-pad',
     '--pu-composer-lines',
@@ -235,5 +238,5 @@ export type ComposerProps = (Controlled<string> | {
     { do: 'Keep the draft per chat across a reload.', dont: 'Lose a long message to a reload or a change of housing.' },
     { do: 'Open under “/” the very menu Add opens: one list to learn, by a press or by the keys.', dont: 'Give “/” a list of its own that the + button does not show: two lists for one job.' },
   ],
-  size: 45655,
+  size: 47077,
 };

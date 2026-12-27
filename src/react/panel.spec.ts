@@ -13,7 +13,7 @@ export const SPEC: Spec = {
   purpose: 'A surface that holds one part of an editor: a 36 px head with its title (or tabs) and its actions, a body that scrolls, an optional foot. Under the touch scope it becomes a Sheet with detents. Docking to a side, resizing by its edge and folding to a rail come with PanelGroup, through `dock`.',
   anatomy: [
     { part: 'Surface', measure: 'Radius --pu-radius-asset (12 compact, 20 comfortable, 16 touch); the panel ground --pu-ground-panel; the floating shadow --pu-shadow-float, whose first layer is a 1 px ring of the line', note: 'In an EditorShell, 8 px from the window’s edges and from the next panel' },
-    { part: 'Head', measure: '36 px tall (44 docked under touch); its title begins where the names of the rows under it do (12 px in, 24 under touch), its actions end 6 px from the end side; a straight hairline under it, across the panel’s inner width' },
+    { part: 'Head', measure: '36 px tall (44 docked under touch); 12 px in on the start side, 6 px on the end side; a straight hairline under it, across the panel’s inner width' },
     { part: 'Title', measure: '12 px weight 600 in ink 1, cut with an ellipsis', note: 'Or tabs in its place: cut at their end, never running under the actions' },
     { part: 'Actions', measure: 'Icon buttons of 24 px, 2 px apart, at the head’s end; IconButton gives each its tooltip with its key' },
     { part: 'Under', measure: 'Optional: what stands between the head and the body and does not scroll with it (a subject’s line, a search)' },
@@ -131,5 +131,5 @@ export type PanelProps = {
     { do: 'Part the head from the body with a straight hairline across the inner width.', dont: 'Draw a coloured line along one rounded edge of the panel to say it is active.' },
     { do: 'Give every icon in the head a tooltip with its name and key.', dont: 'Leave an icon to explain itself.' },
   ],
-  size: 30164,
+  size: 30177,
 };

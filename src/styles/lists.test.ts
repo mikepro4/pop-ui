@@ -56,7 +56,7 @@ test('an item is square, its line a real top border at every state, unseen on th
   assert.equal(decl(row, 'border-color'), 'var(--pu-line)');
   assert.equal(decl(row, 'block-size'), 'var(--pu-listitem-h)');
   assert.equal(decl(row, 'box-sizing'), 'border-box');
-  assert.equal(decl('.pu-listitem:first-child > .pu-listitem__row', 'border-color'), 'transparent');
+  assert.equal(decl('.pu-listitem:is(:first-child, [data-pu-leaving]) > .pu-listitem__row', 'border-color'), 'transparent');
   for (const b of blocks.filter((x) => x.prelude.includes('pu-listitem__row') || (x.path[1] === row && x.path.length > 2)))
     for (const d of b.decls) if (d.prop === 'border-radius') assert.equal(d.value, '0', b.path.join(' '));
   assert.equal(decl('.pu-listitems__drop', 'border-radius'), '0', 'the drop line’s ends are square');

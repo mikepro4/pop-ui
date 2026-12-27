@@ -1259,6 +1259,80 @@ test('let go, a row is seen on its way and those between close up, a group with 
   }
 });
 
+test('a layer taken out fades where it stood with all it holds, as those under it close up; ⌫ again goes on from there; back by an undo, it comes in', async () => {
+  layout();
+  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  settled.takes(140, 200, 100);
+  const got = heard();
+  let put: (nodes: LayerNode[]) => Promise<void> = async () => undefined;
+  function Kept() {
+    const [nodes, setNodes] = useState(TREE);
+    put = (to) => act(async () => setNodes(to));
+    return h(Host, { got, nodes, selected: ['b'], more: { onDelete: (all) => setNodes((now) => now.filter(({ id }) => !all.includes(id))) } });
+  }
+  const pictures = (): string[] => [...dom.document.querySelectorAll('[data-pu-leaving]')].map((row) => row.querySelector('.pu-layerrow__name')!.textContent!);
+  try {
+    mount(h(Kept));
+    focusRow('b');
+    press(rowEl('b')!, 'Delete');
+    await frame();
+    assert.deepEqual([ids().join(''), pictures()], ['aGcdHef', ['Bravo']]);
+    assert.deepEqual(settled.going(), { G: 28, c: 28, d: 28, H: 28, e: 28, f: 28 });
+    assert.deepEqual(Object.values(settled.fades()), ['out, after 0, in 100']);
+    assert.equal(dom.document.querySelectorAll('[role="treeitem"]').length, 7, 'a reader hears nothing of the picture');
+    // Half of the way, and the key again, on the row that has the keyboard now.
+    for (const run of settled.runs) run.gone = 0.5;
+    focusRow('G');
+    press(rowEl('G')!, 'Backspace');
+    assert.deepEqual(Object.keys(settled.going()).length, 6, 'the key itself ends nothing');
+    await put(TREE.filter(({ id }) => id === 'a' || id === 'f'));
+    assert.deepEqual([ids().join(''), settled.going()], ['af', { f: 5 * 28 + 14 }]);
+    assert.deepEqual(pictures(), ['Bravo', 'Group', 'Charlie', 'Delta', 'Inner', 'Echo']);
+    settled.finish();
+    assert.deepEqual([settled.going(), pictures()], [{}, []]);
+    await put(TREE);
+    assert.deepEqual([ids().join(''), settled.going()], ['abGcdHef', { f: -6 * 28 }]);
+    assert.deepEqual([...new Set(Object.values(settled.fades()))], ['in, after 100, in 140']);
+    // What a fold and a find leave out was not taken out.
+    const runs = settled.runs.length;
+    focusRow('G');
+    press(rowEl('G')!, 'ArrowLeft');
+    await frame();
+    assert.deepEqual([ids().join(''), settled.going(), settled.fades(), settled.runs.length], ['abGf', {}, {}, runs]);
+    press(rowEl('G')!, 'f', { metaKey: true });
+    await typeInto(dom.document.querySelector<HTMLInputElement>('.pu-layers__input')!, 'Al');
+    await frame();
+    assert.deepEqual([ids().join(''), settled.runs.length], ['a', runs]);
+  } finally {
+    settled.stop();
+  }
+});
+
+test('of a long tree only the rows in view are seen to close up, those come into it as well', async () => {
+  layout(28, 280);
+  const settled = watchSettling('.pu-layerrow[role="treeitem"]');
+  settled.takes(140, 200, 100);
+  const many = Array.from({ length: 100 }, (_, i) => leaf(`n${i}`));
+  let put: (nodes: LayerNode[]) => Promise<void> = async () => undefined;
+  function Kept() {
+    const [nodes, setNodes] = useState(many);
+    put = (to) => act(async () => setNodes(to));
+    return h(Host, { got: heard(), nodes });
+  }
+  try {
+    mount(h(Kept));
+    dom.document.querySelector<HTMLElement>('.pu-layers__scroller')!.style.overflowY = 'auto';
+    await frame();
+    assert.equal(ids().at(-1), 'n15');
+    // The first eight of the ten in view: the last of those in view now were not drawn before.
+    await put(many.slice(8));
+    assert.deepEqual(settled.going(), Object.fromEntries([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((i) => [`n${i}`, 8 * 28])));
+    assert.equal(Object.keys(settled.fades()).length, 8);
+  } finally {
+    settled.stop();
+  }
+});
+
 test('rows that go by under the pointer after a drop are not told as hovered: what it is over then is told once all of them stand', async (t) => {
   layout();
   const rows = '.pu-layerrow[role="treeitem"]';
