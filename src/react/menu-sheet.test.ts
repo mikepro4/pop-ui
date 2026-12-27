@@ -1,7 +1,7 @@
 // The phone forms as files of their own: a Menu's and a Popover's trigger name the sheet that is drawn (its id, by
 // aria-controls), and the menu's two forms import what they share from menu-lines.ts, never each other's file.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount, press } from './render.test-helper.ts';
+import { cleanup, hover, mount, press, typeKey } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,6 +42,20 @@ test('a Popover under the touch scope: its trigger’s aria-controls names the s
   assert.ok(id);
   assert.equal(drawn!.id, id);
   assert.equal(dom.document.querySelectorAll(`[id="${id}"]`).length, 1);
+  assert.ok(drawn!.querySelector('[data-pu-popover][data-sheet] button'), 'what stands in it can tell that this is a sheet');
+});
+
+test('a mouse over the sheet’s lines scrolls none of them; the keys do', () => {
+  const items = ['one', 'two', 'three'].map((id) => ({ id, label: id }));
+  const m = mount(touch(h(Menu, { label: 'Glow', items, trigger: h('button', { type: 'button', id: 'trigger' }, 'More') })));
+  press(m.find('#trigger')!, { pointerType: 'touch' });
+  const lines = [...sheet()!.querySelectorAll<HTMLElement>('.pu-sheetmenu__line')];
+  const shown: string[] = [];
+  for (const el of lines) el.scrollIntoView = () => void shown.push(el.textContent!);
+  hover(lines[2]!);
+  assert.deepEqual([dom.document.activeElement?.textContent, shown], ['three', []]);
+  typeKey(lines[2]!, 'ArrowUp');
+  assert.deepEqual([dom.document.activeElement?.textContent, shown], ['two', ['two']]);
 });
 
 test('the sheet of a thing’s menu is headed by the thing’s own name, and read as its menu; a first line that says the name again is left out there', () => {

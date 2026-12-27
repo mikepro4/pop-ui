@@ -262,6 +262,20 @@ test('a row’s description says its marks in their order: keyed, moves, loading
   assert.equal(row.getAttribute('aria-label'), 'Title, text layer');
 });
 
+test('what only tells gives way to the lock and the eye as they show; not where one of them is on, nor what is waited for or went wrong', () => {
+  layout();
+  const tags = [{ label: 'effects', count: 2 }];
+  const yields = (more: Partial<LayerNode> = {}, row: Partial<Parameters<typeof LayerRow>[0]> = {}): boolean => {
+    const m = mount(h(LayerRow, { node: leaf('x', 'Title', 'text', { marks: { tags }, ...more }), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1, ...row }));
+    const is = m.find('.pu-layerrow__marks')!.hasAttribute('data-yields');
+    m.unmount();
+    return is;
+  };
+  assert.deepEqual([yields(), yields({ marks: { tags, keyed: true, moves: true } }), yields({}, { ordinal: 2 })], [true, true, true]);
+  for (const more of [{ hidden: true }, { locked: true }, { marks: { tags, failed: 'gone' } }, { marks: { tags, loading: 0.2 } }] as Partial<LayerNode>[]) assert.equal(yields(more), false, JSON.stringify(more));
+  for (const row of [{ hiddenByGroup: true }, { lockedByGroup: true }, { solo: true }, { choosing: true }]) assert.equal(yields({}, row), false, JSON.stringify(row));
+});
+
 test('what a layer loads: a spinner while nobody knows how much has come, and the ring of its share in the same place once it is known', () => {
   layout();
   const node = (loading?: number | 'waiting'): LayerNode => leaf('x', 'Title', 'text', loading === undefined ? {} : { marks: { loading } });

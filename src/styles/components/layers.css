@@ -290,6 +290,18 @@
     &:empty {
       padding: 0;
     }
+
+    /* What only tells stands in the room of the lock and the eye while neither shows, its end over the eye's. (The one after
+       it draws it there. Under a finger the eye is always shown, and this is before it.) */
+    &[data-yields] {
+      justify-content: flex-end;
+
+      &::after {
+        display: var(--pu-desk-only);
+        margin-inline-end: calc(-2 * var(--pu-layerrow-act) - var(--pu-layerrow-act-gap) - var(--pu-space-1-5) - 3px);
+        content: "";
+      }
+    }
   }
 
   .pu-layerrow__ordinal {
@@ -353,9 +365,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* The lock and the eye: their room kept at every state (so the name never moves), shown on hover and focus, at
-     rest when on. Under a finger the eye is always there; of the lock only one that is closed, and the name has the
-     room of one that is open (the row's menu closes it). */
+  /* The lock and the eye: their room kept at every state (so the name never moves), shown on hover and focus, when what
+     only tells is hidden there, and at rest when on. Under a finger the eye is always there; of the lock only one that is
+     closed, and the name has the room of one that is open (the row's menu closes it). */
   .pu-layerrow__acts {
     display: flex;
     flex: none;
@@ -396,6 +408,11 @@
   .pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__act,
   .pu-layerrow:focus-visible .pu-layerrow__act {
     visibility: visible;
+  }
+
+  .pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__marks[data-yields],
+  .pu-layerrow:focus-visible .pu-layerrow__marks[data-yields] {
+    visibility: var(--pu-layerrow-acts);
   }
 
   /* Hidden or locked by a group round it: the sign at rest, faint, as it is not the row's own switch. */

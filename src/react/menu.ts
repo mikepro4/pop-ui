@@ -158,14 +158,15 @@ function MenuList(props: ListProps): JSX.Element {
   const usable = entries.map((entry, index) => (isItem(entry) && !isOff(entry) ? index : -1)).filter((i) => i >= 0);
   const lineId = (index: number): string => `${baseId}-${index}`;
 
-  const focusLine = useCallback((index: number) => {
+  /** `pointed`: the line is under a pointer that has come to rest there. */
+  const focusLine = useCallback((index: number, pointed = false) => {
     setActive(index);
     const el = lines.current.get(index);
     const box = panel.current;
     if (!el) return;
     el.focus({ preventScroll: true });
-    // A list taller than its room scrolls itself, never the page, to show the line in hand.
-    if (box && box.scrollHeight > box.clientHeight) {
+    // A list taller than its room scrolls itself, never the page, to show the line in hand; but not away from under a pointer.
+    if (!pointed && box && box.scrollHeight > box.clientHeight) {
       if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop - INSET;
       else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight + INSET;
     }
@@ -312,7 +313,7 @@ function MenuList(props: ListProps): JSX.Element {
         'data-pu-line': entry.id,
         onPointerEnter: (event: { pointerType: string }) => {
           if (event.pointerType === 'touch') return;
-          focusLine(index);
+          focusLine(index, true);
           stopSubTimer();
           if (entry.items && !off) {
             if (sub?.index !== index) subTimer.current = setTimeout(() => openSub(index, 'none'), SUBMENU_REST_MS);
@@ -383,7 +384,7 @@ function MenuList(props: ListProps): JSX.Element {
             if (pointer === 'touch') return;
             // Every level lights the line that is open; the keys, if they were left at one of them, go to the last of these.
             const keys = document.activeElement?.closest('[data-pu-menu-level]')?.getAttribute('data-pu-menu-level');
-            if (!deeper && keys && Number(keys) <= level) focusLine(sub.index);
+            if (!deeper && keys && Number(keys) <= level) focusLine(sub.index, true);
             else setActive(sub.index);
           },
         })

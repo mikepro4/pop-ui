@@ -143,7 +143,7 @@ export type IconLike = ReactElement | ComponentType<Record<never, never>>;`,
   ],
   pointer: [
     'Press the trigger: open; press again: close.',
-    'Hover a line: focus follows; rest 100 ms on a submenu’s line: it opens.',
+    'Hover a line: focus follows, and a line cut by the list’s edge stays as it is; rest 100 ms on a submenu’s line: it opens.',
     'Press a line or right-click it: run it, flip its tick or open its submenu.',
     'Press outside: close.',
     'Wheel: scrolls a menu taller than its room (its height is held to the room on its side).',

@@ -73,6 +73,20 @@ test('the actions keep their room at every state: hidden by visibility, never ta
   assert.equal(decl('.pu-layerrow:hover:where(:not([data-settling])) .pu-layerrow__act', 'visibility'), 'visible');
 });
 
+test('what only tells stands in the room the hidden actions keep, and is hidden as they show: at a desk, not under a finger', () => {
+  const after = blocks.find((b) => b.path.at(-2) === '&[data-yields]' && b.prelude === '&::after')!;
+  assert.deepEqual(after.decls.map(({ prop, value }) => [prop, value]), [
+    ['display', 'var(--pu-desk-only)'],
+    ['margin-inline-end', 'calc(-2 * var(--pu-layerrow-act) - var(--pu-layerrow-act-gap) - var(--pu-space-1-5) - 3px)'],
+    ['content', '""'],
+  ]);
+  for (const at of ['.pu-layerrow:hover:where(:not([data-settling]))', '.pu-layerrow:focus-visible']) {
+    // Hidden where the actions are hidden at rest: where they always show it stands before them.
+    assert.equal(decl(`${at} .pu-layerrow__marks[data-yields]`, 'visibility'), 'var(--pu-layerrow-acts)');
+    assert.equal(decl(`${at} .pu-layerrow__act`, 'visibility'), 'visible');
+  }
+});
+
 test('let go, a row is over the others on a ground nothing shows through, its shadow gone with the hand; no row on its way is lit by a pointer that stands still', () => {
   for (const part of ['.pu-layerrow', '.pu-layersrail__tile']) {
     const own = (state: string, prop: string): string | undefined => blocks.filter((b) => b.path.at(-2) === part && selectors(b.prelude).includes(`&${state}`)).flatMap((b) => b.decls).find((d) => d.prop === prop)?.value;

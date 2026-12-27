@@ -168,6 +168,26 @@ test('a rest of 100 ms on a submenu’s line opens it; the pointer may cross oth
   m.unmount();
 });
 
+test('a pointer that comes to rest on a line cut by the list’s edge scrolls nothing; the keys bring the line into view', () => {
+  const m = withTrigger([]);
+  press(m.find('#trigger')!);
+  const list = panel()!;
+  const has = (el: Element, sizes: Record<string, number>): void => {
+    for (const [name, value] of Object.entries(sizes)) Object.defineProperty(el, name, { configurable: true, value });
+  };
+  has(list, { clientHeight: 40, scrollHeight: 130 });
+  [...list.querySelectorAll('.pu-menu__line')].forEach((el, i) => has(el, { offsetTop: i * 24, offsetHeight: 24 }));
+  hover(line('key')!);
+  same(active(), line('key'));
+  assert.equal(list.scrollTop, 0);
+  typeKey(active()!, 'ArrowUp');
+  assert.equal(list.scrollTop, 0);
+  typeKey(active()!, 'ArrowDown');
+  same(active(), line('key'));
+  assert.ok(list.scrollTop >= 8, `scrolled by ${list.scrollTop}`);
+  m.unmount();
+});
+
 test('slantwise to a submenu: the line that is open is the one lit again, and has the keys, whatever was crossed on the way', async () => {
   const lit = (level: number) => [...panel(level)!.querySelectorAll<HTMLElement>('[data-active]')].map((el) => el.dataset.puLine).join();
   const m = withTrigger([]);

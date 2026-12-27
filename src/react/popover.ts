@@ -456,7 +456,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
         if (d === 'closed') latest.current.close('button');
         else setAt(d);
       },
-      children: createElement('div', { className: 'pu-popover-sheet', 'data-pu-popover': '', onKeyDown }, props.children),
+      children: createElement('div', { className: 'pu-popover-sheet', 'data-pu-popover': '', 'data-sheet': '', onKeyDown }, props.children),
     }),
   );
 }
