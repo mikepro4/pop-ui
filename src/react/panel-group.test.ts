@@ -696,6 +696,31 @@ test('a panel that arrives is drawn at its size at once: its slot is marked for 
   assert.ok(!slot('layers').hasAttribute('data-arriving'), 'then folds move again');
 });
 
+test('a panel put into a group that stands already begins as it is there: folded from the start, it is not seen folding', async () => {
+  undo.push(measure('pu-group', 1440, 800));
+  keep('joins', 0, { kept: { size: 280, folded: true } });
+  let join: () => void = () => undefined;
+  const panel = (id: string, more: object = {}): ReactNode => h(Panel, { key: id, id, title: id, dock: { side: 'end', min: 200, max: 360, rest: 240, ...more }, children: 'rows' });
+  function Shell(): ReactNode {
+    const [all, setAll] = useState(false);
+    join = () => setAll(true);
+    return h(PanelGroup, { storageKey: 'joins', children: [panel('layers'), h(PanelGroup.Fill, { key: 'f', children: h(Picture) }), ...(all ? [panel('given', { folded: true }), panel('kept')] : [])] });
+  }
+  mount(h(Shell));
+  await act(async () => {
+    for (let i = 0; i < 4; i += 1) await frame();
+  });
+  const marked = (id: string): boolean => slot(id).hasAttribute('data-arriving');
+  assert.deepEqual([dom.document.querySelector('.pu-group')!.hasAttribute('data-moving'), marked('layers')], [true, false]);
+  act(() => join());
+  // The transition of a fold is off by that mark (shell.css), whatever the first of its drawings had it at.
+  assert.deepEqual(['layers', 'given', 'kept'].map((id) => [folded(id), marked(id)]), [[false, false], [true, true], [true, true]]);
+  await act(async () => {
+    for (let i = 0; i < 3; i += 1) await frame();
+  });
+  assert.deepEqual(['given', 'kept'].map(marked), [false, false]);
+});
+
 test('two wrapped panels registering in either order each get their own kept shape', async () => {
   for (const order of [['layers', 'notes'], ['notes', 'layers']]) {
     keep('two', 0, { layers: { size: 320, folded: false }, notes: { size: 300, folded: false } });

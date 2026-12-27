@@ -335,6 +335,7 @@ type Lasting = {
     'An act pressed fits it to the view: the zoom that makes its scenes fill the lanes, its first scene at the start; a zoom is never history. Acts change nothing that plays: they are how a long film is held.',
     'With overlap, each `join` is a stretch where the next scene is already there: the strip, its ruler, the map and every moment told are those of the film as it plays, shorter by every one of them. A `join` counts for at most half the shorter of its two scenes, as on a TransitionLane’s chip, and a scene’s end stops at twice its transition. Without it the scenes stand one after the other, and a `join` only keeps a scene from being made too short.',
     'A TransitionLane as its child stands over the seams of the strip; with a tempo it sets each cut against the beat, and a cut moved near a beat lands on it.',
+    'A scene that comes, or goes, by whatever hand: every other is in its place at once, for a press, the ruler and whoever reads the strip, and is seen on its way there from where it stood in 200 ms, with its act, the transitions on its cuts and the playhead; a new one opens from the cut it came into. Only transforms move them, a press or a zoom puts all in place, and nothing sets off for another film, another order or a scene cut in two.',
     'Find: digits are the scene of that number, words dim every scene whose name does not hold them all; ↵ goes to the first kept, or to the one ↑ ↓ reached; Esc empties the field and gives the keyboard to the strip. What is typed there reaches no key of the page.',
     'With onLengthCommit a tile’s end drags its scene’s length on frames: onLengthInput each frame, one onLengthCommit on release (gesture "drag:n", label messages.scenes.sceneLength); the scenes after it move with it; Esc cancels. No scene goes under a frame, nor under the transitions at its ends.',
     'With onOrderCommit a tile dragged, or moved by ⌥ ← →, goes to another place, every chosen scene with it, as one commit of the whole order. An act is held by its first and last scene: whoever moves or deletes one of those gives the act another end.',
@@ -394,7 +395,7 @@ type Lasting = {
     says: 'In a polite live region: a scene opened by a press or a scrub, by its name; with several chosen, “3 scenes, 9.5 seconds”; Find’s count (“2 of 12”); after a move, “Opening moved, 3 of 12”. Readiness is the tile’s description (“loading, 40%”, “could not load: the reason”), with “Drawn wider than it lasts”. The ruler’s value: “12.40, scene 4 of 12, Opening”.',
     notes: [
       'aria-setsize and aria-posinset on every tile, though the strip draws only what is near the view.',
-      'Reduced motion: scenes put elsewhere take their places at once, and the open scene’s ring holds still.',
+      'Reduced motion: scenes put elsewhere, and those beside one that comes or goes, take their places at once, and the open scene’s ring holds still.',
     ],
   },
   tokens: [
@@ -414,6 +415,8 @@ type Lasting = {
     '--pu-over-ink',
     '--pu-duration-fast',
     '--pu-duration-press',
+    '--pu-duration-open',
+    '--pu-ease-out',
     '--pu-duration-pulse',
     '--pu-focus-ring',
     '--pu-timeline-ruler',
@@ -432,5 +435,5 @@ type Lasting = {
     { do: 'Keep every scene a target (the least width) and let the ruler keep the time true.', dont: 'Draw a 3 px scene because it lasts a tenth of a second.' },
     { do: 'Say open by the whole ring and an act by its whole fill.', dont: 'Underline the open scene or mark an act with a bar along one edge.' },
   ],
-  size: 87835,
+  size: 88663,
 };

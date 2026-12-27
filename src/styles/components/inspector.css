@@ -5,7 +5,8 @@
  * say where they are.
  *
  * The names' column follows the inspector's own width, never the window's: --pu-inspector-name-least (64 px) under 252,
- * the row's own (76) up to 319, --pu-row-name-wide (96) from 320. The container is the panel's own box, with no padding.
+ * the row's own (76) up to 319, --pu-row-name-wide (96) from 320. The container is the panel's own box, with no padding;
+ * docked at a side, where that box closes and opens with a fold, it is the width it has open (--pu-inspector-name).
  *
  *   rest       the tabs, the subject, the sections
  *   finding    the field in the name's place, the count over the results
@@ -36,6 +37,20 @@
   @container pu-inspector (width >= 320px) {
     .pu-inspector__view {
       --pu-row-name: var(--pu-row-name-wide);
+    }
+  }
+
+  /* Docked at a side, what it holds keeps the width it has open as its box folds and comes back (shell.css), and so do the
+     names, by that width itself: the rows are laid once, where the box goes past both steps on its way. (A step, written
+     as a sum: past it, a thousand times as much is there.) */
+  .pu-dock[data-direction="row"][data-side] > .pu-dock__body > .pu-inspector {
+    --pu-inspector-name: max(
+      clamp(var(--pu-inspector-name-least), var(--pu-row-name) + 1000 * (var(--pu-dock-open) - 252px), var(--pu-row-name)),
+      min(var(--pu-row-name-wide), var(--pu-row-name-wide) + 1000 * (var(--pu-dock-open) - 320px))
+    );
+
+    & .pu-inspector__view {
+      --pu-row-name: var(--pu-inspector-name);
     }
   }
 

@@ -255,6 +255,9 @@ export { CanvasRulers } from '../react/canvas-rulers-alone.ts';
 export type { CanvasRulersProps } from '../react/canvas-rulers-alone.ts';
 export { TurnHandle } from '../react/turn-handle.ts';
 export type { TurnHandleProps } from '../react/turn-handle.ts';
+// How a floating part of an application's own is seen to go, as the parts here do: gone at once, and a picture of it left.
+export { useLeaving } from '../react/leaving.ts';
+export type { LeavingOptions } from '../react/leaving.ts';
 // What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
 // offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
 export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';

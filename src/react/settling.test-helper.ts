@@ -4,19 +4,32 @@
 import { dom } from './dom.test-helper.ts';
 import { act } from 'react';
 
-type Run = { on: HTMLElement; frames: Keyframe[]; options: KeyframeAnimationOptions; live: boolean; onfinish: (() => void) | null; cancel(): void };
+type Run = {
+  on: HTMLElement;
+  frames: Keyframe[];
+  options: KeyframeAnimationOptions;
+  live: boolean;
+  /** How much of its way it has gone, from 0 to 1. */
+  gone: number;
+  effect: { getComputedTiming(): { progress: number | null } };
+  onfinish: (() => void) | null;
+  cancel(): void;
+};
 
 export type Settled = {
   /** What is on its way: each row by its id (a heading by its words), and how far from its place it begins, in px. */
   going(): Record<string, number>;
+  /** What fades, by its words: "in" or "out", after how long and in how long. */
+  fades(): Record<string, string>;
   /** Those drawn as held still. */
   held(): string[];
   /** Everything asked for since the test began. */
   runs: Run[];
   /** Their time is over. */
   finish(): void;
-  /** `ms`: what --pu-duration-fast says where the lists stand (0 where less motion is asked for). */
-  takes(ms: number): void;
+  /** What --pu-duration-fast says where the lists stand (0 where less motion is asked for), and, for the lists whose rows are
+   *  seen to go and to come, --pu-duration-open and --pu-duration-close. */
+  takes(fast: number, open?: number, close?: number): void;
   stop(): void;
 };
 
@@ -50,18 +63,29 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
     });
   }
   proto.animate = function (this: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions): Run {
-    const one: Run = { on: this, frames, options, live: true, onfinish: null, cancel: () => void (one.live = false) };
+    const one: Run = {
+      on: this,
+      frames,
+      options,
+      live: true,
+      gone: 0,
+      effect: { getComputedTiming: () => ({ progress: one.live ? one.gone : null }) },
+      onfinish: null,
+      cancel: () => void (one.live = false),
+    };
     runs.push(one);
     return one;
   };
   // Said of every element: this DOM hands no token down.
   const sheet = dom.document.head.appendChild(dom.document.createElement('style'));
-  const takes = (ms: number): void => void (sheet.textContent = `* { --pu-duration-fast: ${ms}ms }`);
+  const takes = (fast: number, open = 0, close = 0): void => void (sheet.textContent = `* { --pu-duration-fast: ${fast}ms; --pu-duration-open: ${open}ms; --pu-duration-close: ${close}ms }`);
   takes(140);
   const live = (): Run[] => runs.filter((run) => run.live);
+  const moves = ({ frames }: Run): boolean => frames[0]!.transform !== undefined;
   return {
     runs,
-    going: () => Object.fromEntries(live().map((run) => [nameOf(run.on), parseFloat(/translateY\((.*)px\)/.exec(String(run.frames[0]!.transform))![1]!)])),
+    going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), parseFloat(/translateY\((.*)px\)/.exec(String(run.frames[0]!.transform))![1]!)])),
+    fades: () => Object.fromEntries(live().filter((run) => !moves(run)).map(({ on, frames, options }) => [on.textContent, `${frames.at(-1)!.opacity === 0 && frames.length > 1 ? 'out' : 'in'}, after ${options.delay ?? 0}, in ${String(options.duration)}`])),
     held: () => [...dom.document.querySelectorAll<HTMLElement>('[data-settling="held"]')].map(nameOf),
     finish: () => act(() => live().forEach((run) => {
       run.live = false;

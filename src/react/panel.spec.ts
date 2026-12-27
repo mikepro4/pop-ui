@@ -131,5 +131,5 @@ export type PanelProps = {
     { do: 'Part the head from the body with a straight hairline across the inner width.', dont: 'Draw a coloured line along one rounded edge of the panel to say it is active.' },
     { do: 'Give every icon in the head a tooltip with its name and key.', dont: 'Leave an icon to explain itself.' },
   ],
-  size: 29150,
+  size: 30177,
 };
