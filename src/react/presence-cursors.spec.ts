@@ -60,7 +60,7 @@ export type PersonPlace = {
     'Ten tellings a second are enough. Between two of them the pointer goes on, without a swing, about a tenth of a second behind a hand that moves; one told of for the first time stands there at once.',
     'A person who has no place has no pointer; `you` have none, for yours is under your hand.',
     '`names`: always; “moving”, while they move and for two seconds after, which is the one for many people at once; or never.',
-    '`edges`: who is outside the view stands at its edge, where the line from its middle to them leaves it. While a pointer is on one of those discs they all hold still. onPick(id) is a press on one: bring the view there. The rulers of a CanvasView are no place for them: they stand inside.',
+    '`edges`: who is outside the view stands at its edge, where the line from its middle to them leaves it. While a pointer is on one of those discs they all hold still, and go on as it leaves, or once a finger has tapped it. onPick(id) is a press on one: bring the view there. The rulers of a CanvasView are no place for them: they stand inside.',
     'They take no press but on those discs, and lie over what is chosen and its handles.',
     'Never: a place kept in React state thirty times a second; a pointer drawn for yourself; a name that stands outside the picture.',
   ],

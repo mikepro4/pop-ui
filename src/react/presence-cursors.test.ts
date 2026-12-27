@@ -187,24 +187,84 @@ test('under a finger that can press them they stand 48 px apart and 24 from the 
   assert.deepEqual([steps(), new Set(stand().map(([x]) => x))], [[32, 32, 32, 32], new Set([AREA.width - 19])]);
 });
 
-test('under a pointer the discs at the edge hold still, and go on as it leaves', () => {
+/** A pointer comes on a disc, from another or from elsewhere, or leaves it. */
+const goes = (type: 'pointerover' | 'pointerout', on: HTMLElement, other: Element = dom.document.body, pointerType = 'mouse'): void =>
+  act(() => void on.dispatchEvent(new dom.PointerEvent(type, { bubbles: true, pointerType, relatedTarget: other as never })));
+
+test('under a pointer the discs at the edge hold still, all of them, and go on as it leaves', () => {
+  const places = createPresencePlaces();
+  places.tell('ana', { x: 4000, y: 100 });
+  places.tell('ben', { x: 4000, y: 540 });
+  mount(over({ places, onPick: () => {} }));
+  const [ana, ben] = [part('edge ana'), part('edge ben')];
+  const stand = (): string[] => [ana, ben].map((one) => one.style.transform);
+  const stood = stand();
+  goes('pointerover', ben.querySelector<HTMLElement>('.pu-people__pin')!);
+  act(() => places.tell('ben', { x: 4000, y: 2000 }));
+  act(() => places.tell('ana', { x: -4000, y: 100 }));
+  frames(600);
+  assert.deepEqual(stand(), stood);
+  // From one to the next it has not left them.
+  goes('pointerout', ben, ana);
+  assert.deepEqual(stand(), stood);
+  goes('pointerout', ana);
+  assert.ok(stand().every((now, i) => now !== stood[i]));
+});
+
+test('a finger has left a disc as it lifts, though a browser still has the one it tapped as hovered: the view goes to whom it stood for, and who is out of it now is told of', () => {
+  const places = createPresencePlaces();
+  places.tell('ana', { x: 960, y: 540 });
+  places.tell('ben', { x: 9000, y: 540 });
+  mount(over({ places, onPick: () => places.tell('ben', { x: 960, y: 540 }) }));
+  assert.deepEqual([isSeen('edge ana'), isSeen('edge ben')], [false, true]);
+  const edge = part('edge ben');
+  const query = dom.HTMLElement.prototype.querySelector;
+  dom.HTMLElement.prototype.querySelector = function (this: HTMLElement, selector: string) {
+    return selector.endsWith(':hover') ? edge : query.call(this, selector);
+  } as typeof query;
+  undo.push(() => (dom.HTMLElement.prototype.querySelector = query));
+  goes('pointerover', edge, undefined, 'touch');
+  act(() => places.tell('ana', { x: -9000, y: 540 }));
+  frames(600);
+  assert.equal(isSeen('edge ana'), false, 'while it is down none of them moves');
+  goes('pointerout', edge, undefined, 'touch');
+  assert.equal(isSeen('edge ana'), false, 'nor as it lifts: its press is for what stands there');
+  act(() => edge.click());
+  frames(600);
+  assert.deepEqual([isSeen('edge ana'), isSeen('edge ben'), isSeen('at ben')], [true, false, true]);
+});
+
+test('a finger that leaves a disc without a press lets them go on a little later, and a pointer that comes on one holds them again', async () => {
   const places = createPresencePlaces();
   places.tell('ben', { x: 4000, y: 540 });
   mount(over({ places, onPick: () => {} }));
   const edge = part('edge ben');
   const stood = edge.style.transform;
-  const query = dom.HTMLElement.prototype.querySelector;
-  let hovered = true;
-  dom.HTMLElement.prototype.querySelector = function (this: HTMLElement, selector: string) {
-    return selector === '[data-edge]:hover' ? (hovered ? edge : null) : query.call(this, selector);
-  } as typeof query;
-  undo.push(() => (dom.HTMLElement.prototype.querySelector = query));
+  goes('pointerover', edge, undefined, 'touch');
   act(() => places.tell('ben', { x: 4000, y: 2000 }));
   frames(600);
+  goes('pointerout', edge, undefined, 'touch');
   assert.equal(edge.style.transform, stood);
-  hovered = false;
-  act(() => edge.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: dom.document.body })));
-  assert.notEqual(edge.style.transform, stood);
+  await wait(320);
+  const gone = edge.style.transform;
+  assert.notEqual(gone, stood);
+  goes('pointerover', edge);
+  act(() => places.tell('ben', { x: 4000, y: 540 }));
+  frames(600);
+  assert.equal(edge.style.transform, gone);
+});
+
+test('who leaves while a pointer is on their disc holds the others no longer', () => {
+  const places = createPresencePlaces();
+  places.tell('ana', { x: 4000, y: 100 });
+  places.tell('ben', { x: 4000, y: 540 });
+  const m = mount(over({ places }));
+  goes('pointerover', part('edge ben'));
+  m.render(over({ places, people: PEOPLE.filter(({ id }) => id !== 'ben') }));
+  const stood = part('edge ana').style.transform;
+  act(() => places.tell('ana', { x: -4000, y: 100 }));
+  frames(600);
+  assert.notEqual(part('edge ana').style.transform, stood);
 });
 
 test('the rulers of a picture are no place for them', () => {

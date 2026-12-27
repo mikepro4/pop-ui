@@ -47,6 +47,8 @@ const NAMED_FOR = 2000;
  *  press them has 44 px for each. */
 const ALONG = { inset: 19, step: 32, most: 5 };
 const FOR_FINGERS = { inset: 24, step: 48, most: 5 };
+/** How long the discs still hold still for a finger that has left one, unless its press is told of before that (ms). */
+const LIFTED = 300;
 /** The room a name keeps from the area's edges, and where it stands from the tip of the arrow (px). */
 const KEEPS = 4;
 const NAME = { x: 11, y: 15, foot: 40 };
@@ -63,6 +65,9 @@ function createCursors() {
   let host: HTMLElement | null = null;
   let told: Told | null = null;
   let stands: { place: FramePlace; area: Size } | null = null;
+  /** The disc a pointer is on, by that pointer's own events: a finger leaves as it lifts, where `:hover` stays on what it tapped. */
+  let under: Element | null = null;
+  let lifts: ReturnType<typeof setTimeout> | undefined;
   const walks = new Map<string, Walk & { rests?: ReturnType<typeof setTimeout> | undefined }>();
   let parts = new Map<string, HTMLElement>();
   const written = new WeakMap<Element, Map<string, string>>();
@@ -101,8 +106,8 @@ function createCursors() {
       const down = y > area.height - NAME.foot ? `calc(${y}px - 100% - ${KEEPS}px)` : `${y + NAME.y}px`;
       write(`name ${id}`, 'transform', `translate(clamp(${KEEPS}px, ${short(x + NAME.x)}px, calc(${short(area.width)}px - 100% - ${KEEPS}px)), ${down})`);
     }
-    // A disc that a pointer is on stays where it is, and with it all of them.
-    if (told.edges && !host.querySelector('[data-edge]:hover')) paintEdges(out, open, clear);
+    // A disc that a pointer is on stays where it is, and with it all of them. (One whose person has left is on the page no more.)
+    if (told.edges && !under?.isConnected) paintEdges(out, open, clear);
   };
   const paintEdges = (out: readonly ({ id: string } & Point)[], open: Size, clear: number): void => {
     const discs = atEdges(out, open, told!.along);
@@ -176,6 +181,26 @@ function createCursors() {
     /** Stands on a picture, or over a box; returns the way to leave it. */
     attach(el: HTMLElement, surface: Surface | null): () => void {
       host = el;
+      const leaves = (): void => {
+        clearTimeout(lifts);
+        [under, lifts] = [null, undefined];
+        paint();
+      };
+      const goes = ({ type, target, relatedTarget, pointerType }: PointerEvent): void => {
+        const on = (type === 'pointerover' ? target : relatedTarget) as Element | null;
+        const disc = el.contains(on) ? on!.closest('[data-edge]') : null;
+        if (!disc && !under) return;
+        clearTimeout(lifts);
+        lifts = undefined;
+        if (disc) under = disc;
+        else if (pointerType === 'mouse') leaves();
+        // The press of a finger is told of once it has lifted, and is for what stands there then.
+        else lifts = setTimeout(leaves, LIFTED);
+      };
+      const pressed = (): void => (lifts === undefined ? undefined : leaves());
+      el.addEventListener('pointerover', goes);
+      el.addEventListener('pointerout', goes);
+      el.addEventListener('click', pressed);
       const off = surface
         ? surface.follow(({ place, area }) => {
             stands = { place, area };
@@ -187,9 +212,13 @@ function createCursors() {
           });
       return () => {
         off();
+        el.removeEventListener('pointerover', goes);
+        el.removeEventListener('pointerout', goes);
+        el.removeEventListener('click', pressed);
+        clearTimeout(lifts);
         el.ownerDocument.defaultView?.cancelAnimationFrame(asked);
         for (const id of [...walks.keys()]) forget(id);
-        [host, stands, asked, last] = [null, null, 0, 0];
+        [host, stands, under, lifts, asked, last] = [null, null, null, undefined, 0, 0];
       };
     },
     /** React has drawn who there is. */
@@ -202,7 +231,6 @@ function createCursors() {
       paint();
     },
     hear,
-    paint,
   };
 }
 
@@ -225,7 +253,7 @@ export function PresenceCursors(props: PresenceCursorsProps): JSX.Element {
 
   const edge = (person: Person): ReactNode => {
     const { id, name } = person;
-    const own = { className: 'pu-people__edge', 'data-edge': '', 'data-pu-part': `edge ${id}`, style: inColour(colours.get(id)), onPointerLeave: () => cursors.paint() };
+    const own = { className: 'pu-people__edge', 'data-edge': '', 'data-pu-part': `edge ${id}`, style: inColour(colours.get(id)) };
     const inside = [h('span', { key: 'pin', className: 'pu-people__pin' }), h(PersonDisc, { key: 'disc', person, colour: colours.get(id) })];
     // (Unheard, and no stop of ⇥: a reader and the keyboard have the same people in the row of who is here.)
     const control = onPick ? h('button', { type: 'button', ...pressKeys, tabIndex: -1, ...own, onClick: () => onPick(id) }, inside) : h('span', own, inside);
