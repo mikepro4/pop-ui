@@ -353,6 +353,80 @@ test('a box with nothing to scroll shows no scrollbar for what comes up from und
   assert.deepEqual([box.style.overflowY, Object.keys(rows.fades())], ['auto', ['b']]);
 });
 
+test('rows that keep coming to a box with nothing to scroll: a hand scrolls it as soon as there is something, before they rest', async () => {
+  seen();
+  mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Told, { ids: 'a' })));
+  const box = dom.document.querySelector<HTMLElement>('#box')!;
+  Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 3 * 28 });
+  Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => Math.max(3, dom.document.querySelectorAll('li:not([data-pu-leaving])').length) * 28 });
+  const how: string[] = [];
+  for (const ids of ['ab', 'abc', 'abcd', 'abcde', 'abc']) {
+    await show(ids);
+    how.push(box.style.overflowY);
+  }
+  assert.deepEqual(how, ['hidden', 'hidden', 'auto', 'auto', 'hidden'], 'and it has none again once they all fit, while some still go');
+  rows.finish();
+  assert.equal(box.style.overflowY, 'auto');
+});
+
+test('two lists in one box: the first that is done does not give it back over the other, and after both it has its own word', async () => {
+  seen();
+  let both: (one: string, two: string) => Promise<void>;
+  const One = ({ ids }: { ids: string }) => {
+    const list = useRef<HTMLUListElement | null>(null);
+    const { before } = useSettling(list, 'li', useMemo(() => ({ ids: [...ids], all: new Set(ids) }), [ids]));
+    return h('ul', { ref: list }, before, [...ids].map((id) => h('li', { key: id, 'data-id': id }, id)));
+  };
+  function Two() {
+    const [now, setNow] = useState<[string, string]>(['abc', 'xyz']);
+    both = (...next) => act(async () => setNow(next));
+    return now.map((ids, i) => h(One, { key: i, ids }));
+  }
+  mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Two)));
+  const box = dom.document.querySelector<HTMLElement>('#box')!;
+  const [first, second] = [...dom.document.querySelectorAll('ul')];
+  const done = (list: Element): void => act(() => rows.runs.filter((run) => run.live && list.contains(run.on)).forEach((run) => {
+    run.live = false;
+    run.onfinish?.();
+  }));
+  const says = (): string[] => [box.style.overflowY, box.style.overflowAnchor];
+  // An undo takes a row out of each in one drawing, while everything fits.
+  await both!('ac', 'xz');
+  assert.deepEqual(says(), ['hidden', '']);
+  done(first!);
+  assert.deepEqual(says(), ['hidden', ''], 'the other has rows on their way in it');
+  done(second!);
+  assert.deepEqual(says(), ['auto', '']);
+  // One a moment after the other, in a box that is scrolled.
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => 28 });
+  Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 28 });
+  await both!('a', 'xz');
+  await both!('a', 'x');
+  assert.deepEqual(says(), ['auto', 'none']);
+  done(first!);
+  assert.deepEqual(says(), ['auto', 'none']);
+  done(second!);
+  assert.deepEqual(says(), ['auto', '']);
+});
+
+test('in a page that is not in front, where no animation ends, a row is gone at once and leaves nothing', async () => {
+  seen();
+  mount(h(Told, { ids: 'abcde' }));
+  await show('abde');
+  assert.equal(pictures().length, 1);
+  Object.defineProperty(dom.document, 'hidden', { configurable: true, get: () => true });
+  try {
+    for (const ids of ['abd', 'ab', 'abf']) {
+      await show(ids);
+      assert.deepEqual([rows.going(), rows.fades(), pictures().length], [{}, {}, 0], ids);
+    }
+  } finally {
+    delete (dom.document as unknown as Record<string, unknown>).hidden;
+  }
+  await show('af');
+  assert.equal(pictures().length, 1, 'and with the page in front again it is seen to go');
+});
+
 test('a drop whose answer takes a row out as well: the drop moves the rows, the row fades', async () => {
   seen();
   mount(h(Told, { ids: 'abcd' }));
