@@ -78,9 +78,62 @@ test('the motion is copied as CSS that says what the editor holds', async () => 
   await one.press(one.named(/^Copy CSS$/));
   for (const layer of ['words', 'glitter', 'sea', 'moon']) assert.match(copied, new RegExp(`^\\.${layer} \\{ .*--x: 640px;`, 'm'), layer);
   // Its keys as a page plays them: the share of the whole, the value, and how the next is come to.
-  assert.match(copied, /@keyframes moon-y \{\n {2}0% \{ --y: 640px; animation-timing-function: cubic-bezier\(0\.16, 1, 0\.3, 1\); \}\n {2}50% \{ --y: 412px; \}\n\}/);
+  assert.match(copied, /@keyframes moon-y \{\n {2}0% \{ --y: 640px; animation-timing-function: cubic-bezier\(0\.16, 1, 0\.3, 1\); \}\n {2}50%, 100% \{ --y: 412px; \}\n\}/);
   assert.match(copied, /@keyframes words-y \{\n {2}0%, 22\.5% \{ --y: 220px;/);
+  // A value with no word for the end would go back to nothing there.
+  const moves = copied.split('@keyframes ').slice(1).filter((one) => !/^\w+-seen/.test(one));
+  assert.equal(moves.length, 6);
+  for (const one of moves) assert.match(one, /, 100% \{[^}]*\}\n\}/, one);
+  // And the words come when they come in the editor.
+  assert.match(copied, /^\.words \{.*, words-seen 4s step-end infinite both; \}/m);
+  assert.match(copied, /@keyframes words-seen \{\n {2}0% \{ visibility: hidden; \}\n {2}22\.5% \{ visibility: visible; \}\n\}/);
+  assert.doesNotMatch(copied, /moon-seen/);
   assert.doesNotMatch(copied, /undefined|NaN/);
+  one.done();
+});
+
+test('every copy has a name of its own, however many steps there were before it', async () => {
+  const one = await woken();
+  const rows = (): (string | null)[] => [...one.host.querySelectorAll('.pu-layerrow')].map((row) => row.getAttribute('data-id'));
+  const twice = async (): Promise<void> => {
+    for (const _ of [1, 2]) await act(async () => key(one.host.querySelector('.pu-canvas')!, 'keydown', 'd', { metaKey: true }));
+  };
+  await twice();
+  // A history keeps a hundred steps, and counts no further.
+  for (let i = 0; i < 104; i += 1) await one.press(one.host.querySelector<HTMLElement>('.pu-layerrow [data-act=eye]')!);
+  await twice();
+  assert.deepEqual([rows().length, new Set(rows()).size], [8, 8], rows().join());
+  one.done();
+});
+
+test('its keys are heard where nothing has the keyboard, as when it opens, and nowhere else on a page', async () => {
+  const one = await woken();
+  const press = (at: Element, name: string, more = {}): Promise<void> => act(async () => key(at, 'keydown', name, more));
+  const beside = dom.document.createElement('button');
+  dom.document.body.append(beside);
+  const plays = (): string | null => one.named(/^(Play|Pause)$/).getAttribute('aria-label');
+  const seen = [plays()];
+  for (const at of [dom.document.body, dom.document.body, beside]) {
+    await press(at, ' ');
+    seen.push(plays());
+  }
+  assert.deepEqual(seen, ['Play', 'Pause', 'Play', 'Play']);
+  await press(dom.document.body, 'd', { metaKey: true });
+  await press(beside, 'd', { metaKey: true });
+  assert.equal(one.host.querySelectorAll('.pu-layerrow').length, 5);
+  beside.remove();
+  one.done();
+});
+
+test('the layer in front goes no further forward: the line is off, and says why', async () => {
+  const one = await woken();
+  const menuOf = async (row: number): Promise<(string | null)[]> => {
+    await act(async () => void one.host.querySelectorAll('.pu-layerrow')[row]!.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
+    const lines = [...dom.document.querySelectorAll('[role=menuitem]')].map((line) => (line.getAttribute('aria-disabled') ? line.textContent : null));
+    await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+    return lines.filter(Boolean);
+  };
+  assert.deepEqual([await menuOf(0), await menuOf(3), await menuOf(1)], [['Bring forwardIt is in front'], ['Send backwardIt is at the back'], []]);
   one.done();
 });
 

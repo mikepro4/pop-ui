@@ -42,7 +42,7 @@ export type EditorPageProps = {
 const fromNothing = (install: string): string => {
   const at = /\/download\/([^/]+)\//.exec(install)?.[1] ?? 'main';
   const file = `${REPOSITORY.replace('github.com', 'raw.githubusercontent.com')}/${at}/${FILE}`;
-  return ['npm create vite@latest my-editor -- --template react-ts --no-interactive', 'cd my-editor', install, `curl -o src/App.tsx ${file}`, "echo ':root { color-scheme: light dark } body { margin: 0 }' > src/index.css", 'npm run dev'].join('\n');
+  return ['npm create vite@latest my-editor -- --template react-ts --no-interactive', 'cd my-editor', install, `curl -fo src/App.tsx ${file}`, "echo ':root { color-scheme: light dark } body { margin: 0 }' > src/index.css", 'npm run dev'].join('\n');
 };
 const DRAWN = `import OneFileEditor from './editor';\n\nexport default function App() {\n  return <OneFileEditor />;\n}`;
 const linesOf = (code: string): number => code.trimEnd().split('\n').length;

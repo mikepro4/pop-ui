@@ -3,13 +3,13 @@
 // chosen, undo, a menu on every right click, light and dark, at a desk and on a phone. What is
 // pressed is POP UI's. What is drawn, and what a change means, is written here. Take the file and
 // make it yours.
-import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
   BringForwardIcon, ClockIcon, CopyIcon, LayersIcon, MoonIcon, PlayIcon, RedoIcon, SendBackwardIcon, SlidersIcon, SparksIcon, SunIcon, TextIcon, TrashIcon, UndoIcon, WaveIcon,
 } from '@mikepro4/pop-ui/icons';
 import {
   Angle, Button, CanvasView, ContextMenuProvider, createBoxHitTest, defineMenus, EaseRow, EditorShell, IconButton, Layers, Panel, PanelGroup, Section, SelectionBox, Sheet, TabBar, TextInPlace, Timeline, Toaster,
-  Transport, useEditorShell, useHistory, useToast, ValueRange, ValueRow, type Box, type Commit, type LayerFlag, type LayerPlace, type MenuTarget, type TimelineRow, type Transform,
+  Transport, useEditorShell, useHistory, useSafeArea, useToast, ValueRange, ValueRow, type Box, type Commit, type LayerFlag, type LayerPlace, type MenuTarget, type TimelineRow, type Transform,
 } from '@mikepro4/pop-ui/react';
 import { applyMoves, createClock, toCSS, valueAt, type Key, type KeyMove, type Player } from '@mikepro4/pop-ui/time';
 import '@mikepro4/pop-ui/styles.css';
@@ -111,21 +111,31 @@ const moved = (places: readonly { id: string; index: number }[]): Change => (doc
 const doubled = (id: string, as: string): Change => (doc) =>
   doc.flatMap((one) => (one.id === id ? [{ ...each(one, (was, prop) => ({ ...was, id: `${as}:${prop}`, keys: was.keys.map((key) => ({ ...key, id: `${as}:${prop}@${key.t}` })) })), id: as, name: `${one.name} copy` }, one] : [one]));
 
-/** The motion as CSS, to be played in any page: a custom property for each value, and its keys as keyframes. */
+/** The motion as CSS, to be played in any page: a custom property for each value, its keys as keyframes, and when a layer is seen. */
 function cssOf(doc: Doc): string {
   const UNITS = { x: ['<length>', 'px'], y: ['<length>', 'px'], scale: ['<percentage>', '%'], turn: ['<angle>', 'deg'], opacity: ['<percentage>', '%'] } as const;
   const write = (prop: Prop, v: number): string => `--${prop}: ${+v.toFixed(2)}${UNITS[prop][1]};`;
+  const share = (t: number): string => `${+((t / LENGTH) * 100).toFixed(2)}%`;
+  const rule = (name: string, lines: readonly string[]): string => `@keyframes ${name} {\n${lines.map((line) => `  ${line}\n`).join('')}}\n`;
   const rules = doc.filter((one) => !one.hidden).map((one) => {
     const keyed = EACH.filter((prop) => one[prop].keys.length);
-    const frames = keyed.map((prop) => {
-      const lines = one[prop].keys.map((key, i, keys) => {
+    const plays = keyed.map((prop) => `${one.id}-${prop} ${LENGTH}s infinite both`);
+    const frames = keyed.map((prop) =>
+      rule(`${one.id}-${prop}`, one[prop].keys.map((key, i, keys) => {
         const next = keys[i + 1];
-        return `  ${i || !key.t ? '' : '0%, '}${+((key.t / LENGTH) * 100).toFixed(2)}% { ${write(prop, key.v)}${next ? ` animation-timing-function: ${toCSS(next.ease, next.t - key.t)};` : ''} }\n`;
-      });
-      return `@keyframes ${one.id}-${prop} {\n${lines.join('')}}\n`;
-    });
+        // The first key's value stands before it, and the last one's to the end.
+        const at = new Set([...(i ? [] : ['0%']), share(key.t), ...(next ? [] : ['100%'])]);
+        return `${[...at].join(', ')} { ${write(prop, key.v)}${next ? ` animation-timing-function: ${toCSS(next.ease, next.t - key.t)};` : ''} }`;
+      })),
+    );
+    if (one.from > 0 || one.to < LENGTH) {
+      plays.push(`${one.id}-seen ${LENGTH}s step-end infinite both`);
+      frames.push(rule(`${one.id}-seen`, [
+        ...(one.from > 0 ? ['0% { visibility: hidden; }'] : []), `${share(one.from)} { visibility: visible; }`, ...(one.to < LENGTH ? [`${share(one.to)}, 100% { visibility: hidden; }`] : []),
+      ]));
+    }
     const still = EACH.filter((prop) => !keyed.includes(prop)).map((prop) => write(prop, one[prop].still));
-    return `.${one.id} { ${still.join(' ')}${keyed.length ? ` animation: ${keyed.map((prop) => `${one.id}-${prop} ${LENGTH}s infinite both`).join(', ')};` : ''} }\n${frames.join('')}`;
+    return `.${one.id} { ${still.join(' ')}${plays.length ? ` animation: ${plays.join(', ')};` : ''} }\n${frames.join('')}`;
   });
   const known = EACH.map((prop) => `@property --${prop} { syntax: "${UNITS[prop][0]}"; inherits: false; initial-value: 0${UNITS[prop][1]}; }\n`);
   return `${known.join('')}.layer { position: absolute; translate: calc(var(--x) - 50%) calc(var(--y) - 50%); scale: var(--scale); rotate: var(--turn); opacity: var(--opacity); }\n${rules.join('')}`;
@@ -314,13 +324,16 @@ function Editor({ onTheme }: { onTheme(): void }) {
     setPicks(ids.slice(-1));
     setOpen(ids.slice(-1));
   };
+  /** A name that nothing has had yet: for a copy, and for an act that is a step by itself. */
+  const count = useRef(0);
+  const named = (what: string): string => `${what}-${(count.current += 1)}`;
   const remove = (id: string): void => {
     const name = doc.find((layer) => layer.id === id)?.name;
-    toast.show({ title: `${name} deleted`, undo: edit.keep(`Delete ${name}`, `delete-${id}`, (doc) => doc.filter((layer) => layer.id !== id)) });
+    toast.show({ title: `${name} deleted`, undo: edit.keep(`Delete ${name}`, named('delete'), (doc) => doc.filter((layer) => layer.id !== id)) });
   };
   const duplicate = (id: string): void => {
-    const as = `${id}-${history.steps.length + 1}`;
-    edit.keep('Duplicate', `double-${as}`, doubled(id, as));
+    const as = named(id);
+    edit.keep('Duplicate', as, doubled(id, as));
     choose([as]);
   };
   const copyCss = (): void => {
@@ -328,14 +341,17 @@ function Editor({ onTheme }: { onTheme(): void }) {
     const written = navigator.clipboard?.writeText(cssOf(doc)) ?? Promise.reject();
     void written.then(() => toast.show('The motion is copied, as CSS'), () => toast.show({ title: 'The browser keeps the clipboard', tone: 'warning' }));
   };
-  const step = (id: string, by: number): void => void edit.keep(by < 0 ? 'Bring forward' : 'Send backward', `step-${id}-${history.index}`, moved([{ id, index: Math.min(doc.length - 1, Math.max(0, doc.findIndex((layer) => layer.id === id) + by)) }]));
+  const indexOf = (id: string): number => doc.findIndex((layer) => layer.id === id);
+  const step = (id: string, by: number): void => void edit.keep(by < 0 ? 'Bring forward' : 'Send backward', named('step'), moved([{ id, index: indexOf(id) + by }]));
+  /** Why it can go no further that way, where it cannot. */
+  const ended = (id: string, by: number): string | false => !doc[indexOf(id) + by] && (by < 0 ? 'It is in front' : 'It is at the back');
 
   // The menus are written once; what they do is what these are now.
-  const acts = { playing, history, onTheme, play, duplicate, remove, step, copyCss, layer: ({ element }: MenuTarget) => element.getAttribute('data-id') ?? one?.id ?? '' };
+  const acts = { one, playing, history, onTheme, play, duplicate, remove, step, ended, copyCss, layer: ({ element }: MenuTarget) => element.getAttribute('data-id') ?? one?.id ?? '' };
   const act = useRef(acts);
   act.current = acts;
   const registry = useMemo(() => {
-    const of = (run: (id: string) => void) => (target: MenuTarget) => run(act.current.layer(target));
+    const of = <T,>(run: (id: string) => T) => (target: MenuTarget) => run(act.current.layer(target));
     return defineMenus({
       commands: {
         play: { label: () => (act.current.playing ? 'Pause' : 'Play'), icon: PlayIcon, keys: 'Space', run: () => act.current.play() },
@@ -344,8 +360,8 @@ function Editor({ onTheme }: { onTheme(): void }) {
         css: { label: 'Copy the motion as CSS', icon: CopyIcon, run: () => act.current.copyCss() },
         theme: { label: 'Light or dark', icon: SunIcon, run: () => act.current.onTheme() },
         duplicate: { label: 'Duplicate', icon: CopyIcon, keys: '⌘ D', run: of((id) => act.current.duplicate(id)) },
-        forward: { label: 'Bring forward', icon: BringForwardIcon, run: of((id) => act.current.step(id, -1)) },
-        backward: { label: 'Send backward', icon: SendBackwardIcon, run: of((id) => act.current.step(id, 1)) },
+        forward: { label: 'Bring forward', icon: BringForwardIcon, enabled: of((id) => act.current.ended(id, -1) || true), run: of((id) => act.current.step(id, -1)) },
+        backward: { label: 'Send backward', icon: SendBackwardIcon, enabled: of((id) => act.current.ended(id, 1) || true), run: of((id) => act.current.step(id, 1)) },
         delete: { label: 'Delete', icon: TrashIcon, keys: '⌫', danger: true, run: of((id) => act.current.remove(id)) },
       },
       menus: { selection: ['duplicate', '-', 'forward', 'backward', '-', 'delete'], canvas: ['play', 'css', '-', 'undo', 'redo'], window: ['play', 'css', '-', 'undo', 'redo', '-', 'theme'] },
@@ -354,18 +370,24 @@ function Editor({ onTheme }: { onTheme(): void }) {
       window: 'window',
     });
   }, []);
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const at = event.target as Element;
-    if (event.defaultPrevented || at.closest('input, textarea')) return;
-    const does =
-      event.key === ' ' ? () => play()
-      : event.key === 'd' && (event.metaKey || event.ctrlKey) ? () => one && duplicate(one.id)
-      : /^(Backspace|Delete)$/.test(event.key) && at.closest('.pu-canvas') ? () => one && remove(one.id)
-      : null;
-    if (!does) return;
-    event.preventDefault();
-    does();
-  };
+  // The keys of the whole, heard where nothing has the keyboard too, as when it opens. A part that needs a press keeps it.
+  useEffect(() => {
+    const hear = (event: KeyboardEvent): void => {
+      const { one, play, duplicate, remove } = act.current;
+      const at = event.target as Element;
+      if (event.defaultPrevented || !at.matches('body, .editor *') || at.closest('input, textarea')) return;
+      const does =
+        event.key === ' ' ? () => play()
+        : event.key === 'd' && (event.metaKey || event.ctrlKey) ? () => one && duplicate(one.id)
+        : /^(Backspace|Delete)$/.test(event.key) && at.closest('.pu-canvas') ? () => one && remove(one.id)
+        : null;
+      if (!does) return;
+      event.preventDefault();
+      does();
+    };
+    document.addEventListener('keydown', hear);
+    return () => document.removeEventListener('keydown', hear);
+  }, []);
 
   const things = useMemo(() => createBoxHitTest([...doc].reverse().map((layer) => ({ id: layer.id, name: layer.name, hidden: layer.hidden || time < layer.from || time > layer.to, locked: layer.locked, box: boxOf(layer, time) }))), [doc, time]);
   const rows = doc.flatMap((layer): TimelineRow[] => [
@@ -382,9 +404,10 @@ function Editor({ onTheme }: { onTheme(): void }) {
     />
   );
   const values = one ? <Values key={one.id} one={one} time={time} keys={picks} edit={edit} /> : <p className="editor__none">Choose a layer, on the picture or in the list.</p>;
-  const timeline = (folded = false) => (
+  /** On a card of its own at the foot of the window; on the rail of that foot, in one line; and in a phone's sheet. */
+  const timeline = (where: 'foot' | 'rail' | 'sheet') => (
     <Timeline
-      length={LENGTH} fps={FPS} clock={clock} time={time} rows={rows} selected={picks} onSelect={(ids) => setPicks(ids)} namesWidth={232} folded={folded} foldButton={false} flush
+      length={LENGTH} fps={FPS} clock={clock} time={time} rows={rows} selected={picks} onSelect={(ids) => setPicks(ids)} namesWidth={232} folded={where === 'rail'} foldButton={false} flush={where !== 'foot'}
       onTime={seek} onTimeInput={clock.seek} onOpen={(id, on) => setOpen(on ? [...open, id] : open.filter((was) => was !== id))}
       onKeysInput={(moves) => edit.draw(keysMoved(moves))} onKeysCommit={({ value, label, gesture }) => void edit.keep(label, gesture, keysMoved(value))} onKeysCancel={edit.putBack}
       onBarInput={({ row, from, to, edge }) => edit.draw(barMoved(row, from, to, edge === 'move'))} onBarCancel={edit.putBack}
@@ -400,8 +423,8 @@ function Editor({ onTheme }: { onTheme(): void }) {
   const valueRail = one && (
     <>
       <IconButton icon={CopyIcon} label="Duplicate" keys="⌘ D" side="left" onClick={() => duplicate(one.id)} />
-      <IconButton icon={BringForwardIcon} label="Bring forward" side="left" onClick={() => step(one.id, -1)} />
-      <IconButton icon={SendBackwardIcon} label="Send backward" side="left" onClick={() => step(one.id, 1)} />
+      <IconButton icon={BringForwardIcon} label="Bring forward" side="left" disabled={ended(one.id, -1)} onClick={() => step(one.id, -1)} />
+      <IconButton icon={SendBackwardIcon} label="Send backward" side="left" disabled={ended(one.id, 1)} onClick={() => step(one.id, 1)} />
       <IconButton icon={TrashIcon} label="Delete" side="left" onClick={() => remove(one.id)} />
     </>
   );
@@ -423,18 +446,18 @@ function Editor({ onTheme }: { onTheme(): void }) {
 
   return (
     <ContextMenuProvider registry={registry}>
-      <div className="editor__all" onKeyDown={onKeyDown}>
+      <div className="editor__all">
         <EditorShell
           label="Motion editor"
           bar={bar(undo, light, <Button key="copy" tone="chosen" onClick={copyCss}>Copy CSS</Button>)}
           start={<Panel id="layers" title="Layers" flush dock={{ side: 'start', min: 180, max: 320, rest: 220, rail: layerRail }}>{tree}</Panel>}
           end={<Panel id="values" title={one?.name ?? 'Values'} dock={{ side: 'end', min: 244, max: 340, rest: 252, rail: valueRail }}>{values}</Panel>}
-          bottom={<PanelGroup.Dock id="time" title="Timeline" dock={{ side: 'end', min: 150, max: 420, rest: 236, rail: <div className="editor__foot">{timeline(true)}</div> }}>{timeline()}</PanelGroup.Dock>}
+          bottom={<PanelGroup.Dock id="time" title="Timeline" dock={{ side: 'end', min: 150, max: 420, rest: 236, rail: <div className="editor__foot">{timeline('rail')}</div> }}>{timeline('foot')}</PanelGroup.Dock>}
           phone={{
             bar: bar(light, <IconButton key="copy" icon={CopyIcon} label="Copy the motion as CSS" onClick={copyCss} />),
             strip: <Transport playing={playing} onPlay={play} time={time} length={LENGTH} fps={FPS} clock={clock} onTime={seek} start={undo} />,
             tabs: <TabBar label="Panels" value={sheet} open={sheet} onSelect={toggleSheet} items={[{ id: 'layers', label: 'Layers', icon: LayersIcon }, { id: 'values', label: 'Values', icon: SlidersIcon }, { id: 'time', label: 'Time', icon: ClockIcon }]} />,
-            sheet: sheet && <PhoneSheet key={sheet} title={sheet === 'values' ? (one?.name ?? 'Values') : sheet === 'time' ? 'Time' : 'Layers'} onClose={() => setSheet(null)}>{sheet === 'values' ? values : sheet === 'time' ? timeline() : tree}</PhoneSheet>,
+            sheet: sheet && <PhoneSheet title={sheet === 'values' ? (one?.name ?? 'Values') : sheet === 'time' ? 'Time' : 'Layers'} onClose={() => setSheet(null)}>{sheet === 'values' ? values : sheet === 'time' ? timeline('sheet') : tree}</PhoneSheet>,
           }}
         >
           <CanvasView frame={FRAME} label="Picture" onSpace={() => play()}>
@@ -454,10 +477,11 @@ function Editor({ onTheme }: { onTheme(): void }) {
   );
 }
 
-/** A panel on a phone: a sheet over the foot, and the picture makes room for it. */
+/** A panel on a phone: a sheet that stands on the tab bar, and the picture makes room for it. */
 function PhoneSheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   const { picture } = useEditorShell();
-  return <Sheet title={title} detents={['half', 'full']} defaultDetent="half" closable onDetent={(to) => to === 'closed' && onClose()} drive={picture}>{children}</Sheet>;
+  const foot = 49 + useSafeArea().bottom;
+  return <Sheet title={title} bottom={foot} detents={['half', 'full']} defaultDetent="half" closable onDetent={(to) => to === 'closed' && onClose()} drive={picture}>{children}</Sheet>;
 }
 
 const STYLES = `
