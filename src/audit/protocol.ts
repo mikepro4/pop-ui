@@ -35,7 +35,7 @@ type Protocol = {
   'Page.createIsolatedWorld': [{ frameId: string; worldName: string }, { executionContextId: number }];
   'Page.setInterceptFileChooserDialog': [{ enabled: boolean }, None];
   'Page.handleJavaScriptDialog': [{ accept: boolean }, None];
-  'Page.captureScreenshot': [{ format: 'png'; clip?: Clip; optimizeForSpeed?: boolean; captureBeyondViewport?: boolean }, { data: string }];
+  'Page.captureScreenshot': [{ format: 'png' | 'webp'; quality?: number; clip?: Clip; optimizeForSpeed?: boolean; captureBeyondViewport?: boolean }, { data: string }];
   'Network.enable': [None, None];
   'Network.setCookie': [{ url: string; name: string; value: string }, { success: boolean }];
   'Runtime.enable': [None, None];
