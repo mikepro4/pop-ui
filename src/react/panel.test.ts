@@ -3,6 +3,7 @@
 // A section: the disclosure pattern, folded by a press (⌥: the whole group), saying its values folded, inert folded,
 // remembering on this device after the first paint, moving only after a press; its menu on the head.
 import { dom, pointer } from './dom.test-helper.ts';
+import { drawnAsTold } from './frame.test-helper.ts';
 import { cleanup, fire, mount, rightClick, typeKey, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -356,4 +357,22 @@ test('the grounds that hold a long press select no text and show no callout unde
   assert.match(panelCss, new RegExp(String.raw`\.pu-panel__sheet > :not\(\.pu-panel__head, \.pu-panel__actions\),\s*\[data-density="touch"\] \.pu-panel__body,\s*:is\(\.pu-panel, \.pu-panel__sheet\) :is\(input, textarea, \[contenteditable\]\) \{\s*user-select: text;\s*-webkit-user-select: text;`));
   assert.match(rule(panelCss, ':root:not([data-density]) .pu-panel__body'), text);
   assert.match(rule(rowCss, '.pu-value-row :is(input, textarea, [contenteditable])'), text);
+});
+
+test('Panel: drawn while the browser is telling sizes, it begins to watch nothing that can no longer be told: what has come waits for the next frame, what has gone is let go at once', async (t) => {
+  const rows = [1, 3, 1, 2];
+  const page = drawnAsTold((n) => h(Panel, { id: 'one', title: 'Light', children: Array.from({ length: rows[n]! }, (_, i) => h('p', { key: i }, `row ${i}`)) }));
+  t.after(page.undo);
+  const body = dom.document.querySelector<HTMLElement>('.pu-panel__body')!;
+  Object.defineProperty(body, 'clientHeight', { configurable: true, value: 100 });
+  Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => body.children.length * 60 });
+  await page.frame();
+  assert.equal(body.getAttribute('tabindex'), null);
+  for (const [count, stop] of [[3, '0'], [1, null], [2, '0']] as const) {
+    await page.drawn();
+    assert.equal(body.children.length, count);
+    await page.frame();
+    assert.equal(body.getAttribute('tabindex'), stop, `${count} rows, read in the frame after`);
+    assert.deepEqual(page.late, []);
+  }
 });

@@ -3,7 +3,8 @@
 // count in the name; some, off with its reason, loading; the row that scrolls; the form's inputs; the menus round it.
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
-import { useTestClock } from './clock.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { drawnAsTold } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -377,6 +378,17 @@ test('one row that scrolls: marked over its room and at its end; the chip focuse
   assert.deepEqual([turn(), left], [false, 200], 'at its end the page scrolls');
   fire(box, new dom.Event('scroll'));
   assert.ok(box.hasAttribute('data-end'));
+});
+
+test('one row that scrolls, on a page that makes its chips anew at each drawing and is drawn while the browser is telling sizes: it is watched on, and nothing is told too late', async (t) => {
+  const page = drawnAsTold((n) => h(Chips, { label: `Kinds ${n}`, value: 'text', options: KINDS.map((one) => ({ ...one })), scroll: true, onCommit() {} }), frame);
+  t.after(page.undo);
+  await page.frame();
+  for (let i = 0; i < 3; i += 1) {
+    await page.drawn();
+    await page.frame();
+  }
+  assert.deepEqual([dom.document.querySelector('.pu-chips')?.getAttribute('aria-label'), page.late], ['Kinds 3', []]);
 });
 
 test('a chip too wide for its row is shown from its start, in either direction, and is left there when it is asked for again', () => {

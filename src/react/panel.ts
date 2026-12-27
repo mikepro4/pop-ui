@@ -6,7 +6,7 @@
 // its actions in the row after. Docked in a
 // PanelGroup (`dock`), it resizes by its edge and folds to a rail: the group tells it its side and its fold, and gives
 // it the fold button its head shows at its outer edge; docked, it stays a panel under touch (the group is a desk's).
-import { createElement, Fragment, useContext, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement, Fragment, useCallback, useContext, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { useTouchScope } from './density.ts';
 import { DockRegisterContext, DockSlotContext } from './dock-slot.ts';
 import type { MenuEntry } from './menu.ts';
@@ -89,30 +89,65 @@ function heldOnGround(target: Element, surface: Element | null): boolean {
 }
 
 /**
- * Whether a box holds more than it shows. It is read where the browser has just laid the page out (a ResizeObserver's
- * turn) and never as it is drawn, so it asks for no layout of its own: once it stands, as its size or that of anything in
- * it changes, as something comes into it or goes, and after a drawing that puts something else in it (`holds`).
+ * Whether a box holds more than it shows, and the ref of that box. It is read where the browser has just laid the page out
+ * (a ResizeObserver's turn) and never as it is drawn, so it asks for no layout of its own: once it stands, as its size or
+ * that of anything in it changes, as something comes into it or goes, and after a drawing that puts something else in it
+ * (`holds`).
+ * A page may be drawn while the browser is telling sizes. Whatever begins to be watched then can no longer be told of in
+ * that frame, and the window hears of that as an error: so what has gone is let go at once, and what has come is watched
+ * from the next frame on.
  */
-function useOverflow(box: { current: HTMLElement | null }, holds: readonly unknown[]): boolean {
+function useOverflow(holds: readonly unknown[]): [boolean, (box: HTMLElement | null) => void] {
   const [more, setMore] = useState(false);
-  useBrowserLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const view = el.ownerDocument.defaultView as (Window & typeof globalThis) | null;
-    const read = (): void => setMore(el.scrollHeight > el.clientHeight + 1);
-    if (!view?.ResizeObserver) return read();
-    // It tells the size of each once as it begins, one that has gone too.
-    const sizes = new view.ResizeObserver(read);
-    const watch = (): void => [el, ...el.children].forEach((one) => sizes.observe(one));
-    const comings = new view.MutationObserver(watch);
-    watch();
-    comings.observe(el, { childList: true });
-    return () => {
-      sizes.disconnect();
-      comings.disconnect();
+  const told = useRef(false);
+  const watch = useRef<{ again(): void; stop(): void } | null>(null);
+  const box = useCallback((el: HTMLElement | null): void => {
+    watch.current?.stop();
+    watch.current = null;
+    const view = el?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
+    if (!el || !view) return;
+    const read = (): void => {
+      const now = el.scrollHeight > el.clientHeight + 1;
+      if (now !== told.current) setMore((told.current = now));
     };
-  }, holds);
-  return more;
+    if (!view.ResizeObserver) {
+      watch.current = { again: read, stop() {} };
+      return;
+    }
+    const sizes = new view.ResizeObserver(read);
+    const watched = new Set<Element>();
+    let asked = 0;
+    const begin = (): void => {
+      asked = 0;
+      for (const one of el.children) {
+        if (!watched.has(one)) sizes.observe(one);
+        watched.add(one);
+      }
+      // The box tells its own size once more, so that it is read whatever has changed: words in no element tell nothing.
+      sizes.unobserve(el);
+      sizes.observe(el);
+    };
+    const again = (): void => {
+      for (const one of watched) {
+        if (one.parentNode === el) continue;
+        sizes.unobserve(one);
+        watched.delete(one);
+      }
+      asked ||= view.requestAnimationFrame(begin);
+    };
+    const comings = new view.MutationObserver(again);
+    comings.observe(el, { childList: true });
+    watch.current = {
+      again,
+      stop() {
+        view.cancelAnimationFrame(asked);
+        sizes.disconnect();
+        comings.disconnect();
+      },
+    };
+  }, []);
+  useBrowserLayoutEffect(() => watch.current?.again(), holds);
+  return [more, box];
 }
 
 export function Panel(props: PanelProps): JSX.Element {
@@ -121,7 +156,6 @@ export function Panel(props: PanelProps): JSX.Element {
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
   const ground = useRef<HTMLDivElement | null>(null);
-  const body = useRef<HTMLDivElement | null>(null);
   const marker = useRef<HTMLSpanElement | null>(null);
   // Docked: the region it stands in says so, for the panel of its id (another Panel inside the docked one is not).
   const region = useContext(DockSlotContext);
@@ -134,7 +168,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const away = useOutOfSight(given, slot?.folded ?? false);
   const { head, actions, under, foot, children } = away.drawn;
   // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
-  const scrolls = useOverflow(body, [children, loading, asSheet]);
+  const [scrolls, body] = useOverflow([children, loading, asSheet]);
 
   if (dock && !slot && !register) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup; outside one it is ignored.');
 

@@ -1,7 +1,7 @@
 // What is drawn again, counted (never timed). At a play, a pause, a step and a press a timeline draws the rows in which
 // something of their own changed, also for a page that makes everything it gives anew; of a docked panel and its rail,
 // what is hidden is drawn after what is seen; and a panel asks for no layout as it is drawn.
-import { dom, key, pointer } from './dom.test-helper.ts';
+import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { drawnBy } from './drawings.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { fakeResize } from './frame.test-helper.ts';
@@ -262,6 +262,8 @@ test('a panel asks for no layout as it is drawn: whether its body scrolls is rea
     Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => ((reads += 1), tall) });
     await act(async () => set(1));
     assert.deepEqual([reads, m.find('#one h2')!.textContent, body.getAttribute('tabindex')], [0, 'Panel 1', null]);
+    await frame();
+    assert.equal(reads, 0);
     tall = 300;
     sizes.fire(m.find('#held')!);
     assert.equal(body.getAttribute('tabindex'), '0', 'the arrows scroll it');
@@ -269,7 +271,8 @@ test('a panel asks for no layout as it is drawn: whether its body scrolls is rea
     const more = dom.document.createElement('p');
     await act(async () => {
       body.append(more);
-      await new Promise((done) => setTimeout(done, 0));
+      await frame();
+      await frame();
     });
     tall = 100;
     sizes.fire(more);
