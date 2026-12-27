@@ -125,7 +125,11 @@ async function photographed(page: Page, ids: readonly number[], read: (seen: See
 async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number): Promise<Fault[]> {
   const faults: Fault[] = [];
   await page.ask('still');
-  if (rules.has('styles') && within === undefined) faults.push(...stylesFaults(await page.ask('styles')));
+  if (rules.has('styles') && within === undefined) {
+    faults.push(...stylesFaults(await page.ask('styles')));
+    // What it found it leaves mended, and the parts take their places anew.
+    if (faults.length) await page.ask('settle');
+  }
   if (rules.has('sideways') && within === undefined) faults.push(...sidewaysFaults(await page.ask('sideways'), page.view.width));
   if (rules.has('circle')) faults.push(...circleFaults(await page.ask('circles', within)));
   if (rules.has('edge')) faults.push(...edgeFaults(await page.ask('edges', within)));

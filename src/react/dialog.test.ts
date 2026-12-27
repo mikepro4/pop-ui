@@ -121,7 +121,7 @@ test('closed it is one hidden element; open, a modal dialog said by its title an
   assert.equal(el.getAttribute('role'), 'dialog');
   assert.equal(el.getAttribute('aria-modal'), 'true');
   assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).textContent, 'New preset');
-  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).tagName, 'H2');
+  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).getAttribute('role'), 'heading');
   assert.equal(q(`[id="${el.getAttribute('aria-describedby')}"]`).textContent, 'It keeps the values.');
   assert.equal(el.getAttribute('data-state'), 'open');
   assert.equal(el.getAttribute('data-width'), 'medium');
@@ -143,7 +143,7 @@ test('the application’s own attributes stand on it, in a window and in a sheet
   for (const density of ['compact', 'touch']) {
     opened({ density, dialog: { scope: { 'data-app': '', 'data-state': 'mine' } } });
     assert.deepEqual([dialog().getAttribute('data-app'), dialog().getAttribute('data-state')], ['', 'open'], density);
-    assert.ok(dialog().querySelector('h2') !== null, 'its title is inside');
+    assert.ok(dialog().querySelector('[role=heading][aria-level="2"]') !== null, 'its title is inside');
     cleanup();
   }
 });
@@ -638,7 +638,7 @@ function pair(density: string) {
   const [layer, scrims, name] = density === 'touch' ? ['.pu-sheet-layer', '.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog-layer', '.pu-dialog__scrim', '--pu-dialog-dim'];
   const two = (a: boolean, b: boolean) =>
     h('main', { 'data-density': density }, ...(['A', 'B'] as const).map((title) => h(Dialog, { key: title, title, open: title === 'A' ? a : b, onClose() {} })));
-  const scrim = (title: string) => [...dom.document.querySelectorAll(layer)].find((el) => el.querySelector('h2')?.textContent === title)!.querySelector<HTMLElement>(scrims)!;
+  const scrim = (title: string) => [...dom.document.querySelectorAll(layer)].find((el) => el.querySelector('[role=heading]')?.textContent === title)!.querySelector<HTMLElement>(scrims)!;
   const began = (title: string) => Number(scrim(title).style.getPropertyValue(name));
   const given = () => ['A', 'B'].map((title) => scrim(title).hasAttribute('data-given'));
   return { two, scrim, began, given };

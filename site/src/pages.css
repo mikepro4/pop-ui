@@ -11,6 +11,12 @@
 @import "../../src/styles/components/button.css";
 @import "../../src/styles/components/key-hint.css";
 
+@property --doc-more {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer site {
   :root {
     --doc-edge: clamp(16px, 4vw, 48px);
@@ -191,10 +197,14 @@
   .doc-head .doc-search {
     display: flex;
     align-items: center;
-    gap: 8px;
     border: 0;
     background: none;
     font: inherit;
+  }
+
+  /* The room before its keys goes with them: they are not drawn under a finger. */
+  .doc-search .pu-keyhint__keys {
+    margin-inline-start: 8px;
   }
 
   .doc-search:focus-visible,
@@ -326,7 +336,7 @@
     font-size: clamp(17px, 1.5vw, 20px);
     line-height: 1.45;
     letter-spacing: -0.01em;
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   /*
@@ -410,24 +420,57 @@
     }
   }
 
-  /* Code with a press that copies the whole of it, in the code's own corner; the code goes under it sideways, never beneath its
-   * words. */
+  /* Code with a press that copies the whole of it, in the code's own corner and on its first line; the code goes under it
+   * sideways, never beneath its words. */
   .doc-copied {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    align-items: baseline;
     border-radius: var(--doc-corner);
     corner-shape: var(--pu-corner-shape);
     background: var(--pu-ground-panel);
     box-shadow: inset 0 0 0 1px var(--pu-line);
   }
 
+  /* Where its lines go on past the box they fade, until they have been read to their end. */
   .doc-copied .doc-code {
     background: none;
     box-shadow: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--doc-more)), transparent);
+    animation: doc-more linear;
+    animation-timeline: scroll(self inline);
   }
 
-  .doc-copied > .doc-copy {
+  @keyframes doc-more {
+    from,
+    90% {
+      --doc-more: 32px;
+    }
+
+    to {
+      --doc-more: 0px;
+    }
+  }
+
+  .doc-copied--lines .doc-code {
+    white-space: normal;
+  }
+
+  /* Where one has to go on under itself it stands in a little, for it is one line still. */
+  .doc-copied--lines .doc-code code {
+    display: block;
+    padding-left: 2ch;
+    text-indent: -2ch;
+  }
+
+  .doc-copied--lines .doc-code span {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-indent: 0;
+  }
+
+  .doc-copied .doc-copy {
     min-width: 52px;
     margin: 0 18px 0 8px;
     font-size: 14px;
@@ -438,48 +481,145 @@
   }
 
   /* It ends where it did, as far from the edge as the code begins. */
-  .doc-copied > .doc-copy[data-said]::after {
+  .doc-copied .doc-copy[data-said]::after {
     inset: 0 0 auto auto;
   }
 
-  /* A file: its name and the press in a bar over it, and the code as wide as the box. */
+  /* A file: its name and the press in a bar over it, and the code as wide as the box. The line between them is the box's own, for
+   * the code fades where it goes on. */
+  .doc-copied--file {
+    background: linear-gradient(var(--pu-line), var(--pu-line)) 0 48px / 100% 1px no-repeat var(--pu-ground-panel);
+  }
+
   .doc-copied--file > .doc-copied__name {
     padding: 0 18px;
     color: var(--pu-ink-2);
   }
 
-  .doc-copied--file > .doc-copy {
+  .doc-copied--file .doc-copy {
     grid-row: 1;
     grid-column: 2;
     height: 48px;
   }
 
-  .doc-copied--file > .doc-code {
+  .doc-copied--file .doc-code {
     grid-row: 2;
     grid-column: 1 / -1;
-    border-top: 1px solid var(--pu-line);
+    padding-top: 17px;
     border-radius: 0 0 var(--doc-corner) var(--doc-corner);
   }
 
-  .doc-copied--file > .doc-copy[data-said]::after {
+  .doc-copied--file .doc-copy[data-said]::after {
     inset-block: 0;
     align-content: center;
   }
 
+  /* The programs that install stand in the bar, the chosen one in ink over a line of its own; under it is its command alone. */
+  .doc-installs > .doc-copied__name {
+    display: flex;
+    margin: 0;
+    padding: 0 9px;
+    border: 0;
+    font-size: 14px;
+  }
+
+  .doc-installs label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 44px;
+    height: 48px;
+    padding: 0 9px;
+  }
+
+  .doc-installs input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .doc-installs label:hover,
+  .doc-installs label:has(:checked) {
+    color: var(--pu-ink-1);
+  }
+
+  .doc-installs label:has(:checked) {
+    box-shadow: inset 0 -1.5px var(--pu-ink-1);
+  }
+
+  .doc-installs label:has(:focus-visible) {
+    border-radius: 6px;
+    outline: 1.5px solid var(--pu-accent);
+    outline-offset: -8px;
+  }
+
+  .doc-installs > [data-with] {
+    display: contents;
+  }
+
+  .doc-installs:has([value="npm"]:checked) > [data-with]:not([data-with="npm"]),
+  .doc-installs:has([value="pnpm"]:checked) > [data-with]:not([data-with="pnpm"]),
+  .doc-installs:has([value="Yarn"]:checked) > [data-with]:not([data-with="Yarn"]),
+  .doc-installs:has([value="Bun"]:checked) > [data-with]:not([data-with="Bun"]) {
+    display: none;
+  }
+
   @media (scripting: none) {
-    .doc-copied > .doc-copy {
+    .doc-copied .doc-copy {
       display: none;
     }
   }
 
   @media (width < 760px) {
-    .doc-copied:not(.doc-copied--file) > .doc-copy {
+    .doc-copied:not(.doc-copied--file) .doc-copy {
       padding-block: 12px;
     }
 
-    .doc-copied:not(.doc-copied--file) > .doc-copy[data-said]::after {
+    .doc-copied:not(.doc-copied--file) .doc-copy[data-said]::after {
       top: 12px;
     }
+  }
+
+  /* The editor in one file as it opens at a desk, and under it the press that opens it: where there is no room for it. */
+  .doc-still {
+    overflow: hidden;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+    text-decoration: none;
+  }
+
+  .doc-still > img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  :root:not([data-theme="dark"]) .doc-still__dark,
+  [data-theme="dark"] .doc-still__light {
+    display: none;
+  }
+
+  .doc-still > span {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    margin: 8px;
+    border-radius: calc(var(--doc-corner) - 8px);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-fill-3);
+    font-size: 15px;
+    font-weight: 500;
+    transition: scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .doc-still:active > span {
+    scale: 0.98;
   }
 
   /* To each part of a long page, and what finds in it. */
@@ -760,10 +900,15 @@
     text-wrap: pretty;
   }
 
+  .doc-section__says + .doc-section__says,
   .doc-section__more {
     margin-top: 8px;
+  }
+
+  .doc-section__more {
     color: var(--pu-ink-2);
     font-size: 14px;
+    text-wrap: balance;
   }
 
   h3:where(:not([class*="pu-"])) {
@@ -1133,7 +1278,6 @@
 
     .doc-stage__panel .pu-value-row__readout {
       margin-block: -11px;
-      padding-right: 0;
     }
 
     .doc-section {

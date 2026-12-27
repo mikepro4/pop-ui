@@ -582,7 +582,7 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   );
   assert.match(html, /<section[^>]*data-subject="one"[^>]*class="pu-panel pu-inspector"/);
   assert.match(html, /role="tab"[^>]*aria-disabled="true" aria-description="Nothing moves"/);
-  assert.match(html, /<h2[^>]*aria-label="Title, Text"/);
+  assert.match(html, /<div role="heading" aria-level="2"[^>]*aria-label="Title, Text"/);
   assert.match(html, /role="region" aria-label="Inspector, folded"/);
   assert.match(html, /role="status" aria-label="Loading"/);
   assert.match(html, /data-for="mac".*Option Command 1.*data-for="other".*Control Alt 1/);
@@ -972,7 +972,7 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
     ),
   );
   assert.match(html, /<span class="pu-badge" data-form="count"[^>]*><span class="pu-badge__word"[^>]*aria-hidden="true">99\+<\/span><span class="pu-badge__said">120 unread<\/span>/);
-  assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
+  assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><div role="heading" aria-level="3" id="\1"[^>]*>No keys yet<\/div>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 30590, 32382, 32811, 33910, 1323 and

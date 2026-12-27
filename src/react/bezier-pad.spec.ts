@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Curve', measure: '1.75 px in ink 1, read every 1.5 px' },
     { part: 'Arms', measure: '1 px in the key colour at 60%, from the corner to its handle' },
     { part: 'Handles', measure: '10 px across (r 5) in the key colour with a 1.5 px ring of black at 55%, on a 22 px target (comfortable 32); 12 px under the pointer; touch: 16 px on 44', note: 'Handles of the path kind (see Handles)' },
-    { part: 'Numbers', measure: 'Four Value fields of at most 72 px, 6 apart: x1, y1, x2, y2 with their letters as prefixes; x from 0 to 1, y from −4 to 4, step 0.01', note: 'Two a row where the pad is under 300 px wide, and under a finger' },
+    { part: 'Numbers', measure: 'Four Value fields across the pad, 6 apart: x1, y1, x2, y2 with their letters as prefixes; x from 0 to 1, y from −4 to 4, step 0.01', note: 'Two a row where the pad is under 300 px wide, and under a finger' },
   ],
   api: `import type { JSX, Ref } from 'react';
 // Ease: see Time model.

@@ -154,6 +154,8 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
     // Who moves a thing by hand looks at where it goes; the arrows leave the words where they are.
     if (hand.kind === 'move' && presses.dragging) return '';
     if (!free.length) return words.locked;
+    // A picture on a phone is small: at rest the words would lie over what stands under the box.
+    if (density === 'touch' && !hand.held) return '';
     return readout ? readout(box) : words.size(tenth(box.w), tenth(box.h));
   };
   const paint = (): void => {

@@ -328,6 +328,9 @@ const says = (of: (prelude: string) => boolean, prop: string): string | undefine
 
 test('a panel’s title begins where the names of the rows under it do: the pad of its body and their inset, less what the head has', () => {
   assert.equal(says((one) => one.startsWith('.pu-panel__head:has('), 'margin-inline-start'), 'calc(var(--pu-panel-pad) + var(--pu-row-inset) - 12px)');
+  // Those in a section stand farther in, by what it keeps at its sides.
+  assert.equal(says((one) => /^\.pu-panel__head:has\(.*> \.pu-section\)/.test(one), 'margin-inline-start'), 'calc(var(--pu-panel-pad) + 8px + var(--pu-row-inset) - 12px)');
+  assert.equal(says((one) => one === '.pu-section', 'padding'), '4px 8px');
   assert.match(says((one) => one === '.pu-panel__head', 'padding-inline') ?? '', /^12px /);
   assert.equal(says((one) => one === '.pu-panel__body', 'padding'), 'var(--pu-panel-pad)');
 });
@@ -468,8 +471,8 @@ test('a key’s popover is of one width at a desk, and as wide as its sheet unde
   for (const card of ['.pu-keypopover', '.pu-markerpopover', '.pu-transitions__card']) {
     assert.equal(decl(card, '--pu-row-inset'), '0px', card);
     assert.equal(decl(card, '--pu-row-key'), '0px', `${card}: its rows have no diamond, and keep no room for one`);
-    assert.equal(decl(`${card} > .pu-value-row`, 'margin-inline-end'), 'calc(-1 * var(--pu-row-gap))', card);
   }
+  assert.equal(decl('.pu-value-row__control', 'margin-inline-end'), 'calc(min(var(--pu-row-gap), var(--pu-row-key)) - var(--pu-row-gap))', 'nor for the gap before it');
 });
 
 test('an easing’s row is one of a list of rows: as tall as a value’s, its picture inside it at every density', () => {

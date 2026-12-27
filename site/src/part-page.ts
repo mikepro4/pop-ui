@@ -1,13 +1,13 @@
 // The pages of the parts, drawn from their sections (sections.ts). They are written out as the site is built and read
 // whole with no script; what they use of the package is what any page would: its tokens, KeyHint and Button.
-import { createElement as h, Fragment, type ReactElement, type ReactNode } from 'react';
+import { createElement as h, Fragment, useId, type ReactElement, type ReactNode } from 'react';
 import { KeyHint } from '../../src/react/key-tiles.ts';
 import { drawCode } from './code.ts';
-import { REPOSITORY, type Block, type Page, type Section } from './sections.ts';
+import { PACKAGE, REPOSITORY, type Block, type Page, type Section } from './sections.ts';
 import { ThemeSwitch } from './theme-switch.ts';
 
 /** A name that is not broken over two lines. */
-const WHOLE = /^`\S{1,30}`$/;
+const WHOLE = /^`(?:\S{1,30}|[^`]{1,24})`$/;
 
 /** Words with `code` among them. */
 export function prose(text: string): ReactNode {
@@ -77,7 +77,7 @@ function Head({ address }: { address: string }): ReactElement {
       link('agents', 'For agents'),
       link('changelog', 'Changelog')),
     h('div', { className: 'doc-head__acts' }, h(Search), h('span', { className: 'doc-head__wide' }, github), h(ThemeSwitch),
-      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('start', 'Start', h('span', null, 'Five steps to a first panel')), link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
+      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('start', 'Start', h('span', null, 'Three steps to a first panel')), link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
 }
 
 const chevron = h('svg', { viewBox: '0 0 10 10', 'aria-hidden': true }, h('path', { d: 'M2 3.5 5 6.5 8 3.5' }));
@@ -95,8 +95,29 @@ export function Shell({ address, text = `/${address}.md`, className = '', childr
  */
 export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
 
+/** Lines for a terminal are seen whole however narrow the page: each goes on under itself between two words, or after a stroke of an address. */
+const drawLines = (lines: string): ReactElement =>
+  h('pre', { className: 'doc-code' }, lines.split('\n').map((line, n) => h(Fragment, { key: n }, n ? '\n' : null, h('code', null, line.split(' ').map((word, i) => h(Fragment, { key: i }, i ? ' ' : null, word.split(/(?<=[\w.]\/)/).map((one, k) => h('span', { key: k }, one))))))));
+
 /** Code with a press that copies the whole of it. A whole `file` has its name and the press in a bar over it. */
-export const copied = (code: string, file?: string): ReactElement => h('div', { className: `doc-copied${file ? ' doc-copied--file' : ''}` }, file ? h('code', { className: 'doc-copied__name' }, file) : null, drawCode(code), copies(code, 'Copy'));
+export const copied = (code: string, file?: string): ReactElement => {
+  const areLines = !file && code.split('\n').every((one) => /^\w/.test(one));
+  return h('div', { className: `doc-copied${file ? ' doc-copied--file' : areLines ? ' doc-copied--lines' : ''}` }, file ? h('code', { className: 'doc-copied__name' }, file) : null, areLines ? drawLines(code) : drawCode(code), copies(code, 'Copy'));
+};
+
+/** What npm's line for the package is with each of the programs that install: the others ask for its name before its address. */
+export const INSTALLERS: readonly { name: string; line: (npm: string) => string }[] = [
+  { name: 'npm', line: (npm) => npm },
+  ...[['pnpm', 'pnpm'], ['Yarn', 'yarn'], ['Bun', 'bun']].map(([name = '', command = '']) => ({ name, line: (npm: string) => npm.replace(/^npm install /, `${command} add ${PACKAGE}@`) })),
+];
+
+/** The line that installs the package, with a press on the name of the program one has. The choice is the browser's own, and needs no script. */
+export function Installs({ npm }: { npm: string }): ReactElement {
+  const id = useId();
+  return h('div', { className: 'doc-copied doc-copied--lines doc-copied--file doc-installs' },
+    h('fieldset', { className: 'doc-copied__name' }, h('legend', { className: 'doc-hidden' }, 'Install with'), INSTALLERS.map(({ name }, i) => h('label', { key: name }, h('input', { type: 'radio', name: id, value: name, defaultChecked: !i }), name))),
+    INSTALLERS.map(({ name, line }) => h('div', { key: name, 'data-with': name }, drawLines(line(npm)), copies(line(npm), 'Copy'))));
+}
 
 /** What a press on the page does, said after other words. It is a script's to do, and a page without one does not say it (pages.css). */
 export const byPress = (words: string): ReactElement => h('span', { className: 'doc-by-press' }, ` ${words}`);

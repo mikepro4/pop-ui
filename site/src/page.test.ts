@@ -113,15 +113,17 @@ test('a value over time: set between keys it gets one, set at a key it moves it,
   assert.equal(setAt(alone, 3, 20).still, 20);
 });
 
-const page = renderToString(createElement(HomePage, { parts: 126, tried: 123, version: '1.0.0-rc.1', install: 'npm install https://example.test/a/pop-ui.tgz', drawn: Object.fromEntries(Object.keys(ISLANDS).map((name) => [name, ''])) as Record<Island, string> }));
+const page = renderToString(createElement(HomePage, { parts: 126, still: { light: '/editor-light-1.webp', dark: '/editor-dark-1.webp' }, version: '1.0.0-rc.1', install: 'npm install https://example.test/a/pop-ui.tgz', drawn: Object.fromEntries(Object.keys(ISLANDS).map((name) => [name, ''])) as Record<Island, string> }));
 
 test('the page has one sentence, one filled action, and a line that says what a press did', () => {
   assert.equal(page.match(/<h1/g)?.length, 1);
   assert.ok(page.includes(HOME.name));
   assert.equal(page.match(/home-prompt/g)?.length, 1);
-  assert.match(page, /role="status"[^>]*>1\.0\.0-rc\.1 is a prerelease\./, 'at rest it says what installs');
+  assert.match(page, /role="status"[^>]*>1\.0\.0-rc\.1 is a prerelease, from its GitHub release: /, 'at rest it says what installs');
   assert.ok(!HOME.rests('1.0.0').includes('prerelease'));
-  assert.doesNotMatch(page, /<img|<video|<picture|<dialog/);
+  // Its parts are drawn by themselves. A phone has no room for the editor in one file, and has its picture, of the theme it is in.
+  assert.deepEqual([...page.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].map(([, src]) => src), ['/editor-light-1.webp', '/editor-dark-1.webp']);
+  assert.doesNotMatch(page, /<video|<picture|<dialog/);
 });
 
 test('with no script the prompt is there to be read', () => {
@@ -131,7 +133,7 @@ test('with no script the prompt is there to be read', () => {
 test('the page leads only to pages there are', () => {
   const own = [...page.matchAll(/href="(\/[^"#]*)"/g)].map(([, to]) => to!);
   assert.ok(own.includes('/components'));
-  assert.deepEqual([...new Set(own)].filter((to) => !['/', '/start', '/components', '/editor', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
+  assert.deepEqual([...new Set(own)].filter((to) => !['/', '/start', '/components', '/editor', '/editor/alone', '/foundations', '/foundations/tokens', '/contracts', '/agents', '/changelog', '/llms.txt'].includes(to)), []);
 });
 
 test('its frame keeps the noindex, loads nothing from elsewhere and holds no script', () => {

@@ -117,13 +117,13 @@
     stroke: currentColor;
   }
 
-  /* The clock: three columns in its well, the typed moment taking what the length and the unit leave, and never less than
-     the figures of the length take. */
+  /* The clock: three columns in the middle of its well, the typed moment as wide as the figures of the length. */
   .pu-transport__clock {
     display: inline-grid;
     flex: none;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: auto auto auto;
     align-items: center;
+    justify-content: center;
     box-sizing: border-box;
     min-width: var(--pu-transport-clock);
     height: var(--pu-control-md);
@@ -163,8 +163,10 @@
   .pu-transport__time {
     position: absolute;
     inset: 0;
+    /* A longer one is typed into the room before it. */
+    left: calc(-1 * var(--pu-space-2));
     box-sizing: border-box;
-    width: 100%;
+    width: calc(100% + var(--pu-space-2));
     /* As tall as its words. Given a height, Chrome stands them a point under the line of the length beside them. */
     height: auto;
     contain: strict;

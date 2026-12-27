@@ -8,12 +8,14 @@ import { changed, editor, FPS, LENGTH, useEditor, type Doc, type Editor, type Ke
 
 const HUES = { text: 2, image: 3, shape: 7 } as const;
 const VALUES = [['y', 'Y', 'px'], ['opacity', 'Opacity', '%']] as const;
+/** A value as its track says it: in whole numbers, as the panel does. */
+export const saidOf = (v: number, unit: string): string => `${Math.round(v)}${unit}`;
 
 const rowsOf = (doc: Doc, open: readonly string[]): TimelineRow[] =>
   doc.layers.flatMap((one): TimelineRow[] => {
     const opened = open.includes(one.id);
     const bar: TimelineRow = { kind: 'bar', id: one.id, name: one.name, from: one.from, to: one.to, open: opened, hue: HUES[one.kind], locked: !!one.locked, hidden: !!one.hidden };
-    return opened ? [bar, ...VALUES.map(([key, name, unit]): TimelineRow => ({ kind: 'track', id: `${one.id}:${key}`, name, unit, depth: 1, hue: HUES[one.kind], keys: one[key].keys }))] : [bar];
+    return opened ? [bar, ...VALUES.map(([key, name, unit]): TimelineRow => ({ kind: 'track', id: `${one.id}:${key}`, name, unit, format: (v) => saidOf(v, unit), depth: 1, hue: HUES[one.kind], keys: one[key].keys }))] : [bar];
   });
 
 /** Keys as a gesture leaves them, on whichever layers they are. */

@@ -29,10 +29,11 @@ import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { readStill } from './editor.mjs';
 import { endOf } from './ending.mjs';
 import { buildLive, bundled, hash, homeSheet, LIVE, settled, sheetWith } from './live.mjs';
 import { addPages, readParts } from './pages.mjs';
-import { SEEN, sheetsFor } from './stages.mjs';
+import { sheetsFor } from './stages.mjs';
 import { readTypeface } from './typeface.mjs';
 import { firstScript } from './src/first-script.ts';
 import { Curve } from './src/home-curve.ts';
@@ -42,7 +43,7 @@ import { EditorLayers } from './src/home-layers.ts';
 import { HOME, HomePage } from './src/home-page.ts';
 import { Scrub } from './src/home-scrub.ts';
 import { editor, valueOf } from './src/home-store.ts';
-import { EditorTime } from './src/home-timeline.ts';
+import { EditorTime, saidOf } from './src/home-timeline.ts';
 import { EditorValues } from './src/home-values.ts';
 import { findParts, readSetup } from './src/specs.ts';
 import { install } from './src/twin.ts';
@@ -65,19 +66,20 @@ const reader = await bundled('reader.ts', { SEARCH: live.asked('search'), SEARCH
 const css = await homeSheet();
 const type = readTypeface();
 const first = `/first-${hash(firstScript)}.js`;
+const pictures = readStill();
 
 // The page written out here, with its islands as React draws them first in the browser.
 /** What the editor's keyed values read at the moment it opens at, as its timeline writes them. */
-const reads = Object.fromEntries(editor.now().doc.layers.flatMap((one) => [[`${one.id}:y`, `${valueOf(one.y, editor.now().rest).toFixed(2)}px`], [`${one.id}:opacity`, `${Math.round(valueOf(one.opacity, editor.now().rest))}%`]]));
+const reads = Object.fromEntries(editor.now().doc.layers.flatMap((one) => [[`${one.id}:y`, saidOf(valueOf(one.y, editor.now().rest), 'px')], [`${one.id}:opacity`, saidOf(valueOf(one.opacity, editor.now().rest), '%')]]));
 const drawn = /** @type {import('./src/home-page.ts').HomeProps['drawn']} */ (/** @type {unknown} */ (Object.fromEntries(Object.entries({ picture: EditorPicture, layers: EditorLayers, values: EditorValues, time: EditorTime, scrub: Scrub, curve: Curve, key: KeyIt }).map(([name, part]) => [name, settled(renderToString(createElement(/** @type {import('react').ComponentType} */ (part)), { identifierPrefix: `${name}-` }), name === 'time' ? reads : {})]))));
-const page = renderToString(createElement(HomePage, { parts: parts.length, tried: parts.length - Object.keys(SEEN).length, version: setup.version, install: install(setup.version), drawn }));
+const page = renderToString(createElement(HomePage, { parts: parts.length, version: setup.version, install: install(setup.version), drawn, still: pictures.still }));
 let html = readFileSync(path.join(here, 'src', 'index.html'), 'utf8');
 for (const [from, to] of [['<!--title-->', HOME.title], ['<!--says-->', HOME.says(parts.length)], ['<!--type-->', type?.head ?? ''], ['href="/home.css" />', `href="${css.address}" />\n    ${live.preload('home-client').join('\n    ')}`], ['src="/first.js"', `src="${first}"`], ['src="/home.js"', `src="${live.asked('home-client')}"`], ['src="/reader.js"', `src="${reader.address}"`], ['<!--page-->', page]]) {
   if (!html.includes(/** @type {string} */ (from))) throw new Error(`index.html has no ${from}`);
   html = html.replace(/** @type {string} */ (from), () => /** @type {string} */ (to));
 }
 /** @type {[string, string | Buffer][]} */
-const files = [...(type?.files ?? []), ['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], ...live.files];
+const files = [...(type?.files ?? []), ['/index.html', html], [first, firstScript], [css.address, css.text], [searchSheet.address, searchSheet.text], [reader.address, reader.text], ...pictures.files.map((/** @type {{ address: string, body: Buffer }} */ one) => /** @type {[string, Buffer]} */ ([one.address, one.body])), ...live.files];
 for (const [address, text] of files) {
   mkdirSync(path.dirname(path.join(out, address)), { recursive: true });
   writeFileSync(path.join(out, address), text);

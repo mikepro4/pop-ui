@@ -6,8 +6,9 @@ import { px, type Fault } from './rule.ts';
 export type Wide = {
   /** How far it goes. */
   far: number;
-  /** What pushes it: the widest thing whose own surroundings fit; how wide that is, and how far it stands out. */
-  by: { at: Place; width: number; out: number; isText: boolean } | null;
+  /** What pushes it: the widest thing whose own surroundings fit; how wide that is, and how far it stands out. It gives way
+   * where it is in a grid or a row, which make nothing narrower than what it holds until that is said, and saying it is enough. */
+  by: { at: Place; width: number; out: number; isText: boolean; givesWay: boolean } | null;
   /** How many others stand out too. */
   others: number;
   /** A phone draws it as a desk's page, made small: it names no width of its own (no viewport in its head). */
@@ -34,6 +35,18 @@ export function sideways(t: Tools) {
       }
       return false;
     };
+    /** Tried on it: with `min-width: 0` it fits, and so does all that is in it. */
+    const givesWay = (el: Element): boolean => {
+      const parent = t.parentOf(el);
+      if (!(el instanceof HTMLElement) || !parent || !/grid|flex/.test(getComputedStyle(parent).display) || getComputedStyle(el).minWidth !== 'auto') return false;
+      const was = el.getAttribute('style');
+      // What eases from one width to the other would be read as it was.
+      el.style.cssText += '; min-width: 0 !important; transition: none !important';
+      const fits = [el, ...t.everything(el)].every((one) => past(one.getBoundingClientRect()) < 1 || !t.shown(one) || isCut(one));
+      if (was === null) el.removeAttribute('style');
+      else el.setAttribute('style', was);
+      return fits;
+    };
     const out: { el: Element; box: DOMRect; past: number; isText: boolean }[] = [];
     for (const el of t.everything(document.body)) {
       const box = el.getBoundingClientRect();
@@ -51,7 +64,7 @@ export function sideways(t: Tools) {
     }
     out.sort((a, b) => b.past - a.past);
     const [first] = out;
-    return { far, by: first ? { at: t.placeOf(first.el), width: first.box.width, out: first.past, isText: first.isText } : null, others: Math.max(0, out.length - 1), isSmall: false };
+    return { far, by: first ? { at: t.placeOf(first.el), width: first.box.width, out: first.past, isText: first.isText, givesWay: !first.isText && givesWay(first.el) } : null, others: Math.max(0, out.length - 1), isSmall: false };
   };
 }
 
@@ -68,7 +81,7 @@ export function sidewaysFaults(wide: Wide | null, width: number): Fault[] {
     at: by?.at ?? page,
     says: `at ${width} px the page scrolls sideways by ${px(far)}${how}${others ? `, and ${others} more stand out` : ''}`,
     needs: null,
-    todo: !by ? 'find what is wider than the window' : by.isText ? 'overflow-wrap: anywhere' : by.width > width ? 'max-width: 100%, or a scroller of its own round it' : 'move it in, or cut it off (overflow: clip)',
+    todo: !by ? 'find what is wider than the window' : by.isText ? 'overflow-wrap: anywhere' : by.givesWay ? 'min-width: 0 on it: a grid or a row makes nothing narrower than what it holds until that is said' : by.width > width ? 'max-width: 100%, or a scroller of its own round it' : 'move it in, or cut it off (overflow: clip)',
     off: 1 + far / width,
   }];
 }

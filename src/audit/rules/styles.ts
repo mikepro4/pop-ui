@@ -3,16 +3,17 @@
 // is found on such a page comes of it, so it is said first; and one thing mends it, a layer that stands before theirs.
 //
 // That is tried: such styles are taken from the parts and put into the layer, and the parts are looked at both ways. So nothing is
-// said of a style that leaves them as they are, nor of what they say nothing of themselves. Left out is what names a class or an id
-// (it means what it is put on), what is written to win (`!important`), and what no picture of a page at rest shows: a cursor, an
-// easing, a line round what has the keyboard. And where a part stands that is in no other, and how wide it is there, is the page's
-// to say: it gives room between two buttons, or holds all that is in a column to a measure.
+// said of a style that leaves them as they are, nor of what they say nothing of themselves. Where they do change it stays done, and
+// the other rules see the page as it is with it mended: they would only say what comes of this one. Left out is what names a class
+// or an id (it means what it is put on), what is written to win (`!important`), and what no picture of a page at rest shows: a
+// cursor, an easing, a line round what has the keyboard. And where a part stands that is in no other, and how large it is there, is
+// the page's to say: it gives room between two buttons, makes what is in its bar as tall as the bar, or holds a column to a measure.
 import type { Place, Tools } from '../tools.ts';
 import type { Fault } from './rule.ts';
 
 export type Stronger = {
   at: Place;
-  /** The style that changes most, and what of it does; `file` as a person knows it, and empty where it is written in the page itself. */
+  /** The style that changes most, and what of it does; `file` is empty where it is written in the page itself. */
   first: { selector: string; says: string[]; file: string };
   /** How many more change the parts, and in what files all of them are. */
   others: number;
@@ -29,6 +30,15 @@ export function styles(t: Tools) {
   /** What says where a thing stands, and how large it is there. */
   const PLACE = /^(?:(?:scroll-)?margin|inset|(?:(?:min|max)-)?(?:width|height|(?:inline|block)-size)$|flex-(?:grow|shrink|basis)$|(?:align|justify)-self$|grid-(?:row|column)-|(?:top|right|bottom|left|float|clear|order|position|z-index)$)/;
   const isInner = (el: Element): boolean => t.around(t.parentOf(el), PARTS) !== null;
+  /** The parts that are in no other, for a selector: it weighs nothing. */
+  const OUTERMOST = `:where(${PARTS}):where(:not(:is(${PARTS}) *))`;
+  const probe = document.createElement('i').style;
+  /** What of a style is of that kind, in its own words. */
+  const placing = ({ style }: CSSStyleRule): string => {
+    probe.cssText = style.cssText;
+    for (const name of [...probe]) if (!PLACE.test(name)) probe.removeProperty(name);
+    return probe.cssText;
+  };
 
   /** Each selector of a list by itself. */
   const parted = (list: string): string[] => {
@@ -83,9 +93,33 @@ export function styles(t: Tools) {
       return out;
     }
   };
-  const fileOf = (sheet: CSSStyleSheet): string => {
-    const from = sheet.href ?? (sheet.ownerNode as Element | null)?.getAttribute('data-vite-dev-id') ?? '';
-    return from.replace(/[?#].*/, '').split('/').at(-1) ?? '';
+
+  const has = (rules: CSSRuleList, text: string): boolean => [...rules].some((rule) => rule.cssText === text || ('cssRules' in rule && has(rule.cssRules as CSSRuleList, text)));
+  /** The sheets that say themselves which file each piece of them is of: the file, and that piece. */
+  const pieces = new Map<CSSStyleSheet, Promise<[file: string, css: string][]>>();
+  const piecesOf = async (href: string): Promise<[string, string][]> => {
+    const text = await fetch(href, { cache: 'force-cache' }).then((one) => one.text()).catch(() => '');
+    const [, ...each] = text.split(/\/\* \[project\]\/(.+?) \[[\w -]+\] \(css\) \*\//);
+    return each.flatMap((file, i) => (i % 2 ? [] : [[file, each[i + 1]!]]));
+  };
+  /** The file a person wrote it in. A project that is being worked on says so: Vite on the element it puts a sheet in, Next.js in a comment before what it took from each file. */
+  const fileOf = async (sheet: CSSStyleSheet, text: string): Promise<string> => {
+    const [own, href] = [(sheet.ownerNode as Element | null)?.getAttribute('data-vite-dev-id'), sheet.href];
+    if (own) return own.replace(/[?#].*/, '').split('/').slice(-2).join('/');
+    // An address may hold the whole sheet in itself: that is written in the page too.
+    if (!href || /^(?:data|blob):/.test(href)) return '';
+    if (!pieces.has(sheet)) pieces.set(sheet, piecesOf(href));
+    for (const [file, css] of await pieces.get(sheet)!) {
+      const one = new CSSStyleSheet();
+      one.replaceSync(css);
+      if (has(one.cssRules, text)) return file;
+    }
+    const name = href.replace(/[?#].*/, '').split('/').at(-1)!;
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name;
+    }
   };
 
   const near = (n: number): number => Math.round(n * 2) / 2;
@@ -109,7 +143,6 @@ export function styles(t: Tools) {
     return out.join(' ');
   };
 
-  const probe = document.createElement('i').style;
   /** What a style sets, in its own words: each with all the plain names it stands for (`padding` for four). */
   const saidBy = ({ rule: { style } }: Style): { name: string; value: string; each: string[] }[] => {
     const names = style.cssText.replace(/"[^"]*"|\([^)]*\)/g, '').split(';').map((one) => one.split(':')[0]!.trim());
@@ -121,7 +154,7 @@ export function styles(t: Tools) {
     });
   };
 
-  return (): Stronger | null => {
+  return async (): Promise<Stronger | null> => {
     // A page may have a `pu-` of its own: the kit is there where its styles are.
     if (!getComputedStyle(document.documentElement).getPropertyValue('--pu-ink-rgb')) return null;
     const parts = [...document.querySelectorAll(PARTS)].filter((el) => t.shown(el) && !t.isAway(el)).slice(0, ALL);
@@ -137,15 +170,28 @@ export function styles(t: Tools) {
     calm.replaceSync('*, *::before, *::after { transition: none !important }');
     document.adoptedStyleSheets.push(calm, layer);
     const as = parts.map(drawn);
-    /** What `look` sees with these mended: no longer for the parts, but in the layer. */
-    const mended = <T>(some: readonly Style[], look: () => T): T => {
-      const were = some.map(({ rule }) => rule.selectorText);
+    /** What puts the page back as it was, the last thing first. */
+    const back: (() => void)[] = [];
+    /** Mends these: they are no longer for the parts, but in the layer. How they place a part that is in no other stays where it was. */
+    const mend = (some: readonly Style[]): void => {
       layer.replaceSync(`@layer reset { ${some.map(({ rule, full, round }) => `${round.map((one) => `${one} { `).join('')}${full.filter(isBare).join(', ')} { ${rule.style.cssText} }${' }'.repeat(round.length)}`).join('\n')} }`);
+      for (const { rule, own, full } of some) {
+        const [was, place, home] = [rule.selectorText, placing(rule), (rule.parentRule ?? rule.parentStyleSheet) as CSSGroupingRule | CSSStyleSheet];
+        rule.selectorText = own.map((one, i) => (isBare(full[i]!) ? `${one}:where(:not(${PARTS}))` : one)).join(', ');
+        back.push(() => (rule.selectorText = was));
+        if (!place) continue;
+        const at = [...home.cssRules].indexOf(rule) + 1;
+        home.insertRule(`${own.filter((_, i) => isBare(full[i]!)).map((one) => one + OUTERMOST).join(', ')} { ${place} }`, at);
+        back.push(() => home.deleteRule(at));
+      }
+    };
+    /** What `look` sees with these mended, for as long as it looks. */
+    const mended = <T>(some: readonly Style[], look: () => T): T => {
       try {
-        for (const { rule, own, full } of some) rule.selectorText = own.map((one, i) => (isBare(full[i]!) ? `${one}:where(:not(${PARTS}))` : one)).join(', ');
+        mend(some);
         return look();
       } finally {
-        for (const [i, { rule }] of some.entries()) rule.selectorText = were[i]!;
+        while (back.length) back.pop()!();
         layer.replaceSync('');
       }
     };
@@ -164,16 +210,19 @@ export function styles(t: Tools) {
       const read = (): string[][] => on.map((el) => said.map(({ each }) => each.map((one) => getComputedStyle(el).getPropertyValue(one)).join(' ')));
       const [now, then] = [read(), mended([first], read)];
       const says = said.filter((_, i) => now.some((one, at) => one[i] !== then[at]![i]));
+      const files: string[] = [];
+      for (const { sheet, rule } of those) files.push(await fileOf(sheet, rule.cssText));
       out = {
         at: t.placeOf(changed.find((el) => el.matches(selector)) ?? changed[0]!),
-        first: { selector, says: (says.length ? says : said).map(({ name, value }) => `${name}: ${value}`), file: fileOf(first.sheet) },
+        first: { selector, says: (says.length ? says : said).map(({ name, value }) => `${name}: ${value}`), file: files[0]! },
         others: those.length - 1,
-        files: [...new Set(those.map(({ sheet }) => fileOf(sheet)))].filter(Boolean),
+        files: [...new Set(files)].filter(Boolean),
         changed: changed.length,
         of: parts.length,
       };
     }
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter((one) => one !== calm && one !== layer);
+    if (out) mend(all);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter((one) => one !== calm && (out || one !== layer));
     return out;
   };
 }
@@ -188,9 +237,9 @@ export function stylesFaults(stronger: Stronger | null): Fault[] {
     rule: 'styles',
     kind: 'bare',
     at,
-    says: `${few(selector.split(', '), ', ')} { ${few(says, '; ')} } in ${file || 'a <style> of the page'}${others ? ` and ${others} more are outside any layer and so win` : ' is outside any layer and so wins'} over the parts’ own styles: ${changed} of their ${of} elements ${changed === 1 ? 'looks' : 'look'} otherwise`,
+    says: `${few(selector.split(', '), ', ')} { ${few(says, '; ')} } in ${file || 'the page itself'}${others ? ` and ${others} more are outside any layer and so win` : ' is outside any layer and so wins'} over the parts’ own styles: ${changed} of their ${of} elements ${changed === 1 ? 'looks' : 'look'} otherwise`,
     needs: null,
-    todo: `put what is said of bare elements${files.length ? ` in ${few(files, ', ')}` : ''} into @layer reset { … }, which the parts’ stylesheet sets before its own`,
+    todo: `put what is said of bare elements${files.length ? ` in ${few(files, ', ')}` : ''} into @layer reset { … }, which the parts’ stylesheet sets before its own. All else is looked at with that done`,
     off: changed / of,
   }];
 }

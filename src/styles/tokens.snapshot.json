@@ -458,6 +458,8 @@
     "--pu-over-ground",
     "--pu-over-ink",
     "--pu-over-line",
+    "--pu-own-width",
+    "--pu-own-width-wide",
     "--pu-pair-gap",
     "--pu-pair-link",
     "--pu-palette-compact-gap",

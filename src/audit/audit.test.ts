@@ -93,29 +93,50 @@ for (const [name, what] of [['clean', 'the same page mended'], ['alike', 'what o
     assert.deepEqual(kinds.map(({ rule, says, places }) => `${rule}: ${says} at ${places.map((one) => `${one.selector} ${one.where}`).join(', ')}`), []);
   });
 
-test('a page’s reset outside any layer is told once: what of it wins over the parts, how many it reaches, and the file to mend; in a layer nothing is', { skip }, () => {
+test('a page’s reset outside any layer is told once: what of it wins over the parts, how many it reaches, and the file to mend. What only comes of it is not told; in a layer nothing is', { skip }, () => {
   const reset = '*, *::before { box-sizing: border-box; margin: 0; padding: 0 } a { color: inherit } [type="button"] { font-weight: 700 }';
   const of = (sheet: string): string => `<!doctype html><link rel="stylesheet" href="${sheet}"><link rel="stylesheet" href="/print.css" media="print"><style>
       @layer reset, pop-ui;
-      @layer pop-ui { :root { --pu-ink-rgb: 23 24 28 } .pu-button { margin: 0; padding: 0 12px; height: 28px; border: 0; font: 500 13px/1 sans-serif } .pu-row { display: flex; margin: 8px 0; padding: 0 8px } }
+      @layer pop-ui { :root { --pu-ink-rgb: 23 24 28 } .pu-button { margin: 0 4px; padding: 0 12px; height: 28px; border: 0; font: 500 13px/1 sans-serif } .pu-row { display: flex; margin: 8px 0; padding: 0 8px } }
       p { margin: 0 }
-    </style><h1>Low tide</h1><p>A <button>word</button></p><div class="pu-row"><button class="pu-button" type="button">Play</button><button class="pu-button" type="button">Loop</button></div>`;
+    </style><h1>Low tide</h1><p>A <button>word</button></p><div class="pu-row"><button class="pu-button" type="button">Play</button><button class="pu-button pu-loop" type="button">Loop</button></div>`;
   return served({
-    '/': of('/app/globals.css?v=3'),
-    '/mended': of('/app/layered.css'),
-    '/app/globals.css': `${reset} main, body { button { font-size: 20px } }`,
-    '/app/layered.css': `@layer reset { ${reset} }`,
+    '/': of('/chunks/%5Broot%5D__1.css?v=3'),
+    '/built': of('/chunks/1a2b.css'),
+    '/written': of(`data:text/css,${encodeURIComponent(reset)}`),
+    '/mended': of('/chunks/layered.css'),
+    // As Next.js gives it out while one works on it: every file in one, each with its name before it.
+    '/chunks/%5Broot%5D__1.css': `/* [project]/app/type.css [app-client] (css) */\nh1 { font-size: 40px }\n/* [project]/app/globals.css [app-client] (css) */\n${reset} main, body { button { font-size: 20px } }`,
+    '/chunks/1a2b.css': reset,
+    '/chunks/layered.css': `@layer reset { ${reset} }`,
     '/print.css': 'button { display: none }',
   }, async (address) => {
-    const { kinds } = await looked(address, 'styles');
+    const { kinds } = await looked(address, 'styles,target');
     assert.deepEqual(kinds.map(({ rule, says, needs, todo, places }) => ({ rule, says, needs, todo, places: places.map((one) => one.selector) })), [{
       rule: 'styles',
-      says: '* { margin: 0px; padding: 0px } in globals.css and 2 more are outside any layer and so win over the parts’ own styles: 2 of their 3 elements look otherwise',
+      says: '* { margin: 0px; padding: 0px } in app/globals.css and 2 more are outside any layer and so win over the parts’ own styles: 2 of their 3 elements look otherwise',
       needs: null,
-      todo: 'put what is said of bare elements in globals.css into @layer reset { … }, which the parts’ stylesheet sets before its own',
+      todo: 'put what is said of bare elements in app/globals.css into @layer reset { … }, which the parts’ stylesheet sets before its own. All else is looked at with that done',
       places: ['.pu-button:nth-of-type(1)'],
     }]);
-    assert.deepEqual((await looked(`${address}mended`, 'styles')).kinds, []);
+    assert.deepEqual((await looked(address, 'target')).kinds.map(({ rule, says }) => `${rule}: ${says}`), ['target: it touches “Loop”'], 'which comes of it');
+    assert.match((await looked(`${address}built`, 'styles')).kinds[0]!.says, / in 1a2b\.css and 1 more are /);
+    assert.match((await looked(`${address}written`, 'styles')).kinds[0]!.says, / in the page itself and 1 more are /);
+    assert.deepEqual((await looked(`${address}mended`, 'styles,target')).kinds, []);
+  });
+});
+
+test('what a grid or a row keeps as wide as what it holds is told to give way, where that is enough', { skip }, () => {
+  // A card at the end of the page's line. It holds a drawing that is as wide as it is let, and asks for 900 px where nothing says how wide.
+  const of = (round: string, holds: string): string => `<!doctype html><meta name="viewport" content="width=device-width"><style>
+      .round { ${round}; width: 300px; margin: 0 0 0 auto } .drawing { container-type: inline-size; contain-intrinsic-inline-size: 900px; height: 80px } .long { width: 900px; height: 80px }
+    </style><h1>Low tide</h1><div class="round"><div class="card"><div class="${holds}"></div></div></div>`;
+  return served({ '/': of('display: grid', 'drawing'), '/row': of('display: flex', 'drawing'), '/long': of('display: grid', 'long') }, async (address) => {
+    const told = async (path: string): Promise<string[][]> => (await looked(address + path, 'sideways')).kinds.map(({ says, todo, places }) => [places.map((one) => one.selector).join(), says, todo]);
+    const [says, enough] = ['at 1280 px the page scrolls sideways by 592: this stands 592 px past the edge', 'min-width: 0 on it: a grid or a row makes nothing narrower than what it holds until that is said'];
+    assert.deepEqual(await told(''), [['.card', says, enough]]);
+    assert.deepEqual(await told('row'), [['.card', says, enough]]);
+    assert.deepEqual(await told('long'), [['.card', says, 'move it in, or cut it off (overflow: clip)']], 'it would stand out of its card');
   });
 });
 

@@ -169,7 +169,7 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
 
     .pu-value-row ~ & {
-      margin-inline-start: calc(-1 * (var(--pu-row-gap) + var(--pu-row-inset)));
+      margin-inline-start: calc(-1 * var(--pu-row-inset));
     }
   }
 

@@ -142,12 +142,12 @@
     text-align: center;
   }
 
-  /* Four of 72 px, 6 apart; two a row where four do not fit (a finger's fields are wider). */
+  /* Four, 6 apart, that end where the pad does; two a row where four do not fit (a finger's fields are wider). */
   /* Numbers read left to right in every direction: x1 y1 x2 y2. */
   .pu-bezierpad__numbers {
     direction: ltr;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 72px));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     align-items: center;
     min-height: var(--pu-value-height);

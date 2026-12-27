@@ -65,7 +65,7 @@ import { useLookingMessages, type LookingMessages } from './looking-messages.ts'
 import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
-import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
+import { headingOf, ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
 import type { Typed } from './rename-field.ts';
@@ -1569,7 +1569,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         'div',
         { className: 'pu-librarybrowser__titlerow' },
         createElement('span', null),
-        createElement('h2', { className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, b.title),
+        createElement('div', { ...headingOf(2), className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, b.title),
         createElement('button', {
           type: 'button',
           className: 'pu-sheet__done',

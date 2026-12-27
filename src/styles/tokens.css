@@ -219,6 +219,13 @@
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
+    /* How wide a part is where nothing says it (base.css). Less in a container that is narrow, as the side panel of an editor
+       is: what a panel keeps free at its sides is not the part's. */
+    --pu-own-width: min(240px, 100cqi - 80px);
+    /* And a timeline, a curve or a picture right in the main of a page: a good part of the window, with room for a side panel
+       at either hand of the main. */
+    --pu-own-width-wide: max(var(--pu-own-width), min(40cqi, 640px, 100cqi - 600px));
+
     /* A row of values: its name, and the wider name of a row 320 px wide or more. The measures of rows and values
        that change with density (the key slot, the gap, the inset, a value's prefix and padding) are in scopes.css. */
     --pu-row-name: 76px;

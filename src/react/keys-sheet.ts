@@ -48,7 +48,7 @@ import { isLetter, namesAsked, type Platform } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { headingOf, useBrowserLayoutEffect } from './parts.ts';
 import { hush } from './quiet-keys.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import { useKeys } from './use-keys.ts';
@@ -496,7 +496,7 @@ function Listed(o: Shared): JSX.Element {
         h(
           'div',
           { ref: head, className: 'pu-keyssheet__head' },
-          touch ? null : h('h2', { key: 'title', ref: title, id: `${id}-title`, className: 'pu-keyssheet__title', dir: 'auto' }, label),
+          touch ? null : h('div', { ...headingOf(2), key: 'title', ref: title, id: `${id}-title`, className: 'pu-keyssheet__title', dir: 'auto' }, label),
           find,
           chips,
           touch ? null : h(IconButton, { key: 'close', className: 'pu-keyssheet__close', icon: CloseIcon, label: closeWord, keys: o.own.find((keys) => letters || !namesAsked(keys, platform).every(isLetter)) ?? 'Esc', onClick: () => o.close() }),
@@ -535,7 +535,7 @@ const Group = memo(function Group({ id, name, rows, numbers, marked, ...rest }: 
   return h(
     'div',
     { className: 'pu-keyssheet__group' },
-    h('h3', { id, className: 'pu-keyssheet__name' }, h('span', { dir: 'auto' }, name)),
+    h('div', { ...headingOf(3), id, className: 'pu-keyssheet__name' }, h('span', { dir: 'auto' }, name)),
     h(
       'ul',
       { role: 'list', className: 'pu-keyssheet__rows', 'aria-labelledby': id },

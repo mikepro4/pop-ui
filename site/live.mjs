@@ -17,7 +17,7 @@ const here = path.dirname(import.meta.filename);
 const styles = path.join(here, '..', 'src', 'styles');
 export const TARGET = ['chrome120', 'edge120', 'firefox121', 'safari17.2'];
 
-export const hash = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 10);
+export const hash = (/** @type {string | Buffer} */ body) => createHash('sha256').update(body).digest('hex').slice(0, 10);
 
 /**
  * One sheet: `before`, then the parts' own sheets but for those every page has, over the same layers, then `after`; the last

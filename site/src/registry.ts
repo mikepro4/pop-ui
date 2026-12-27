@@ -25,8 +25,8 @@ export const tarball = (version: string): string => `https://github.com/mikepro4
 /** What a person types to have it. */
 export const addWith = (name: string): string => `npx shadcn@latest add ${SITE}/r/${name}.json`;
 
-/** What that does. `file` is what the file is called where this is read. */
-export const addsOf = (file: string): string => `The command puts ${file} into your components, in a folder \`pop-ui\`, and installs the package. The file brings the styles, and from then on it is yours to change.`;
+/** What that does. `file` is what the file is called where this is read, and `name` what it is asked for by. */
+export const addsOf = (file: string, name: string): string => `The command puts ${file} into your components, as \`pop-ui/${name}.tsx\`, and installs the package. The file brings the styles, and from then on it is yours to change.`;
 
 /**
  * A file as it stands in somebody's own project: it runs in the browser, and brings the styles, which come once however many

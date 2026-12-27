@@ -129,6 +129,11 @@
     width: 100%;
   }
 
+  /* And its control as wide as it will be, where no slot is kept for a key. */
+  .pu-skeleton-rows[data-row="value"] .pu-skeleton-well {
+    margin-inline-end: calc(min(var(--pu-row-gap), var(--pu-row-key)) - var(--pu-row-gap));
+  }
+
   .pu-skeleton-kind {
     display: block;
     flex: none;

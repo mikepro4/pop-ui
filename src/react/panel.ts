@@ -10,7 +10,7 @@ import { createElement, Fragment, useCallback, useContext, useId, useMemo, useRe
 import { useTouchScope } from './density.ts';
 import { DockRegisterContext, DockSlotContext } from './dock-slot.ts';
 import type { MenuEntry } from './menu.ts';
-import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
+import { cx, headingOf, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
 import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
@@ -72,7 +72,7 @@ export type PanelProps = {
 /** Whether a press landed on the ground of `surface`: not on a control, a row or a head of its own. */
 export function onGround(target: Element | null, surface: Element | null): boolean {
   if (!target || !surface) return false;
-  const owner = target.closest('button, a[href], input, select, textarea, [role], [tabindex], [contenteditable], .pu-section__head');
+  const owner = target.closest('button, a[href], input, select, textarea, [role]:not([role="heading"]), [tabindex], [contenteditable], .pu-section__head');
   return !owner || owner === surface || !surface.contains(owner) || owner.classList.contains('pu-panel__body') || owner.classList.contains('pu-panel__sheet');
 }
 
@@ -256,7 +256,7 @@ export function Panel(props: PanelProps): JSX.Element {
   }
 
   const foldFirst = slot !== null && slot.direction === 'row' && slot.side === 'start';
-  const heading = createElement(`h${level}`, { id: titleId, className: 'pu-panel__title', dir: 'auto' }, title);
+  const heading = createElement('div', { ...headingOf(level), id: titleId, className: 'pu-panel__title', dir: 'auto' }, title);
   const element = renderPart(
     render,
     'section',

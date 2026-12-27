@@ -390,7 +390,7 @@ test('in its details its name is a button: pressed, or F2 on the page, it is typ
     show(g, { touch });
     if (touch) press(well('f2'));
     else enlarge('f2');
-    assert.deepEqual([title()!.textContent, title()!.closest('h2') !== null], ['Film 2', true]);
+    assert.deepEqual([title()!.textContent, title()!.closest('[role=heading]') !== null], ['Film 2', true]);
     for (const [way, name] of [['a press', 'Waves'], ['F2', 'Hills']] as const) {
       if (way === 'a press') pressWhere(title()!, touch ? 'touch' : 'mouse');
       else typeKey(details()!, 'F2');

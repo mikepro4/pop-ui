@@ -37,6 +37,7 @@ import { sameData, useCommitHold } from './commit-hold.ts';
 import { HANDLES, pullOf, type HandleAt as Side } from './canvas-transform.ts';
 import { isComposed } from './composed.ts';
 import { boxOf, scaleKeys, shiftKeys, type BoxRow } from './curve-box.ts';
+import { ChevronDownIcon } from '../icons/icons.ts';
 import { ICONS } from './curve-icons.ts';
 import { CurveStageContext, LIBRARY_WIDE } from './curve-lanes.ts';
 import { placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range, type Seen, type Wear } from './curve-layout.ts';
@@ -1664,9 +1665,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     }),
   );
   const select = h(
-    'select',
-    { className: 'pu-curves__select', 'aria-label': words.values, value: active ?? '', onChange: (event: { target: { value: string } }) => setActive(event.target.value) },
-    tracks.map((t) => h('option', { key: t.id, value: t.id }, t.name)),
+    'span',
+    { className: 'pu-curves__choose' },
+    h(
+      'select',
+      { className: 'pu-curves__select', 'aria-label': words.values, value: active ?? '', onChange: (event: { target: { value: string } }) => setActive(event.target.value) },
+      tracks.map((t) => h('option', { key: t.id, value: t.id }, t.name)),
+    ),
+    h(ChevronDownIcon, null),
   );
 
   const library = canDock && libOpen && !touch

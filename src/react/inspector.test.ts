@@ -143,7 +143,7 @@ test('a region holding a tablist and the chosen tab’s panel; the subject is a 
   assert.equal(view.getAttribute('aria-labelledby'), tabs()[0]!.id);
   assert.equal(tabs()[0]!.getAttribute('aria-controls'), view.id);
   assert.equal(view.getAttribute('tabindex'), null, 'its rows are the stops, not the view round them');
-  const name = () => doc.querySelector('h2.pu-inspector__name')!;
+  const name = () => doc.querySelector('.pu-inspector__name[role=heading]')!;
   assert.equal(name().getAttribute('aria-label'), 'Title, Text');
   assert.equal(doc.querySelector('.pu-inspector__tile')!.getAttribute('data-pu-kind-hue'), '2');
   act(() => setSubject(SEVERAL));
@@ -166,7 +166,7 @@ test('the align bar is first in the body for several, and for nothing else; not 
 test('its words are messages, each replaced alone', () => {
   mount(h(MessagesProvider, { messages: { inspector: { inspector: 'Inspecteur', severalChosen: (n: number) => `${n} choisis` } }, children: h(Page, { subject: SEVERAL }) }));
   assert.equal(root().getAttribute('aria-label'), 'Inspecteur');
-  assert.match(doc.querySelector('h2')!.getAttribute('aria-label')!, /^3 choisis/);
+  assert.match(doc.querySelector('.pu-inspector__name')!.getAttribute('aria-label')!, /^3 choisis/);
   assert.equal(findButton().getAttribute('aria-label'), 'Find a value');
 });
 
@@ -187,7 +187,7 @@ test('/ opens the search with the keyboard in it at that key; each letter is a q
     same(active(), field(), 'the keyboard is in it as the key ends');
     assert.equal(field()!.getAttribute('type'), 'search');
     assert.equal(field()!.getAttribute('aria-label'), 'Find a value');
-    assert.ok(doc.querySelector('h2') === null, 'the field stands in the name’s place');
+    assert.ok(doc.querySelector('.pu-inspector__name') === null, 'the field stands in the name’s place');
     // Nothing typed: the row it was opened from is still there.
     typeKey(field()!, 'Escape');
     assert.ok(!finding() && field() === null);
@@ -562,7 +562,7 @@ test('Inspector.Found: a group named by where it is; results and rows are the co
   mount(h(Inspector.Found, { where: 'Design · Colour', children: h('p', { id: 'r' }) }));
   const group = doc.querySelector('[role="group"]')!;
   assert.equal(doc.getElementById(group.getAttribute('aria-labelledby')!)!.textContent, 'Design · Colour');
-  assert.ok(group.querySelector('h3') && group.querySelector('#r'));
+  assert.ok(group.querySelector('[role=heading][aria-level="3"]') && group.querySelector('#r'));
 });
 
 /** The names of the rows drawn, as they are seen: what is marked in brackets. */

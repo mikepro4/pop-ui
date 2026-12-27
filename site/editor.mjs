@@ -1,13 +1,14 @@
 // The files of examples/ as the site shows them, the editor in one file and the first panel: the code of each, how it stands
-// before it runs, the sheets of what it is drawn with, and the script that wakes it (src/editor-client.ts, src/start-client.ts).
+// before it runs, the sheets of what it is drawn with, and the script that wakes it (src/editor-client.ts, src/start-client.ts);
+// and the pictures of the editor, for a window that has no room for it.
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { bundled, settled, sheetWith } from './live.mjs';
-import { EDITOR_ID, elementOf, FILE, partsIn } from './src/editor-page.ts';
+import { bundled, hash, settled, sheetWith } from './live.mjs';
+import { EDITOR_ID, FILE, partsIn } from './src/editor-page.ts';
 import { FIRST_FILE, FIRST_ID } from './src/start-page.ts';
 import { BUNDLE, sheetsFor } from './stages.mjs';
 
@@ -22,12 +23,22 @@ export async function openExample(/** @type {string} */ file) {
 }
 export const openEditor = () => openExample(FILE);
 
+/** Its pictures (docs/pictures), once in each theme, at the addresses the site gives them out at. */
+export function readStill() {
+  const one = (/** @type {'light' | 'dark'} */ theme) => {
+    const body = readFileSync(path.join(root, `docs/pictures/editor-small-${theme}.webp`));
+    return { address: `/editor-${theme}-${hash(body)}.webp`, body };
+  };
+  const [light, dark] = [one('light'), one('dark')];
+  return { still: { light: light.address, dark: dark.address }, files: [light, dark] };
+}
+
 /** @param {readonly import('./src/sections.ts').Part[]} parts */
 export async function readEditor(parts) {
   const code = readFileSync(path.join(root, FILE), 'utf8');
-  // What its rows read at the moment it opens at is written by a live timeline alone.
-  const html = settled(renderToString(createElement(await openEditor()), { identifierPrefix: EDITOR_ID }), { Y: '170px', Opacity: '100%' });
-  return { code, html, picture: elementOf(html, 'picture'), parts: partsIn(code, parts) };
+  // What the open rows of its timeline read at the moment it opens at: only a live one writes it (src/editor.test.ts holds the two together).
+  const html = settled(renderToString(createElement(await openEditor()), { identifierPrefix: EDITOR_ID }), { 'words:y': '160px', 'words:opacity': '100%', 'moon:y': '412px', 'moon:scale': '100%' });
+  return { code, html, still: readStill().still, parts: partsIn(code, parts) };
 }
 
 /** The first panel, for the page that begins with it. */

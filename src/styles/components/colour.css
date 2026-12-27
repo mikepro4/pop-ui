@@ -584,6 +584,10 @@
     grid-template-areas: "head control key";
   }
 
+  .pu-value-row__control:has(> .pu-colourvalue[data-touch]) {
+    margin-inline-end: calc(min(var(--pu-row-gap), var(--pu-row-key)) - var(--pu-row-gap));
+  }
+
   .pu-value-row__control > .pu-colourvalue[data-touch] > .pu-colourvalue__field {
     gap: 8px;
     background: none;

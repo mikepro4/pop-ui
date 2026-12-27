@@ -8,7 +8,7 @@
 import { createElement as h, isValidElement, useEffect, useId, useRef, type JSX, type ReactElement, type ReactNode, type Ref } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import { usePageTheme } from './page-theme.ts';
-import { drawIcon, joinRefs, warnOnce } from './parts.ts';
+import { drawIcon, headingOf, joinRefs, warnOnce } from './parts.ts';
 
 export type EmptyStateProps = {
   /** What is missing, at most five words: "No keys yet". */
@@ -72,7 +72,7 @@ export function EmptyState(props: EmptyStateProps): JSX.Element {
     { ref: joinRefs<HTMLDivElement | null>(root, ref), role: 'group', 'aria-labelledby': id, className: 'pu-empty', 'data-place': place },
     some(picture) ? h('div', { className: 'pu-empty__picture', 'aria-hidden': named(picture) ? undefined : true }, picture) : null,
     icon ? h('span', { className: 'pu-empty__icon', 'aria-hidden': true }, drawIcon(icon)) : null,
-    h(`h${level}`, { id, className: 'pu-empty__title', dir: 'auto' }, title),
+    h('div', { ...headingOf(level), id, className: 'pu-empty__title', dir: 'auto' }, title),
     some(text) ? h('p', { className: 'pu-empty__text', dir: 'auto' }, text) : null,
     some(action) || some(secondary) ? h('div', { className: 'pu-empty__actions' }, action, secondary) : null,
   );

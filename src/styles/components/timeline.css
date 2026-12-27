@@ -1357,10 +1357,6 @@
     font-family: var(--pu-font-sans);
   }
 
-  .pu-keypopover > .pu-value-row {
-    margin-inline-end: calc(-1 * var(--pu-row-gap));
-  }
-
   /* In its sheet it is as wide as the sheet is. */
   .pu-sheet .pu-keypopover {
     width: 100%;

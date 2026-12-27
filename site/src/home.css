@@ -298,11 +298,24 @@
     box-shadow: 0 0 120px 40px rgb(255 205 140 / 0.45);
   }
 
+  /* What it is, under it. A phone has no room for it: it has the picture of the whole one there, and the press that opens it. */
+  .home-still {
+    display: none;
+  }
+
+  .home-own {
+    margin-top: 16px;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    text-align: center;
+    text-wrap: balance;
+  }
+
   .home-cards {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 32px var(--home-gap);
-    margin-top: 72px;
+    margin-top: 56px;
   }
 
   .home-card__stage {
@@ -332,7 +345,9 @@
     text-wrap: pretty;
   }
 
+  /* No key is set here, and none has a place kept for it. */
   .home-scrub {
+    --pu-row-key: 0px;
     display: grid;
     gap: 20px;
   }
@@ -509,7 +524,7 @@
     }
   }
 
-  /* A phone has the curve in the editor's place: the one instrument a thumb plays as well as a mouse does. */
+  /* A phone has the curve first of the cards: the one instrument a thumb plays as well as a mouse does. */
   @media (width < 760px) {
     .home-head {
       padding: 48px 0 32px;
@@ -526,14 +541,18 @@
       font-size: 16px;
     }
 
-    .home-editor {
+    .home-editor,
+    .home-own span {
       display: none;
+    }
+
+    .home-still {
+      display: block;
     }
 
     .home-cards {
       grid-template-columns: minmax(0, 1fr);
       gap: 40px;
-      margin-top: 0;
     }
 
     .home-card {
@@ -553,8 +572,9 @@
       padding-left: 16px;
     }
 
+    /* As tall as what is in it: a row of a finger's height, and a row of keys. */
     .home-card--key .home-card__stage {
-      align-items: start;
+      height: auto;
     }
 
     /* The pad's own shape (200 by 132), and what stands over and under it. */

@@ -86,6 +86,7 @@ test('a page that must not go out is stopped, and told why', () => {
   assert.match(said(page('<script src="https://elsewhere.example/a.js"></script>')), /another address/);
   assert.match(said(page('<script src="//elsewhere.example/a.js"></script>')), /another address/);
   assert.match(said(page('<img src="/a.png">')), /picture/);
+  assert.equal(said(page('<img class="b" src="/editor-light-0123456789.webp" alt="">')), '', 'the one there is: the editor, where there is no room for it');
   assert.match(said(page('<p>Its size is undefined</p>')), /undefined/);
   assert.match(said(page('<pre>Default 100 (an estimate)</pre>')), /of itself/);
   assert.match(said(page('', '<meta name="robots" content="noindex"/><meta name="later" content="/a.js /large.js"/>')), /it costs .* in 3 requests/);
