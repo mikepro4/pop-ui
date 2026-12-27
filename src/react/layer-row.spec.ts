@@ -98,7 +98,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
     { state: 'hover', shows: 'The well’s fill under the line and the name in ink 1, in 140 ms; the actions shown at once.' },
     { state: 'pressed', shows: 'The press fill, on a row that is not chosen.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring inside the row’s straight edges, when focus came from the keyboard.' },
-    { state: 'chosen', shows: 'The accent’s soft fill under its line, the name in ink 1.' },
+    { state: 'chosen', shows: 'The accent’s soft fill under its line, the name in ink 1: there at once, and gone at once. Only the fill under a pointer fades.' },
     { state: 'dragging', shows: 'Lifted, in its own place: the raised ground with a shadow and 4 px toward the end side. The group it would drop into: the accent’s soft fill with a 1.5 px accent ring.' },
     { state: 'disabled', shows: 'Locked: the lock shown at rest in ink 2.' },
     { state: 'mixed', shows: 'A group holding chosen layers: the accent at 7% under its line.' },

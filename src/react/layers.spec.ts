@@ -265,6 +265,7 @@ export const LAYERS_MESSAGES: LayersMessages;`,
     'Find: ⌘ F opens the field; names that hold the words (any case) are kept with their groups, forced open, the words marked; kind chips keep one kind (⇧ adds); Esc clears and closes. A long list is only ever searchable this way (the browser’s find cannot reach rows not drawn).',
     'The rows have one tab stop (the focused row); a row’s actions are reached by its keys and its menu, never by ⇥. The find’s field and chips and the foot’s buttons are tab stops of their own.',
     'Choosing several, each by a press of its own (draft): it begins with a finger or a pen held on a row (holdChooses), or with a button of yours that sets `choosing`; what begins and ends it goes out as onChoosingChange. A press then adds a row or takes it away, and goes out as onSelect with toggle; a group’s twist still folds. Done, Esc or the last one taken away ends it, and Done and Esc leave what is chosen. With neither prop, nothing of it is there.',
+    'A row is drawn again when it looks another way, so a press draws the row it chooses and the one that was chosen, and no other; nodes made anew with the same in them count as the same. What renderRow draws is drawn with the tree.',
     'Never: a rounded row; a line along one edge of a row to say chosen; a React render per pointer move or scroll frame; a row that moves under the pointer when it is hovered (actions keep their space); a product’s kinds or words built in.',
   ],
   states: [

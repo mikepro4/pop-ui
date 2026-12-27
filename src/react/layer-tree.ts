@@ -13,11 +13,12 @@
 // The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { createElement as h, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button, pressKeys } from './button.ts';
+import { sameData } from './commit-hold.ts';
 import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
@@ -51,7 +52,9 @@ import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { sameFields, sameIcon } from './same.ts';
 import { useSettling } from './settling.ts';
+import { useSteady } from './steady.ts';
 import type { Commit } from './types.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
@@ -229,6 +232,14 @@ function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTM
 
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
+
+// A row is drawn again when it looks another way. What it does is asked of the tree as the press comes, so of its
+// callbacks only whether it has them counts; and its menu's lines are the same ones while they say and do the same.
+const both = (a: unknown, b: unknown): boolean => Boolean(a) === Boolean(b);
+const sameNode = (a: LayerNode, b: LayerNode): boolean => sameFields(a, b, { children: () => true, icon: sameIcon, marks: sameData });
+const Row = memo(LayerRow, (was, now) =>
+  sameFields(was, now, { node: sameNode, kind: (a: LayerKind, b: LayerKind) => sameFields(a, b, { icon: sameIcon }), style: sameData, onToggle: both, onRenameEnd: both, onEye: both, onLock: both, onMenu: both, onLift: both, onHold: both }),
+);
 
 /** Two taps on a name this close (ms) are a double tap: under a finger, a rename. */
 const DOUBLE_TAP = 350;
@@ -610,21 +621,66 @@ export function Layers(props: LayersProps): JSX.Element {
     setRenaming(id);
   };
 
+  /** What the rows do, by the tree as it is when they do it: they are kept from drawing to drawing. */
+  const does = useSteady({
+    toggle,
+    renameEnd,
+    rename: startRename,
+    hide: hideAll,
+    lock: lockAll,
+    solo: (id: string) => latest.current.onSolo?.(solo === id ? null : id),
+    remove: (ids: readonly string[]) => latest.current.onDelete?.(ids),
+    // A right click chooses first.
+    menuOpens(id: string) {
+      setLifting(null);
+      if (!chosen.has(id)) {
+        if (choosing) flip(id);
+        else {
+          anchor.current = id;
+          select([id], 'replace');
+        }
+      }
+      setFocused(id);
+    },
+    lift(id: string) {
+      setLifting(id);
+      onceLifted(root.current?.ownerDocument.defaultView, () => {
+        if (!dragNow.current) setLifting(null);
+      });
+    },
+    choosing: beginChoosing,
+  });
   /** The tree's own lines for a row's menu: for the chosen rows when the row is one of them, else for it alone. */
+  const makeLines = (id: string, ids: readonly string[], hidden: boolean, locked: boolean): readonly MenuEntry[] => {
+    const one = ids.length === 1;
+    const out: MenuEntry[] = [];
+    if (props.onRename && one) out.push({ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => does.rename(id) });
+    if (props.onHide || props.onLock || (props.onSolo && one)) out.push({ type: 'separator' });
+    if (props.onHide) out.push({ id: 'hide', label: hidden ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => does.hide(ids) });
+    if (props.onLock) out.push({ id: 'lock', label: locked ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => does.lock(ids) });
+    if (props.onSolo && one) out.push({ id: 'solo', label: words.solo, checked: solo === id, onSelect: () => does.solo(id) });
+    if (props.onDelete) out.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, onSelect: () => does.remove(ids) });
+    while (out.length && 'type' in out[0]!) out.shift();
+    return out;
+  };
+  // Every chosen row has the same ones; and they are those of the last drawing while they would say and do the same.
+  type Lines = { key: string; lines: readonly MenuEntry[] };
+  const drawnLines = useMemo(() => ({ of: new Map<string, Lines>() }), [words]);
+  const linesWere = drawnLines.of;
+  const linesNow = (drawnLines.of = new Map<string, Lines>());
   const linesFor = (id: string): readonly MenuEntry[] | false => {
     if (props.menu === false) return false;
-    const ids = chosen.has(id) ? ordered : choosing ? inTreeOrder(nodes, [...selected, id]) : [id];
-    const one = ids.length === 1;
-    const first = index.get(ids[0] ?? id)?.node;
-    const out: MenuEntry[] = [];
-    if (props.onRename && one) out.push({ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => startRename(id) });
-    if (props.onHide || props.onLock || (props.onSolo && one)) out.push({ type: 'separator' });
-    if (props.onHide) out.push({ id: 'hide', label: ids.every((x) => index.get(x)?.node.hidden) ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => hideAll(ids) });
-    if (props.onLock) out.push({ id: 'lock', label: ids.every((x) => index.get(x)?.node.locked) ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => lockAll(ids) });
-    if (props.onSolo && one) out.push({ id: 'solo', label: words.solo, checked: solo === id, onSelect: () => latest.current.onSolo?.(solo === id ? null : id) });
-    if (props.onDelete) out.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, onSelect: () => latest.current.onDelete?.(ids) });
-    while (out.length && 'type' in out[0]!) out.shift();
-    return first ? out : [];
+    const who = chosen.has(id) ? '' : id;
+    let own = linesNow.get(who);
+    if (!own) {
+      const ids = chosen.has(id) ? ordered : choosing ? inTreeOrder(nodes, [...selected, id]) : [id];
+      const [hidden, locked] = [ids.every((x) => index.get(x)?.node.hidden), ids.every((x) => index.get(x)?.node.locked)];
+      const key = JSON.stringify([ids, hidden, locked, solo === id, ...[props.onRename, props.onHide, props.onLock, props.onSolo, props.onDelete].map(Boolean)]);
+      const was = linesWere.get(who);
+      own = was?.key === key ? was : { key, lines: index.has(ids[0] ?? id) ? makeLines(id, ids, hidden, locked) : [] };
+      linesNow.set(who, own);
+    }
+    return own.lines;
   };
 
   // ----------------------------------------------------------------------------------------------- the drag
@@ -1011,19 +1067,6 @@ export function Layers(props: LayersProps): JSX.Element {
     if (id !== null && id !== focusedOwn) setFocused(id);
   };
 
-  // --------------------------------------------------------------------------------------------- the menu
-  const rowMenuOpens = (id: string): void => {
-    setLifting(null);
-    if (!chosen.has(id)) {
-      if (choosing) flip(id);
-      else {
-        anchor.current = id;
-        select([id], 'replace');
-      }
-    }
-    setFocused(id);
-  };
-
   // ------------------------------------------------------------------------------------------------ drawing
   const draw = (i: number): ReactNode => {
     const r = rows[i]!;
@@ -1049,32 +1092,23 @@ export function Layers(props: LayersProps): JSX.Element {
       dimmed: solo !== null && solo !== id,
       solo: solo === id,
       nameCut,
-      onToggle: (all) => toggle(id, all),
-      onRenameEnd: (name, held) => renameEnd(id, name, held),
-      onEye: (alt) => {
-        if (alt) latest.current.onSolo?.(solo === id ? null : id);
-        else hideAll([id]);
-      },
-      onLock: () => lockAll([id]),
+      onToggle: (all) => does.toggle(id, all),
+      onRenameEnd: (name, held) => does.renameEnd(id, name, held),
+      onEye: (alt) => (alt ? does.solo(id) : does.hide([id])),
+      onLock: () => does.lock([id]),
       menu: linesFor(id),
-      onMenu: () => rowMenuOpens(id),
+      onMenu: () => does.menuOpens(id),
     };
     // A hold lifts a row where the rows are carried. Where they are not it is the menu's at once, and goes by with no menu.
-    if (props.onMove)
-      rowProps.onLift = () => {
-        setLifting(id);
-        onceLifted(root.current?.ownerDocument.defaultView, () => {
-          if (!dragNow.current) setLifting(null);
-        });
-      };
+    if (props.onMove) rowProps.onLift = () => does.lift(id);
     if (choosing) rowProps.choosing = true;
-    else if (props.holdChooses) rowProps.onHold = () => beginChoosing(id);
+    else if (props.holdChooses) rowProps.onHold = () => does.choosing(id);
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
     if (r.hiddenAbove) rowProps.hiddenByGroup = true;
     if (r.lockedAbove) rowProps.lockedByGroup = true;
     const own = props.renderRow?.(node, rowProps);
-    return own === undefined ? h(LayerRow, { key: id, ...rowProps }) : h('div', { key: id, style: { display: 'contents' } }, own);
+    return own === undefined ? h(Row, { key: id, ...rowProps }) : h('div', { key: id, style: { display: 'contents' } }, own);
   };
 
   const label = props.label ?? words.layers;
