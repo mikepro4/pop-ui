@@ -158,7 +158,7 @@
   /*
    * At its end a box that scrolls keeps the scroll: a list read to its last row does not send the page away from under it.
    * With nothing to scroll there is nothing to keep, but a browser stops the wheel and the finger there as well (Chrome from
-   * 144, Safari), and a page could not be scrolled from over a short panel. So a box keeps the scroll only while there is
+   * 144, Firefox from 150), and a page could not be scrolled from over a short panel. So a box keeps the scroll only while there is
    * something in it to scroll. That is known in CSS: the scroll timeline of a box runs only then, and what runs on it here says
    * that the scroll is kept. (It is made twice as long as the scroll, so that it never comes to its end: an animation that has
    * goes on saying what it last said when the box is short again.) A browser without such timelines keeps it always.

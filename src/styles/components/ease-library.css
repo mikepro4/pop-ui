@@ -45,10 +45,41 @@
     background: transparent;
   }
 
-  /* And in a popover: its list scrolls inside it, so the field and the shelves stay in sight. Less than half the window,
-     so it fits over its button or under it. */
-  .pu-popover [data-pu-library-of] > .pu-easelibrary[data-layout="dock"] {
-    height: min(400px, 45vh);
+  /*
+   * In a popover (a strip's, a row's under its pad, and the one that a cut between two scenes opens) its list scrolls inside
+   * it, so the field and the shelves stay in sight. It is as tall as the room the popover is held to leaves it, down to
+   * 160 px: the popover's body is a column, and so is what it holds, in which the library alone gives way.
+   */
+  .pu-popover__body:has(> :is([data-pu-library-of], .pu-easerow__popover, .pu-transitions__card[data-what="library"])) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pu-popover__body > :is([data-pu-library-of], .pu-easerow__popover, .pu-transitions__card[data-what="library"]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+
+    > .pu-easelibrary {
+      height: 320px;
+      min-height: 160px;
+    }
+  }
+
+  /* With less room than that the popover scrolls as well: at its ends the list keeps the scroll (base.css), but not from it. */
+  @supports (animation-timeline: scroll()) {
+    .pu-popover__body .pu-easelibrary__body {
+      animation-name: none, none, none, pu-keeps, pu-easelibrary-lets;
+      animation-timeline: auto, auto, auto, scroll(self y), scroll(y);
+      animation-range: normal, normal, normal, 0% 200%, 0% 200%;
+    }
+  }
+
+  @keyframes pu-easelibrary-lets {
+    from,
+    to {
+      --pu-keeps-y: auto;
+    }
   }
 
   /* In a sheet the sheet scrolls: the library is as tall as its tiles, and its body is no scroller of its own (a

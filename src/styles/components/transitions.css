@@ -334,10 +334,9 @@
     min-width: 0;
   }
 
-  /* Its list scrolls inside the library, so the card stays as tall as the window lets it. */
+  /* As wide as the card. How tall it is there: ease-library.css. */
   .pu-transitions__card .pu-easelibrary[data-layout="dock"] {
     width: auto;
-    height: min(320px, 45vh);
   }
 
   /* --------------------------------------------------------------------------------------- a contrast theme */
