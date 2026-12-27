@@ -74,13 +74,12 @@ test('a Dial’s Reset with nothing to go back to looks off by itself; in a dial
   assert.deepEqual([inks(false), inks(true)], [[off, 'var(--pu-ink-off)'], [off, 'GrayText']]);
 });
 
-test('a Dial with no end to its scale: its ticks are counted from the needle, in tiles of whole ticks', () => {
+test('a Dial with no end to its scale: its ticks are counted from the needle', () => {
   const dial = sheets.find((s) => s.file === 'components/dial.css')!.blocks;
   const scale = dial.find((b) => b.prelude === '.pu-dial__ruler:not([data-bounded]) .pu-dial__scale')!.decls;
   const value = (prop: string): string => scale.find((d) => d.prop === prop)?.value ?? '';
   assert.equal(value('left'), 'calc(50% - 2400px)');
   assert.match(value('background-position'), /^calc\(2400px - var\(--pu-dial-x\)\)/);
-  assert.match(value('background-size'), /var\(--pu-dial-step\) \* var\(--pu-dial-long\) \* 40/);
 });
 
 test('a Dial with ends: its faint ticks, and the windows of its paint, stand on the scale’s own, whatever the ruler’s width', () => {
@@ -92,19 +91,24 @@ test('a Dial with ends: its faint ticks, and the windows of its paint, stand on 
     new Function(`return ${calc.replaceAll('calc(', '(').replaceAll('50%', String(given.half)).replace(/var\(--pu-dial-(\w+)\)/g, (_, name: string) => `(${given[name]})`)};`)() as number;
   const at = { ruler: both('.pu-dial__ruler', 'background-position'), paint: both('.pu-dial__paint', 'mask-position') };
   const tiles = { ruler: both('.pu-dial__ruler', 'background-size'), paint: both('.pu-dial__paint', 'mask-size') };
+  // The scale's own, whichever way it is counted: in tiles of the same size.
+  assert.deepEqual(both('.pu-dial__scale', 'background-size'), tiles.ruler);
+  for (const other of ['.pu-dial__ruler[data-counted] .pu-dial__scale', '.pu-dial__ruler:not([data-bounded]) .pu-dial__scale']) assert.deepEqual(both(other, 'background-size'), [''], other);
   // Two sets of each: the short ticks and the long.
   for (const one of [...Object.values(at), ...Object.values(tiles)]) assert.equal(one.length, 2);
   for (const [step, long] of [[8, 5], [8, 4], [8, 9]] as const)
     for (const room of [280, 303, 391, 420, 1000])
       for (const x of [0, 13.5, 260])
         for (const from of [0, 6, -11]) {
-          const apart = step * long;
-          const off = (px: number): number => Math.abs(px - apart * Math.round(px / apart));
           for (const i of [0, 1] as const) {
+            const apart = i ? step * long : step;
+            const off = (px: number): number => Math.abs(px - apart * Math.round(px / apart));
             // The scale's zero stands at the ruler's middle less the travel, its ticks counted from --pu-dial-from.
             const tile = work(tiles.ruler[i]!.replace(/ \d+px$/, ''), { step, long, half: 0, x, from });
             const stands = work(at.ruler[i]!.replace(/ 100%$/, ''), { step, long, half: (room - tile) / 2, x, from });
             assert.ok(off(tile) < 1e-6 && off(stands - (room / 2 - x + from)) < 1e-6, `the ruler: ${room} px, ${x} px along, from ${from}, long ${long}`);
+            // Along one gradient of hundreds of them Safari leaves strokes out, and makes others twice as wide.
+            assert.ok(tile / apart <= 40, `${tile / apart} ticks in a tile`);
             // The paint is as wide as the scale and moves with it: from its own left edge.
             const window = work(tiles.paint[i]!.replace(/ \d+px$/, ''), { step, long, half: 0, x, from });
             const opens = work(at.paint[i]!.replace(/ 100%$/, ''), { step, long, half: 0, x, from });

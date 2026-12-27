@@ -207,6 +207,7 @@
     white-space: nowrap;
     cursor: var(--pu-cursor-arrow);
     user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--pu-duration-fast) var(--pu-ease-colour),

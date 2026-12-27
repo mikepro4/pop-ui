@@ -123,6 +123,7 @@ export function Swatch(props: SwatchProps): JSX.Element {
       ...look,
       ref: joinRefs(element, props.ref),
       type: render ? undefined : 'button',
+      tabIndex: render ? undefined : 0,
       role: kind === 'radio' ? 'radio' : undefined,
       'aria-checked': kind === 'radio' ? chosen : undefined,
       'aria-disabled': off && !native ? true : undefined,

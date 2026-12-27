@@ -75,6 +75,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
 
   const attributes = {
     type: 'button' as const,
+    tabIndex: 0,
     className: 'pu-keyframe',
     'data-state': state,
     'aria-label': name,
@@ -114,8 +115,8 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   let drawn: ReactElement;
   if (typeof render === 'function') drawn = render(attributes as unknown as HTMLAttributes<HTMLElement>, { state });
   else if (render) {
-    // Another element in its place: its own class is kept beside the diamond's, and a button's type is not given to it.
-    const { type: _type, ...rest } = attributes;
+    // Another element in its place: its own class is kept beside the diamond's, and what only a button has is not given to it.
+    const { type: _type, tabIndex: _tabIndex, ...rest } = attributes;
     const theirs = (render.props as { className?: string }).className;
     drawn = cloneElement(render, { ...rest, className: theirs ? `${theirs} pu-keyframe` : 'pu-keyframe' } as Record<string, unknown>, ...children);
   }

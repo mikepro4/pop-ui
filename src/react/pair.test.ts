@@ -2,7 +2,7 @@
 // each side is a Value; the link is not a value; its rows under a finger.
 import { dom, key } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
-import { cleanup } from './render.test-helper.ts';
+import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
@@ -146,6 +146,15 @@ test('the link is not a value: its press tells onLink alone; it is named the sam
   cleanup();
   const { linked: _l, onLink: _o, ...place } = SIZE;
   assert.ok(mountPart<Two, PairProps>(Pair, 'E', START, place).t.q('.pu-pair__link') === null);
+});
+
+test('in a form a press on the link sends nothing', () => {
+  let [sent, linked] = [0, 0];
+  const m = mount(h('form', { onSubmit: (event: { preventDefault(): void }) => (event.preventDefault(), void (sent += 1)) }, h(Pair, { ...SIZE, value: START, onCommit() {}, onLink: () => void (linked += 1) })));
+  const link = m.find<HTMLButtonElement>('.pu-pair__link')!;
+  assert.equal(link.getAttribute('type'), 'button');
+  act(() => link.click());
+  assert.deepEqual([linked, sent], [1, 0]);
 });
 
 test('its states, and a reader: a group by the pair’s name, each field by its own and the pair’s', () => {

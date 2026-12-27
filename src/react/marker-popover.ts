@@ -4,6 +4,7 @@
 // marker is named without leaving the keys.
 import { createElement as h, useEffect, useRef, type FocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { Button } from './button.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { IconButton } from './icon-button.ts';
 import { hued, longest, madeLong, momentOf, type Marker } from './markers-model.ts';
@@ -116,7 +117,7 @@ function Fields(props: MarkerPopoverProps & { marker: Marker; touch: boolean; ho
       },
       onKeyDownCapture: (event: ReactKeyboardEvent<HTMLElement>) => {
         // A key of an input method's is its own.
-        if (event.target !== named.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.target !== named.current || isComposed(event.nativeEvent)) return;
         if (event.key === 'Escape' && !props.busy()) {
           event.preventDefault();
           props.close();

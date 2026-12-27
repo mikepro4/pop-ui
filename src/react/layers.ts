@@ -15,6 +15,7 @@
 // that re-renders with new callbacks keeps its place in the stack. The document hears two listeners while any layer
 // is open, and none at rest.
 import { useRef } from 'react';
+import { isComposed } from './composed.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
 export type LayerHandlers = {
@@ -121,8 +122,7 @@ function stackFor(doc: Document): Stack {
 function listen(doc: Document, stack: Stack): void {
   if (stack.stopListening) return;
   const key = (event: KeyboardEvent): void => {
-    // An input method's own (Safari sends the key that ends a word after the word has ended, as key 229).
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || isComposed(event)) return;
     const answers = (entry: Entry): boolean => {
       const layer = entry.read();
       return Boolean(layer.escape) || layer.modal === true;

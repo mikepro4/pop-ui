@@ -28,7 +28,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchPlace, watchSize } from './float.ts';
-import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, hadKeyboard, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { keepFocusIn } from './keep-focus.ts';
@@ -101,8 +101,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   // As a sheet opens (before it moves focus in): what had focus, to give it back.
   const wasOpen = useRef(false);
   if (asSheet && open && !wasOpen.current && typeof document !== 'undefined') {
-    const had = triggerEl.current?.ownerDocument.activeElement ?? document.activeElement;
-    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null));
+    opener.current = rememberOpener(triggerEl.current ?? hadKeyboard(document));
     closing.current = null;
   }
   wasOpen.current = open && asSheet;
@@ -175,8 +174,7 @@ export function Popover(props: PopoverProps): JSX.Element {
     const el = surface.current;
     if (!el) return;
     const home = el.ownerDocument;
-    const had = home.activeElement;
-    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== home.body ? had : null));
+    opener.current = rememberOpener(triggerEl.current ?? hadKeyboard(home));
     closing.current = null;
     const stop = followScope(scopeFrom, el);
     placeNow();

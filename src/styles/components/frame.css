@@ -49,7 +49,7 @@
   .pu-frame__picture {
     position: relative;
     width: 100%;
-    border-radius: var(--pu-frame-radius);
+    border-radius: calc(var(--pu-frame-radius) * var(--pu-radius-scale));
     background: var(--pu-ground-sunken);
     touch-action: none;
     user-select: none;

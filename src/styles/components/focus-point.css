@@ -63,7 +63,7 @@
     inset: 0;
     isolation: isolate;
     overflow: hidden;
-    border-radius: var(--pu-frame-radius);
+    border-radius: calc(var(--pu-frame-radius) * var(--pu-radius-scale));
     pointer-events: none;
   }
 

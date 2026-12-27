@@ -33,6 +33,7 @@ import { pressKeys } from './button.ts';
 import { rowAfter, rowsFound, rowsOf, sectionsOf, type ChatGroup, type ChatRow, type ChatSection, type ChatSummary } from './chat-list-model.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { neverTheBrowsers } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { ChatListContext } from './composer-housing.ts';
 import { useTouchScope } from './density.ts';
 import { IconButton } from './icon-button.ts';
@@ -47,7 +48,7 @@ import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
 import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Spinner } from './spinner.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
@@ -207,7 +208,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
   const menus = useRef(new Map<string, Pick<OwnMenu, 'opens' | 'show'>>()).current;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const { key, repeat, nativeEvent: native } = event;
-    if (event.defaultPrevented || isMethodKey(native)) return;
+    if (event.defaultPrevented || isComposed(native)) return;
     const target = event.target as Element;
     const inField = target === field.current;
     const page = keyboardOf(target.ownerDocument);

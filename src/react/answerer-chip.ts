@@ -149,7 +149,7 @@ function Chip(props: ChipProps): JSX.Element {
     presses ? h(ChevronDownIcon, { className: 'pu-answerer__opens' }) : null,
   );
   const chip = presses
-    ? h('button', { ...given, ...own, type: 'button', onFocus: look, onKeyDownCapture: pressOnce, onKeyDown: keepPressKeys, onKeyUp: keepPressKeys }, drawn)
+    ? h('button', { ...given, ...own, type: 'button', tabIndex: 0, onFocus: look, onKeyDownCapture: pressOnce, onKeyDown: keepPressKeys, onKeyUp: keepPressKeys }, drawn)
     : // (Its changes are said by the announcer alone, once: not by the chip as well.)
       h('span', { ...own, role: 'status', 'aria-live': 'off' }, drawn);
   const more = [cut ? after : undefined, face.more].filter((line): line is string => Boolean(line));

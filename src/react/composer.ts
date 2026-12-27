@@ -41,6 +41,7 @@ import { Button, pressKeys } from './button.ts';
 import { pastedFiles, useCarried } from './carried-files.ts';
 import { useChatMessages } from './chat-messages.ts';
 import { neverTheBrowsers } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { ComposerHousingContext } from './composer-housing.ts';
 import { useSlash } from './composer-slash.ts';
 import { useMessageText, type ComposerSend } from './composer-text.ts';
@@ -63,7 +64,7 @@ import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
 import { keysOf, type Attachment } from './talk-model.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Controlled } from './value.ts';
 
@@ -254,7 +255,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     const { key, currentTarget: element, nativeEvent: press } = event;
-    if (isMethodKey(press)) {
+    if (isComposed(press)) {
       goesNoFurther(event);
       return;
     }

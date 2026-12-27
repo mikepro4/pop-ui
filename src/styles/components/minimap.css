@@ -36,7 +36,7 @@
   .pu-minimap__band {
     position: absolute;
     inset: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2) 0;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--pu-radius-scale));
     background: var(--pu-well);
   }
 
@@ -95,7 +95,7 @@
     left: min(var(--pu-minimap-from), 100% - 6px);
     width: max(var(--pu-minimap-width), 6px);
     height: calc(var(--pu-minimap-band) + 6px);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--pu-radius-scale));
     background: rgb(var(--pu-ink-rgb) / 0.06);
     box-shadow: inset 0 0 0 1.5px var(--pu-minimap-window);
     cursor: var(--pu-cursor-grab);

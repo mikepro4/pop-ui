@@ -8,6 +8,7 @@
 // with ⇧), a sign's when ⇧ or ⌥ is held or something else hides it. A sign written with AltGr is that sign. What an
 // input method is given, and all else that AltGr writes, is nobody's key.
 import { osOf } from '../styles/os.ts';
+import { isComposed } from './composed.ts';
 import { heldAs, keyNamed, strokesOf, US_SIGNS } from './key-names.ts';
 
 export type Platform = 'mac' | 'windows' | 'linux' | 'other';
@@ -74,11 +75,6 @@ export function platformOf(doc?: Document): Platform {
  */
 export function withAltGr(press: Pick<KeyFacts, 'getModifierState'>, platform: Platform): boolean {
   return platform !== 'mac' && !!press.getModifierState?.('AltGraph');
-}
-
-/** Whether an input method has the press (Japanese, Chinese, Korean): its ↵, Esc and arrows are its own. */
-export function isComposed(press: Pick<KeyFacts, 'keyCode' | 'isComposing'>): boolean {
-  return !!press.isComposing || press.keyCode === 229;
 }
 
 /** The keys of a chord as one name: "CS:z" is ⇧ and Ctrl with Z. */

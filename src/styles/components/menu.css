@@ -68,6 +68,7 @@
     white-space: nowrap;
     cursor: var(--pu-cursor-arrow);
     user-select: none;
+    -webkit-user-select: none;
     outline: none;
 
     &[data-active],
