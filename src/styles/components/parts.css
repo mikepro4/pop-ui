@@ -1,6 +1,6 @@
 /*
  * What several parts draw: the small marks, the spinner a busy part shows inside itself, the quiet bar of something
- * still coming, and a key's tile.
+ * still coming, figures that are written as time goes by, and a key's tile.
  */
 
 @layer pop-ui.components {
@@ -132,6 +132,27 @@
     to {
       opacity: var(--pu-skeleton-dim);
     }
+  }
+
+  /* Figures written as time goes by. The unseen copy, each of its digits a 0, is their room; they stand over it in a box
+     laid out and painted alone, a little larger than the room so that no edge of a letter is cut. */
+  .pu-figures {
+    position: relative;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &::before {
+      content: attr(data-room);
+      visibility: hidden;
+    }
+  }
+
+  .pu-figures__now {
+    position: absolute;
+    inset: -2px;
+    padding: 2px;
+    text-align: end;
+    contain: strict;
   }
 
   /* A key, as a tile: in a tooltip, and in a KeyHint. */

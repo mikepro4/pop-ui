@@ -158,14 +158,17 @@ test('until the page is measured the stylesheet says where things stand, in any 
     const written = (at: Element, name: string): string => new RegExp(`(?:^|; ?)${name}: ?([^;]+)`).exec(at.getAttribute('style') ?? '')?.[1] ?? '';
     const tokens = context(sheets, 'dark', density);
     for (const name of ['--pu-timeline-pps', '--pu-timeline-at']) tokens.set(name, written(el('playhead'), name) || written(el('sheet'), name));
+    const given = written(page.querySelector('.pu-timeline')!, '--pu-timeline-names');
+    if (given) tokens.set('--pu-timeline-names', given);
     const px = (css: string): number => {
       const sum = resolve(tokens, css).replaceAll('100cqi', String(wide)).replace(/([\d.])px/g, '$1').replaceAll('calc(', '(');
-      assert.match(sum, /^[-+*/(),.\d\smax]+$/, css);
-      return Math.round(new Function('max', `return ${sum}`)(Math.max) * 1000) / 1000;
+      assert.match(sum, /^[-+*/(),.\d\smaxin]+$/, css);
+      return Math.round(new Function('max', 'min', `return ${sum}`)(Math.max, Math.min) * 1000) / 1000;
     };
     return {
       rows: [...page.querySelectorAll('.pu-timeline__row')].map((row) => [px(written(row, 'top')), px(written(row, 'height'))]),
       tall: px(written(el('rows'), 'height')),
+      names: px('var(--pu-timeline-names)'),
       lanes: px(written(el('sheet'), 'width')),
       bar: px(written(el('bar'), 'left')),
       key: px(written(el('key'), 'left')),
@@ -188,10 +191,79 @@ test('until the page is measured the stylesheet says where things stand, in any 
     assert.deepEqual([phone.lanes, phone.playhead], [390, 12 + (390 - 128 - 24) / LENGTH]);
     cleanup();
   }
+  // The names in a width that is given: at a desk from the first drawing, held to what they may be; under a finger as the
+  // stylesheet has them.
+  for (const [names, wide] of [[240, 240], [90, 160], [900, 360]] as const) {
+    const tree = h(Timeline, { length: LENGTH, fps: FPS, time: 1, rows: ROWS, namesWidth: names, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead));
+    const drawn = dom.document.createElement('div');
+    drawn.innerHTML = renderToString(tree);
+    const now = places(mount(tree).host, 'compact', 0);
+    assert.deepEqual(places(drawn, 'compact', 960), now, `${names} px`);
+    assert.deepEqual([now.names, now.lanes, now.playhead], [wide, 960, 12 + (960 - wide - 24) / LENGTH]);
+    assert.equal(drawn.querySelector('.pu-timeline__grip')!.getAttribute('aria-valuenow'), String(wide));
+    const phone = places(drawn, 'touch', 390);
+    assert.deepEqual([phone.names, phone.lanes, phone.playhead], [128, 390, 12 + (390 - 128 - 24) / LENGTH]);
+    cleanup();
+  }
+});
+
+test('a width given for the names stands before any size is told, and another in the drawing that gives it; under a finger it gives way, and the edge keeps to what the page takes', async () => {
+  const { fakeResize } = await import('./frame.test-helper.ts');
+  // No size is told here but by hand: what stands is what the drawing itself has made.
+  const resize = fakeResize();
+  const own = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, 'clientWidth');
+  let wide = 960;
+  Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => wide });
+  const told: number[] = [];
+  const page = (names: number | undefined, onNames: (px: number) => void = (px) => void told.push(px)): ReactNode =>
+    h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, onTime: () => {}, onNamesWidth: onNames, ...(names === undefined ? {} : { namesWidth: names }) }, h(Timeline.Ruler, { key: 'r' }));
+  try {
+    const m = mount(page(240));
+    const root = m.find('.pu-timeline')!;
+    const stands = (): [string, string, string] => [root.style.getPropertyValue('--pu-timeline-names'), /[\d.]+px\)$/.exec(m.find('.pu-timeline__sheet')!.style.width)![0].slice(0, -1), m.find('.pu-timeline__grip')!.getAttribute('aria-valuenow')!];
+    assert.deepEqual(stands(), ['240px', '720px', '240'], 'the names and the lanes beside them');
+    m.render(page(300));
+    assert.deepEqual(stands(), ['300px', '660px', '300'], 'another width, in one drawing');
+    // Dragged by its edge, told once; the page keeps the width it gives, and the names go back to it.
+    const grip = m.find('.pu-timeline__grip')!;
+    await act(async () => pointer(grip, 'pointerdown', 300));
+    await act(async () => {
+      pointer(dom, 'pointermove', 340);
+      await frame();
+    });
+    assert.equal(root.style.getPropertyValue('--pu-timeline-names'), '340px', 'under the pointer');
+    // The room changes in the middle of it: heard once the edge is let go.
+    wide = 860;
+    resize.fire();
+    assert.deepEqual(stands(), ['340px', '660px', '300']);
+    await act(async () => pointer(dom, 'pointerup', 340));
+    assert.deepEqual([told, stands()], [[340], ['300px', '560px', '300']]);
+    wide = 960;
+    // Taken, they stay where they were let go, and no further than the stylesheet lets them be made.
+    let taken = 300;
+    const takes = (px: number): void => m.render(page((taken = px), takes));
+    root.style.setProperty('--pu-timeline-names-most', '320px');
+    m.render(page(300, takes));
+    resize.fire();
+    assert.equal(grip.getAttribute('aria-valuemax'), '320');
+    await act(async () => key(grip, 'keydown', 'End'));
+    assert.deepEqual([taken, ...stands()], [320, '320px', '640px', '320']);
+    // A finger: the stylesheet's own (this small DOM has no sheet: 200 px), and the width given again at a desk.
+    root.style.setProperty('--pu-touch-only', 'block');
+    resize.fire();
+    assert.deepEqual(stands(), ['', '760px', '200']);
+    root.style.setProperty('--pu-touch-only', 'none');
+    resize.fire();
+    assert.deepEqual(stands(), ['320px', '640px', '320']);
+  } finally {
+    resize.undo();
+    if (own) Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', own);
+    else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  }
 });
 
 test('a page drawn on a server is taken over without a word', () =>
-  withoutAWord(Object.fromEntries((['bars', 'blocks', 'dope'] as const).map((look) => [look, h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, look, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead))]))));
+  withoutAWord(Object.fromEntries((['bars', 'blocks', 'dope'] as const).map((look) => [look, h(Timeline, { length: LENGTH, fps: FPS, time: 0, rows: ROWS, look, namesWidth: 240, onTime: () => {} }, h(Timeline.Ruler), h(Timeline.Playhead))]))));
 
 test('a 40 px drag of two chosen keys: an input a frame and one commit whose from restores the rows', async () => {
   const { m, log } = harness();

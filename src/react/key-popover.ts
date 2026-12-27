@@ -13,7 +13,7 @@ import { useTouchScope } from './density.ts';
 import { Popover } from './popover.ts';
 import { Sheet, type Detent } from './sheet.ts';
 import { clamp, onFrame, seconds } from './timeline-math.ts';
-import { useTimeline, type TrackRow } from './timeline-context.ts';
+import { useRows, useTimeline, type TrackRow } from './timeline-context.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -48,6 +48,8 @@ const QUICK: readonly { id: keyof TimelineMessages['picks']; preset: string; eas
 
 export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const tl = useTimeline();
+  // (Its row is asked for by its id: it is drawn again as the rows change.)
+  useRows();
   const words = useTimelineWords();
   const easeWords = useEaseWords();
   const { open, onOpenChange, easing } = props;
@@ -93,7 +95,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   };
   const easeAll = (ease: Ease): KeyMove[] => keys.map((k) => ({ row: track.id, key: k.id, t: k.t, ease }));
   // Without a commit to send to, the popover only shows: its fields are off and a rest on an easing sends nothing.
-  const readOnly = !props.onCommit && !tl.onKeysCommit;
+  const readOnly = !props.onCommit && !tl.editable;
   const slot: KeyEasingSlot = {
     ease: sameEase,
     onPick: (ease) => !readOnly && commit(easeAll(ease), words.easing, 'menu'),

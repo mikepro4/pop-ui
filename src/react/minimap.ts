@@ -16,7 +16,7 @@ import { BAND_TALL, bandShapes, ROWS_TALL, threadShapes, type MinimapSpan } from
 import { laneSpans, lanesSource, lanesView, MapContext, NONE, ownClock, ownView, type MapSource } from './minimap-source.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { useScenesMessages } from './scenes-messages.ts';
-import { useTimeline, type TimelinePlace } from './timeline-context.ts';
+import { useRows, useTimeline, type TimelinePlace } from './timeline-context.ts';
 import { useTimelineWords } from './timeline-messages.ts';
 import { clamp } from './timeline-math.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -170,7 +170,7 @@ function MapOf({ source, words, alone }: { source: MapSource; words: Words; alon
       const left = Math.min(from, 1 - drawn);
       const inside = !holds && x >= left && x <= left + drawn;
       // What is under the pointer stays where it is in the view; from outside the window, the middle of the view comes to it.
-      grab.current = { into: inside ? clamp(under - start, 0, room) : room / 2, start, moment: holds ? holds.now() : null, given: source.given };
+      grab.current = { into: inside ? clamp(under - start, 0, room) : room / 2, start, moment: holds ? holds.now() : null, given: source.given?.() };
     },
     onMove: move,
     onEnd(at) {
@@ -184,7 +184,8 @@ function MapOf({ source, words, alone }: { source: MapSource; words: Words; alon
       grab.current = null;
       if (!g) return;
       view.go(g.start);
-      if (g.moment !== null) source.scrub?.(source.given === undefined || source.given === g.given ? g.moment : source.given, 'back');
+      const given = source.given?.();
+      if (g.moment !== null) source.scrub?.(given === undefined || given === g.given ? g.moment : given, 'back');
       paint();
       say();
     },
@@ -327,9 +328,9 @@ function MinimapBase(props: MinimapProps): JSX.Element | null {
   const second = useTimelineWords().secondsShort;
 
   const lanes = tl?.lanes;
-  const rows = tl?.rows;
+  const rows = useRows();
   const lanesOver = useMemo(() => (lanes ? lanesView(lanes) : null), [lanes]);
-  const bars = useMemo(() => (rows && !held ? laneSpans(rows) : null), [rows, held]);
+  const bars = useMemo(() => (lanes && !held ? laneSpans(rows) : null), [lanes, rows, held]);
   const { from, to } = props.view ?? { from: undefined, to: undefined };
   const whole = props.length !== undefined && Number.isFinite(props.length) && props.length > 0 ? props.length : 0;
   const own = useMemo(() => ownView(whole, from === undefined ? undefined : { from, to }, props.onView), [whole, from, to, props.onView]);

@@ -80,5 +80,5 @@ export type RulerProps = {
     { do: 'Give the piece’s own rate (fps): steps of 6 and 12 at 24.', dont: 'Count frames at a rate the piece does not play.' },
     { do: 'Keep numbers apart by the rule.', dont: 'Squeeze a number into every step at every zoom.' },
   ],
-  size: 36413,
+  size: 2282,
 };

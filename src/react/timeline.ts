@@ -29,7 +29,7 @@ import { stronger as strongerEase } from '../time/feel.ts';
 import { applyMoves } from '../time/moves.ts';
 import { keysNear, speedAt, valueAt } from '../time/track.ts';
 import { easeAt } from '../time/ease.ts';
-import type { Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
+import type { Ease, Key, KeyMove, Player, TimeClock, TimeModel } from '../time/types.ts';
 import { afterDrawing } from './after-drawing.ts';
 import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
@@ -40,6 +40,7 @@ import { KeyPopover, type KeyPopoverProps } from './key-popover.ts';
 import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
+import { useSteady } from './steady.ts';
 import { useTimelineWords } from './timeline-messages.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
@@ -69,10 +70,10 @@ import {
 } from './timeline-math.ts';
 import { moveGathered, rowsByMoment, spanOf, type Gathered, type GroupMove, type TimelineGroup } from './timeline-groups.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
-import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelinePlace, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TimelineView, type TrackRow } from './timeline-context.ts';
+import { givenTo, isTouchScope, PlaceContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelineLane, type TimelinePicks, type TimelinePlace, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TimelineView, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
-import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
+import { at, BarPart, keyedAt, KeyPart, picksOf, RowView, TrackPart, useKept, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
 import { Playhead, Ruler, type PlayheadProps, type RulerProps } from './timeline-ruler.ts';
 import { Transport, type TransportProps } from './transport.ts';
 import { Tooltip } from './tooltip.ts';
@@ -160,7 +161,7 @@ export type TimelineProps = {
   onSnapping?(on: boolean): void;
   folded?: boolean;
   onFold?(folded: boolean): void;
-  /** The name column's width; told once when its edge is let go. */
+  /** The name column's width at a desk, from 160 px to --pu-timeline-names-most; told once when its edge is let go. */
   namesWidth?: number;
   onNamesWidth?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
@@ -415,6 +416,8 @@ function cssPx(el: Element | null, name: string, fallback: number): number {
 
 
 const NO_TARGETS: readonly SnapTarget[] = [];
+/** A row while the page's data is on its way. */
+const SKELETON = h('span', { className: 'pu-timeline__skeleton' });
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** Where a child says of itself (`timelinePlace` on its component) that it is drawn. */
@@ -482,30 +485,36 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const sheet = useRef<HTMLDivElement | null>(null);
   const grip = useRef<HTMLDivElement | null>(null);
   const guide = useRef<HTMLSpanElement | null>(null);
-  const [box, setBox] = useState({ width: 960, room: 760, height: 240, names: NAMES, touch: false, row: 24, sub: 20, drawn: 0, measured: false });
+  const [box, setBox] = useState(() => {
+    const names = namesGiven === null ? NAMES : clamp(namesGiven, NAMES_LEAST, NAMES_MOST);
+    return { width: 960, room: 960 - names, height: 240, names, most: NAMES_MOST, touch: false, row: 24, sub: 20, drawn: 0, measured: false };
+  });
   const measure = useCallback(() => {
     const el = root.current;
     const sc = scroller.current;
     if (!el) return;
-    const names = cssPx(el, '--pu-timeline-names', NAMES);
     const touch = isTouchScope(el);
+    const most = cssPx(el, '--pu-timeline-names-most', NAMES_MOST);
+    // A width that is given stands at a desk. Under a finger the stylesheet's own does, and is read with the other gone.
+    if (touch) el.style.removeProperty('--pu-timeline-names');
+    const names = touch || namesGiven === null ? cssPx(el, '--pu-timeline-names', NAMES) : clamp(namesGiven, NAMES_LEAST, most);
     const [row, sub] = [cssPx(el, heightOf('row', look), HEIGHTS[look][0]), cssPx(el, heightOf('sub', look), HEIGHTS[look][1])];
-    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, touch, row, sub, drawn: el.offsetHeight, measured: true };
-    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
-  }, [look]);
+    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, most, touch, row, sub, drawn: el.offsetHeight, measured: true };
+    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.most === next.most && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
+  }, [look, namesGiven]);
   useBrowserLayoutEffect(() => {
     measure();
     const el = root.current;
     const view = el?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined;
     if (!el || !view?.ResizeObserver) return;
-    // While the top edge is dragged the timeline is drawn outside React; it is measured again when let go.
+    // While the top edge or the names' is dragged the timeline is drawn outside React; it is measured again when let go.
     const watch = new view.ResizeObserver(() => {
-      if (!edge.current?.hasAttribute('data-dragging')) measure();
+      if (![edge, grip].some((one) => one.current?.hasAttribute('data-dragging'))) measure();
     });
     watch.observe(el);
     if (scroller.current) watch.observe(scroller.current);
     return () => watch.disconnect();
-  }, [measure, bare, namesGiven]);
+  }, [measure, bare]);
 
   /** No rows are drawn: a part stands in their place. Under a finger they stay. */
   const parted = !bare && !box.touch && (inRowsGiven || asking !== null);
@@ -514,12 +523,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------------ the rows
   const [groupsOpen, setGroupsOpen] = useState<ReadonlySet<string>>(NOTHING);
+  const { rows: rowsGiven, groups } = useKept(props.rows, props.groups);
   const byMoment = useMemo(
-    () => (props.rowsBy === 'moment' ? rowsByMoment(props.rows, props.groups ?? [], (group) => group.open ?? groupsOpen.has(group.id)) : null),
-    [props.rowsBy, props.rows, props.groups, groupsOpen],
+    () => (props.rowsBy === 'moment' ? rowsByMoment(rowsGiven, groups, (group) => group.open ?? groupsOpen.has(group.id)) : null),
+    [props.rowsBy, rowsGiven, groups, groupsOpen],
   );
   /** The rows as they stand: as given, or by moment. */
-  const rows = byMoment?.rows ?? props.rows;
+  const rows = byMoment?.rows ?? rowsGiven;
   const gathered = byMoment?.gathered;
   const shown = useMemo(() => showRows(rows), [rows]);
   const heights = useMemo(() => shown.map((s) => (box.touch ? 44 : s.row.kind === 'track' ? box.sub : box.row)), [shown, box.touch, box.row, box.sub]);
@@ -578,7 +588,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     live.current.zoom = zoom;
     sheet.current?.style.setProperty('--pu-timeline-pps', `${pps}px`);
   }, [pps, box.names, zoom, bare, answered]);
+  const given = useRef(props.time);
   useBrowserLayoutEffect(() => {
+    given.current = props.time;
     if (!live.current.scrubbing) show(props.time);
   }, [props.time, pps, box.names, zoom]);
   // Whoever maps the lanes hears them where they come to rest and, outside React, as they scroll and zoom.
@@ -784,8 +796,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     [fps, length, show],
   );
 
-  const keyBefore = (row?: string): { row: string; key: Key } | null => {
-    const now = live.current.t;
+  const keyBefore = (row?: string, now = live.current.t): { row: string; key: Key } | null => {
     let best: { row: string; key: Key } | null = null;
     for (const r of tracks) {
       if (row && r.id !== row) continue;
@@ -794,8 +805,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     return best;
   };
-  const keyAfter = (row?: string): { row: string; key: Key } | null => {
-    const now = live.current.t;
+  const keyAfter = (row?: string, now = live.current.t): { row: string; key: Key } | null => {
     let best: { row: string; key: Key } | null = null;
     for (const r of tracks) {
       if (row && r.id !== row) continue;
@@ -1956,14 +1966,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [parted]);
 
   // ------------------------------------------------------------------------------------------ the names' edge
+  const namesMost = useRef(box.most);
+  namesMost.current = box.most;
   const namesDrag = useMemo(
     () =>
       edgeDrag('x', () => live.current.names, (px) => {
-        const w = clamp(px, NAMES_LEAST, NAMES_MOST);
+        const w = clamp(px, NAMES_LEAST, namesMost.current);
         root.current?.style.setProperty('--pu-timeline-names', `${w}px`);
         live.current.names = w;
         return w;
-      }, (w) => setNamesRef.current(w)),
+      }, (w) => {
+        setNamesRef.current(w);
+        measureRef.current();
+      }),
     [],
   );
   useLayoutEffect(() => {
@@ -1981,8 +1996,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [namesDrag, bare]);
   /** The name column's width set by a key on its edge (a separator), told at once: a key press is a whole gesture. */
   const setNames = (px: number): void => {
-    const w = clamp(Math.round(px), NAMES_LEAST, NAMES_MOST);
+    const w = clamp(Math.round(px), NAMES_LEAST, box.most);
     if (latest.current.namesWidth === undefined) setNamesOwn(w);
+    else {
+      // Controlled, it is drawn at its prop until the consumer takes the width told.
+      root.current?.style.setProperty('--pu-timeline-names', `${box.names}px`);
+      live.current.names = box.names;
+    }
     latest.current.onNamesWidth?.(w);
   };
   const setNamesRef = useRef(setNames);
@@ -1990,7 +2010,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const onNamesKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const by = event.shiftKey ? 40 : 8;
     const now = live.current.names;
-    const to = { ArrowLeft: now - by, ArrowRight: now + by, Home: NAMES_LEAST, End: NAMES_MOST, Enter: NAMES }[event.key];
+    const to = { ArrowLeft: now - by, ArrowRight: now + by, Home: NAMES_LEAST, End: box.most, Enter: NAMES }[event.key];
     if (to === undefined) return;
     event.preventDefault();
     event.stopPropagation();
@@ -2069,13 +2089,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     event.stopPropagation();
     setHeight(to);
   };
-
-  useBrowserLayoutEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    if (namesGiven !== null && !box.touch) el.style.setProperty('--pu-timeline-names', `${clamp(namesGiven, NAMES_LEAST, NAMES_MOST)}px`);
-    else el.style.removeProperty('--pu-timeline-names');
-  }, [namesGiven, box.touch]);
 
   // --------------------------------------------------------------------------------------------------- menus
   const [menu, setMenu] = useState<{ target: TimelineTarget; x: number; y: number; how: 'keyboard' | 'pointer' | 'hold'; from: HTMLElement | null } | null>(null);
@@ -2633,7 +2646,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const group = gathered?.get(rowId)?.group;
     if (group) {
       // ⌥ on a group's twist: every group, and their layers as they are.
-      const those = all ? (props.groups ?? []) : [group];
+      const those = all ? groups : [group];
       setGroupsOpen((was) => new Set([...[...was].filter((id) => !those.some((g) => g.id === id)), ...(open ? [] : those.map((g) => g.id))]));
       for (const g of those) latest.current.onOpen?.(g.id, !open);
       return;
@@ -2689,10 +2702,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt, fit, snapTo, keyboardLost });
-  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt, fit, snapTo, keyboardLost };
+  const now$ = { time: props.time, clock: props.clock, chosenKeys, rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt, fit, snapTo, keyboardLost };
+  const calls = useRef(now$);
+  calls.current = now$;
   const stable = useMemo(
     () => ({
+      timeAtRest: () => calls.current.time,
+      playing: () => Boolean(transport.current?.playing || (calls.current.clock as Partial<Player> | undefined)?.playing),
+      keyChosen: () => calls.current.chosenKeys().length > 0,
       rowOf: (id: string) => calls.current.rowIndex.get(id),
       toggleKeyHere: (row: string) => calls.current.keyAt(row, live.current.t, true),
       twist: (row: string, all: boolean) => calls.current.twistRow(row, all),
@@ -2777,49 +2794,33 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }),
     [],
   );
+  // Apart, by how often each changes: what a row is drawn from, whatever is chosen in it and wherever the playhead is; all
+  // that is picked; and the rest of what the parts are given.
+  const lane: TimelineLane = useMemo(() => ({ ...stable, messages, words, model, pps, length, look, editable, barsEditable, groupsEditable, bus }), [stable, messages, words, model, pps, length, look, editable, barsEditable, groupsEditable, bus]);
+  const picks: TimelinePicks = useMemo(() => ({ chosen, held, apart, focusId: stop }), [chosen, held, apart, stop]);
+  // (Of a key drawn where a page wants it: its row's name is said with it, so it is drawn again as the rows change.)
+  const laneAndPicks = useMemo(() => ({ ...lane, ...picks }), [lane, picks, rows]);
   const shared: TimelineShared = useMemo(
-    () => ({
-      ...stable,
-      messages,
-      words,
-      time: props.time,
-      length,
-      fps,
-      tempo: props.tempo,
-      beats,
-      model,
-      pps,
-      zoom,
-      look,
-      chosen,
-      editable,
-      barsEditable,
-      groupsEditable,
-      held,
-      apart,
-      focusId: stop,
-      bus,
-      playheadAt: playheadAt.ref,
-      peekAt: peekAt.ref,
-      clock: props.clock,
-      rulerFormat: format,
-      onKeysCommit: props.onKeysCommit,
-      newKeyEase,
-      snapping,
-      resizable: Boolean(props.resizable),
-      rows,
-      folded,
-    }),
-    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, groupsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, snapping, props.resizable, rows, folded],
+    () => ({ ...stable, ...lane, fps, tempo: props.tempo, beats, zoom, playheadAt: playheadAt.ref, peekAt: peekAt.ref, rulerFormat: format, newKeyEase, snapping, resizable: Boolean(props.resizable), folded }),
+    [stable, lane, fps, props.tempo, beats, zoom, format, newKeyEase, snapping, props.resizable, folded],
   );
+
+  // Whether there is a key before the playhead and after it: where that will stand once this is drawn.
+  const stands = given.current === props.time ? live.current.t : props.time;
+  const [before, after] = [keyBefore(undefined, stands) !== null, keyAfter(undefined, stands) !== null];
+  const beside = useMemo(() => ({ before, after }), [before, after]);
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.
   const drawn: ReactNode[] = [];
+  const picksIn = useMemo(() => picksOf(picks, (key) => keyIndex.get(key)?.row.id), [picks, keyIndex]);
   const focusRow = stop ? (stop.startsWith('key:') ? keyIndex.get(stop.slice(4))?.row.id : stop.slice(stop.indexOf(':') + 1)) : undefined;
   shown.forEach((s, i) => {
     if ((i < range[0] || i >= range[1]) && s.row.id !== focusRow) return;
-    const custom = props.loading ? h('span', { className: 'pu-timeline__skeleton' }) : (props.renderRow?.(s.row, PARTS) ?? null);
-    drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: places.top(i), height: places.height(i), begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, gathered: gathered?.get(s.row.id), custom }));
+    const custom = props.loading ? SKELETON : (props.renderRow?.(s.row, PARTS) ?? null);
+    const held$ = gathered?.get(s.row.id);
+    drawn.push(
+      h(RowView, { key: s.row.id, row: s.row, index: i, top: places.top(i), height: places.height(i), begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, gathered: held$, custom, lane, picks: picksIn(s.row, held$), keyed: keyedAt(s.row, props.time) }),
+    );
   });
 
   // Until the page is measured the lanes take the room the stylesheet finds beside the names, by the arithmetic of laneWidth
@@ -2832,6 +2833,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // The tempo in seconds, for whatever draws it through the lanes: a beat's length, and the first bar's moment.
     ...(beats ? { '--pu-beats-step': 60 / beats.bpm, '--pu-beats-phase': phaseOf(beats.first, (beats.perBar * 60) / beats.bpm) } : {}),
   } as CSSProperties;
+  // The names' width as it is given is written as the timeline is drawn, its first time and on a server too: the lanes
+  // begin where they stay. Until the page is measured only the stylesheet knows whether a finger is there, where the names
+  // are as wide as it says: they may be made no wider.
+  const namesWritten =
+    namesGiven === null || box.touch
+      ? {}
+      : { '--pu-timeline-names': box.measured ? `${clamp(namesGiven, NAMES_LEAST, box.most)}px` : `min(${Math.max(NAMES_LEAST, namesGiven)}px, var(--pu-timeline-names-most))` };
   const glyph = timeGlyph;
   const narrow = box.width < 780;
   const narrower = box.width < 700;
@@ -2840,49 +2848,92 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // Under a finger the row of tools holds Add a keyframe, Delete and Easing; the keys before and after stand there too
   // only while the head has room (from 780 px). Narrower, they are lines of More, so no target runs into another.
   const stepsInMore = box.touch && narrow && !standing;
-  const moreItems: MenuEntry[] = [
-    ...(stepsInMore
-      ? [
-          { id: 'key-before', label: words.previousKey, keys: ',', onSelect: () => toKey(-1, focusRow ?? null) },
-          { id: 'key-after', label: words.nextKey, keys: '.', onSelect: () => toKey(1, focusRow ?? null) },
-          { type: 'separator' } as const,
-        ]
-      : []),
-    ...(narrower
-      ? [
-          ...(standing ? [] : [{ id: 'snap', label: words.snapping, checked: snapping, onSelect: () => snapTo(!snapping) }]),
-          { id: 'zoom-out', label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onSelect: () => lens.zoomBy(1 / ZOOM_STEP) },
-          { id: 'zoom-in', label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onSelect: () => lens.zoomBy(ZOOM_STEP) },
-        ]
-      : []),
-    { id: 'fit', label: words.fit, keys: '⇧ 1', hint: zoomWords, onSelect: lens.fit },
-    ...(tp?.onRate ? [{ id: 'speed', label: words.speed, hint: `${tp.rate ?? 1}×`, items: [0.25, 0.5, 1, 2].map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: (tp.rate ?? 1) === r, onSelect: () => tp.onRate?.(r) })) }] : []),
-  ];
   const foldTo = (next: boolean): void => {
     if (latest.current.folded === undefined) setFoldedOwn(next);
     latest.current.onFold?.(next);
   };
-  const tools = h(
-    'div',
-    { className: 'pu-timeline__tools' },
-    h(
-    'div',
-    { className: 'pu-timeline__toolrow', role: 'toolbar', 'aria-label': words.timeline },
-    h(IconButton, { icon: glyph('add-key'), label: messages.addKeyframe, keys: 'K', disabled: !editable || !focusRow || rowIndex.get(focusRow)?.kind !== 'track', onClick: () => focusRow && keyAt(focusRow, live.current.t, true) }),
-    h(IconButton, { icon: glyph('delete'), label: words.deleteKeys, keys: '⌫', tone: 'danger', disabled: !editable || !chosenKeys().length, onClick: deleteChosen }),
-    h(IconButton, {
-      icon: glyph('easing'),
-      label: words.easing,
-      keys: '↵',
-      disabled: !chosenKeys().length,
-      onClick: () => {
-        const first = chosenKeys()[0];
-        if (first) openPopover(first.row.id, chosenKeys().filter((k) => k.row.id === first.row.id).map((k) => k.key.id));
-      },
-    }),
-    stepsInMore ? null : h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: () => toKey(-1, focusRow ?? null) }),
-    stepsInMore ? null : h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: () => toKey(1, focusRow ?? null) }),
-    ),
+  // The head's buttons are kept, with what they do the same functions while the timeline stands: they are drawn again as
+  // what they say or whether they can be pressed changes, not at every step and every press in the lanes.
+  const acts = useSteady({
+    addKey: () => void (focusRow && keyAt(focusRow, live.current.t, true)),
+    removeKeys: deleteChosen,
+    ease() {
+      const first = chosenKeys()[0];
+      if (first) openPopover(first.row.id, chosenKeys().filter((k) => k.row.id === first.row.id).map((k) => k.key.id));
+    },
+    before: () => toKey(-1, focusRow ?? null),
+    after: () => toKey(1, focusRow ?? null),
+    snap: () => snapTo(!snapping),
+    farther: () => lens.zoomBy(1 / ZOOM_STEP),
+    nearer: () => lens.zoomBy(ZOOM_STEP),
+    fit: () => lens.fit(),
+    rate: (to: number) => tp?.onRate?.(to),
+    fold: () => foldTo(!folded),
+  });
+  const canAdd = editable && focusRow !== undefined && rowIndex.get(focusRow)?.kind === 'track';
+  const picked = chosenKeys().length > 0;
+  const [farthest, nearest] = [lens.zoom <= ZOOM_MIN, lens.zoom >= lens.most];
+  const tools = useMemo(
+    () =>
+      h(
+        'div',
+        { className: 'pu-timeline__tools' },
+        h(
+          'div',
+          { className: 'pu-timeline__toolrow', role: 'toolbar', 'aria-label': words.timeline },
+          h(IconButton, { icon: glyph('add-key'), label: messages.addKeyframe, keys: 'K', disabled: !canAdd, onClick: acts.addKey }),
+          h(IconButton, { icon: glyph('delete'), label: words.deleteKeys, keys: '⌫', tone: 'danger', disabled: !editable || !picked, onClick: acts.removeKeys }),
+          h(IconButton, { icon: glyph('easing'), label: words.easing, keys: '↵', disabled: !picked, onClick: acts.ease }),
+          stepsInMore ? null : h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: acts.before }),
+          stepsInMore ? null : h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: acts.after }),
+        ),
+      ),
+    [words, messages, editable, canAdd, picked, stepsInMore, acts],
+  );
+  const viewTools = useMemo(
+    () =>
+      h(
+        'div',
+        { className: 'pu-timeline__view' },
+        h(
+          'div',
+          { className: 'pu-timeline__viewrow' },
+          // What snaps are the lanes' keys and bars.
+          standing ? null : h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: acts.snap, className: 'pu-timeline__snap' }),
+          standing ? null : h('span', { className: 'pu-timeline__divider', 'data-wide': '', 'aria-hidden': true }),
+          h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: farthest, onClick: acts.farther, className: 'pu-timeline__zoom' }),
+          h(Tooltip, { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', ...pressKeys, onClick: acts.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) }),
+          h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: nearest, onClick: acts.nearer, className: 'pu-timeline__zoom' }),
+        ),
+      ),
+    [words, standing, snapping, farthest, nearest, zoomWords, acts],
+  );
+  const speed = tp?.onRate ? (tp.rate ?? 1) : null;
+  const more = useMemo(() => {
+    if (!narrow) return null;
+    const items: MenuEntry[] = [
+      ...(stepsInMore
+        ? [
+            { id: 'key-before', label: words.previousKey, keys: ',', onSelect: acts.before },
+            { id: 'key-after', label: words.nextKey, keys: '.', onSelect: acts.after },
+            { type: 'separator' } as const,
+          ]
+        : []),
+      ...(narrower
+        ? [
+            ...(standing ? [] : [{ id: 'snap', label: words.snapping, checked: snapping, onSelect: acts.snap }]),
+            { id: 'zoom-out', label: words.zoomOut, keys: '−', disabled: farthest, onSelect: acts.farther },
+            { id: 'zoom-in', label: words.zoomIn, keys: '+', disabled: nearest, onSelect: acts.nearer },
+          ]
+        : []),
+      { id: 'fit', label: words.fit, keys: '⇧ 1', hint: zoomWords, onSelect: acts.fit },
+      ...(speed === null ? [] : [{ id: 'speed', label: words.speed, hint: `${speed}×`, items: [0.25, 0.5, 1, 2].map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: speed === r, onSelect: () => acts.rate(r) })) }]),
+    ];
+    return h(Menu, { label: words.more, items, trigger: h(IconButton, { icon: glyph('more'), label: words.more, className: 'pu-timeline__more' }) });
+  }, [words, narrow, narrower, stepsInMore, standing, snapping, farthest, nearest, zoomWords, speed, acts]);
+  const foldTool = useMemo(
+    () => h(IconButton, { icon: glyph(folded ? 'unfold' : 'fold'), label: folded ? words.unfold : words.fold, pressed: folded, onClick: acts.fold, className: 'pu-timeline__fold' }),
+    [words, folded, acts],
   );
   const head =
     props.head === false
@@ -2896,28 +2947,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             'div',
             { className: 'pu-timeline__end' },
             props.head?.end,
-            folded
-              ? h('div', { className: 'pu-timeline__strip', ...holds }, props.strip ?? view?.strip ?? h(FoldStrip, {}))
-              : h(
-                  'div',
-                  { className: 'pu-timeline__view' },
-                  h(
-                  'div',
-                  { className: 'pu-timeline__viewrow' },
-                  // What snaps are the lanes' keys and bars.
-                  standing ? null : h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: () => snapTo(!snapping), className: 'pu-timeline__snap' }),
-                  standing ? null : h('span', { className: 'pu-timeline__divider', 'data-wide': '', 'aria-hidden': true }),
-                  h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onClick: () => lens.zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
-                  h(
-                    Tooltip,
-                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', ...pressKeys, onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
-                  ),
-                  h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onClick: () => lens.zoomBy(ZOOM_STEP), className: 'pu-timeline__zoom' }),
-                  ),
-                ),
-            narrow ? h(Menu, { label: words.more, items: moreItems, trigger: h(IconButton, { icon: glyph('more'), label: words.more, className: 'pu-timeline__more' }) }) : null,
+            folded ? h('div', { className: 'pu-timeline__strip', ...holds }, props.strip ?? view?.strip ?? h(FoldStrip, {})) : viewTools,
+            more,
             foldButton ? h('span', { className: 'pu-timeline__divider', 'aria-hidden': true }) : null,
-            foldButton && h(IconButton, { icon: glyph(folded ? 'unfold' : 'fold'), label: folded ? words.unfold : words.fold, pressed: folded, onClick: () => foldTo(!folded), className: 'pu-timeline__fold' }),
+            foldButton && foldTool,
           ),
         );
 
@@ -3024,18 +3057,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         },
       })
     : null;
-  const popoverEl = popover ? h(KeyPopover, { row: popover.row, keys: popover.keys, open: true, onOpenChange: (open: boolean) => !open && setPopover(null) }) : null;
+  const popoverEl = useMemo(() => popover && h(KeyPopover, { row: popover.row, keys: popover.keys, open: true, onOpenChange: (open: boolean) => !open && setPopover(null) }), [popover]);
 
-  return h(
-    TimelineContext.Provider,
-    { value: shared },
+  return givenTo(
+    { shared, moment: props.time, beside, lane: laneAndPicks, rows },
     h(
       'div',
       {
         ref: rootRef,
         className: 'pu-timeline',
         role: 'group',
-        style: props.resizable && !folded && height !== null ? ({ height: `${height}px` } as CSSProperties) : undefined,
+        style: { ...namesWritten, ...(props.resizable && !folded && height !== null ? { height: `${height}px` } : {}) } as CSSProperties,
         'aria-label': label,
         'data-look': look,
         'data-folded': folded || undefined,
@@ -3093,7 +3125,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               'aria-orientation': 'vertical',
               'aria-label': words.namesWidth,
               'aria-valuemin': NAMES_LEAST,
-              'aria-valuemax': NAMES_MOST,
+              'aria-valuemax': Math.round(box.most),
               'aria-valuenow': Math.round(box.names),
               onKeyDown: onNamesKey,
               onDoubleClick: () => setNames(NAMES),

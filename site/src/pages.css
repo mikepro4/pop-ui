@@ -345,8 +345,10 @@
     }
   }
 
-  .doc-waits .pu-timeline__value:empty::before {
+  /* (Where the room for a value stands, which is unseen.) */
+  .doc-waits .pu-timeline__value:has(> .pu-figures__now:empty)::before {
     content: var(--still-value, "");
+    visibility: visible;
   }
 
   /* What is said to a reader who hears the page, or for a moment to one who sees it. */

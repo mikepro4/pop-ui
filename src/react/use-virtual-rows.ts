@@ -82,6 +82,12 @@ export function seenRows(top: number, height: number, count: number, pitch: numb
 }
 
 export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
+  return useRowsInView(options);
+}
+
+/** The same for a part of the kit that may find its rows scrolled by another box, which no size of that box tells: `look`
+ *  reads the window there and then, as a size of the scroller has it read. */
+export function useRowsInView(options: VirtualRowsOptions): VirtualRows & { look(): void } {
   const { count, rowHeight, gap = 0, pad = 0, overscan = 6, threshold = 40, pinned, above } = options;
   const virtual = count > threshold;
   const latest = useRef(options);
@@ -122,6 +128,16 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     spanNow.current = { first, last, sticky };
     return () => setSpan(spanNow.current);
   }, [listOf]);
+
+  // A row in view that is not drawn yet is drawn in the frame whose size it is, so that a list shown again is not
+  // painted without its rows first. Rows for the margin alone wait their turn: React draws all that waits with what it is
+  // told to draw at once, the next height of the box that is being dragged too, and that is a size changed while sizes
+  // are being told, which a browser tells the window as an error.
+  const look = useCallback((): void => {
+    const set = read();
+    if (set && bare.current) flushSync(set);
+    else set?.();
+  }, [read]);
 
   // The row that is measured: the first one drawn. Watched for a change of its size (a density scope set later).
   const measuredEl = useRef<HTMLElement | null>(null);
@@ -188,17 +204,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     };
     sc.addEventListener('scroll', scrolled, { passive: true });
     const Observer = (view as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-    // A row in view that is not drawn yet is drawn in the frame whose size it is, so that a list shown again is not
-    // painted without its rows first. Rows for the margin alone wait their turn: React draws all that waits with what it is
-    // told to draw at once, the next height of the box that is being dragged too, and that is a size changed while sizes
-    // are being told, which a browser tells the window as an error.
-    const sized = Observer
-      ? new Observer(() => {
-          const set = read();
-          if (set && bare.current) flushSync(set);
-          else set?.();
-        })
-      : null;
+    const sized = Observer ? new Observer(look) : null;
     // From the next frame on: a component may find its scroller as a size is told, and one that is first watched then
     // comes too late for that frame, which a browser tells the window as an error.
     const soon = view.requestAnimationFrame(() => sized?.observe(sc));
@@ -208,7 +214,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
       sc.removeEventListener('scroll', scrolled);
       sized?.disconnect();
     };
-  }, [scrollEl, virtual, read]);
+  }, [scrollEl, virtual, read, look]);
 
   const placed = virtual && pitch > 0;
   // Before a row has been measured, a long list draws its first rows in the flow (a server's page too), and places
@@ -270,5 +276,5 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     [pitch, pad, count],
   );
 
-  return { virtual, indices, first, last, sticky: placed ? span.sticky : null, listProps, rowProps, scrollToIndex, indexAt };
+  return { virtual, indices, first, last, sticky: placed ? span.sticky : null, listProps, rowProps, scrollToIndex, indexAt, look };
 }
