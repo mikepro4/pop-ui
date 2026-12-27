@@ -13,7 +13,7 @@ export const SPEC: Spec = {
   purpose: 'The timeline folded to its head: the transport stays in the middle and a strip of the whole length takes the place of snapping and zoom, its spans (scenes, sections) by length with the playhead on them: press to jump, drag to scrub. Under a finger it is the scrub of the play strip.',
   anatomy: [
     { part: 'Strip', measure: '20 px tall (24 comfortable), at least 120 px wide, taking the head’s end column between the transport and Fold' },
-    { part: 'Spans', measure: 'Each as wide as it is long, 1 px in from its neighbours (2 px apart; two groups 4 px apart), radius 4, the ink at 8% (11% under the pointer)', note: 'Without spans, one span: the whole length' },
+    { part: 'Spans', measure: 'Each as wide as it is long, 1 px in from its neighbours (2 px apart; two groups 4 px apart), radius 4, the ink at 16% (20% under the pointer)', note: 'Without spans, one span: the whole length' },
     { part: 'Open span', measure: 'The accent at 18% with an even 1.5 px accent ring inside' },
     { part: 'Playhead', measure: '2 px of ink 1, 4 px beyond the strip above and below, with a 1 px ring of black at 50%' },
     { part: 'Touch', measure: 'The play strip’s scrub: 44 px tall to the touch, the bar 6 px drawn, the knob 16 px (a true circle; its shadow black at 50% on dark and the ink at 12% on light). The time beside it is the Transport’s' },
@@ -56,8 +56,8 @@ export type FoldStripProps = {
     'Never: a scrub that renders React per move; a span under 0.4% of the length drawn as a sliver (it is left out, and its time is still there to press).',
   ],
   states: [
-    { state: 'rest', shows: 'Spans at 8%, the open one ringed, the playhead.' },
-    { state: 'hover', shows: 'The span under the pointer at 11%; its name over the strip after a rest of 350 ms.' },
+    { state: 'rest', shows: 'Spans at 16%, the open one ringed, the playhead.' },
+    { state: 'hover', shows: 'The spans at 20%; the name of the one under the pointer over the strip after a rest of 350 ms.' },
     { state: 'scrubbing', shows: 'The playhead under the pointer; the clock in the transport counting.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring round the strip.' },
   ],

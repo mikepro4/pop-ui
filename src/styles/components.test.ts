@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SHEETS, STYLES_DIR, loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { PRELUDE, THEMES, blockOf, context } from '../../scripts/styles/contrast.ts';
+import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
+import { GROUNDS, PRELUDE, THEMES, blockOf, colourOf, context, resolve } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
 const parts = sheets.filter((s) => s.file.startsWith('components/'));
@@ -494,6 +495,17 @@ test('a sheet’s grabber is pressed over a finger’s 44 px where a head is und
   assert.ok(Number(decl('.pu-sheet__done', 'z-index')) > Number(decl('.pu-sheet__grab', 'z-index')));
   const [dark, light] = THEMES.map((theme) => context(sheets, theme, 'touch').get('--pu-foldstrip-knob-shadow'));
   assert.ok(dark && light && dark !== light);
+});
+
+test('the spans of a FoldStrip are seen on every ground of both themes, and are a step stronger under the pointer', () => {
+  for (const theme of THEMES) {
+    const map = context(sheets, theme, 'touch');
+    for (const name of GROUNDS) {
+      const ground = colourOf(map, name);
+      const [rest, under] = ['--pu-foldstrip-span', '--pu-foldstrip-span-hover'].map((token) => contrast(over(parseColour(resolve(map, `var(${token})`)), ground), ground)) as [number, number];
+      assert.ok(rest >= 1.4 && under > rest * 1.08, `${theme}, ${name}: ${rest.toFixed(2)}, ${under.toFixed(2)}`);
+    }
+  }
 });
 
 test('a line that would delete and cannot now is in the disabled ink, as every line that is off: in a menu, its sheet and the palette', () => {
