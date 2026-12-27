@@ -69,5 +69,5 @@ export type PresenceSelectionsProps = {
     { do: 'Let two people choose the same thing, and settle what they do to it.', dont: 'Lock a thing as somebody presses it.' },
     { do: 'Give everybody’s choice, yours too.', dont: 'Leave yours out, and have a line lie on your own box.' },
   ],
-  size: 2239,
+  size: 2359,
 };

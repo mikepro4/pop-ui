@@ -424,7 +424,7 @@
       position: static;
       opacity: 1;
       visibility: visible;
-      border-radius: 3px;
+      border-radius: calc(3px * var(--pu-radius-scale));
     }
   }
 
