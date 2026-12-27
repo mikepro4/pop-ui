@@ -13,6 +13,9 @@ let tokens: Record<string, number>;
 let resize: ReturnType<typeof fakeResize>;
 const plain = dom.getComputedStyle;
 
+/** The height React was given for one: this small DOM keeps none that is written with `max()`. */
+const written = (el: Element): string => (Object.entries(el).find(([name]) => name.startsWith('__reactProps$'))![1] as { style: { height: string } }).style.height;
+
 /** How tall a browser would draw it; 0 for what is no length. */
 function worked(css: string): number {
   const sum = css.replace(/var\((--[\w-]+)\)/g, (_, name: string) => String(tokens[name])).replace(/([\d.])px/g, '$1');
@@ -23,7 +26,7 @@ beforeEach(() => {
   resize = fakeResize();
   tokens = { '--pu-timeline-row': 24, '--pu-timeline-sub': 20, '--pu-timeline-sub-dope': 16, '--strip': 56 };
   dom.getComputedStyle = ((el: HTMLElement) =>
-    el.closest('.pu-timeline__heights') ? { getPropertyValue: () => `${worked(/height: ?([^;]+)/.exec(el.getAttribute('style') ?? '')![1]!)}px` } : plain.call(dom, el as never)) as never;
+    el.closest('.pu-timeline__heights') ? { getPropertyValue: () => `${worked(written(el))}px` } : plain.call(dom, el as never)) as never;
 });
 afterEach(() => {
   cleanup();
@@ -42,7 +45,7 @@ const all = (): string => dom.document.querySelector<HTMLElement>('.pu-timeline_
 /** Something of the stylesheet is another length: what is as tall as it is another size, and no other element is. */
 function changes(token: string, px: number): void {
   tokens[token] = px;
-  for (const one of dom.document.querySelectorAll('.pu-timeline__heights > i')) if (one.getAttribute('style')!.includes(`var(${token})`)) resize.fire(one);
+  for (const one of dom.document.querySelectorAll('.pu-timeline__heights > i')) if (written(one).includes(`var(${token})`)) resize.fire(one);
 }
 
 test('a row is as tall as it says, in px or by a token, from the lowest any row is to 160; those under it begin where it ends', () => {
@@ -106,7 +109,7 @@ test('of many rows those in view are drawn, by their own heights', async () => {
     body.scrollTop = 1828;
     body.dispatchEvent(new dom.Event('scroll'));
   });
-  // 120 px a pair, the ruler's 28 px over them: from the 30th on, and six on either side.
+  // 120 px a pair, the ruler's 28 px over them: from the 30th on, and six on either side; and the one ⇥ stops at.
   const drawn = m.all('.pu-timeline__row').map((row) => row.getAttribute('data-row'));
-  assert.deepEqual([drawn[0], drawn.at(-1)], ['t24', 't40']);
+  assert.deepEqual([drawn.length, drawn[0], drawn[1], drawn.at(-1)], [18, 't0', 't24', 't40']);
 });
