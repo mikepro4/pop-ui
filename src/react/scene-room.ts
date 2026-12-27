@@ -16,13 +16,15 @@ const alike = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
 /**
  * Where each scene sets off from, on the strip as it stood: one that was there, from its place; those that have come, from
  * between the two they came in between, which is a cut, or the room of what went from there. Null where nobody makes room:
- * the film is another one, or it is as long as it was and drawn at the same scale (one scene cut in two, one in the place of
- * another, another order).
+ * the film is another one, or its scenes stand in another order (which may make it longer or shorter: a transition counts by the
+ * two scenes it is between), or it is as long as it was and drawn at the same scale (one scene cut in two, one in the place of
+ * another).
  */
 export function roomFrom(was: Omit<Stood, 'scroll'>, now: Omit<Stood, 'scroll'>): ScenePlaces | null {
   const at = new Map(was.ids.map((id, i) => [id, i]));
   const { x, w, total, pps } = now.places;
-  if (!now.ids.some((id) => at.has(id)) || (Math.abs(pps - was.places.pps) < 1e-9 && alike(total, was.places.total))) return null;
+  const stay = now.ids.flatMap((id) => at.get(id) ?? []);
+  if (!stay.length || stay.some((i, n) => i < stay[n - 1]!) || (Math.abs(pps - was.places.pps) < 1e-9 && alike(total, was.places.total))) return null;
   const from = { x: [] as number[], w: [] as number[] };
   /** Where the last of them that was there ended. */
   let end = 0;

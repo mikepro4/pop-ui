@@ -35,6 +35,8 @@ test('each sets off from its old place, and what has come from the cut it came i
 test('nobody makes room for a scene cut in two, for one in another’s place, for another order or another film', () => {
   const was = strip({ a: 1, b: 1, c: 2 });
   for (const scenes of [{ a: 1, b: 1, c: 1, n: 1 }, { a: 1, n: 1, c: 2 }, { c: 2, a: 1, b: 1 }, { x: 1, y: 2 }]) assert.equal(roomFrom(was, strip(scenes)), null, Object.keys(scenes).join(' '));
+  // Another order is one, however long the film then is and whatever came or went with it.
+  for (const scenes of [{ c: 2, a: 1, b: 2 }, { b: 1, a: 1, c: 3 }, { c: 2, a: 1 }, { b: 1, n: 1, a: 1, c: 2 }]) assert.equal(roomFrom(was, strip(scenes)), null, Object.keys(scenes).join(' '));
 });
 
 // ---------------------------------------------------------------------------------------------------- on the page
@@ -139,6 +141,17 @@ test('with less motion asked for, and for scenes in another order, everything is
   app.change({ scenes: [...FOUR, NEW] });
   assert.equal(seen.played.length, 0);
   assert.equal(boxOf(tileOf(app, 'new')).width > 0, true);
+});
+
+test('scenes that overlap, in another order: the film is another length by it, and nobody makes room', () => {
+  const film = FOUR.map((scene, i) => (i ? scene : { ...scene, join: 1 }));
+  const app = openFilm({ scenes: film, view: { overlap: true } });
+  const last = (): number => app.strip.querySelectorAll<HTMLElement>('.pu-scenes__tile').length && Math.max(...film.map(({ id }) => boxOf(tileOf(app, id)).left));
+  const before = last();
+  // The transition of the first counts no more once nothing comes after it.
+  app.change({ scenes: [...film.slice(1), film[0]!] });
+  assert.notEqual(last(), before);
+  assert.equal(seen.played.length, 0);
 });
 
 test('forty-five scenes, all as narrow as one may be: those after the new one make room, those before it stand; whatever is drawn once the strip is longer sets off too', () => {

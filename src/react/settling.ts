@@ -80,14 +80,38 @@ function newsOf(was: Shown, now: Shown): News | null {
   return another || !many || many > MOST ? null : { gone: new Set(gone), come: new Set(come) };
 }
 
+/** What is written on a box round a list while its rows are on their way. */
+const HELD = { overflowAnchor: 'none', overflowY: 'hidden' } as const;
+type HeldWord = keyof typeof HELD;
+/** The boxes it is written on: what each had there itself, and how many lists hold it so. Several may stand in one box, and the
+ *  first of them that is done neither gives it back over the others nor takes their word for the box's own. */
+const held = new WeakMap<HTMLElement, Partial<Record<HeldWord, { had: string; by: number }>>>();
+
+/** Writes it, and gives back the way to be done with it. */
+function holdBox(box: HTMLElement, word: HeldWord): () => void {
+  const words = held.get(box) ?? {};
+  held.set(box, words);
+  const one = (words[word] ??= { had: box.style[word], by: 0 });
+  one.by += 1;
+  box.style[word] = HELD[word];
+  return () => {
+    one.by -= 1;
+    if (one.by) return;
+    delete words[word];
+    // (What the page has written there meanwhile stays.)
+    if (box.style[word] === HELD[word]) box.style[word] = one.had;
+  };
+}
+
 type Cut = { box: HTMLElement; how: string };
 
-/** The boxes that cut a list's height, the list itself the first, and how each does. */
+/** The boxes that cut a list's height, the list itself the first, and how each does by its own word. (The one with nothing to
+ *  scroll that is held here is one that scrolls by itself.) */
 function cutsOf(list: HTMLElement): Cut[] {
   const { defaultView: view, body } = list.ownerDocument;
   const cuts: Cut[] = [];
   for (let box: HTMLElement | null = list; box && box !== body; box = box.parentElement) {
-    const how = view!.getComputedStyle(box).overflowY;
+    const how = held.get(box)?.overflowY ? 'auto' : view!.getComputedStyle(box).overflowY;
     if (/auto|scroll|hidden|clip/.test(how)) cuts.push({ box, how });
   }
   return cuts;
@@ -122,8 +146,9 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   const going = useRef<Going[]>([]);
   /** What fades, in or out: each by a call that ends it. */
   const fading = useRef(new Set<() => void>());
-  /** Gives the boxes round the list back what was theirs (`hold`). */
-  const letGo = useRef<(() => void) | null>(null);
+  /** The boxes round the list that are held (`hold`), each by the call that is done with it: those that keep what is seen where it
+   *  is, and the one with nothing to scroll. */
+  const holds = useRef<{ anchor: Map<HTMLElement, () => void>; short: (() => void) | null }>({ anchor: new Map(), short: null });
   const waits = useRef<{ at: Place; or: Element | null | undefined } | null>(null);
   const said = useRef(say);
   said.current = say;
@@ -144,23 +169,24 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   };
   const rest = (): void => {
     if (going.current.length || fading.current.size) return;
-    letGo.current?.();
-    letGo.current = null;
+    const { anchor, short } = holds.current;
+    for (const done of anchor.values()) done();
+    anchor.clear();
+    holds.current.short = null;
+    short?.();
   };
   /** While rows are on their way no box round them scrolls by itself: a browser that keeps what is seen where it is takes the
    *  way of a row for its place. And one with nothing to scroll (`short`) shows no scrollbar for those that come up from under
-   *  its foot. */
-  const hold = (el: HTMLElement, cuts: readonly Cut[], short?: HTMLElement): void => {
-    if (letGo.current) return;
-    const back: (() => void)[] = [];
-    const set = (box: HTMLElement, name: 'overflowAnchor' | 'overflowY', value: string): void => {
-      const had = box.style[name];
-      box.style[name] = value;
-      back.push(() => void (box.style[name] = had));
-    };
-    for (const box of [...cuts.map((cut) => cut.box), el.ownerDocument.scrollingElement as HTMLElement | null]) if (box?.scrollTop) set(box, 'overflowAnchor', 'none');
-    if (short) set(short, 'overflowY', 'hidden');
-    letGo.current = () => back.forEach((undo) => undo());
+   *  its foot. It is asked at every change, as more of them may come before the last stand: once there is something to scroll
+   *  (null) a hand can. */
+  const hold = (el: HTMLElement, cuts: readonly Cut[], short?: HTMLElement | null): void => {
+    const now = holds.current;
+    for (const box of [...cuts.map((cut) => cut.box), el.ownerDocument.scrollingElement as HTMLElement | null]) if (box?.scrollTop && !now.anchor.has(box)) now.anchor.set(box, holdBox(box, 'overflowAnchor'));
+    if (short) now.short ??= holdBox(short, 'overflowY');
+    else if (short === null) {
+      now.short?.();
+      now.short = null;
+    }
   };
   /** Reads what is under the pointer that waits, and gives back its saying. */
   const under = (): (() => void) | undefined => {
@@ -236,7 +262,8 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   const look = (): void => {
     const el = list.current;
     const hidden = (el as { checkVisibility?(how: { visibilityProperty: boolean }): boolean } | null)?.checkVisibility?.({ visibilityProperty: true }) === false;
-    if (!news || !el || hidden || typeof el.animate !== 'function' || !(durationOf(el, '--pu-duration-open') > 0)) return;
+    // In a page nobody has before them no animation comes to its end, and what fades would stay there until they are back.
+    if (!news || !el || hidden || el.ownerDocument.hidden || typeof el.animate !== 'function' || !(durationOf(el, '--pu-duration-open') > 0)) return;
     const seen = seenOf(el);
     const left = leftNow();
     const there = all();
@@ -271,7 +298,7 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       const far = (beside ? beside.from! - beside.top + by : 0) + (left.get(one.row) ?? 0);
       return Math.abs(far) < 0.5 ? [] : [{ row: one.row, top: one.top, by: far }];
     }), cuts);
-    const short = cuts[0]?.how === 'auto' && cuts[0].box.scrollHeight <= cuts[0].box.clientHeight ? cuts[0].box : undefined;
+    const short = cuts[0]?.how === 'auto' && cuts[0].box.scrollHeight <= cuts[0].box.clientHeight ? cuts[0].box : null;
     const [move, enter, leave] = ['--pu-duration-open', '--pu-duration-fast', '--pu-duration-close'].map((token) => durationOf(el, token)) as [number, number, number];
     return () => {
       hold(el, cuts, short);
