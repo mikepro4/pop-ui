@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="734" height="952" viewBox="0 0 734 952" role="img" aria-label="a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 6 s">
+<style>text { font: 13px/1 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; fill: #ececf0; white-space: pre } .strong { font-weight: 700 } .quiet { fill: #9094a1 } .place { fill: #7db4ff }</style>
+<rect x="0.5" y="0.5" width="733" height="951" rx="12" fill="#15161a" stroke="#2a2c33"/>
+<text x="4" y="33" xml:space="preserve">  <tspan class="quiet">$</tspan> npx --no pop-ui audit http://localhost:3000</text>
+<text x="4" y="71" xml:space="preserve">  <tspan class="strong">http://localhost:3000</tspan></text>
+<text x="4" y="90" xml:space="preserve">  <tspan class="quiet">a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 6 s</tspan></text>
+<text x="4" y="128" xml:space="preserve">  <tspan class="strong">keyboard    </tspan>Tab does not get out of it, nor does Esc</text>
+<text x="4" y="147" xml:space="preserve">              <tspan class="place">.code</tspan> “wiggle(2, 30)”</text>
+<text x="4" y="166" xml:space="preserve">              → let Tab go on, or let Esc give it back</text>
+<text x="4" y="204" xml:space="preserve">  <tspan class="strong">name        </tspan>no name: a screen reader says “button”, and no more</text>
+<text x="4" y="223" xml:space="preserve">              <tspan class="place">.row:nth-of-type(4) &gt; .icon</tspan>, by “Title.mov”</text>
+<text x="4" y="242" xml:space="preserve">              <tspan class="quiet">and 1 more like it</tspan></text>
+<text x="4" y="261" xml:space="preserve">              → words in it, or aria-label</text>
+<text x="4" y="299" xml:space="preserve">  <tspan class="strong">sideways    </tspan>at 360 px the page scrolls sideways by 296: this is 640 px wide</text>
+<text x="4" y="318" xml:space="preserve">              <tspan class="place">.table</tspan> “Length 12.4 s 1920 × 1080 24 frames a sec…”<tspan class="quiet">  on a phone</tspan></text>
+<text x="4" y="337" xml:space="preserve">              → max-width: 100%, or a scroller of its own round it</text>
+<text x="4" y="375" xml:space="preserve">  <tspan class="strong">contrast    </tspan>1.30 to 1 (#ffffff on #ffdca8), needs 3 for large text (WCAG AA)</text>
+<text x="4" y="394" xml:space="preserve">              <tspan class="place">h1</tspan> “Films, cut to the beat”</text>
+<text x="4" y="413" xml:space="preserve">              → a darker ground, or dark words on it</text>
+<text x="4" y="451" xml:space="preserve">  <tspan class="strong">target      </tspan>18 × 18 px to press, needs 44 under a finger (WCAG 2.5.5, AAA)</text>
+<text x="4" y="470" xml:space="preserve">              <tspan class="place">.row:nth-of-type(4) &gt; .icon</tspan>, by “Title.mov”<tspan class="quiet">  on a phone</tspan></text>
+<text x="4" y="489" xml:space="preserve">              <tspan class="quiet">and 1 more like it</tspan></text>
+<text x="4" y="508" xml:space="preserve">              → make it larger, or give it room that is pressed with it</text>
+<text x="4" y="546" xml:space="preserve">  <tspan class="strong">menu        </tspan>a right click opens the browser’s menu</text>
+<text x="4" y="565" xml:space="preserve">              <tspan class="place">.row:nth-of-type(8)</tspan> “Layer one”</text>
+<text x="4" y="584" xml:space="preserve">              → a menu for it, or preventDefault() on contextmenu</text>
+<text x="4" y="622" xml:space="preserve">  <tspan class="strong">option      </tspan>it stands on 3 lines, needs one</text>
+<text x="4" y="641" xml:space="preserve">              <tspan class="place">li:nth-of-type(2)</tspan> “Upright, for a phone held in one hand”</text>
+<text x="4" y="660" xml:space="preserve">              → let the menu be as wide as its longest option, or say it shorter</text>
+<text x="4" y="698" xml:space="preserve">  <tspan class="strong">pill        </tspan>its word is 5 px too low</text>
+<text x="4" y="717" xml:space="preserve">              <tspan class="place">.button</tspan> “Start a film”</text>
+<text x="4" y="736" xml:space="preserve">              → the same room over and under, with a line height of 1</text>
+<text x="4" y="774" xml:space="preserve">  <tspan class="strong">circle      </tspan>a circle of 40 × 34 px</text>
+<text x="4" y="793" xml:space="preserve">              <tspan class="place">.avatar</tspan>, by “Films Pricing Help”</text>
+<text x="4" y="812" xml:space="preserve">              → give both sides one size, and flex: none in a row</text>
+<text x="4" y="850" xml:space="preserve">  <tspan class="strong">edge        </tspan>a coloured line of 4 px along the left edge of a rounded shape</text>
+<text x="4" y="869" xml:space="preserve">              <tspan class="place">.note</tspan> “Your last export did not finish. Try it a…”</text>
+<text x="4" y="888" xml:space="preserve">              → say it with the ground, a dot or a sign, or go all the way round</text>
+<text x="4" y="926" xml:space="preserve">  16 kinds of fault in 20 places. These are the worst 10; the rest: --all</text>
+</svg>

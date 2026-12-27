@@ -147,6 +147,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       'aria-labelledby': `${id}-name ${id}-kind`,
       'aria-describedby': [plays && `${id}-hear`, coming !== null && `${id}-coming`, why !== null && `${id}-why`, about !== null && typeof item.coming !== 'string' && `${id}-about`].filter(Boolean).join(' ') || undefined,
       tabIndex: t.stop ? 0 : -1,
+      ...owned.attributes,
       // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
       // tile in React's tree) is the menu's, never the tile's add.
       ...ownEvents({

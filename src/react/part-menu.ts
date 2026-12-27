@@ -116,8 +116,11 @@ export type OwnMenu = {
    * inside the part that the registry names is deeper.
    */
   show(place: MenuPlace, target?: Element | null): void;
-  /** For the part's element: inside a provider, with `false` for lines, its kind as data-menu and its name as data-menu-name. */
-  attributes: { 'data-menu'?: string; 'data-menu-name'?: string };
+  /**
+   * For the part's element. With lines, data-menu-own: it has a menu, and a right click on it is not the browser's (the audit
+   * holds it to that). Inside a provider, with `false` for lines, its kind as data-menu and its name as data-menu-name.
+   */
+  attributes: { 'data-menu-own'?: ''; 'data-menu'?: string; 'data-menu-name'?: string };
 };
 
 /**
@@ -237,6 +240,6 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     joined,
     opens,
     show,
-    attributes: joined && lines === false && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
+    attributes: has ? { 'data-menu-own': '' } : joined && lines === false && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
   };
 }

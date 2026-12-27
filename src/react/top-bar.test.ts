@@ -8,6 +8,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, type ReactNode } from 'react';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { SHED_AT, SHED_ORDER, shedAt, STEP_BACK, TopBar, type TopBarProps } from './top-bar.ts';
 import type { Commit } from './types.ts';
 
@@ -232,7 +233,23 @@ test('a right click on the bar’s ground opens its menu, not the browser’s; o
   act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   const onShare = rightClick(dom.document.getElementById('share')!);
   assert.equal(onShare.defaultPrevented, false);
-  assert.equal(dom.document.querySelector('.pu-topbar')?.getAttribute('data-menu'), 'bar', 'a registry may answer for it');
+  const root = dom.document.querySelector('.pu-topbar')!;
+  assert.deepEqual([root.hasAttribute('data-menu'), root.hasAttribute('data-menu-own')], [false, true], 'it says that it has a menu, and names none: nothing would answer');
+});
+
+test('inside a context-menu provider its menu is the registry’s, by its name, on a desk and on a phone', () => {
+  const at = (width: number, more: Record<string, string> = {}): (string | null)[] => {
+    undo.push(measure('pu-topbar', width, 40));
+    mount(h(ContextMenuProvider, { registry: defineMenus({ commands: { hide: { label: 'Hide the bar', run: () => undefined } }, menus: { bar: ['hide'], window: [] }, window: 'window' }), children: h('div', more, h(TopBar, props())) }));
+    const root = dom.document.querySelector('.pu-topbar')!;
+    const said = ['data-menu', 'data-menu-name', 'data-menu-own'].map((name) => root.getAttribute(name));
+    rightClick(dom.document.querySelector('.pu-topbar')!);
+    said.push(menuWords().join(' '));
+    cleanup();
+    return said;
+  };
+  assert.deepEqual(at(1440), ['bar', 'Bar', null, 'Bar Hide the bar']);
+  assert.deepEqual(at(390, { 'data-density': 'touch' }).slice(0, 3), ['bar', 'Bar', null]);
 });
 
 test('← → move inside a cluster', () => {

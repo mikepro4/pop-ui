@@ -20,6 +20,9 @@
 
 @layer pop-ui.components {
   .pu-scenes {
+    /* The timeline's own, but under a finger lower than that: it is pressed over the strip's room too. */
+    --pu-scenes-ruler: min(var(--pu-timeline-ruler), 32px);
+
     position: relative;
     z-index: 0;
     /* Its own stacking context: the acts and tiles 0, the open one 1, the one under the pointer 2, carried ones and what
@@ -68,13 +71,13 @@
   .pu-scenes__corner {
     display: var(--pu-desk-only);
     flex: none;
-    height: var(--pu-timeline-ruler);
+    height: var(--pu-scenes-ruler);
     margin: 0 calc(-1 * var(--pu-space-2)) var(--pu-space-1);
     padding: 0 var(--pu-space-2) 0 var(--pu-space-3);
     background: linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat;
     font-size: var(--pu-type-sm);
     font-variant-numeric: tabular-nums;
-    line-height: calc(var(--pu-timeline-ruler) - 1px);
+    line-height: calc(var(--pu-scenes-ruler) - 1px);
     white-space: nowrap;
   }
 
@@ -278,12 +281,12 @@
     position: relative;
     z-index: 5;
     flex: none;
-    height: var(--pu-timeline-ruler);
+    height: var(--pu-scenes-ruler);
     background: linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat;
     cursor: var(--pu-cursor-resize-ew);
   }
 
-  /* A finger's room, down over the strip's own room and the first 8 px of the scenes. It moves nothing. */
+  /* A finger's room, down over the strip's own room and the first 4 px of the scenes. It moves nothing. */
   .pu-scenes__ruler::after {
     position: absolute;
     inset: 0;
@@ -374,7 +377,7 @@
 
   .pu-scenes__empty {
     position: absolute;
-    inset: var(--pu-timeline-ruler) 0 0;
+    inset: var(--pu-scenes-ruler) 0 0;
     display: grid;
     place-items: center;
     margin: 0;

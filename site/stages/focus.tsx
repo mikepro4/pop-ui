@@ -37,5 +37,5 @@ export const stage: StageOf = {
   defaults: { least: 0.1 },
   knobs: { least: { min: 0.01, max: 0.9, step: 0.01 }, ratio: { min: 0.7, max: 2.4, step: 0.01 } },
   inCode: { value: 'The point, and the crop or none.', picture: 'Your still.', boxes: 'Shapes of boxes whose kept part is drawn.', actions: 'Icon buttons in its head.' },
-  width: 320,
+  width: 312,
 };

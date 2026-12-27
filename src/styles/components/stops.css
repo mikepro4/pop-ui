@@ -37,7 +37,8 @@
   .pu-stops__head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px;
+    /* The last stop reaches past the bar's end under a finger: never as far as the button. */
+    gap: max(4px, var(--pu-tool-gap));
     align-items: start;
   }
 

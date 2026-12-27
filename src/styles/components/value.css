@@ -16,7 +16,7 @@
  *   loading     a still well of the same size that breathes once
  *
  * Nothing moves as digits change: tabular figures, the unit in its own box. Alone, a value is --pu-value-height
- * tall (44 px under a finger); in a row, --pu-control-sm.
+ * tall; in a row, --pu-control-sm. Under a finger both are 44 px.
  */
 
 @layer pop-ui.components {
@@ -64,7 +64,7 @@
   }
 
   .pu-value[data-in-row] > .pu-value__well {
-    height: var(--pu-control-sm);
+    height: max(var(--pu-control-sm), var(--pu-target));
   }
 
   .pu-value:not([data-state="disabled"], [data-state="loading"]) > .pu-value__well:hover,

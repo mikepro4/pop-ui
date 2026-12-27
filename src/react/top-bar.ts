@@ -414,6 +414,8 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const mainLines: readonly MenuEntry[] = shedLines.length && menu.length ? [...shedLines, { type: 'separator' }, ...menu] : [...shedLines, ...menu];
 
   const barLabel = label ?? words.bar;
+  // Which menu a provider opens here; without one nothing is named, for nothing would answer.
+  const menuNamed = { 'data-menu': 'bar', 'data-menu-name': barLabel };
   // A right click on the bar's ground: its surface menu through the registry; without one, the main menu there.
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (provider || event.defaultPrevented) return;
@@ -539,7 +541,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
       );
     return h(
       'div',
-      { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, 'data-menu': 'bar', 'data-menu-name': barLabel },
+      { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, ...(provider ? menuNamed : {}) },
       onBack ? h(IconButton, { icon: ArrowLeftIcon, label: words.back, side: 'bottom', onClick: onBack }) : null,
       name,
       more,
@@ -616,8 +618,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         'aria-label': barLabel,
         'data-shed': gone,
         'data-visiting': visiting ? '' : undefined,
-        'data-menu': 'bar',
-        'data-menu-name': barLabel,
+        ...(provider ? menuNamed : { 'data-menu-own': mainLines.length ? '' : undefined }),
         tabIndex: -1,
         onContextMenu,
         onKeyDown,
