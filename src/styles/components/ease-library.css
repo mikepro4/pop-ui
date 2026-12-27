@@ -68,7 +68,7 @@
   .pu-easelibrary__find {
     box-sizing: border-box;
     width: 100%;
-    height: max(24px, var(--pu-control-sm));
+    height: max(24px, var(--pu-control-sm), var(--pu-target));
     margin: 0;
     padding: 0 8px;
     border: 0;
@@ -102,7 +102,7 @@
   .pu-easelibrary__shelf,
   .pu-easelibrary__chip {
     min-width: 0;
-    height: max(20px, calc(var(--pu-control-sm) - 4px));
+    height: max(var(--pu-target), var(--pu-control-sm) - 4px);
     margin: 0;
     padding: 0 4px;
     overflow: hidden;
@@ -137,7 +137,7 @@
 
   .pu-easelibrary__chip {
     flex: none;
-    height: var(--pu-control-sm);
+    height: max(var(--pu-control-sm), var(--pu-target));
     padding: 0 12px;
     border-radius: var(--pu-radius-control);
     background: var(--pu-well);

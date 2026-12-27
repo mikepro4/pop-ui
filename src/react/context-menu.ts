@@ -325,8 +325,10 @@ const HOLD_MS = 450;
 const HOLD_SLOP = 8;
 /** What says how many fingers are down. */
 const COUNTED = ['pointerdown', 'pointerup', 'pointercancel'];
-/** The scrim of an open sheet (a sheet of lines, a modal sheet) or of a dialog. */
+/** The scrim of an open sheet (a sheet of lines, a modal sheet) or of a dialog: it stands for nothing. */
 const SCRIM = '.pu-sheet__scrim, .pu-dialog__scrim';
+/** Where a finger's hold opens nothing either: a sheet is dragged by its strip. */
+const UNHELD = `${SCRIM}, .pu-sheet__strip`;
 
 export type ContextMenuProviderProps = {
   registry: MenuRegistry;
@@ -586,7 +588,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       if (down.pointerType === 'mouse') keyedAt = Number.NEGATIVE_INFINITY;
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0 || fingers.size > 1) return;
       const target = down.target as Element | null;
-      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(SCRIM)) return;
+      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(UNHELD)) return;
       // Timed from the end of the press's walk, after any part's own long press (which, answering first, is left
       // alone), even when a part stopped the press on its way out.
       afterWalk(event, walks, true, () => hold(down, target));

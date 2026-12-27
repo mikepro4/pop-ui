@@ -11,7 +11,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'Time written along the top of the lanes: seconds, and the piece’s own frames when a frame is wide enough to count, at its own rate (24, 25, 30, 60); beats when a tempo is given. A press anywhere on it scrubs the playhead.',
   anatomy: [
-    { part: 'Ruler', measure: '28 px tall, sticky at the top of the lanes, on the panel’s ground with a straight hairline under it' },
+    { part: 'Ruler', measure: '28 px tall (32 comfortable, 44 under a finger), sticky at the top of the lanes, on the panel’s ground with a straight hairline under it' },
     { part: 'Numbers', measure: '10 px weight 500, tabular: whole seconds in ink 2 (“1s”), halves “1.5s”, frames “12f” in ink 3; a number at least 150 px from the next while it counts frames and 110 px while it counts seconds. The last stands before its mark, inside the lanes' },
     { part: 'Steps', measure: 'Chosen from the divisors of the rate: at 24, 1, 2, 3, 4, 6, 8 or 12 frames, then 1, 2, 5, 10, 30 and 60 seconds and so on up to an hour; never 5 and 15 frames at 24' },
     { part: 'Ticks', measure: '1 px in the disabled ink, 4 px tall at the foot, 8 px under a number; a tick a frame once a frame is 5 px wide or more' },
@@ -58,7 +58,7 @@ export type RulerProps = {
     'Pinch over it, or ⌘ with the wheel: the timeline’s zoom about the fingers.',
   ],
   touch: [
-    'Still 28 px tall: it is mostly read. A finger scrubs along it as along the play strip, and one held still opens its menu.',
+    '44 px tall. A finger scrubs along it as along the play strip, and one held still opens its menu.',
   ],
   a11y: {
     role: 'It is the playhead’s slider (the APG Slider pattern): aria-valuemin 0, aria-valuemax the length, aria-valuenow the time at rest. Its numbers are aria-hidden.',

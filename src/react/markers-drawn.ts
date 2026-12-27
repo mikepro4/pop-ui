@@ -167,6 +167,8 @@ export const Flag = memo(function Flag(p: FlagProps): JSX.Element {
         id: `${id}-tab`,
         tabIndex: p.stop ? 0 : -1,
         'data-pu-moment': 'flag',
+        // Which of them a press means is worked out (markers.ts): the nearest, as far as the scope asks of a target.
+        'data-reach': '',
         // Where it cannot be changed, its menu is the ruler's.
         'data-pu-ruler': editable ? undefined : '',
         'data-pu-tip': [p.name, words.tipAt(time), ...(long === null ? [] : [words.tipLong(long)])].join('\n'),
@@ -183,6 +185,7 @@ export const Flag = memo(function Flag(p: FlagProps): JSX.Element {
           role: 'slider',
           tabIndex: p.stop ? 0 : -1,
           'data-pu-moment': 'end',
+          'data-reach': '',
           'aria-label': words.markerEnd(p.name),
           'aria-valuemin': p.t,
           'aria-valuemax': p.most,
@@ -217,7 +220,7 @@ export const Loop = memo(function Loop(p: { from: number; to: number; chosen: bo
       className: 'pu-workarea__grip',
       'data-end': piece,
       ...slider(piece, label, p[piece], p.said(time, Math.round(p[piece] * p.fps))),
-      ...(editable && { 'data-pu-tip': `${label}\n${words.tipAt(time)}` }),
+      ...(editable && { 'data-reach': '', 'data-pu-tip': `${label}\n${words.tipAt(time)}` }),
     });
   };
   return h(
@@ -232,6 +235,6 @@ export const Loop = memo(function Loop(p: { from: number; to: number; chosen: bo
     },
     grip('from', words.loopFrom),
     grip('to', words.loopTo),
-    h('span', { className: 'pu-workarea__foot', ...slider('area', words.moveLoop, p.from, span) }),
+    h('span', { className: 'pu-workarea__foot', ...slider('area', words.moveLoop, p.from, span), ...(editable && { 'data-reach': '' }) }),
   );
 });

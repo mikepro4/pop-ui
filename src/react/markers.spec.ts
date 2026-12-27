@@ -20,9 +20,9 @@ export const SPEC: Spec = {
     { part: 'Flag', measure: 'On the ruler: a 1.5 px line in the marker’s hue at its moment, and a tab against it, 2 px from the top and 14 px tall, up to 160 px wide: the name in 10 px weight 550, in the hue at 60% mixed with the ink, on the hue at 22% over the panel; its corners against the line square, the far ones radius 4', note: 'Without a hue: ink 2 and the well. With less than 34 px to the next flag it is a mark of its hue, 7 × 10 px, and its name is in the tooltip; near the end of the lanes the tab stands before its line' },
     { part: 'Line in the lanes', measure: '1 px of the hue at 38% through every lane, under keys and bars, never over the name column; 60% once it is chosen' },
     { part: 'Long marker', measure: 'A marker with a length: a band of the hue at 12% across its span on the ruler, and at its end a grip of 5 × 12 px when it can be changed' },
-    { part: 'Work area', measure: 'On the ruler: a band of the ink at 4.5% from its start to its end with a straight 2 px foot at 32%; outside each end a grip, 5 × 12 px, ink 2, radius 2 on its top corners, ew-resize. In the lanes: what is outside it shaded, black at 28% (in light, the ink at 8%)' },
+    { part: 'Work area', measure: 'On the ruler: a band of the ink at 4.5% from its start to its end with a straight 2 px foot at 32%; outside each end a grip, 5 × 12 px, ink 2, radius 2 on its top corners, ew-resize; in the middle of the foot a bar, 16 × 4 px in ink 3, that takes the whole. In the lanes: what is outside it shaded, black at 28% (in light, the ink at 8%)' },
     { part: 'Popover', measure: '248 px: Name (a TextField, its text chosen on opening), At (a ValueRow in seconds, step a frame), Long (seconds, 0 a moment), Colour (eight round swatches of 20 px, 8 apart: None and the seven kind hues), the bin in its head' },
-    { part: 'Touch', measure: 'A flag is reached 44 px wide and 16 px under the ruler, over an empty lane; a grip 28 px wide, drawn 6 × 20. Swatches of 44 px, four across' },
+    { part: 'Target', measure: 'A press takes the nearest of them, as far as the scope asks of a target: a name from the ruler’s top, a grip from its foot. Under a finger both are reached 44 px wide, and as far under a lower ruler as makes 44, over an empty lane; the grip is drawn 6 × 20. Swatches of 44 px, four across' },
   ],
   api: `import type { JSX, Ref } from 'react';
 // KindHue: see Timeline.
@@ -159,7 +159,7 @@ export type MomentsMessages = {
     'A flag dragged (3 px of slop; 8 for a finger, and only a chosen one) moves its marker on frames, snapping within 6 px to the playhead, keys, bars’ ends, other markers and the ends of the loop (⌃ frees it); onMarkersInput each frame, one onMarkersCommit on release (label messages.moments.moveMarker); Esc cancels. A press without travel chooses the marker and moves the playhead to it.',
     'A double press on a flag, or ↵ on one in focus, opens its popover: each field commits as it changes (Name, At, Long, Colour); ↵ in the name keeps it and closes. ⌫ with a marker chosen deletes it, one commit; where keys are chosen too, only with the marker in focus.',
     'Markers and the ends of the loop are snap targets for every drag of the Timeline (keys, bars, the scrubbed playhead) within 6 px, unless snap is false.',
-    'The work area: B sets its start at the playhead, N its end (each keeping the other end, or that of the whole length when there is none; turned about if they cross; one commit each, never under a frame). Its grips drag its ends on frames, its foot, the lowest 8 px of the band, drags the whole; a press on the rest of the band scrubs. Clear the loop range sets it to null.',
+    'The work area: B sets its start at the playhead, N its end (each keeping the other end, or that of the whole length when there is none; turned about if they cross; one commit each, never under a frame). Its grips drag its ends on frames; its foot, the lowest 8 px of the band, and the bar in its middle drag the whole; a press on the rest of the band scrubs. Clear the loop range sets it to null.',
     'The work area is data: your player loops it (with createClock: setRange). The Transport’s loop button only calls your onLoop.',
     'A marker’s colour is one of the seven kind hues, or none: the chrome keeps its rationed colours.',
     'Lines through the lanes pass under keys, bars and the name column. The playhead’s flag stays on top of the markers’, and a name under it steps aside.',
@@ -191,7 +191,7 @@ export type MomentsMessages = {
   pointer: [
     'Drag a flag: move the marker on frames, snapping; ⌃ Drag frees it. Drag the end of a long one: its length.',
     'Double-click a flag: its popover. Press a flag: choose it and move the playhead to it.',
-    'Drag a grip of the work area: its end; drag its foot: the whole span.',
+    'Drag a grip of the work area: its end; drag its foot, or the bar in the middle of it: the whole span.',
     'Right click on the ruler: Add a marker here (M), Loop from here (B), Loop to here (N), Clear the loop range, then the ruler’s own lines. On a flag: its menu.',
   ],
   touch: [

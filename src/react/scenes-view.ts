@@ -69,7 +69,7 @@ export type ScenesViewProps = {
    * twice its transitions. Default: they stand one after the other, and a `join` only keeps a scene from being made too short.
    */
   overlap?: boolean;
-  /** The least a scene is drawn, in px. Default 24 (44 under touch); 0 draws every scene as long as it lasts. */
+  /** The least a scene is drawn, in px. Default 24 (46 under touch, 44 as drawn); 0 draws every scene as long as it lasts. */
   least?: number;
   /**
    * Your picture of a scene, drawn behind its words. Told whether it may play (inside a LiveLimit), whether it is

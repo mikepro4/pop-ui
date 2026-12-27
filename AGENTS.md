@@ -40,6 +40,8 @@ Each part has a spec beside its code, `<part>.spec.ts` (its type is `src/spec.ts
 - A circle is a true circle. No coloured line along one edge of a rounded shape.
 - Fit at 360, 390 and 430 pixels wide.
 
+`npm run audit -- <address>` looks at a running page for what of these a tool can tell, and `npm run audit:docs` at every page of the built site. Run it on what you made before you say it is done: each line it prints says what is wrong, where, by how much and what mends it.
+
 ## Commands
 
 Node 24.
@@ -51,6 +53,8 @@ npm run check     # the guard over every file, the type check, the tests
 npm run guard     # the guard over the staged files only
 npm test          # the tests alone; npm test -- <file> for one file
 npm run site      # the site, into site/out (npm ci --prefix site once before)
+npm run audit -- http://localhost:3000        # the craft rules, on any page that is running
+npm run audit:docs -- /components/menu        # the same on pages of the built site; with none named, on all
 ```
 
 Run tests with `npm test` or `npm test -- <file>`, never a bare `node --test`. A failed assertion on a value too large to print (a DOM element, an event, a React element, a large object, a long string) makes Node print both values in full and compare the printouts, with memory beyond its heap limit: gigabytes a second. The runner, `scripts/test.mjs`, loads `scripts/bounded-assert.mjs` into every test process. There the equality functions of `node:assert` and `node:assert/strict` (`equal` to `partialDeepStrictEqual`), `throws` and `rejects` with an object to match, `fail` with two values, `ifError` and `match`, also on `new assert.Assert()` and `t.assert`, say one short line when a value is too large, with Node's own verdict; `partialDeepStrictEqual` on a large value that is not a plain object or array fails with one line instead (assert on its parts). The walk that decides "too large" counts values, depth, items, strings, symbol descriptions, keys, error messages and stacks, function and constructor names and `Symbol.toStringTag`; it cannot foresee everything Node prints, and an `AssertionError` that a test builds itself with large `actual` and `expected` is not bounded. The runner's caps catch what it misses, which is why they stay. The runner stops any test process over 2,048 MB, or all of them together over three times that (never more than the memory there is) (`POP_UI_TEST_MEMORY_MB` and `POP_UI_TEST_TOTAL_MB` change the caps), and its group even if the runner itself is killed. Still compare elements with `same()` from `src/react/safe-assert.test-helper.ts`, `assert.ok(a === b)`, or a property (an id, a tag name).

@@ -5,7 +5,7 @@
  * Every place is a moment: the part writes its left in seconds (and its length, and the room for its name), and the
  * timeline the pixels a second, so a pinch draws all of it anew without React.
  *
- *   hover     a tab one step brighter; a grip in ink 1; the foot of the span in ink 2
+ *   hover     a tab one step brighter; a grip in ink 1, and so the bar the whole span is taken by; its foot in ink 2
  *   chosen    the tab two steps (a mark whole, and taller), its line through the lanes from 38 to 60%
  *   held      over the other flags
  *   focus     an even ring of the accent round the tab or the grip
@@ -291,6 +291,36 @@
     background: linear-gradient(var(--pu-ink-2), var(--pu-ink-2)) bottom / 100% 2px no-repeat;
   }
 
+  /* In its middle a short bar to take the whole by, as large to the pointer as a target; in a short loop as wide as that is. */
+  .pu-workarea__foot[data-pu-moment]::before,
+  .pu-workarea__foot[data-pu-moment]::after {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    translate: -50%;
+    content: "";
+  }
+
+  .pu-workarea__foot[data-pu-moment]::before {
+    width: min(100%, var(--pu-target));
+    height: var(--pu-target);
+    cursor: var(--pu-cursor-grab);
+  }
+
+  .pu-workarea__foot[data-pu-moment]::after {
+    width: min(100% - 8px, calc(var(--pu-workarea-grip-h) + 4px));
+    height: 4px;
+    border-radius: 2px 2px 0 0;
+    corner-shape: round;
+    background: var(--pu-ink-3);
+    pointer-events: none;
+  }
+
+  .pu-workarea__foot[data-pu-moment]:hover::after,
+  .pu-workarea[data-chosen] .pu-workarea__foot[data-pu-moment]::after {
+    background: var(--pu-ink-1);
+  }
+
   /* ------------------------------------------------------------------------------------------ a marker's popover */
 
   /* Its rows stand under its title, one inset for all; none has a key, so none keeps the room of a diamond. */
@@ -402,6 +432,11 @@
     .pu-workarea__foot[data-pu-moment]:hover,
     .pu-workarea[data-chosen] .pu-workarea__foot {
       background: linear-gradient(CanvasText, CanvasText) bottom / 100% 2px no-repeat;
+      forced-color-adjust: none;
+    }
+
+    .pu-workarea__foot[data-pu-moment]::after {
+      background: CanvasText;
       forced-color-adjust: none;
     }
 

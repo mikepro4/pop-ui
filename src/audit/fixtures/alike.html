@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<!-- What only looks like a fault: each of these is right, or is nobody's to mend, and the audit says nothing of any. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All of it is right</title>
+<style>
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body { margin: 0; padding-top: 56px; font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: light-dark(#1b1c20, #f0f0f2); background: light-dark(#fff, #121316); }
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 80px; }
+section { padding: 16px 0; }
+/* Seen by a screen reader alone. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Out of the page until the keyboard comes to it. */
+.skip { position: fixed; z-index: 3; top: -100px; left: 8px; padding: 12px 16px; background: #1d4ed8; color: #fff; }
+.skip:focus { top: 8px; }
+.bar { position: fixed; z-index: 2; inset: 0 0 auto; height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: light-dark(rgb(255 255 255 / 0.9), rgb(18 19 22 / 0.9)); backdrop-filter: blur(12px); }
+.bar a { padding: 10px 0; min-width: 44px; color: inherit; }
+/* Words on a picture, with a scrim that makes them readable. */
+.picture { position: relative; height: 200px; border-radius: 16px; overflow: hidden; background: linear-gradient(120deg, #f8fafc, #fde68a 40%, #bfdbfe); }
+.picture::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.82) 62%); }
+.picture p { position: absolute; z-index: 1; left: 16px; bottom: 12px; margin: 0; color: #fff; }
+/* Words cut out of a gradient. */
+.cut { font-size: 40px; font-weight: 700; line-height: 1.2; background: linear-gradient(90deg, #1d4ed8, #9333ea); background-clip: text; -webkit-text-fill-color: transparent; }
+@media (prefers-color-scheme: dark) { .cut { background-image: linear-gradient(90deg, #93c5fd, #d8b4fe); } }
+/* A drawn checkbox: the real one is under it, see-through. */
+.check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 12px; }
+.check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.check i { width: 20px; height: 20px; border: 1.5px solid #7b7f8b; border-radius: 6px; }
+.check input:checked + i { background: #1d4ed8; border-color: #1d4ed8; }
+.check input:focus-visible + i { box-shadow: 0 0 0 2px light-dark(#fff, #121316), 0 0 0 4px #3b82f6; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 18px; font: inherit; color: #fff; background: #1d4ed8; border: 0; border-radius: 22px; }
+.button:disabled { opacity: 0.4; }
+.button svg { width: 16px; height: 16px; }
+/* Wide things in a scroller of their own, and a decoration cut off at the edge. */
+.scroller { overflow-x: auto; }
+.wide { display: flex; gap: 12px; width: 1400px; }
+.wide a { flex: none; width: 220px; padding: 16px; border: 1px solid #7b7f8b; border-radius: 14px; color: inherit; }
+.glow { position: relative; overflow: clip; height: 60px; border-radius: 12px; }
+.glow::before { content: ""; position: absolute; left: 60%; width: 900px; height: 60px; background: radial-gradient(closest-side, rgb(59 130 246 / 0.4), transparent); }
+/* One card that is a link all over, with a button standing above the link. */
+.card { position: relative; padding: 20px 16px; border: 1px solid #7b7f8b; border-radius: 16px; }
+.card > a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.card > a { color: inherit; }
+.card .button { position: relative; }
+/* A pill whose word stands right though its line does not say so. */
+.pill { display: inline-block; padding: 5px 12px 5px; font-size: 13px; line-height: 16px; border-radius: 999px; background: light-dark(#e8ecf7, #2a2f3e); }
+.steps { display: flex; padding: 0; margin: 0; list-style: none; }
+.steps button { min-width: 56px; min-height: 44px; font: inherit; color: inherit; background: light-dark(#eef0f4, #22252c); border: 0; }
+.steps li:first-child button { border-radius: 10px 0 0 10px; }
+.steps li:last-child button { border-radius: 0 10px 10px 0; }
+/* A key: its foot is thicker than its head, and of its own colour. */
+kbd { display: inline-block; padding: 2px 8px; font: 13px/18px ui-monospace, Menlo, monospace; border: 1px solid #7b7f8b; border-bottom-width: 3px; border-radius: 6px; }
+.quote { padding-left: 16px; border-left: 3px solid #1d4ed8; }
+.line { position: relative; height: 8px; border-radius: 4px; background: light-dark(#dfe3ec, #2a2f3e); overflow: hidden; }
+.line i { position: absolute; inset: 0 60% 0 0; background: #1d4ed8; }
+.tab { padding: 10px 12px; min-width: 44px; font: inherit; color: inherit; background: none; border: 0; border-bottom: 2px solid transparent; }
+.tab[aria-selected="true"] { border-bottom-color: #3b82f6; }
+.oval { width: 120px; height: 40px; border-radius: 50%; background: #1d4ed8; }
+/* What turns while one waits: a ring coloured in part. */
+.wait { width: 24px; height: 24px; border: 3px solid light-dark(#dfe3ec, #2a2f3e); border-top-color: #1d4ed8; border-radius: 50%; animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+/* A sign over its word: neither is in the middle by itself. */
+.over { display: inline-grid; justify-items: center; gap: 2px; min-width: 64px; padding: 6px 8px; font: 12px/16px inherit; font-size: 12px; line-height: 16px; border-radius: 12px; background: light-dark(#eef0f4, #22252c); color: inherit; border: 0; }
+.over svg { width: 20px; height: 20px; }
+/* A choice drawn with its arrow in the ground: the word gives way to it. */
+.arrow { padding: 0 34px 0 14px; min-height: 44px; font: inherit; text-align: center; color: inherit; border: 1px solid #7b7f8b; border-radius: 10px; background: url(arrow.svg) right 14px center / 10px 6px no-repeat; }
+/* A thumbnail with what takes it away at its corner. */
+.kept { position: relative; display: inline-block; }
+.kept > button { width: 96px; height: 72px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #60a5fa, #c084fc); }
+.kept > button + button { position: absolute; top: -14px; right: -14px; width: 44px; height: 44px; border-radius: 50%; background: #1b1c20; color: #fff; font: 18px/1 inherit; }
+/* A heading of a table, and a bar with a name in it: they have a ground, and are no pills. */
+th { padding: 4px 8px 10px; text-align: left; font-weight: 600; background: light-dark(#eef0f4, #22252c); }
+/* A heading's own address, seen under a pointer and by the keyboard alone. */
+h2 a { margin-left: 6px; color: inherit; opacity: 0; }
+h2:hover a, h2 a:focus-visible { opacity: 1; }
+:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+.tab:focus-visible { outline: none; background: light-dark(#dbe4ff, #26304d); }
+/* A field in its box: a press anywhere in the box goes to it. */
+.find { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid #7b7f8b; border-radius: 12px; cursor: text; }
+.find:focus-within { outline: 2px solid #3b82f6; }
+.find input { flex: 1; min-width: 0; height: 20px; padding: 0; font: inherit; color: inherit; background: none; border: 0; outline: none; }
+.find input::placeholder { color: light-dark(#5b606c, #a6abb8); }
+/* Marks on a scale, closer than a finger is wide: the script takes the one that is nearest, and says how far each reaches. */
+.scale { position: relative; height: 44px; border-bottom: 1px solid #7b7f8b; }
+.scale button { position: absolute; bottom: 0; width: 6px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: #1d4ed8; }
+/* A ruler: its number is a mark at a place of its own, and over the middle of its foot stands what the loop is moved by. */
+.ruler { position: relative; height: 44px; margin-top: 16px; }
+.ruler [role="slider"] { position: absolute; inset: 0; border-radius: 8px; background: light-dark(#eef0f4, #22252c); }
+.ruler span { position: absolute; top: 4px; left: 8px; font-size: 12px; line-height: 14px; }
+.ruler button { position: absolute; left: 20%; bottom: 0; width: 60%; height: 10px; padding: 0; border: 0; border-radius: 4px; background: #1d4ed8; }
+/* A row that goes on past its end, and fades there; and one that fades under a veil no press comes to. */
+.fades { display: flex; gap: 20px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 40%, transparent 90%); }
+.veiled { position: relative; height: 66px; overflow: hidden; }
+.veiled::after, .veiled i { content: ""; position: absolute; inset: 24px 0 0; background: linear-gradient(transparent, light-dark(#fff, #121316) 80%); pointer-events: none; }
+/* What opens a search: its word begins where a field's would, and leaves room for a key at the end. */
+.search { display: inline-flex; align-items: center; justify-content: flex-start; width: 240px; max-width: 100%; min-height: 44px; padding: 0 64px 0 14px; font: inherit; color: inherit; background: light-dark(#eef0f4, #22252c); border: 0; border-radius: 10px; }
+/* A picture in a narrow place, its corners as round as a large one's. */
+.sketch { display: block; width: 9px; height: 8px; border-radius: 4px; overflow: hidden; font-size: 0; }
+/* A line of code in a block of its own: text on a panel, as high as the typeface puts it. */
+pre { overflow-x: auto; margin: 0; padding: 14px 16px 20px; font: 13px/20px ui-monospace, Menlo, monospace; border-radius: 12px; background: light-dark(#eef0f4, #22252c); }
+mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-dark(#fdf0c4, #4a3d12); }
+/* A list in groups, whose heads stay while it goes by under them: its rows are lines of one list, and half of them are cut off. */
+.eases { position: relative; height: 190px; overflow: auto; border-radius: 10px; }
+.eases p { position: sticky; z-index: 1; top: 0; margin: 0; padding: 6px 12px; font-size: 13px; background: light-dark(#fff, #121316); }
+.eases [role="option"] { display: flex; align-items: center; min-height: 44px; padding-left: 12px; color: light-dark(#4a4d57, #b6bac6); background: linear-gradient(light-dark(#e3e6ee, #2a2f3e), light-dark(#e3e6ee, #2a2f3e)) top / 100% 1px no-repeat; }
+.eases span { flex: 1; }
+.eases button { width: 44px; height: 44px; font: 18px/1 inherit; color: inherit; background: none; border: 0; }
+/* What is being set stays in sight while its numbers go by under it. */
+.held { position: sticky; top: 56px; height: 220px; border-radius: 12px; background: light-dark(#eef0f4, #22252c); }
+.numbers { display: grid; gap: 14px; padding: 14px 0; }
+.numbers input { height: 44px; padding: 0 14px; font: inherit; color: inherit; background: light-dark(#f4f5f8, #1b1e25); border: 1px solid #7b7f8b; border-radius: 10px; }
+/* A bar with a menu of its own; the button in its middle has none. */
+.tools { display: flex; justify-content: center; padding: 6px; border: 1px solid #7b7f8b; border-radius: 12px; }
+.soft { animation: soft 2s infinite alternate; }
+/* What loads as it is reached: the links under it move as far as they stand apart. */
+.apart p { height: 76px; margin: 0; }
+.apart a { display: inline-block; font-size: 13px; line-height: 20px; color: inherit; }
+@media (pointer: coarse) { .apart a { line-height: 44px; min-width: 44px; } }
+@keyframes soft { from { opacity: 0.2; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#top">Skip to the page</a>
+<header class="bar"><a href="#top">Reel</a><a href="#words">Words</a><a href="https://example.com/">Elsewhere</a></header>
+<main id="top">
+  <section id="words">
+    <h1 class="cut">Typography</h1>
+    <h2>Set in lines<a href="#words" aria-label="The address of Set in lines">#</a></h2>
+    <p>A link in the <a href="#a">midst</a> of a sentence is as tall as <a href="#b">its line</a><a href="#c">,</a> and that is <a href="#d">well</a>.</p>
+    <p class="quote">A quote with a line at its side, and no corner that is round.</p>
+    <p>Press <kbd>K</kbd> or <kbd>Shift</kbd> to go on. <span class="pill">Beta</span> <span class="pill">jumpy</span> <span class="pill">3 of 14</span></p>
+    <p>What was <mark>chosen here</mark> is a highlight, as tall as its letters are.</p>
+    <pre>npm install what-is-needed</pre>
+    <p><button class="search">Search all of it</button></p>
+    <img class="sketch" alt="Three rounded corners and a square one">
+    <div class="fades"><span>Sequence</span><span>Paint</span><span>Effects</span><span>Library</span><span>Exports</span><span>Seeds</span><span>Archive</span></div>
+    <div class="veiled">A list that goes on under the edge of what holds it, so that the last of what is seen of it goes away softly, line by line, before it ends.<br>And one more line.<i></i></div>
+    <p aria-hidden="true" style="color: light-dark(#eee, #1c1d20)">An ornament that nobody is to read</p>
+    <p class="soft">Breathing</p>
+  </section>
+  <section>
+    <div class="picture"><p>On a picture, over a scrim</p></div>
+  </section>
+  <section>
+    <label class="check"><input type="checkbox" checked><i></i>Loop</label>
+    <label class="check"><input type="checkbox"><i></i>Mute</label>
+    <button class="button" type="button" disabled>Not now</button>
+    <button class="button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>Play</button>
+    <button class="button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg><span class="unseen">Play from the start</span></button>
+  </section>
+  <section>
+    <ul class="steps"><li><button type="button">1×</button></li><li><button type="button">2×</button></li><li><button type="button">4×</button></li></ul>
+    <div role="tablist" aria-label="Views"><button class="tab" role="tab" aria-selected="true" type="button">Keys</button><button class="tab" role="tab" aria-selected="false" tabindex="-1" type="button">Curves</button></div>
+    <fieldset role="radiogroup" aria-label="Speed" style="border: 0; padding: 0"><label class="check" style="min-width: 88px"><input type="radio" name="speed" checked><i style="border-radius: 50%"></i>Slow</label><label class="check" style="min-width: 88px"><input type="radio" name="speed"><i style="border-radius: 50%"></i>Fast</label></fieldset>
+  </section>
+  <section>
+    <label class="unseen" for="find">Find a film</label><div class="find"><input id="find" type="search" placeholder="Find a film"></div>
+    <div class="scale" role="group" aria-label="Marks"><button type="button" style="left: 40px" data-reach="44" aria-label="Lands, at 0.9 seconds"></button><button type="button" style="left: 52px" data-reach="44" aria-label="Leaves, at 1.2 seconds"></button></div>
+    <div class="ruler"><div role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span>0s</span></div><button type="button" data-reach="44" aria-label="Move the loop"></button></div>
+  </section>
+  <section><div class="eases" role="listbox" aria-label="Easings" tabindex="0"><div role="group" aria-label="Arrive"><p>Arrive</p><div role="option" aria-selected="false"><span>Out, sine</span><button type="button" tabindex="-1" aria-label="Keep Out, sine">+</button></div><div role="option" aria-selected="false"><span>Out, quad</span><button type="button" tabindex="-1" aria-label="Keep Out, quad">+</button></div><div role="option" aria-selected="false"><span>Out, cubic</span><button type="button" tabindex="-1" aria-label="Keep Out, cubic">+</button></div><div role="option" aria-selected="false"><span>Out, expo</span><button type="button" tabindex="-1" aria-label="Keep Out, expo">+</button></div><div role="option" aria-selected="false"><span>Out, circ</span><button type="button" tabindex="-1" aria-label="Keep Out, circ">+</button></div></div><div role="group" aria-label="Leave"><p>Leave</p><div role="option" aria-selected="false"><span>In, sine</span><button type="button" tabindex="-1" aria-label="Keep In, sine">+</button></div><div role="option" aria-selected="false"><span>In, quad</span><button type="button" tabindex="-1" aria-label="Keep In, quad">+</button></div><div role="option" aria-selected="false"><span>In, cubic</span><button type="button" tabindex="-1" aria-label="Keep In, cubic">+</button></div><div role="option" aria-selected="false"><span>In, expo</span><button type="button" tabindex="-1" aria-label="Keep In, expo">+</button></div><div role="option" aria-selected="false"><span>In, circ</span><button type="button" tabindex="-1" aria-label="Keep In, circ">+</button></div></div></div></section>
+  <section><div class="held" role="img" aria-label="The picture that is being set"></div><div class="numbers"><input type="text" aria-label="Size" value="48 px"><input type="text" aria-label="Glow" value="20 px"><input type="text" aria-label="Turn" value="12 degrees"><input type="text" aria-label="Strength" value="80 per cent"><input type="text" aria-label="Blur" value="6 px"><input type="text" aria-label="Starts" value="0.40 seconds"><input type="text" aria-label="Ends" value="2.60 seconds"><input type="text" aria-label="Colour" value="A light blue"></div></section>
+  <section><div class="tools" role="toolbar" aria-label="Tools" data-menu-own oncontextmenu="if (!event.target.closest('button')) event.preventDefault()"><button class="button" type="button">Add</button></div></section>
+  <section class="scroller" tabindex="0" role="region" aria-label="Films"><div class="wide"><a href="#1">One</a><a href="#2">Two</a><a href="#3">Three</a><a href="#4">Four</a><a href="#5">Five</a><a href="#6">Six</a></div></section>
+  <section class="glow"></section>
+  <section><div class="wait" role="img" aria-label="Waiting"></div>
+    <button class="over" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>Play</button>
+    <button class="arrow" type="button" aria-haspopup="true">Normal</button>
+    <span class="kept"><button type="button" aria-label="Open the picture"></button><button type="button" aria-label="Take it away">×</button></span>
+    <input type="checkbox" aria-label="As the browser draws it">
+    <select aria-label="Size"><option value=""></option><option>Square</option></select>
+    <table><tr><th scope="col">Name</th></tr><tr><td>Title</td></tr></table>
+    <input type="date" aria-label="Day" style="min-height: 44px">
+  </section>
+  <section><div class="card"><a href="#card">A card that opens</a> <p>What it says of itself.</p><button class="button" type="button">Keep</button></div></section>
+  <section><div class="line" role="progressbar" aria-valuenow="40" aria-label="Written"><i></i></div><div class="oval"></div></section>
+  <section><p>An address that is long but breaks: <span style="overflow-wrap: anywhere">https://example.com/a/very/long/path/that/would/never/fit/on/a/phone/in/one/line/at/all</span></p></section>
+  <section class="apart"><div id="late"></div><p><a href="#one">What is under it</a></p><p><a href="#two">And under that</a></p></section>
+  <span class="unseen">Only heard</span>
+</main>
+<script>
+new IntersectionObserver(([late], watch) => {
+  if (!late.isIntersecting) return;
+  late.target.style.height = '76px';
+  watch.disconnect();
+}).observe(document.getElementById('late'));
+</script>
+</body>
+</html>

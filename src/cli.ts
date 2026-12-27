@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// The package's command: `pop-ui audit <address>`.
+import { readFileSync } from 'node:fs';
+import { audit } from './audit/audit.ts';
+import { CannotRun } from './audit/chrome.ts';
+import { HELP, readOptions } from './audit/options.ts';
+import { harmless, print, printJson } from './audit/print.ts';
+
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+const [command, ...words] = process.argv.slice(2);
+const { stdout, stderr } = process;
+
+/** Written whole before the program ends, into a pipe too. */
+const write = (text: string): Promise<void> => new Promise((done) => stdout.write(text, () => done()));
+
+async function run(): Promise<number> {
+  if (command === '--version' || command === '-v') return await write(`${version}\n`), 0;
+  if (!command || command === 'help' || [command, ...words].some((one) => one === '--help' || one === '-h')) return await write(`${HELP}\n`), 0;
+  if (command !== 'audit') throw new CannotRun(`There is no command “${command}”. There is one: pop-ui audit <address>`);
+
+  const options = readOptions(words);
+  const ended = new AbortController();
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => ended.abort());
+  const isLive = stderr.isTTY && !options.json;
+  const tell = (done: number, of: number): void => void (isLive && stderr.write(`\r\x1b[2K  ${done} of ${of} views`));
+  tell(0, options.addresses.length * options.views.length);
+  try {
+    const report = await audit(options, { onStep: tell, signal: ended.signal });
+    if (isLive) stderr.write('\r\x1b[2K');
+    const colour = process.env.FORCE_COLOR ? process.env.FORCE_COLOR !== '0' : Boolean(stdout.isTTY) && !process.env.NO_COLOR;
+    await write(options.json ? printJson(report, version) : print(report, { all: options.all, paper: { colour, columns: stdout.columns || Number(process.env.COLUMNS) || 116 } }));
+    return report.kinds.length ? 1 : 0;
+  } catch (error) {
+    if (isLive) stderr.write('\r\x1b[2K');
+    if (ended.signal.aborted) return 130;
+    throw error;
+  }
+}
+
+try {
+  process.exitCode = await run();
+} catch (error) {
+  stderr.write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The audit could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
+  process.exitCode = 2;
+}
