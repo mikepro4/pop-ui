@@ -106,7 +106,7 @@ export type StopsProps = Controlled<readonly ColourStop[]> &
 /** Past this many stops the ones not chosen are drawn as ticks; past the next one the menu offers fewer. */
 const DENSE = 16;
 const MANY = 8;
-/** How near a stop a press takes hold of it (px): a finger's, a mouse's. */
+/** How near a stop a press takes hold of it (px): a finger's, a mouse's; and in any scope, half of what it asks of a target. */
 const REACH = { touch: 22, mouse: 12 } as const;
 /** How far aside a finger goes before the stop it holds moves (px): a drag's own slop for one. */
 const ASIDE = 8;
@@ -260,6 +260,8 @@ const Stop = memo(function Stop(props: StopProps): JSX.Element {
         'aria-selected': chosen,
         'aria-label': props.name,
         'data-index': index,
+        // What a press here means is worked out: the nearest of them, as far as the scope asks of a target.
+        'data-reach': '',
         'data-chosen': chosen || undefined,
         'data-off': under !== null || undefined,
         // A sheet it stands in is not dragged by it.
@@ -605,7 +607,8 @@ export function StopsBase(props: StopsProps & { about?: { id: string; words: str
     const box = track?.getBoundingClientRect();
     const place = box ? share((event.clientX - box.left) / (box.width || 1)) : 0;
     const on = event.target as Element;
-    const reach = track?.contains(on) ? () => REACH[event.pointerType === 'touch' ? 'touch' : 'mouse'] : halfOf;
+    const far = track ? Math.max(REACH[event.pointerType === 'touch' ? 'touch' : 'mouse'], parseFloat(getComputedStyle(track).getPropertyValue('--pu-target')) / 2 || 0) : 0;
+    const reach = track?.contains(on) ? () => far : halfOf;
     pressed.current = { by: event.pointerType, at: event.timeStamp, on, stop: latest.current.props.mixed ? -1 : nearestTo(place, reach), of: drawn() };
   };
   /** That stop, wherever it now stands: a place typed for it, kept as the press leaves its field, moves it from under the

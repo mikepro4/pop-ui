@@ -579,6 +579,7 @@
     "--pu-scenes-name",
     "--pu-scenes-number",
     "--pu-scenes-rows",
+    "--pu-scenes-ruler",
     "--pu-scenes-said",
     "--pu-scenes-shade",
     "--pu-scenes-side",

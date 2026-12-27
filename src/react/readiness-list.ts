@@ -349,7 +349,7 @@ function FailedRow(props: RowProps): JSX.Element {
     });
   return h(
     'div',
-    { className: 'pu-readylist__item', role: 'listitem', 'data-id': need.id, ...hold },
+    { className: 'pu-readylist__item', role: 'listitem', 'data-id': need.id, ...menu.attributes, ...hold },
     h(Line, { ...props, about, onKeyDown, ref: row }),
     h(
       'div',

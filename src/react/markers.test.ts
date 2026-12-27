@@ -173,6 +173,31 @@ test('a press chooses a marker and brings the playhead to it; a second press, or
   assert.equal(p.told.markers.length, 0, 'none of this is a change');
 });
 
+test('a mouse beside a marker takes the nearest, as far as the scope asks of a target; past that, and below it, the press is the ruler’s', async (t) => {
+  t.after(laid());
+  const p = open({ markers: [mark('a', 1.5), mark('b', 1.6)], area: { from: 3, to: 3.5 } });
+  p.m.find('.pu-markers')!.style.setProperty('--pu-target', '20px');
+  /** A press on the ruler far from them all, which lets go, so that none is the second of a double press; and one there. */
+  const beside = async (x: number, y: number): Promise<string> => {
+    await tap(p.m.find('.pu-timeline__ruler-lane')!, xAt(4.5), { y: 8 });
+    await tap(p.m.find('.pu-timeline__ruler-lane')!, x, { y });
+    return p.m.all('.pu-markers__flag[data-chosen]').map((el) => el.dataset.puMarker).join(' ');
+  };
+  const [first, second] = [p.tab('a').getBoundingClientRect(), p.tab('b').getBoundingClientRect()];
+  const middle = (box: DOMRect): number => box.left + box.width / 2;
+  assert.equal(await beside(middle(first) - 9.5, 8), 'a', 'a name drawn 16 px wide is reached for 10 px from its middle');
+  assert.deepEqual(last(p.told.times), [1.5, 'jump']);
+  assert.equal(await beside(middle(first) - 11, 8), '');
+  assert.equal(await beside(middle(second) + 9.5, 18), 'b', 'under its drawing too, 20 px from the ruler’s top');
+  assert.equal(await beside(middle(second) + 9.5, 22), '');
+  assert.equal(await beside((first.right + second.left) / 2 - 3, 8), 'a', 'between two, the one within reach');
+  assert.equal(await beside((first.right + second.left) / 2 + 5, 8), 'b');
+  // An end of the loop is reached from the ruler's foot.
+  await tap(p.m.find('.pu-timeline__ruler-lane')!, xAt(3.5) + 3 + 9.5, { y: 20 });
+  assert.deepEqual(last(p.told.times), [3.5, 'jump']);
+  assert.equal(p.told.markers.length + p.told.areas.length, 0, 'none of this is a change');
+});
+
 test('two markers of one name, in one frame, are two: each commit tells them by their ids', async () => {
   const twin = (id: string): Marker => ({ id, t: 2, name: 'Alike' });
   const p = open({ markers: [twin('x'), twin('y')] });

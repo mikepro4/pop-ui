@@ -436,6 +436,20 @@
     text-align: center;
   }
 
+  /* A finger's height: the presses of the head grow by the few pixels they lack, and the link at the foot has its room round it. */
+  @media (pointer: coarse) {
+    .home-head .home-prompt,
+    .home-install {
+      height: 44px;
+    }
+
+    .home-all a {
+      display: inline-block;
+      margin-block: -11px;
+      padding-block: 11px;
+    }
+  }
+
   @media (width < 1080px) {
     /* Two lines, well inside the column, whichever face they are set in. */
     .home-says {

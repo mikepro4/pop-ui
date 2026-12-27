@@ -244,6 +244,11 @@
     gap: var(--pu-space-1);
     block-size: max(24px, var(--pu-target));
     padding-inline-start: var(--pu-sidenav-lead);
+
+    /* What adds stands as far from the first place as two buttons do: at a desk the heading's own height leaves that. */
+    &:has(> .pu-sidenav__add) {
+      margin-block-end: max(0px, var(--pu-tool-gap) - (max(24px, var(--pu-target)) - var(--pu-target)) / 2);
+    }
   }
 
   .pu-sidenav__label {

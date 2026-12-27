@@ -17,7 +17,7 @@ const decl = (selector: string, prop: string, contrast = false): string | undefi
 
 test('the bar, the lane, a stop, how far off is off and the place’s field are the scope’s: its numbers are larger in each', () => {
   const names = ['--pu-stops-bar', '--pu-stops-lane', '--pu-stops-stop', '--pu-stops-off', '--pu-stops-place'];
-  const wanted = { compact: ['20px', '18px', '12px', '32px', '64px'], comfortable: ['24px', '20px', '14px', '32px', '80px'], touch: ['32px', '44px', '28px', '60px', '88px'] } as const;
+  const wanted = { compact: ['20px', '20px', '12px', '32px', '64px'], comfortable: ['24px', '32px', '14px', '32px', '80px'], touch: ['32px', '44px', '28px', '60px', '88px'] } as const;
   for (const [scope, sizes] of Object.entries(wanted)) assert.deepEqual(names.map((n) => props(blockOf(sheets, PRELUDE[scope as keyof typeof wanted])).get(n)), sizes, scope);
   assert.equal(decl('.pu-stops__bar', 'height'), 'var(--pu-stops-bar)');
   assert.equal(decl('.pu-stops__lane', 'height'), 'var(--pu-stops-lane)');

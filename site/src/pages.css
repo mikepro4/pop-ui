@@ -71,6 +71,11 @@
     padding: 0 var(--doc-edge) 40px;
   }
 
+  /* A chat folded to its button lies over the corner of the window: the page ends above it. */
+  body:has(> .pu-sheet-layer .pu-chatbutton) .doc {
+    padding-bottom: 104px;
+  }
+
   /* The same bar on every page: the name, what there is, and what acts. It is as wide as the window, and what stands in it as
      the column under it. What has no room on a phone is in one list under Menu. */
   .doc-head {
@@ -837,6 +842,7 @@
   }
 
   .doc-agents .doc-copy {
+    min-height: 24px;
     color: var(--pu-ink-1);
     font-weight: 500;
     white-space: nowrap;
@@ -907,6 +913,21 @@
   .doc-links li {
     break-inside: avoid;
     padding: 3px 0;
+  }
+
+  /*
+   * Under a finger whatever is pressed by itself answers 44 px round: the room is laid over the page, and nothing moves for it.
+   */
+  @media (pointer: coarse) {
+    :is(.doc-head__home, .doc-head__in > nav > a, .doc-head__wide a, .doc-drop > summary, .doc-search, .doc-foot a, .doc-section__more a, .doc-jump a, .doc-links a, .doc-rows dt a, .doc-copy, :is(h2, h3) > a) {
+      position: relative;
+    }
+
+    :is(.doc-head__home, .doc-head__in > nav > a, .doc-head__wide a, .doc-drop > summary, .doc-search, .doc-foot a, .doc-section__more a, .doc-jump a, .doc-links a, .doc-rows dt a, .doc-copy, :is(h2, h3) > a)::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, (100% - 44px) / 2);
+    }
   }
 
   /*
@@ -996,9 +1017,10 @@
       border: 0;
     }
 
-    /* Each prop with its sentence is one thing, and one measure apart from the next, whatever stands in it. */
+    /* Each prop with its sentence is one thing, and one measure apart from the next, whatever stands in it: the finger's room of
+       one number ends before the next one's begins. */
     .doc-stage .doc-stage__live :is(.doc-stage__rows, .pu-section__rows) {
-      gap: 20px;
+      gap: 24px;
     }
 
     .doc-stage__panel .pu-value-row {
@@ -1069,7 +1091,9 @@
 
     .doc-links a {
       display: inline-block;
-      padding: 10px 0;
+      align-content: center;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .doc-head__in {
@@ -1131,7 +1155,9 @@
     }
 
     .doc-jump a {
-      padding: 10px 0;
+      align-content: center;
+      min-height: 44px;
+      padding: 0;
     }
 
     .doc-find {
