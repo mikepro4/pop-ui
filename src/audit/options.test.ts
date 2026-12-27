@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CannotRun, findChrome, FLAGS } from './chrome.ts';
+import { CannotRun, findChrome, FLAGS, flagsWith } from './chrome.ts';
 import { addressOf, HELP, readOptions } from './options.ts';
 import { RULES } from './rules/rule.ts';
 
@@ -58,6 +58,15 @@ test('Chrome itself is told to ask nobody for anything', () => {
   assert.deepEqual(more, []);
   for (const one of ['NetworkTimeServiceQuerying', 'AimEnabled', 'SafeBrowsingHashPrefixRealTimeLookups', 'PreconnectToSearch', 'OptimizationHints']) assert.ok(off.split(/[=,]/).includes(one), one);
   assert.ok(FLAGS.includes('--gaia-url=http://localhost:9') && FLAGS.includes('--disable-background-networking'));
+});
+
+test('a flag of the caller’s that is a list goes on with the audit’s own', () => {
+  const flags = flagsWith(['--disable-features=Mine,Other', '--enable-features=New', '--enable-features=Newer', '--window-size=1,1']);
+  const [off = '', ...more] = flags.filter((one) => one.startsWith('--disable-features='));
+  assert.deepEqual(more, []);
+  for (const one of ['MacAppCodeSignClone', 'Mine', 'Other']) assert.ok(off.split(/[=,]/).includes(one), one);
+  assert.deepEqual(flags.slice(FLAGS.length), ['--enable-features=New,Newer', '--window-size=1,1']);
+  assert.deepEqual(flagsWith([]), [...FLAGS]);
 });
 
 test('wherever it is said how to run it, it is the one that is installed', () => {

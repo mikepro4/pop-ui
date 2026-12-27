@@ -59,6 +59,6 @@ async function run(): Promise<number> {
 try {
   process.exitCode = await run();
 } catch (error) {
-  stderr.write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The audit could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
+  stderr.write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The ${command} could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
   process.exitCode = 2;
 }
