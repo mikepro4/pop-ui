@@ -26,7 +26,7 @@ import { neverTheBrowsers } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { MapContext, NONE, type MapSource, type MapView } from './minimap-source.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { peekTeller } from './peek.ts';
 import { SceneActs } from './scene-acts.ts';
@@ -1189,8 +1189,8 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       h(SceneTip, { area: scroller, of: '[data-pu-scene], [data-pu-act]', read: tipOf, quiet: menu !== null || ask !== null, held: () => hands.busy }),
     ),
     h('div', { className: 'pu-scenes__map' }, h(MapContext.Provider, { value: map }, h(FilmLaneContext.Provider, { value: lane }, held.filter((child) => !isOver(child))))),
-    menu && menuScene !== undefined ? partMenu(linesFor(menuScene), menu.place, messages.menuOf(scenes[menuScene]!.name || String(menuScene + 1)), menu.from, () => setMenu(null)) : null,
-    menu && menuAct ? partMenu([{ id: 'fit', label: words.fitAct, keys: '↵', onSelect: () => fitAct(menuAct) }], menu.place, messages.menuOf(menuAct.act.name), menu.from, () => setMenu(null)) : null,
+    menu && menuScene !== undefined ? partMenu(linesFor(menuScene), menu.place, menuNamed(messages, scenes[menuScene]!.name || String(menuScene + 1)), menu.from, () => setMenu(null)) : null,
+    menu && menuAct ? partMenu([{ id: 'fit', label: words.fitAct, keys: '↵', onSelect: () => fitAct(menuAct) }], menu.place, menuNamed(messages, menuAct.act.name), menu.from, () => setMenu(null)) : null,
     ask && askAt !== undefined
       ? h(SceneAsk, {
           key: `${ask.what} ${ask.id}`,

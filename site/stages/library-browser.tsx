@@ -49,7 +49,8 @@ export default function Library() {
 
 export const stage: StageOf = {
   start: { open: false, view: 'large' },
-  first: ['open', 'form', 'view', 'title', 'label', 'placeholder', 'loading', 'tap', 'detailsAlone'],
-  defaults: { searchIn: 'all', tap: 'details' },
+  first: ['open', 'form', 'view', 'title', 'label', 'placeholder', 'opensOn', 'enterTakesFirst', 'loading', 'tap', 'detailsAlone'],
+  defaults: { searchIn: 'all', tap: 'details', opensOn: undefined },
+  knobs: { lowUnder: { min: 0, max: 1000, unit: 'px' } },
   inCode: { kinds: 'The kinds of things in it, down its side.', kind: 'The kind that is open.', items: 'The things: ids, names, and what your pictures read.', groups: 'Heads over runs of things.', group: 'The chosen group of the kind.', searchOrder: 'Which kinds a search puts first.', filterBy: 'What is chosen in the kind’s filters.', tools: 'A control of your own at the end of the chips.', controls: 'The kind’s own controls, over the grid.', current: 'The thing that is on now.', query: 'The words looked for; left out, the browser keeps them.', defaultQuery: 'The words it begins with.', defaultView: 'The view it begins with.', playing: 'The thing that is heard now.', bookmarks: 'The things that are kept.', foot: 'Where an added thing goes.', liveMost: 'How many pictures may move at once.', anchor: 'What the popover form stands beside.' },
 };

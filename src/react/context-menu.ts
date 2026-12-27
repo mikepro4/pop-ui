@@ -303,7 +303,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
 
 // ---------------------------------------------------------------------------------------------- the provider
 
-type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string; from: Element };
+type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string; title: string; from: Element };
 
 type Provider = MenuHost & {
   registry: MenuRegistry;
@@ -480,7 +480,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         (target.tier === 'field' ? w.text : target.tier === 'window' ? (now.label ?? w.editor) : target.name || nameOf(target.element) || now.label || w.editor);
       const label = [mw.menuOf(word), noun && target.name ? target.name : ''].filter(Boolean).join(', ');
       count.current += 1;
-      setOpened({ key: count.current, target, lines, label, from });
+      // (Under a finger its sheet is headed by the caption, or by the thing's own name.)
+      setOpened({ key: count.current, target, lines, label, title: caption || word, from });
     },
     [resolve, registry, own, partOf],
   );
@@ -669,6 +670,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         key: opened.key,
         items: opened.lines,
         label: opened.label,
+        title: opened.title,
         open: true,
         anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.from },
         openedBy: opened.target.how,

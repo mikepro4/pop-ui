@@ -41,9 +41,10 @@ import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useSteady } from './steady.ts';
-import { useTimelineWords } from './timeline-messages.ts';
+import { namedRow, useTimelineWords } from './timeline-messages.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
+import { menuNamed, type MenuNames } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { peekTeller } from './peek.ts';
 import { timeGlyph } from './time-glyphs.ts';
@@ -3029,16 +3030,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         ),
       );
 
-  /** A menu's name, its sheet's title under a finger: a key's menu is named as its key's sheet is (its track and its
-   *  time, or how many keys of which track), anything else's as the timeline's. */
-  const menuName = (target: TimelineTarget): string => {
+  /** A menu's names, the one that is said and its sheet's title under a finger: a key's menu is named as its key's sheet is
+   *  (its track and its time, or how many keys of which track), a bar's and a row's by its row, anything else's as the timeline's. */
+  const menuNames = (target: TimelineTarget): MenuNames => {
     const own = fromParts((a) => a.title?.(target));
-    if (own !== null) return own;
-    if (target.on !== 'key') return messages.menuOf(label);
-    const found = target.keys.map((id) => keyIndex.get(id)).filter((k) => k !== undefined && k.row.id === target.row);
-    const first = found[0];
-    if (!first) return messages.menuOf(label);
-    return found.length > 1 ? `${words.keyframes(found.length)} · ${first.row.name}` : `${first.row.name} · ${seconds(first.key.t)} ${words.secondsShort}`;
+    if (own !== null) return { label: own, title: own };
+    const found = target.on === 'key' ? target.keys.map((id) => keyIndex.get(id)).filter((k) => k !== undefined && k.row.id === target.row) : [];
+    const row = 'row' in target ? rowIndex.get(target.row) : undefined;
+    const [first] = found;
+    if (!first || !row) return menuNamed(messages, row ? namedRow(row, words) : label);
+    const title = found.length > 1 ? `${words.keyframes(found.length)} · ${namedRow(row, words)}` : `${namedRow(row, words)} · ${seconds(first.key.t)} ${words.secondsShort}`;
+    return { label: title, title };
   };
   // What it was opened on may go (a marker taken out from outside), and leave nothing to say of it: the menu goes then.
   // Asked once the parts have drawn: they answer by what they last drew.
@@ -3048,7 +3050,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const menuEl = menu
     ? h(Menu, {
         items: linesFor(menu.target),
-        label: menuName(menu.target),
+        ...menuNames(menu.target),
         open: true,
         anchor: { x: menu.x, y: menu.y, from: menu.from },
         openedBy: menu.how,

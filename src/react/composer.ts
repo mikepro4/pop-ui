@@ -60,7 +60,7 @@ import { controlAt, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useOpeningRow } from './opening-row.ts';
-import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
 import { keysOf, type Attachment } from './talk-model.ts';
@@ -593,7 +593,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         housing ? h(IconButton, { className: 'pu-composer__open', icon: ExpandIcon, label: words.open, onClick: () => housing.onOpen() }) : null,
       ),
     ),
-    menu ? partMenu(menu.lines, menu.at, messages.menuOf(fieldWords.text), field.current, () => setMenu(null)) : null,
+    menu ? partMenu(menu.lines, menu.at, menuNamed(messages, fieldWords.text), field.current, () => setMenu(null)) : null,
     list.list,
   );
 }

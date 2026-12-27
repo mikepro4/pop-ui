@@ -18,11 +18,14 @@ import type { KeyMove } from '../time/types.ts';
 /** A row's kind hue: one of the foundations' slots (styles/kinds.ts), as its attribute value or as a number. */
 type Hue = KindSlot | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export type TrackRow = { kind: 'track'; id: string; name: string; depth?: number; hue?: Hue; keys: readonly Key[]; unit?: string; format?(value: number): string };
+/** A value over time. `ordinal`, here as on a bar and a group: the number that tells a row from the others of its name, drawn after
+ *  the name ("#2") and said with it. It is yours to count; left out, the name stands alone. */
+export type TrackRow = { kind: 'track'; id: string; name: string; ordinal?: number; depth?: number; hue?: Hue; keys: readonly Key[]; unit?: string; format?(value: number): string };
 export type BarRow = {
   kind: 'bar';
   id: string;
   name: string;
+  ordinal?: number;
   depth?: number;
   hue?: Hue;
   icon?: ReactNode;
@@ -41,7 +44,7 @@ export type BarRow = {
   hidden?: boolean;
   actions?: ReactNode;
 };
-export type GroupRow = { kind: 'group'; id: string; name: string; icon?: ReactNode; depth?: number; open: boolean };
+export type GroupRow = { kind: 'group'; id: string; name: string; ordinal?: number; icon?: ReactNode; depth?: number; open: boolean };
 
 export type TimelineRow = TrackRow | BarRow | GroupRow;
 

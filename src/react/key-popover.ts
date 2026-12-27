@@ -4,7 +4,7 @@
 // consumer's history; closing commits nothing. Several chosen keys share it: Value says Mixed when they differ.
 import { createElement as h, useEffect, useMemo, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import type { Ease, Key, KeyMove } from '../time/types.ts';
-import { useTimelineWords, type TimelineMessages } from './timeline-messages.ts';
+import { namedRow, useTimelineWords, type TimelineMessages } from './timeline-messages.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import type { Anchor } from './parts.ts';
@@ -78,6 +78,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const first = keys[0]!;
   const fps = tl.fps;
   const length = tl.length;
+  const rowName = namedRow(track, words);
   const mixed = keys.some((k) => k.v !== first.v);
   const sameEase = keys.every((k) => k.ease === first.ease) ? first.ease : null;
 
@@ -116,8 +117,8 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const head = h(
     'span',
     { className: 'pu-keypopover__head' },
-    h('span', { className: 'pu-keypopover__row' }, keys.length > 1 ? words.keyframes(keys.length) : track.name),
-    h('span', { className: 'pu-keypopover__at' }, keys.length > 1 ? track.name : `${seconds(first.t)} ${words.secondsShort}`),
+    h('span', { className: 'pu-keypopover__row' }, keys.length > 1 ? words.keyframes(keys.length) : rowName),
+    h('span', { className: 'pu-keypopover__at' }, keys.length > 1 ? rowName : `${seconds(first.t)} ${words.secondsShort}`),
   );
   const picks = easing
     ? easing(slot)
@@ -186,7 +187,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
       }),
       h('div', { className: 'pu-keypopover__arrives' }, h('span', { className: 'pu-keypopover__label' }, words.arrives), picks),
       );
-  const name = words.keyOf(track.name, keys.length, seconds(first.t));
+  const name = words.keyOf(rowName, keys.length, seconds(first.t));
   const close = (next: boolean): void => {
     if (!next) tl.previewKeys(null);
     onOpenChange(next);
@@ -198,7 +199,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
       detents: ['fit'],
       detent: open ? 'fit' : 'closed',
       onDetent: (d: Detent | 'closed') => d === 'closed' && close(false),
-      title: keys.length > 1 ? `${words.keyframes(keys.length)} · ${track.name}` : `${track.name} · ${seconds(first.t)} ${words.secondsShort}`,
+      title: keys.length > 1 ? `${words.keyframes(keys.length)} · ${rowName}` : `${rowName} · ${seconds(first.t)} ${words.secondsShort}`,
       label: name,
       done: false,
       ref: sheetRef,

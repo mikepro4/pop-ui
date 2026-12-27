@@ -44,7 +44,7 @@ import type { Commit } from './types.ts';
 import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
 
 export type EaseRowProps = EaseChoices & {
   /** The easings a team keeps, on a shelf of their own in the row's library, and what that shelf is called: as EaseLibrary's. */
@@ -462,6 +462,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     ),
     own,
     sheet,
-    menu.place ? partMenu(lines, menu.place, messages.menuOf(label), button.current, menu.close) : null,
+    menu.place ? partMenu(lines, menu.place, menuNamed(messages, label), button.current, menu.close) : null,
   );
 }
