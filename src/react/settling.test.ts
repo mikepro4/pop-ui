@@ -259,6 +259,23 @@ test('one put in, or back by an undo, comes in once such a picture is gone; the 
   assert.deepEqual(rows.going(), { b: -56 }, 'the last is where it was');
 });
 
+test('a new row is pressed at once: it stands in its place from the first moment, and those seen to pass over it take nothing there', async () => {
+  seen();
+  mount(h(Told, { ids: 'bcd' }));
+  await show('abcd');
+  assert.deepEqual(rows.going(), { b: -28, c: -28, d: -28 }, 'the new one goes nowhere');
+  const places = (): (string | null)[] => [14, 42, 70, 98].map(rows.hit);
+  assert.deepEqual(places(), ['a', 'b', 'c', 'd']);
+  rows.finish();
+  assert.deepEqual(places(), ['a', 'b', 'c', 'd']);
+  // One in the middle, and two at the head: the same, however far the others come from.
+  await show('abxcd');
+  assert.deepEqual([14, 42, 70, 98, 126].map(rows.hit), ['a', 'b', 'x', 'c', 'd']);
+  rows.finish();
+  await show('yzabxcd');
+  assert.deepEqual([14, 42, 70, 98].map(rows.hit), ['y', 'z', 'a', 'b']);
+});
+
 test('one after another: each goes on from where it is seen, and so does the picture of one that was on its way', async () => {
   seen();
   mount(h(Told, { ids: 'abcdef' }));
