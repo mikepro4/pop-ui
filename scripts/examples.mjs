@@ -26,7 +26,7 @@ const PROJECTS = {
       'index.html': '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <title>One file</title>\n    <style>:root { color-scheme: light dark } body { margin: 0 }</style>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n',
       'vite.config.ts': "import react from '@vitejs/plugin-react';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({ plugins: [react()] });\n",
       // The package's own declarations are checked here too.
-      'tsconfig.json': compiler({ jsx: 'react-jsx', types: ['vite/client'], skipLibCheck: false }),
+      'tsconfig.json': compiler({ jsx: 'react-jsx', types: ['vite/client'], skipLibCheck: false }, ['src']),
       'src/main.tsx': "import { createRoot } from 'react-dom/client';\nimport Example from './example';\n\ncreateRoot(document.getElementById('root')!).render(<Example />);\n",
     },
   },

@@ -142,6 +142,13 @@ test('its frame keeps the noindex, loads nothing from elsewhere and holds no scr
   assert.match(html, /<link rel="icon" href="\/favicon.svg" type="image\/svg\+xml" \/>/, 'an icon of its own, so the tab asks for no missing one');
 });
 
+test('what any page may draw is set in the one sheet that every page has', () => {
+  const css = readFileSync(new URL('./pages.css', import.meta.url), 'utf8');
+  const names = new Set([...readFileSync(new URL('./part-page.ts', import.meta.url), 'utf8').matchAll(/\bdoc-[a-z][\w-]*/g)].map(([name]) => name));
+  assert.ok(names.has('doc-copied') && names.size > 20);
+  assert.deepEqual([...names].filter((name) => !new RegExp(`\\.${name}(?![\\w-])`).test(css)), []);
+});
+
 test('the mark: one pill in the bar and in the tab, in the same two colours, and still where less motion is asked for', () => {
   const css = readFileSync(new URL('./pages.css', import.meta.url), 'utf8');
   const icon = /'(<svg [^']*<\/svg>)/.exec(readFileSync(new URL('../build.mjs', import.meta.url), 'utf8'))![1]!;

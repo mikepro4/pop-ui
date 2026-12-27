@@ -13,19 +13,21 @@ export const has = (/** @type {string} */ word) => words.includes(`--${word}`);
 export const said = (/** @type {string} */ word) => (has(word) ? words[words.indexOf(`--${word}`) + 1] : undefined);
 
 /** React is the one this repository is tested with. */
-const { react, 'react-dom': reactDom, '@types/react': typesReact, '@types/react-dom': typesDom } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).devDependencies;
+const { react, 'react-dom': reactDom, '@types/node': typesNode, '@types/react': typesReact, '@types/react-dom': typesDom } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).devDependencies;
 export const REACT = { react, 'react-dom': reactDom };
-export const TYPES = { '@types/react': typesReact, '@types/react-dom': typesDom, typescript: '5.9.3' };
+/** The types a new project of either framework has from its own template. */
+export const TYPES = { '@types/node': typesNode, '@types/react': typesReact, '@types/react-dom': typesDom, typescript: '5.9.3' };
 export const VITE = { vite: '8.4.6', '@vitejs/plugin-react': '6.4.0' };
 
 export const json = (/** @type {unknown} */ value) => `${JSON.stringify(value, null, 2)}\n`;
-/** As strict as TypeScript is by a word, and in what Vite's own template asks beside it: nothing in a file is left unread. */
-export const compiler = (/** @type {object} */ more) => json({
+/** As strict as TypeScript is by a word, and in what Vite's own template asks beside it: nothing in a file is left unread.
+ * `include` is `src` where the packages' declarations are checked too: Vite's settings file would have Vite's own checked with them. */
+export const compiler = (/** @type {object} */ more, include = ['**/*.ts', '**/*.tsx']) => json({
   compilerOptions: {
     target: 'ES2022', lib: ['ES2022', 'DOM', 'DOM.Iterable'], module: 'ESNext', moduleResolution: 'bundler', noEmit: true, isolatedModules: true,
     strict: true, noUnusedLocals: true, noUnusedParameters: true, noFallthroughCasesInSwitch: true, verbatimModuleSyntax: true, erasableSyntaxOnly: true, ...more,
   },
-  include: ['**/*.ts', '**/*.tsx'],
+  include,
   exclude: ['node_modules'],
 });
 

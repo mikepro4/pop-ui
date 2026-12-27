@@ -410,6 +410,78 @@
     }
   }
 
+  /* Code with a press that copies the whole of it, in the code's own corner; the code goes under it sideways, never beneath its
+   * words. */
+  .doc-copied {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  .doc-copied .doc-code {
+    background: none;
+    box-shadow: none;
+  }
+
+  .doc-copied > .doc-copy {
+    min-width: 52px;
+    margin: 0 18px 0 8px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: right;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* It ends where it did, as far from the edge as the code begins. */
+  .doc-copied > .doc-copy[data-said]::after {
+    inset: 0 0 auto auto;
+  }
+
+  /* A file: its name and the press in a bar over it, and the code as wide as the box. */
+  .doc-copied--file > .doc-copied__name {
+    padding: 0 18px;
+    color: var(--pu-ink-2);
+  }
+
+  .doc-copied--file > .doc-copy {
+    grid-row: 1;
+    grid-column: 2;
+    height: 48px;
+  }
+
+  .doc-copied--file > .doc-code {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--pu-line);
+    border-radius: 0 0 var(--doc-corner) var(--doc-corner);
+  }
+
+  .doc-copied--file > .doc-copy[data-said]::after {
+    inset-block: 0;
+    align-content: center;
+  }
+
+  @media (scripting: none) {
+    .doc-copied > .doc-copy {
+      display: none;
+    }
+  }
+
+  @media (width < 760px) {
+    .doc-copied:not(.doc-copied--file) > .doc-copy {
+      padding-block: 12px;
+    }
+
+    .doc-copied:not(.doc-copied--file) > .doc-copy[data-said]::after {
+      top: 12px;
+    }
+  }
+
   /* To each part of a long page, and what finds in it. */
   .doc-jump {
     display: flex;
