@@ -47,18 +47,17 @@ function against(letters: readonly string[]): boolean[] {
   return out.map(Boolean);
 }
 
-/** How many letters stand whole; of a longer one, how many its end keeps, and between what it may keep to be cut at a sound place. */
+/** How many letters stand whole; of a longer one, between what its end may keep to be cut at a sound place. */
 const WHOLE = 16;
-const KEEPS = 11;
 const LEAST = 5;
 const MOST = 18;
 
 /**
- * A long name cut in the middle: past 16 letters the end keeps 11 (or from the start of a word near there, so a
- * number or a year stays whole), and the start gives way. Null when the name is short enough to stand whole, or has no
- * place near its end where it can be cut: it then gives way at its end.
+ * A long name cut in the middle: past 16 letters the end keeps 11, or 7 in a narrow place (`keeps`), or it begins with a word
+ * near there, so a number or a year stays whole; the start gives way. Null when the name is short enough to stand whole, or
+ * has no place near its end where it can be cut: it then gives way at its end.
  */
-export function middleCut(name: string): { head: string; tail: string } | null {
+export function middleCut(name: string, keeps: 11 | 7 = 11): { head: string; tail: string } | null {
   if (name.length <= WHOLE) return null;
   const letters = lettersOf(name);
   if (letters.length <= WHOLE) return null;
@@ -72,9 +71,10 @@ export function middleCut(name: string): { head: string; tail: string } | null {
     return HOLDS.test(before) || (JOINS.test(before) && JOINS.test(after)) ? 0 : 1;
   };
   const cut = (keep: number): { head: string; tail: string } => ({ head: letters.slice(0, -keep).join(''), tail: letters.slice(-keep).join('') });
-  // A word that starts within three letters of that cut: the tail begins with it. Else there; else the nearest sound place.
-  for (const [reach, least] of [[3, 2], [0, 1], [MOST - KEEPS, 1]] as const)
-    for (let by = 0; by <= reach; by += 1)
-      for (const keep of [KEEPS + by, KEEPS - by]) if (keep >= LEAST && place(keep) >= least) return cut(keep);
+  // A word that starts near that cut: the tail begins with it. Else there; else the nearest sound place.
+  const words = keeps === 7 ? [LEAST, 8] : [8, 14];
+  for (const [from, to, least] of [[...words, 2], [keeps, keeps, 1], [LEAST, MOST, 1]] as [number, number, number][])
+    for (let by = 0; by < MOST; by += 1)
+      for (const keep of [keeps + by, keeps - by]) if (keep >= from && keep <= to && place(keep) >= least) return cut(keep);
   return null;
 }
