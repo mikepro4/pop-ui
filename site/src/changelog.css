@@ -78,6 +78,7 @@
 
     .doc-was a {
       display: inline-block;
+      min-width: 44px;
       margin-block: -12px;
       padding-block: 12px;
     }
