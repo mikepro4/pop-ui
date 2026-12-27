@@ -73,7 +73,7 @@ import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
 import { givenTo, isTouchScope, PlaceContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelineLane, type TimelinePicks, type TimelinePlace, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TimelineView, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
-import { at, BarPart, keyedAt, KeyPart, picksOf, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
+import { at, BarPart, keyedAt, KeyPart, picksOf, RowView, TrackPart, useKept, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
 import { Playhead, Ruler, type PlayheadProps, type RulerProps } from './timeline-ruler.ts';
 import { Transport, type TransportProps } from './transport.ts';
 import { Tooltip } from './tooltip.ts';
@@ -523,12 +523,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------------ the rows
   const [groupsOpen, setGroupsOpen] = useState<ReadonlySet<string>>(NOTHING);
+  const { rows: rowsGiven, groups } = useKept(props.rows, props.groups);
   const byMoment = useMemo(
-    () => (props.rowsBy === 'moment' ? rowsByMoment(props.rows, props.groups ?? [], (group) => group.open ?? groupsOpen.has(group.id)) : null),
-    [props.rowsBy, props.rows, props.groups, groupsOpen],
+    () => (props.rowsBy === 'moment' ? rowsByMoment(rowsGiven, groups, (group) => group.open ?? groupsOpen.has(group.id)) : null),
+    [props.rowsBy, rowsGiven, groups, groupsOpen],
   );
   /** The rows as they stand: as given, or by moment. */
-  const rows = byMoment?.rows ?? props.rows;
+  const rows = byMoment?.rows ?? rowsGiven;
   const gathered = byMoment?.gathered;
   const shown = useMemo(() => showRows(rows), [rows]);
   const heights = useMemo(() => shown.map((s) => (box.touch ? 44 : s.row.kind === 'track' ? box.sub : box.row)), [shown, box.touch, box.row, box.sub]);
@@ -2645,7 +2646,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const group = gathered?.get(rowId)?.group;
     if (group) {
       // ⌥ on a group's twist: every group, and their layers as they are.
-      const those = all ? (props.groups ?? []) : [group];
+      const those = all ? groups : [group];
       setGroupsOpen((was) => new Set([...[...was].filter((id) => !those.some((g) => g.id === id)), ...(open ? [] : those.map((g) => g.id))]));
       for (const g of those) latest.current.onOpen?.(g.id, !open);
       return;
