@@ -221,6 +221,22 @@ test('a second line of facts under the first, and a tag over the picture, in its
   assert.equal(card('C').querySelectorAll('.pu-card__facts').length, 0);
 });
 
+test('two facts on a line: the first may give way, the last stands apart with the dot before it; read as one, and with one of them empty a line like any other', () => {
+  const facts = (first: string, last: string): [string, string] => [first, last];
+  mount(h('div', null,
+    h('div', { 'data-name': 'A' }, h(Card, { name: 'A', facts: facts('Office tour, second cut', '2 h ago'), moreFacts: facts('Film', '16:9'), picture: h('i') })),
+    h('div', { 'data-name': 'B' }, h(Card, { name: 'B', facts: facts('', '2 h ago'), moreFacts: facts('', ''), picture: h('i') })),
+  ));
+  const lines = (name: string) => [...card(name).querySelectorAll('.pu-card__facts')].map((line) => [line.hasAttribute('data-two'), ...[...line.children].map((part) => `${part.className}|${part.textContent}`), line.textContent]);
+  assert.deepEqual(lines('A'), [
+    [true, 'pu-card__first|Office tour, second cut', 'pu-card__last| · 2 h ago', 'Office tour, second cut · 2 h ago'],
+    [true, 'pu-card__first|Film', 'pu-card__last| · 16:9', 'Film · 16:9'],
+  ]);
+  assert.deepEqual(lines('B'), [[false, '2 h ago']]);
+  const said = (name: string) => (card(name).querySelector('.pu-card__press')!.getAttribute('aria-describedby') ?? '').split(' ').map((id) => dom.document.getElementById(id)?.textContent);
+  assert.deepEqual([said('A'), said('B')], [['Office tour, second cut · 2 h ago', 'Film · 16:9'], ['2 h ago']]);
+});
+
 test('its menu by a right click and by ⇧ F10: its own lines (Open, Details, Rename), then the consumer’s', () => {
   let ran = '';
   mount(h('div', { 'data-name': 'Item 2' }, h(Card, { name: 'Item 2', picture: h('i'), onOpen() {}, onDetails() {}, onRename() {}, menu: [{ id: 'dup', label: 'Duplicate', onSelect: () => (ran = 'dup') }] })));
@@ -363,7 +379,7 @@ test('the tooltip shows only where a line is cut: the name with the facts, or wh
   Object.defineProperty(dom.HTMLElement.prototype, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return short === 'gone' ? (this.matches('.pu-card__tag') ? 0 : 100) : short && this.matches(short) ? 200 : 100; } });
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const { host } = mount(h(Card, { name: 'Evening over the harbour', facts: 'Film', moreFacts: 'Edited now', tag: 'Draft', picture: 'a.webp' }));
+    const { host, render } = mount(h(Card, { name: 'Evening over the harbour', facts: 'Film', moreFacts: 'Edited now', tag: 'Draft', picture: 'a.webp' }));
     const target = host.querySelector<HTMLElement>('.pu-card__press')!;
     const tips = () => [...dom.document.querySelectorAll('[role="tooltip"]')].map((tip) => [...tip.querySelectorAll('.pu-tooltip__name, .pu-tooltip__more')].map((line) => line.textContent).join('|'));
     const came = (type: string) => fire(target, new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
@@ -377,14 +393,19 @@ test('the tooltip shows only where a line is cut: the name with the facts, or wh
       ['gone', ['Draft']],
       ['.pu-card__tag, .pu-card__name', ['Evening over the harbour|Draft|Film|Edited now']],
     ];
-    for (const [cut, says] of lines) {
+    const told = async ([cut, says]: [string, string[]]): Promise<void> => {
       short = cut;
       came('pointerover');
       await act(async () => mock.timers.tick(450));
       assert.deepEqual(tips(), says, cut);
       came('pointerout');
       await act(async () => mock.timers.tick(300));
-    }
+    };
+    for (const line of lines) await told(line);
+    // Of two facts the first is what may be cut; the line is then said whole.
+    render(h(Card, { name: 'Evening over the harbour', facts: ['Office tour', '2 h ago'], picture: 'a.webp' }));
+    await told(['.pu-card__facts', []]);
+    await told(['.pu-card__first', ['Office tour · 2 h ago']]);
   } finally {
     cleanup();
     mock.timers.reset();

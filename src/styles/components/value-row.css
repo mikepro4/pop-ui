@@ -23,6 +23,8 @@
  * what is wrong or why it is off in words under that (13 px), the value written on the right (15 px, tabular, its unit 13 px in ink 3), and the key slot; the whole row but the
  * slot is the target whose tap opens the Dial in a sheet.
  *
+ * Where a caption stands under the control, the name and the key slot keep to the control's own line (--pu-row-caption).
+ *
  * Several values at once (.pu-held): under the control, small wells across the width of the row, each a value and how
  * many hold it, the most first, "5 more" last. Those that do not fit go to a line below; only a word longer than the row
  * is cut, and a count never.
@@ -81,6 +83,21 @@
     grid-template-areas:
       "head head key"
       "control control control";
+  }
+
+  /* A caption under the control, the kit's own or an element of yours that says data-pu-caption: the name and the key stand
+     on the control's line, not in the middle of both. Stacked, the control has a line of its own already. */
+  .pu-value-row:not([data-stacked]) > .pu-value-row__grid:has(> .pu-value-row__control :is(.pu-field__hint:not([hidden]), [data-pu-caption])) {
+    align-items: var(--pu-row-caption);
+
+    & > .pu-value-row__head {
+      align-content: center;
+      min-height: var(--pu-value-height);
+    }
+
+    & > .pu-value-row__key {
+      margin-block-start: calc((var(--pu-value-height) - var(--pu-row-key)) / 2);
+    }
   }
 
   .pu-value-row__head {

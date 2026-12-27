@@ -13,7 +13,7 @@ import { Figures, writeFigures } from './figures.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import { Keyframe } from './keyframe.ts';
 import type { MenuEntry } from './menu.ts';
-import type { TimelineWords } from './timeline-messages.ts';
+import { namedRow, type TimelineWords } from './timeline-messages.ts';
 import { renderPart, type RenderProp } from './parts.ts';
 import { keepSame, sameFields, sameIcon } from './same.ts';
 import type { Gathered, TimelineGroup } from './timeline-groups.ts';
@@ -44,7 +44,7 @@ export function valueWords(row: Pick<TrackRow, 'unit' | 'format'> | undefined, v
 /** A key's accessible name: its row, its moment, its value and how it arrives. */
 export function keyName(row: TrackRow | undefined, k: Key, words: TimelineWords, locale?: string): string {
   const kind = kindOf(k.ease);
-  return words.keyAt(row?.name ?? '', seconds(k.t, locale), valueWords(row, k.v, locale), words.kinds[kind]);
+  return words.keyAt(row ? namedRow(row, words) : '', seconds(k.t, locale), valueWords(row, k.v, locale), words.kinds[kind]);
 }
 
 const hueOf = (row: { hue?: TrackRow['hue'] }): string => (row.hue === undefined ? 'group' : String(row.hue));
@@ -97,7 +97,7 @@ function RunPart(props: { row: TrackRow; keys: readonly Key[]; tl: TimelineLane 
     tabIndex: keys.some((k) => tl.focusId === `key:${k.id}`) ? 0 : -1,
     'aria-roledescription': tl.words.keyframe,
     'aria-selected': selected,
-    'aria-label': tl.words.runOf(row.name, keys.length, seconds(first.t), seconds(last.t)),
+    'aria-label': tl.words.runOf(namedRow(row, tl.words), keys.length, seconds(first.t), seconds(last.t)),
     'data-pu-run': ids,
     'data-pu-key': first.id,
     'data-row': row.id,
@@ -144,6 +144,7 @@ export function BarPart(props: BarProps): JSX.Element {
   const chosen = tl?.chosen.has(row.id) ?? false;
   const words = tl ? tl.words.span(seconds(row.from), seconds(row.to)) : '';
   const still = row.locked || !tl?.barsEditable;
+  const name = tl ? namedRow(row, tl.words) : row.name;
   return h(
     'div',
     {
@@ -152,7 +153,7 @@ export function BarPart(props: BarProps): JSX.Element {
       tabIndex: tl?.focusId === `bar:${row.id}` ? 0 : -1,
       'aria-roledescription': tl?.words.bar ?? 'bar',
       'aria-selected': chosen,
-      'aria-label': row.name,
+      'aria-label': name,
       'aria-describedby': about,
       'data-pu-bar': row.id,
       'data-row': row.id,
@@ -165,7 +166,7 @@ export function BarPart(props: BarProps): JSX.Element {
       'data-held': tl?.held === `bar:${row.id}` || undefined,
       style: { left: at(row.from), width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, row.to - row.from)}))` } as CSSProperties,
     },
-    h('span', { className: 'pu-timeline__label' }, row.name),
+    h('span', { className: 'pu-timeline__label' }, name),
     h('span', { id: about, hidden: true }, words),
     still ? null : h('span', { className: 'pu-timeline__grab', 'data-edge': 'start', 'aria-hidden': true }),
     still ? null : h('span', { className: 'pu-timeline__grab', 'data-edge': 'end', 'aria-hidden': true }),
@@ -191,6 +192,7 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineLan
   const chosen = bars.length > 0 && bars.every((bar) => tl.chosen.has(bar.id));
   const still = !tl.groupsEditable || !(moving.bars.length || moving.tracks.some((track) => track.keys.length));
   const held = tl.held === `group:${group.id}`;
+  const name = namedRow(group, tl.words);
   return h(
     'div',
     {
@@ -199,7 +201,7 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineLan
       tabIndex: tl.focusId === `group:${group.id}` ? 0 : -1,
       'aria-roledescription': tl.words.bar,
       'aria-selected': chosen,
-      'aria-label': group.name,
+      'aria-label': name,
       'aria-describedby': about,
       'data-pu-group': group.id,
       'data-row': group.id,
@@ -210,7 +212,7 @@ function GatheredBar(props: { gathered: Gathered; open: boolean; tl: TimelineLan
       'data-held': held || undefined,
       style: { left: at(from), width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, to - from)}))` } as CSSProperties,
     },
-    h('span', { className: 'pu-timeline__label' }, group.name),
+    h('span', { className: 'pu-timeline__label' }, name),
     h('span', { id: about, hidden: true }, `${tl.words.layersIn(count)}, ${tl.words.span(seconds(from), seconds(to))}`),
     // Folded, a tick where each of its layers comes, at its head; its keys at its foot.
     open || !bars.length
@@ -257,6 +259,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineLane & TimelinePicks; k
   const marksId = useId();
   const valueRef = useRef<HTMLSpanElement | null>(null);
   const track = row.kind === 'track' ? row : null;
+  const name = namedRow(row, tl.words);
   // The value at the playhead, written as the moment moves, outside React.
   useEffect(() => {
     if (!track) return;
@@ -275,7 +278,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineLane & TimelinePicks; k
             role: 'button',
             tabIndex: -1,
             'aria-expanded': open,
-            'aria-label': `${open ? tl.words.close : tl.words.open}: ${row.name}`,
+            'aria-label': `${open ? tl.words.close : tl.words.open}: ${name}`,
           },
           timeGlyph('twist'),
         )
@@ -336,7 +339,8 @@ function NameCell(props: { row: TimelineRow; tl: TimelineLane & TimelinePicks; k
     twist,
     icon,
     // (Named outright: a reader may say a word parted in two halves as two. Beside a count there is no room for two halves under a finger.)
-    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': count === undefined ? row.name : `${row.name}, ${tl.words.layersIn(count)}`, dir: 'auto', 'data-kind': row.kind }, count === undefined ? cutName(row.name) : h('span', { className: 'pu-cut__head' }, row.name)),
+    h('span', { className: 'pu-timeline__title', id: titleId, 'aria-label': count === undefined ? name : `${name}, ${tl.words.layersIn(count)}`, dir: 'auto', 'data-kind': row.kind }, count === undefined ? cutName(row.name) : h('span', { className: 'pu-cut__head' }, row.name)),
+    row.ordinal === undefined ? null : h('span', { className: 'pu-timeline__ordinal', 'aria-hidden': true }, tl.words.ordinal(row.ordinal)),
     track ? h(Figures, { className: 'pu-timeline__value', ref: valueRef, 'aria-hidden': true }) : null,
     count === undefined ? null : h('span', { className: 'pu-timeline__many', 'aria-hidden': true }, count),
     marks ? h('span', { id: marksId, hidden: true }, tl.words.keyframes(marks)) : null,
@@ -345,7 +349,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineLane & TimelinePicks; k
       ? h(
           'span',
           { className: 'pu-timeline__diamond' },
-          h(Keyframe, { state: keyed ?? 'none', label: row.name, disabled: !tl.editable, onToggle: () => tl.toggleKeyHere(track.id), ...(diamondMenu ? { menu: diamondMenu } : {}) }),
+          h(Keyframe, { state: keyed ?? 'none', label: name, disabled: !tl.editable, onToggle: () => tl.toggleKeyHere(track.id), ...(diamondMenu ? { menu: diamondMenu } : {}) }),
         )
       : null,
   );

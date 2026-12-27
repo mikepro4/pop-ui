@@ -14,6 +14,9 @@ import { createPortal } from 'react-dom';
 import { byWords, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem } from './library-browser.ts';
 import { learn, NO_HEIGHTS, placesOf, type Heights } from './library-window.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 // ⌘ is pressed here: the page is a Mac's.
 beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => cleanup());

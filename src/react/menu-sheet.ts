@@ -34,7 +34,9 @@ import { CLOSE_MS, Sheet, SheetSteerContext, useSheetStack, type SheetSteer } fr
 // to what opened the menu.
 export type MenuSheetProps = {
   items: readonly MenuEntry[];
-  /** The first page's title: the menu's name. */
+  /** The menu's name, said to a reader. */
+  label: string;
+  /** The first page's title: the name of the thing it is the menu of, else the menu's. */
   title: string;
   menuId: string;
   /** Where focus lands as it opens: the first line (opened from the keyboard), the last (↑), or the lines (a press). */
@@ -290,7 +292,11 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
 
 /** The menu's phone form: a modal sheet of lines, fitted to them, with its submenus as pages. */
 export function MenuSheet(props: MenuSheetProps): JSX.Element {
-  const { items, title, menuId, landing, loading } = props;
+  const { label, title, menuId, landing, loading } = props;
+  // Its first line may be the words that head it here: they are not written twice.
+  const [first] = props.items;
+  const said = first !== undefined && !isItem(first) && first.type === 'label' && first.label === title;
+  const items = useMemo(() => (said ? props.items.slice(1) : props.items), [props.items, said]);
   const latest = useRef(props);
   latest.current = props;
   // Going down: the sheet closes at once (its layer gone, focus given back) and is drawn through its close; the menu
@@ -350,7 +356,7 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
     }),
     [landing],
   );
-  const root = useMemo(() => ({ id: 'menu', title, body: createElement(Lines, { path: [], title }) }), [title]);
+  const root = useMemo(() => ({ id: 'menu', title, body: createElement(Lines, { path: [], title: label }) }), [title, label]);
   // The trigger's aria-controls names the sheet, whichever page it shows.
   const named = useCallback(
     (el: HTMLDivElement | null) => {

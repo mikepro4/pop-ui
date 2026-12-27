@@ -15,8 +15,12 @@ import {
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
+  type FocusEvent as ReactFocusEvent,
+  type HTMLAttributes,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -32,6 +36,7 @@ import { IconButton } from './icon-button.ts';
 import { keySteps } from './key-steps.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
+import { overIt } from './over-menu.ts';
 import { followed, resolveColour, usePaletteGroups, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { RowContext } from './row-context.ts';
@@ -67,6 +72,39 @@ export const BROUGHT_MS = 2000;
 /** How far above the finger the loupe stands, and so near the field's top that it stands beside it instead. */
 const LOUPE_AWAY = 84;
 const LOUPE_ROOM = 108;
+
+/** The keyboard comes to the whole of a field, as to a number's: by ⇥, and by a press that chooses no part of it. Back from
+ *  a menu that stood over it, or from another window, it finds the field as it was left. */
+function useWhole(): HTMLAttributes<HTMLElement> {
+  const [come] = useState(() => {
+    let [pressed, left] = [false, false];
+    /** The field of an event that is its own. (A menu over it is drawn elsewhere on the page, and its events come through here too.) */
+    const own = ({ currentTarget, target }: { currentTarget: HTMLElement; target: EventTarget }): HTMLInputElement | null =>
+      currentTarget.contains(target as Node) && (target as HTMLElement).localName === 'input' ? (target as HTMLInputElement) : null;
+    return {
+      onPointerDown(event: ReactPointerEvent<HTMLElement>): void {
+        const field = own(event);
+        pressed = field !== null && field !== field.ownerDocument.activeElement;
+      },
+      onFocus(event: ReactFocusEvent<HTMLElement>): void {
+        const field = own(event);
+        if (!field) return;
+        if (!left) field.select();
+        left = false;
+      },
+      onBlur(event: ReactFocusEvent<HTMLElement>): void {
+        const field = own(event);
+        if (field) left = field.ownerDocument.activeElement === field || overIt(event.relatedTarget as Element | null, field);
+      },
+      onClick(event: ReactMouseEvent<HTMLElement>): void {
+        const field = own(event);
+        if (field && pressed && field === field.ownerDocument.activeElement && field.selectionStart === field.selectionEnd) field.select();
+        pressed = false;
+      },
+    };
+  });
+  return come;
+}
 
 const SCALES = ['hue', 'strength', 'light'] as const;
 /** The whole round of hues along its dial, 8 px a degree, as an Angle's. */
@@ -309,6 +347,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   const [wrong, setWrong] = useState<string | null>(null);
   const [brought, setBrought] = useState(false);
   const broughtTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const whole = useWhole();
   const latest = useRef({ props, words, given, reading, known });
   latest.current = { props, words, given, reading, known };
   const home = (): Document | undefined => root.current?.ownerDocument;
@@ -615,6 +654,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
     'div',
     {
       className: 'pu-colourpicker__code',
+      ...whole,
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         // A text that was refused, with nothing typed since: this Esc puts the code back, and closes nothing.
         if (event.key !== 'Escape' || event.defaultPrevented || wrong === null) return;

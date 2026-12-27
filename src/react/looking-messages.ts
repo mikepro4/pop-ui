@@ -34,6 +34,8 @@ export type LookingMessages = {
   showAll: string;
   /** Said as a search settles: "10 found". */
   found: (count: number) => string;
+  /** And where ↵ takes the first of them: what `found` says, and its name ("10 found, Glow first"). */
+  foundFirst: (found: string, name: string) => string;
   /** The view switch's three radios. */
   views: Readonly<Record<'large' | 'dense' | 'list', string>>;
   /** The view switch's name. */
@@ -102,6 +104,7 @@ export const LOOKING_MESSAGES: LookingMessages = {
   },
   showAll: 'Show all',
   found: (count) => (count === 1 ? '1 found' : `${count} found`),
+  foundFirst: (found, name) => `${found}, ${name} first`,
   views: { large: 'Large', dense: 'Dense', list: 'A list' },
   view: 'View',
   kinds: 'Kinds',

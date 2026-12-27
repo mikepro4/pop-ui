@@ -46,7 +46,7 @@ import { Popover } from './popover.ts';
 import { Tooltip } from './tooltip.ts';
 import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, type MenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, useMenuPlace, type MenuPlace } from './value.ts';
 
 export type OwnEase = { name: string; ease: Ease };
 
@@ -704,7 +704,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       head,
       list(),
     ),
-    menu.place && menuFor.current ? partMenu(menuLines(menuFor.current.item), menu.place, messages.menuOf(menuFor.current.item.name), menuFor.current.from, menu.close) : null,
+    menu.place && menuFor.current ? partMenu(menuLines(menuFor.current.item), menu.place, menuNamed(messages, menuFor.current.item.name), menuFor.current.from, menu.close) : null,
   );
 }
 

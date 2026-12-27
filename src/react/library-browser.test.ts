@@ -12,6 +12,9 @@ import { focusables } from './focus.ts';
 import { LibraryBrowser, byWords, columnsFor, rowsOf, sectionsOf, walk, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import type { PictureState } from './live-limit.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 // ⌘ is pressed here: the page is a Mac's.
 beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => cleanup());
