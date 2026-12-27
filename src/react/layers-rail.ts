@@ -8,7 +8,7 @@
 // Controlled as Layers is: the nodes and the selection come in, every change goes out, so the rail and the unfolded
 // panel always show one selection. The tiles are a listbox with one tab stop; past 40 tiles only those in view are
 // drawn (useVirtualRows), the focused and the carried one kept.
-import { createElement as h, Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { LayersIcon, PanelLeftIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { DockRailContext } from './dock-slot.ts';
@@ -434,8 +434,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               scale: el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1,
             };
           },
-          onPointerOver: ({ target }: { target: EventTarget }) => settling.tell(() => latest.current.onHover?.(tileOf(target))),
-          onPointerLeave: () => settling.tell(() => latest.current.onHover?.(null)),
+          onPointerOver: (event: ReactPointerEvent) => settling.tell(event, (target) => latest.current.onHover?.(tileOf(target))),
+          onPointerLeave: () => settling.tell(null, () => latest.current.onHover?.(null)),
         },
         vr.indices.map((i) => {
           const node = nodes[i]!;

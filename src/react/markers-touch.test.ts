@@ -7,7 +7,7 @@ import { cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
-import { down, focused, FPS, laid, mark, move, open, PPS, said, strike, tap, up, xAt, type Given, type Page } from './markers.test-helper.ts';
+import { down, focused, FPS, laid, mark, move, open, PPS, said, stood, strike, tap, up, xAt, type Given, type Page } from './markers.test-helper.ts';
 
 let relay: (() => void) | null = null;
 afterEach(() => {
@@ -211,6 +211,7 @@ test('a grip of the loop is taken as it is, within 28 px of it; one under a name
   assert.deepEqual(chosen(q), ['a']);
   // Chosen, the name is the nearer of the two.
   q.set({ time: 0 });
+  await stood();
   await drag(q.tab('a'), xAt(2) + 8, xAt(3) + 8);
   assert.deepEqual(q.told.markers.map((c) => c.value[0]!.t), [3]);
 });
