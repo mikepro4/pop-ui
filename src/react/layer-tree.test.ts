@@ -7,7 +7,7 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, readings, rightClick, wait as waitReal } from './render.test-helper.ts';
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
-import { fakeResize } from './frame.test-helper.ts';
+import { browserResize, fakeResize } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { underPointer, watchSettling } from './settling.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -41,8 +41,9 @@ const KINDS = {
   group: { name: 'Group', icon: GroupIcon, hue: 'group' as const },
 };
 
-/** Rows of `row` px, a scroller `view` px tall at the window's top; the tree starts at the scroller's top. */
-function layout(row = 28, view = 540): void {
+/** Rows of `row` px, a scroller `tall` px tall at the window's top; the tree starts at the scroller's top. */
+function layout(row = 28, tall: number | (() => number) = 540): void {
+  const view = typeof tall === 'number' ? () => tall : tall;
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const kept = new Map<string, PropertyDescriptor | undefined>();
   const tops = new WeakMap<HTMLElement, number>();
@@ -68,13 +69,13 @@ function layout(row = 28, view = 540): void {
       },
     });
   };
-  own('offsetHeight', (el) => (isRow(el) ? row : isScroller(el) ? view : isTree(el) ? treeHeight(el) : undefined));
-  own('clientHeight', (el) => (isScroller(el) ? view : undefined));
+  own('offsetHeight', (el) => (isRow(el) ? row : isScroller(el) ? view() : isTree(el) ? treeHeight(el) : undefined));
+  own('clientHeight', (el) => (isScroller(el) ? view() : undefined));
   own('clientTop', (el) => (isScroller(el) ? 0 : undefined));
-  own('scrollHeight', (el) => (isScroller(el) ? Math.max(view, treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement)) : undefined));
+  own('scrollHeight', (el) => (isScroller(el) ? Math.max(view(), treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement)) : undefined));
   own('scrollTop', (el) => (isScroller(el) ? (tops.get(el) ?? 0) : undefined), (el, v) => {
     if (!isScroller(el)) return false;
-    const max = Math.max(0, treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement) - view);
+    const max = Math.max(0, treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement) - view());
     const was = tops.get(el) ?? 0;
     tops.set(el, Math.min(max, Math.max(0, v)));
     // A browser tells a scroll by a scroll event, at the next frame.
@@ -84,7 +85,7 @@ function layout(row = 28, view = 540): void {
   const rect = proto.getBoundingClientRect as () => DOMRect;
   proto.getBoundingClientRect = function (this: HTMLElement) {
     const box = (top: number, height: number) => ({ left: 0, x: 0, top, y: top, width: 240, height, right: 240, bottom: top + height, toJSON() {} }) as DOMRect;
-    if (isScroller(this)) return box(0, view);
+    if (isScroller(this)) return box(0, view());
     if (isTree(this)) {
       const sc = this.closest('.pu-layers__scroller') as HTMLElement;
       return box(-(tops.get(sc) ?? 0), treeHeight(this));
@@ -1788,6 +1789,40 @@ test('a list that is shown again is drawn where it was scrolled to by the time i
   assert.deepEqual(painted, [true]);
   await stand();
   assert.ok(ids().includes('r220') && !ids().includes('r5'), ids().join(' '));
+});
+
+test('a tree in a box whose height is its page’s own state: as it comes to scroll by itself and no longer does, and hidden and shown, no size is changed while sizes are being told', async (t) => {
+  const box = { set: (_: number): void => undefined };
+  function Page({ count }: { count: number }) {
+    const [height, setHeight] = useState(300);
+    box.set = setHeight;
+    return h('div', { className: 'tall', style: { height, overflowY: 'hidden' } }, h(Host, { nodes: plain(count), got: heard() }));
+  }
+  layout(28, () => parseFloat(dom.document.querySelector<HTMLElement>('.tall')!.style.height));
+  const sizes = browserResize((el) => (el as HTMLElement).offsetHeight);
+  const errors: string[] = [];
+  const failed = (event: Event): void => void errors.push((event as ErrorEvent).message);
+  dom.addEventListener('error', failed);
+  t.after(() => {
+    dom.removeEventListener('error', failed);
+    sizes.undo();
+  });
+  /** A frame: the page asks for its next height, which React draws once the frame is over, and the browser tells what the
+   *  last one has made of the sizes. */
+  const next = (height: number): Promise<void> =>
+    act(async () => {
+      box.set(height);
+      sizes.tell();
+    });
+  // Twelve rows are 336 px: past that the box round them is what would scroll.
+  const m = mount(h(Page, { count: 12 }));
+  await frame();
+  for (const height of [300, 320, 340, 360, 340, 320, 300]) await next(height);
+  assert.deepEqual(errors, [], 'made taller than its rows, and lower again');
+  m.render(h(Page, { count: 500 }));
+  await stand();
+  for (const height of [300, 0, 300, 300]) await next(height);
+  assert.deepEqual(errors, [], 'hidden, and shown in the next frame');
 });
 
 test('the 133 layers of a scene: about 27 rows in the page, each counting the whole group (aria-setsize 133)', () => {

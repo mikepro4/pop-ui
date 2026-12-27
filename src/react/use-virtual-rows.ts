@@ -94,6 +94,8 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
   const [span, setSpan] = useState<Span>({ first: 0, last: -1, sticky: null });
   // The window last set: a reading that finds the same asks React for nothing.
   const spanNow = useRef(span);
+  // Whether the last reading found a row in view that is not drawn yet.
+  const bare = useRef(false);
 
   // What a reading needs, kept where the listeners can reach it without being bound again.
   const now = useRef({ pitch, pad, overscan, count, virtual });
@@ -116,6 +118,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     const sticky = latest.current.stickyFor?.(seenFirst) ?? null;
     const was = spanNow.current;
     if (was.first === first && was.last === last && was.sticky === sticky) return undefined;
+    bare.current = sc.clientHeight > 0 && (seenFirst < was.first || seenLast > was.last);
     spanNow.current = { first, last, sticky };
     return () => setSpan(spanNow.current);
   }, [listOf]);
@@ -185,11 +188,15 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     };
     sc.addEventListener('scroll', scrolled, { passive: true });
     const Observer = (view as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-    // Drawn in the frame whose size it is, so that a list shown again is not painted without its rows first.
+    // A row in view that is not drawn yet is drawn in the frame whose size it is, so that a list shown again is not
+    // painted without its rows first. Rows for the margin alone wait their turn: React draws all that waits with what it is
+    // told to draw at once, the next height of the box that is being dragged too, and that is a size changed while sizes
+    // are being told, which a browser tells the window as an error.
     const sized = Observer
       ? new Observer(() => {
           const set = read();
-          if (set) flushSync(set);
+          if (set && bare.current) flushSync(set);
+          else set?.();
         })
       : null;
     // From the next frame on: a component may find its scroller as a size is told, and one that is first watched then

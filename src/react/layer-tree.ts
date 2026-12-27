@@ -193,6 +193,7 @@ function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTM
     [],
   );
   const watch = useRef<{ observer: ResizeObserver; of: (HTMLElement | null)[] } | null>(null);
+  const hidden = useRef(true);
   useBrowserLayoutEffect(() => {
     const of = [own.current, rows.current];
     const Observer = (of[0]?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined)?.ResizeObserver;
@@ -203,8 +204,15 @@ function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTM
     }
     const had = watch.current;
     if (had?.of[0] === of[0] && had?.of[1] === of[1]) return;
-    // Drawn in the frame whose size it is: a tree that is shown again is not painted with the rows of another box first.
-    const observer = had?.observer ?? new Observer(() => flushSync(box.look));
+    // A tree that is shown again is drawn in the frame whose size it is, or it would be painted with the rows of another
+    // box first. Any other change waits its turn, as in useVirtualRows, and for the same reason.
+    const told = (): void => {
+      const was = hidden.current;
+      hidden.current = !own.current?.offsetHeight;
+      if (was && !hidden.current) flushSync(box.look);
+      else box.look();
+    };
+    const observer = had?.observer ?? new Observer(told);
     for (const el of had?.of ?? []) if (el) observer.unobserve(el);
     for (const el of of) if (el) observer.observe(el);
     watch.current = { observer, of };

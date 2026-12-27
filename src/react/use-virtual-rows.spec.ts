@@ -75,7 +75,7 @@ export type VirtualRows = {
 };`,
   contract: [
     'At or under the threshold every row is drawn in the flow (no absolute places, no spacer) and indices is every index: a short list behaves as plain markup. A long list whose row is not measured yet, as on a server, draws its first 13 rows in the flow.',
-    'Past it, the hook reads the scroller’s scrollTop and height on scroll (passive, joined to one animation frame) and on resize (a ResizeObserver, drawn in the frame whose size it is), works out first and last, and sets React state only when first, last or sticky change: a scroll of less than one row draws nothing new.',
+    'Past it, the hook reads the scroller’s scrollTop and height on scroll (passive, joined to one animation frame) and on resize (a ResizeObserver; a row that has come into view undrawn is drawn in the frame whose size it is), works out first and last, and sets React state only when first, last or sticky change: a scroll of less than one row draws nothing new.',
     'Of other rows given, the row’s height and the window are read once all that is being drawn stands and before it is painted, together with whatever else of POP UI reads then: one layout of the page serves them all, and none is forced in the middle of the drawing.',
     'The list’s offset inside the scroller and the scale it is drawn at (getBoundingClientRect height over offsetHeight) are measured, so the window is right inside a page drawn at 50%.',
     'The pitch is measured from the first drawn row and measured again when that row’s height changes, so the same list is right in the compact scope (28 px) and under a finger (52 px) without a prop. One list has one row height: with rows of two it draws a few times, keeps one of them and goes on.',

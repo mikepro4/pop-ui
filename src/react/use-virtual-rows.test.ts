@@ -4,10 +4,11 @@
 import { dom } from './dom.test-helper.ts';
 import { cleanup, mount, readings } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
+import { browserResize } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef } from 'react';
+import { act, createElement as h, useRef, useState } from 'react';
 import { seenRows, useVirtualRows, type VirtualRows } from './use-virtual-rows.ts';
 
 useTestClock();
@@ -381,4 +382,51 @@ test('rows of two heights, which no one height can place, cost a few drawings an
   l.setRow(28);
   await scrollTo(2800);
   assert.equal(drawn()[0], 94);
+});
+
+test('a list in a box whose height is its page’s own state: dragged, hidden and shown, no size is changed while sizes are being told', async (t) => {
+  layout(28);
+  const box = { set: (_: number): void => undefined };
+  function Page() {
+    const [height, setHeight] = useState(300);
+    box.set = setHeight;
+    return h('div', { className: 'vr-box', style: { height } }, h(List, { count: 1000, api: api() }));
+  }
+  const boxed = (el: Element): number => parseFloat(el.closest<HTMLElement>('.vr-box')!.style.height);
+  const sizes = browserResize(boxed);
+  const errors: string[] = [];
+  const failed = (event: Event): void => void errors.push((event as ErrorEvent).message);
+  dom.addEventListener('error', failed);
+  t.after(() => {
+    dom.removeEventListener('error', failed);
+    sizes.undo();
+  });
+  const m = mount(h(Page));
+  Object.defineProperty(scroller(), 'clientHeight', { configurable: true, get: () => boxed(scroller()) });
+  await frame();
+  await act(async () => sizes.tell());
+  const rows = (height: number): number[] => Array.from({ length: Math.ceil(height / 28) + 6 }, (_, i) => i);
+  /** A frame: the page asks for its next height, which React draws once the frame is over, and the browser tells what the
+   *  last one has made of the sizes. `told`: the rows there as it has been told, which are the ones painted. */
+  const next = async (height: number): Promise<number[]> => {
+    let told: number[] = [];
+    await act(async () => {
+      box.set(height);
+      sizes.tell();
+      told = drawn();
+    });
+    return told;
+  };
+  for (let height = 300; height <= 720; height += 7) await next(height);
+  for (let height = 720; height >= 160; height -= 7) await next(height);
+  assert.deepEqual(errors, [], 'dragged out and back');
+  await next(300);
+  await next(300);
+  assert.deepEqual(drawn(), rows(300));
+  // Hidden, and shown in the very next frame: painted with its rows.
+  await next(0);
+  await next(540);
+  assert.deepEqual(await next(540), rows(540));
+  assert.deepEqual(errors, [], 'hidden and shown');
+  m.unmount();
 });
