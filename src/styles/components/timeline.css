@@ -549,6 +549,19 @@
     display: flex;
   }
 
+  /* Each height a row may have, once by itself and unseen: there it is read (timeline.ts), and heard of as a token changes. */
+  .pu-timeline__heights {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
+  .pu-timeline__heights > i {
+    display: block;
+  }
+
   /* The hairline between two rows, across the names too, straight. */
   .pu-timeline__row::before {
     position: absolute;
