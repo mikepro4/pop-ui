@@ -161,7 +161,7 @@ export type TimelineProps = {
   onSnapping?(on: boolean): void;
   folded?: boolean;
   onFold?(folded: boolean): void;
-  /** The name column's width; told once when its edge is let go. */
+  /** The name column's width at a desk, from 160 px to --pu-timeline-names-most; told once when its edge is let go. */
   names?: number;
   onNames?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
@@ -485,30 +485,36 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const sheet = useRef<HTMLDivElement | null>(null);
   const grip = useRef<HTMLDivElement | null>(null);
   const guide = useRef<HTMLSpanElement | null>(null);
-  const [box, setBox] = useState({ width: 960, room: 760, height: 240, names: NAMES, touch: false, row: 24, sub: 20, drawn: 0, measured: false });
+  const [box, setBox] = useState(() => {
+    const names = namesGiven === null ? NAMES : clamp(namesGiven, NAMES_LEAST, NAMES_MOST);
+    return { width: 960, room: 960 - names, height: 240, names, most: NAMES_MOST, touch: false, row: 24, sub: 20, drawn: 0, measured: false };
+  });
   const measure = useCallback(() => {
     const el = root.current;
     const sc = scroller.current;
     if (!el) return;
-    const names = cssPx(el, '--pu-timeline-names', NAMES);
     const touch = isTouchScope(el);
+    const most = cssPx(el, '--pu-timeline-names-most', NAMES_MOST);
+    // A width that is given stands at a desk. Under a finger the stylesheet's own does, and is read with the other gone.
+    if (touch) el.style.removeProperty('--pu-timeline-names');
+    const names = touch || namesGiven === null ? cssPx(el, '--pu-timeline-names', NAMES) : clamp(namesGiven, NAMES_LEAST, most);
     const [row, sub] = [cssPx(el, heightOf('row', look), HEIGHTS[look][0]), cssPx(el, heightOf('sub', look), HEIGHTS[look][1])];
-    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, touch, row, sub, drawn: el.offsetHeight, measured: true };
-    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
-  }, [look]);
+    const next = { width: el.clientWidth || 960, room: Math.max(120, (sc?.clientWidth || el.clientWidth || 960) - names), height: sc?.clientHeight || 240, names, most, touch, row, sub, drawn: el.offsetHeight, measured: true };
+    setBox((was) => (was.measured && was.width === next.width && was.room === next.room && was.height === next.height && was.names === next.names && was.most === next.most && was.touch === next.touch && was.row === next.row && was.sub === next.sub && was.drawn === next.drawn ? was : next));
+  }, [look, namesGiven]);
   useBrowserLayoutEffect(() => {
     measure();
     const el = root.current;
     const view = el?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined;
     if (!el || !view?.ResizeObserver) return;
-    // While the top edge is dragged the timeline is drawn outside React; it is measured again when let go.
+    // While the top edge or the names' is dragged the timeline is drawn outside React; it is measured again when let go.
     const watch = new view.ResizeObserver(() => {
-      if (!edge.current?.hasAttribute('data-dragging')) measure();
+      if (![edge, grip].some((one) => one.current?.hasAttribute('data-dragging'))) measure();
     });
     watch.observe(el);
     if (scroller.current) watch.observe(scroller.current);
     return () => watch.disconnect();
-  }, [measure, bare, namesGiven]);
+  }, [measure, bare]);
 
   /** No rows are drawn: a part stands in their place. Under a finger they stay. */
   const parted = !bare && !box.touch && (inRowsGiven || asking !== null);
@@ -1959,14 +1965,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [parted]);
 
   // ------------------------------------------------------------------------------------------ the names' edge
+  const namesMost = useRef(box.most);
+  namesMost.current = box.most;
   const namesDrag = useMemo(
     () =>
       edgeDrag('x', () => live.current.names, (px) => {
-        const w = clamp(px, NAMES_LEAST, NAMES_MOST);
+        const w = clamp(px, NAMES_LEAST, namesMost.current);
         root.current?.style.setProperty('--pu-timeline-names', `${w}px`);
         live.current.names = w;
         return w;
-      }, (w) => setNamesRef.current(w)),
+      }, (w) => {
+        setNamesRef.current(w);
+        measureRef.current();
+      }),
     [],
   );
   useLayoutEffect(() => {
@@ -1984,8 +1995,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [namesDrag, bare]);
   /** The name column's width set by a key on its edge (a separator), told at once: a key press is a whole gesture. */
   const setNames = (px: number): void => {
-    const w = clamp(Math.round(px), NAMES_LEAST, NAMES_MOST);
+    const w = clamp(Math.round(px), NAMES_LEAST, box.most);
     if (latest.current.names === undefined) setNamesOwn(w);
+    else {
+      // Controlled, it is drawn at its prop until the consumer takes the width told.
+      root.current?.style.setProperty('--pu-timeline-names', `${box.names}px`);
+      live.current.names = box.names;
+    }
     latest.current.onNames?.(w);
   };
   const setNamesRef = useRef(setNames);
@@ -1993,7 +2009,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const onNamesKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const by = event.shiftKey ? 40 : 8;
     const now = live.current.names;
-    const to = { ArrowLeft: now - by, ArrowRight: now + by, Home: NAMES_LEAST, End: NAMES_MOST, Enter: NAMES }[event.key];
+    const to = { ArrowLeft: now - by, ArrowRight: now + by, Home: NAMES_LEAST, End: box.most, Enter: NAMES }[event.key];
     if (to === undefined) return;
     event.preventDefault();
     event.stopPropagation();
@@ -2072,13 +2088,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     event.stopPropagation();
     setHeight(to);
   };
-
-  useBrowserLayoutEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    if (namesGiven !== null && !box.touch) el.style.setProperty('--pu-timeline-names', `${clamp(namesGiven, NAMES_LEAST, NAMES_MOST)}px`);
-    else el.style.removeProperty('--pu-timeline-names');
-  }, [namesGiven, box.touch]);
 
   // --------------------------------------------------------------------------------------------------- menus
   const [menu, setMenu] = useState<{ target: TimelineTarget; x: number; y: number; how: 'keyboard' | 'pointer' | 'hold'; from: HTMLElement | null } | null>(null);
@@ -2823,6 +2832,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // The tempo in seconds, for whatever draws it through the lanes: a beat's length, and the first bar's moment.
     ...(beats ? { '--pu-beats-step': 60 / beats.bpm, '--pu-beats-phase': phaseOf(beats.first, (beats.perBar * 60) / beats.bpm) } : {}),
   } as CSSProperties;
+  // The names' width as it is given is written as the timeline is drawn, its first time and on a server too: the lanes
+  // begin where they stay. Until the page is measured only the stylesheet knows whether a finger is there, where the names
+  // are as wide as it says: they may be made no wider.
+  const namesWritten =
+    namesGiven === null || box.touch
+      ? {}
+      : { '--pu-timeline-names': box.measured ? `${clamp(namesGiven, NAMES_LEAST, box.most)}px` : `min(${Math.max(NAMES_LEAST, namesGiven)}px, var(--pu-timeline-names-most))` };
   const glyph = timeGlyph;
   const narrow = box.width < 780;
   const narrower = box.width < 700;
@@ -3050,7 +3066,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         ref: rootRef,
         className: 'pu-timeline',
         role: 'group',
-        style: props.resizable && !folded && height !== null ? ({ height: `${height}px` } as CSSProperties) : undefined,
+        style: { ...namesWritten, ...(props.resizable && !folded && height !== null ? { height: `${height}px` } : {}) } as CSSProperties,
         'aria-label': label,
         'data-look': look,
         'data-folded': folded || undefined,
@@ -3108,7 +3124,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               'aria-orientation': 'vertical',
               'aria-label': words.namesWidth,
               'aria-valuemin': NAMES_LEAST,
-              'aria-valuemax': NAMES_MOST,
+              'aria-valuemax': Math.round(box.most),
               'aria-valuenow': Math.round(box.names),
               onKeyDown: onNamesKey,
               onDoubleClick: () => setNames(NAMES),

@@ -785,6 +785,7 @@
     "--pu-timeline-loupe-type",
     "--pu-timeline-mark",
     "--pu-timeline-names",
+    "--pu-timeline-names-most",
     "--pu-timeline-peek",
     "--pu-timeline-peek-line",
     "--pu-timeline-peek-ruler",

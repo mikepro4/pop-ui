@@ -25,7 +25,7 @@ export const SPEC: Spec = {
     { part: 'Head', measure: '40 px: three columns (1fr · auto · 1fr), 16 px between, 8 px sides; buttons 28 px with 4 px between, the transport’s 8; dividers 1 × 16 px with 6 px each side', note: 'Start: the consumer’s slot. Middle: Transport, always centred. End: the consumer’s slot, Snapping, a divider, Zoom out, the read-out (48 px: Fit or 250%), Zoom in, a divider, Fold' },
     { part: 'Head giving way', measure: 'By its own width (a container query): under 780 px the read-out and the speed go into ⋯ More; under 700 px Snapping and the zoom’s − and + follow. The transport stays centred; nothing in the head changes size or place with a press' },
     { part: 'Corner', measure: 'The top of the name column on the ruler’s row: the label (11 px weight 500, ink 2, cut) and the length (11 px tabular, ink 3; not with cornerLength false)' },
-    { part: 'Name column', measure: '200 px (names), dragged by its edge from 160 to 360 px (a 6 px grip, col-resize, an accent line on hover); sticky at the left, drawn over every lane', note: 'Touch: 128 px, fixed' },
+    { part: 'Name column', measure: '200 px (names), dragged by its edge from 160 px to 360 (--pu-timeline-names-most; a 6 px grip, col-resize, an accent line on hover); sticky at the left, drawn over every lane', note: 'Touch: 128 px, fixed' },
     { part: 'Rows', measure: 'look bars: a bar’s row 24 px, a track’s 20; blocks 32 and 24; dope 20 and 16. Straight (radius 0), a hairline over each: the ink at 4% inside one bar’s rows, the line colour where a new bar begins', note: 'Touch: 44 px every row' },
     { part: 'Name cell', measure: 'Indent 14 px a level; the twist a 20 × 20 target (a 12 px chevron turning 90° in 200 ms); the row’s icon in an 18 × 18 well tinted 16% with its hue; the name 12 px (a bar’s weight 500 in ink 1, a group’s 600, a track’s 11 px in ink 2); a track shows its value at the playhead (11 px tabular, ink 3) and its diamond (Keyframe, 20 × 20)', note: 'Touch: neither the value nor the diamond stands in the column' },
     { part: 'Lane', measure: 'As wide as the room times the zoom, with 12 px kept at each end before 0 and after the length' },
@@ -188,7 +188,7 @@ export type TimelineProps = {
   onSnapping?(on: boolean): void;
   folded?: boolean;
   onFold?(folded: boolean): void;
-  /** The name column's width; told once when its edge is let go. */
+  /** The name column's width at a desk, from 160 px to --pu-timeline-names-most; told once when its edge is let go. */
   names?: number;
   onNames?(px: number): void;
   look?: 'bars' | 'blocks' | 'dope';
@@ -471,7 +471,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     'A bar: drag the body to move it, the 7 px at either end to trim; ⌥ Click on a row’s name chooses every key of the row, or under it; ⌥ Click on a twist opens or folds every row.',
     'A group’s bar, by moment: a press chooses its layers (⇧ Click or ⌘ Click adds or takes them away), a drag moves all of them. ⌥ Click on its twist unfolds or folds every group.',
     'Double-click a key: its popover.',
-    'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200.',
+    'The name column’s edge: drag from 160 to 360 px; a double-click returns it to 200. A width given as `names` stands from the first drawing on, a server’s too.',
     'Right click a key, a bar, a lane, a name, the ruler or the transport: its menu, never the browser’s.',
     'Pinch, or ⌘ with the wheel: zoom about the fingers (over the names and the head, about the playhead). Two fingers sideways: along time. Up and down: the rows.',
     'Rest a mouse over the lanes: the peek line and its time exactly under the pointer; the playhead stays. onPeek is told that moment, and null as it leaves or presses.',
@@ -526,6 +526,7 @@ const SHARED: readonly ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase',
     '--pu-focus-ring',
     '--pu-timeline-head',
     '--pu-timeline-names',
+    '--pu-timeline-names-most',
     '--pu-timeline-inset',
     '--pu-timeline-row',
     '--pu-timeline-sub',
