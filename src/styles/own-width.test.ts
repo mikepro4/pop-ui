@@ -17,10 +17,18 @@ const OTHERS: Readonly<Record<string, string>> = {
 };
 
 test('a part that goes by its own width has one where nothing gives it any, and gives it up where there is less room', () => {
-  const rules = sheets.find((one) => one.file === 'base.css')!.blocks.filter((one) => said(one, 'contain-intrinsic-inline-size'));
-  assert.deepEqual(rules.map((one) => said(one, 'contain-intrinsic-inline-size')), ['var(--pu-own-width)', 'var(--pu-own-width-wide)']);
-  for (const one of rules) assert.deepEqual([said(one, 'min-inline-size'), said(one, 'max-inline-size')], ['0', '100%']);
-  const have = rules.flatMap((one) => selectors(one.prelude).map(root));
+  const base = sheets.find((one) => one.file === 'base.css')!.blocks;
+  const [rule, inMain, ...more] = base.filter((one) => said(one, 'contain-intrinsic-inline-size'));
+  assert.ok(rule && inMain && !more.length);
+  assert.deepEqual(['contain-intrinsic-inline-size', 'min-inline-size', 'max-inline-size'].map((one) => said(rule, one)), ['var(--pu-own-width)', '0', '100%']);
+  // A small one, and no more than the container it is in has: a grid or a row makes nothing narrower than what it holds. A wide one stands in the page's own main alone.
+  const token = (name: string): string | undefined => sheets.find((one) => one.file === 'tokens.css')!.blocks.map((one) => said(one, name)).find((one) => one !== undefined);
+  assert.equal(token('--pu-own-width'), 'min(240px, 100cqi - 80px)');
+  assert.match(token('--pu-own-width-wide')!, /, 100cqi - 80px\)$/);
+  assert.match(inMain.prelude, /:where\(main > \*\)$/);
+  const have = selectors(rule.prelude).map(root);
+  const fill = base.find((one) => one.decls.some(({ prop, value }) => prop === 'inline-size' && value === 'stretch'));
+  assert.ok(fill && selectors(fill.prelude).every((one) => have.includes(root(one))), 'what fills its place there has a width in it too');
   const containers = sheets.filter((one) => one.file.startsWith('components/')).flatMap((one) => one.blocks)
     .filter((one) => /\b(?:inline-)?size$/.test(said(one, 'container') ?? said(one, 'container-type') ?? ''))
     .flatMap((one) => selectors(one.prelude).map(root).filter((name) => name !== undefined));

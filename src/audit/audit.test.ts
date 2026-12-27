@@ -126,6 +126,20 @@ test('a page’s reset outside any layer is told once: what of it wins over the 
   });
 });
 
+test('what a grid or a row keeps as wide as what it holds is told to give way, where that is enough', { skip }, () => {
+  // A card at the end of the page's line. It holds a drawing that is as wide as it is let, and asks for 900 px where nothing says how wide.
+  const of = (round: string, holds: string): string => `<!doctype html><meta name="viewport" content="width=device-width"><style>
+      .round { ${round}; width: 300px; margin: 0 0 0 auto } .drawing { container-type: inline-size; contain-intrinsic-inline-size: 900px; height: 80px } .long { width: 900px; height: 80px }
+    </style><h1>Low tide</h1><div class="round"><div class="card"><div class="${holds}"></div></div></div>`;
+  return served({ '/': of('display: grid', 'drawing'), '/row': of('display: flex', 'drawing'), '/long': of('display: grid', 'long') }, async (address) => {
+    const told = async (path: string): Promise<string[][]> => (await looked(address + path, 'sideways')).kinds.map(({ says, todo, places }) => [places.map((one) => one.selector).join(), says, todo]);
+    const [says, enough] = ['at 1280 px the page scrolls sideways by 592: this stands 592 px past the edge', 'min-width: 0 on it: a grid or a row makes nothing narrower than what it holds until that is said'];
+    assert.deepEqual(await told(''), [['.card', says, enough]]);
+    assert.deepEqual(await told('row'), [['.card', says, enough]]);
+    assert.deepEqual(await told('long'), [['.card', says, 'move it in, or cut it off (overflow: clip)']], 'it would stand out of its card');
+  });
+});
+
 test('what it is told to leave alone it leaves alone', { skip }, async () => {
   const { kinds } = await audit(readOptions([page('faults'), '--views', 'desk-light', '--only', 'name,circle,edge,contrast', '--ignore', 'edge', '--ignore', '.row', '--ignore', 'contrast:.hero, .avatar', ...ALONE]));
   assert.deepEqual(kinds.map(({ rule, places }) => `${rule} ${places.map((one) => one.selector).join()}`), ['name .cell', 'contrast .quiet', 'circle .avatar']);

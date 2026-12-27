@@ -142,7 +142,7 @@ function build(): Foundation {
         id: 'space', title: 'Space', says: 'Steps on a grid of 4 px, with 2 and 6 for small things.',
         blocks: [
           table('space', 'one', take(/^(?:space-|hairline$)/)),
-          { kind: 'text', text: 'A part is as wide as what holds it. Where that takes its own width from what is in it, as a flex row does and a column that stands in the middle, a part has one of its own: the first for a row of values, a pad or a list, the second for a timeline or a picture.' },
+          { kind: 'text', text: 'A part is as wide as what holds it. Where that takes its own width from what is in it, as a flex row does and a column that stands in the middle, a part has one of its own; a timeline, a curve and the scenes of a film fill the place there too. The second is that of a timeline or a picture right in the main of a page.' },
           table('plain', 'one', take(/^own-width/)),
         ],
       },

@@ -219,10 +219,11 @@
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
-    /* How wide a part is where nothing says it (base.css): a row of values, a pad, a list; and what is a stage of its own, a
-       timeline or a picture. The room a phone's page keeps at its sides is left free. */
-    --pu-own-width: 264px;
-    --pu-own-width-wide: min(clamp(320px, 45vw, 640px), 100vw - 80px);
+    /* How wide a part is where nothing says it (base.css). Less in a container that is narrow, as the side panel of an editor
+       is: what a panel keeps free at its sides is not the part's. */
+    --pu-own-width: min(240px, 100cqi - 80px);
+    /* And a timeline, a curve or a picture right in the main of a page: a good part of the window. */
+    --pu-own-width-wide: min(clamp(320px, 40cqi, 640px), 100cqi - 80px);
 
     /* A row of values: its name, and the wider name of a row 320 px wide or more. The measures of rows and values
        that change with density (the key slot, the gap, the inset, a value's prefix and padding) are in scopes.css. */

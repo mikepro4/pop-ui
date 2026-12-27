@@ -125,19 +125,28 @@
    * A part is as wide as what holds it. Some places leave that to the part: a flex row, a column that puts what is in it in
    * the middle (the body of a new Next.js project is one), `width: fit-content`. A part that goes by its own width, or cuts
    * its words to fit, would have none there, and nobody would see it. So it has one of its own, as a <video> or a field of
-   * the browser's has, and gives it up where there is less room. A width of yours on the part wins.
+   * the browser's has, and gives it up where there is less room. It is a small one, because a grid or a row of a page makes
+   * nothing narrower than what it holds: a card would stand out of its place for it. A width of yours on the part wins.
    */
-  .pu-bezierpad, .pu-easerow, .pu-focuspoint, .pu-layerrow, .pu-layers, .pu-lights, .pu-range, .pu-shadowlist,
-  .pu-staggerpad, .pu-styletiles, .pu-tabbar, .pu-tiles, .pu-value-row {
+  .pu-bezierpad, .pu-canvas, .pu-curves, .pu-easerow, .pu-focuspoint, .pu-frame, .pu-layerrow, .pu-layers, .pu-lights,
+  .pu-range, .pu-scenes, .pu-shadowlist, .pu-staggerpad, .pu-styletiles, .pu-tabbar, .pu-tiles, .pu-timeline,
+  .pu-value-row {
     min-inline-size: 0;
     max-inline-size: 100%;
     contain-intrinsic-inline-size: var(--pu-own-width);
   }
 
-  .pu-canvas, .pu-curves, .pu-frame, .pu-scenes, .pu-timeline {
-    min-inline-size: 0;
-    max-inline-size: 100%;
+  /* A page with nothing on it yet but such a part may be as wide as the part: `main { margin: 0 auto }` in the body of a new
+     Next.js project. Nothing is pushed apart there, so it is a wide one. */
+  :is(.pu-canvas, .pu-curves, .pu-frame, .pu-scenes, .pu-timeline):where(main > *) {
     contain-intrinsic-inline-size: var(--pu-own-width-wide);
+  }
+
+  /* What is a stage of its own fills such a place as it fills any other. (A picture does not: its width may come of its height.) */
+  .pu-curves, .pu-scenes, .pu-timeline {
+    inline-size: -moz-available;
+    inline-size: -webkit-fill-available;
+    inline-size: stretch;
   }
 
   /* Those that are no containers go by it all the same. */
