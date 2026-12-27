@@ -120,5 +120,5 @@ type TimelinePlace = 'moments' | 'view' | 'rows' | 'over';`,
     { do: 'Switch between the rows and the curves by drawing it or not, as a child of one Timeline.', dont: 'Put a CurveEditor under a Timeline and keep two zooms and two moments in step.' },
     { do: 'Give the rows and the curves the same keys, by the same ids.', dont: 'Give it a length or a zoom of its own: those are the Timeline’s.' },
   ],
-  size: 90365,
+  size: 84985,
 };

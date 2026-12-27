@@ -3,7 +3,7 @@
 // one repeating paint carries them faintly through every lane, whatever is dragged holds to them, and each cut given is
 // marked on the ruler as on the beat or off it. The mathematics is in time/beats.ts, apart from React and the page;
 // finding a tempo in a sound is the application's.
-import { createElement as h, Fragment, useContext, useRef, type CSSProperties, type JSX } from 'react';
+import { createElement as h, Fragment, memo, useContext, useRef, type CSSProperties, type JSX } from 'react';
 import { nearestBeat, offBeat, readTempo, type Tempo } from '../time/beats.ts';
 import { useMomentsWords } from './moments-messages.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
@@ -119,12 +119,16 @@ function Cuts({ cuts = [] }: BeatsProps): JSX.Element | null {
   );
 }
 
+// Drawn again for what each is given and for what the Timeline has for it, not with the Timeline.
+const LanesOf = /* @__PURE__ */ memo(Lanes);
+const CutsOf = /* @__PURE__ */ memo(Cuts);
+
 /** Inside a Timeline only. */
 export const Beats: (props: BeatsProps) => JSX.Element | null = Object.assign(
   function Beats(props: BeatsProps): JSX.Element | null {
     const place = useContext(PlaceContext);
     if (!useTimeline()) return null;
-    return place === 'under' ? h(Lanes, props) : place === 'ruler' ? h(Cuts, props) : null;
+    return place === 'under' ? h(LanesOf, props) : place === 'ruler' ? h(CutsOf, props) : null;
   },
   { timelinePlace: 'moments' as const, timelineBeats },
 );

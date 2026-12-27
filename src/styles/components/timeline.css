@@ -443,6 +443,10 @@
     translate: calc(var(--pu-timeline-at) - 50%) 0;
   }
 
+  .pu-timeline__flag > .pu-figures__now {
+    text-align: center;
+  }
+
   .pu-timeline__pointer-time {
     display: none;
     background: var(--pu-ground-raised);

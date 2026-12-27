@@ -458,6 +458,7 @@ export const TOKENS = [
   '--pu-row-areas',
   '--pu-timeline-ruler',
   '--pu-timeline-names',
+  '--pu-timeline-names-most',
   '--pu-timeline-row',
   '--pu-timeline-sub',
   '--pu-timeline-row-blocks',

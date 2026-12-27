@@ -38,7 +38,7 @@ function ValueHere({ tl, track }: { tl: TimelineShared; track: CurveTrack }): JS
     write(tl.bus.now());
     return tl.bus.listen(write);
   }, [track, tl.bus, tl.model]);
-  return h('span', { ref: text, className: 'pu-curves__value-now' }, at(tl.time));
+  return h('span', { ref: text, className: 'pu-curves__value-now' }, at(tl.bus.now()));
 }
 
 function InLanes({ tl, foldBelow, empty, ...editor }: CurvesViewProps & { tl: TimelineShared }): JSX.Element {

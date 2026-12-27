@@ -42,7 +42,7 @@ export type MapSource = {
   /** Holds the moment there, in seconds: under a finger. Left out, a finger moves the view as a mouse does. */
   scrub?(seconds: number, how: 'input' | 'end' | 'back'): void;
   /** The moment as the application has it: one it has moved while a finger held it is not put back. */
-  given?: number;
+  given?(): number;
   /** Who takes the keyboard when the map goes with the keyboard on it. */
   heir?(): HTMLElement | null | undefined;
 };
@@ -84,7 +84,7 @@ export function lanesSource(tl: TimelineShared, view: MapView, { spans, dim }: R
     view,
     clock: tl.bus,
     scrub: (seconds, how) => (how === 'end' ? tl.goTo(onFrame(seconds, tl.fps), 'scrub') : tl.show(seconds)),
-    given: tl.time,
+    given: tl.timeAtRest,
     heir: () => tl.root()?.querySelector<HTMLElement>('.pu-timeline__ruler, [data-pu-name][tabindex="0"]'),
   };
 }

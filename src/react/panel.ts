@@ -14,6 +14,7 @@ import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, 
 import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
+import { useOutOfSight } from './out-of-sight.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
 import { onWords } from './menu-host.ts';
 
@@ -87,21 +88,53 @@ function heldOnGround(target: Element, surface: Element | null): boolean {
   return !onWords(target);
 }
 
+/**
+ * Whether a box holds more than it shows. It is read where the browser has just laid the page out (a ResizeObserver's
+ * turn) and never as it is drawn, so it asks for no layout of its own: once it stands, as its size or that of anything in
+ * it changes, as something comes into it or goes, and after a drawing that puts something else in it (`holds`).
+ */
+function useOverflow(box: { current: HTMLElement | null }, holds: readonly unknown[]): boolean {
+  const [more, setMore] = useState(false);
+  useBrowserLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const view = el.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+    const read = (): void => setMore(el.scrollHeight > el.clientHeight + 1);
+    if (!view?.ResizeObserver) return read();
+    // It tells the size of each once as it begins, one that has gone too.
+    const sizes = new view.ResizeObserver(read);
+    const watch = (): void => [el, ...el.children].forEach((one) => sizes.observe(one));
+    const comings = new view.MutationObserver(watch);
+    watch();
+    comings.observe(el, { childList: true });
+    return () => {
+      sizes.disconnect();
+      comings.disconnect();
+    };
+  }, holds);
+  return more;
+}
+
 export function Panel(props: PanelProps): JSX.Element {
-  const { id, title, head, actions, under, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
+  const { id, title, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, render } = props;
   const marks = Object.fromEntries(Object.entries(props).filter(([name]) => name.startsWith('data-')));
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
   const ground = useRef<HTMLDivElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const marker = useRef<HTMLSpanElement | null>(null);
-  const [scrolls, setScrolls] = useState(false);
   // Docked: the region it stands in says so, for the panel of its id (another Panel inside the docked one is not).
   const region = useContext(DockSlotContext);
   const slot = region && region.id === id ? region : null;
   const register = useContext(DockRegisterContext);
   const touch = useTouchScope(() => root.current ?? marker.current);
   const asSheet = touch && sheet !== false && !slot;
+  // Folded away, what it holds is drawn after what is seen; its name, its dock and its element are not.
+  const given = useMemo(() => ({ head: props.head, actions: props.actions, under: props.under, foot: props.foot, children: props.children }), [props.head, props.actions, props.under, props.foot, props.children]);
+  const away = useOutOfSight(given, slot?.folded ?? false);
+  const { head, actions, under, foot, children } = away.drawn;
+  // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
+  const scrolls = useOverflow(body, [children, loading, asSheet]);
 
   if (dock && !slot && !register) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup; outside one it is ignored.');
 
@@ -114,14 +147,6 @@ export function Panel(props: PanelProps): JSX.Element {
     register({ id, dock: registered.current.dock!, title: registered.current.title, menu: registered.current.menu });
     return () => register(null);
   }, [register, id, dock?.side, dock?.min, dock?.max, dock?.rest, dock?.size, dock?.folded, dock?.rail, registered.current.title, menu]);
-
-  // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
-  useBrowserLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const now = el.scrollHeight > el.clientHeight + 1;
-    if (now !== scrolls) setScrolls(now);
-  });
 
   const lines = Array.isArray(menu) && menu.length ? menu : null;
   const surface = (): HTMLElement | null => root.current ?? ground.current;
@@ -217,6 +242,7 @@ export function Panel(props: PanelProps): JSX.Element {
       ...owned.attributes,
       ...ownEvents({ onKeyDown }),
       ...pressHandlers,
+      ...(slot ? { onFocus: away.onFocus, onBlur: away.onBlur } : {}),
       children: [
         createElement(
           'div',

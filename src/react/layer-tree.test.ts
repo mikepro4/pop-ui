@@ -1791,6 +1791,51 @@ test('a list that is shown again is drawn where it was scrolled to by the time i
   assert.ok(ids().includes('r220') && !ids().includes('r5'), ids().join(' '));
 });
 
+test('a tree that the box round it scrolls, held by a stylesheet to a height of its own, and let go again: painted with the rows in view in the very frame', async (t) => {
+  const sizes = fakeResize();
+  t.after(sizes.undo);
+  // As tall as its five hundred rows: the box round it scrolls them, 600 px at a time.
+  let held = 500 * 28;
+  layout(28, () => held);
+  const m = mount(boxed(h(Host, { nodes: plain(500), got: heard() })));
+  const [box, own, tree] = [byId('box'), m.find('.pu-layers__scroller')!, m.find('.pu-layers__tree')!];
+  Object.defineProperty(box, 'clientHeight', { value: 600 });
+  const laid = tree.getBoundingClientRect.bind(tree);
+  tree.getBoundingClientRect = () => Object.assign(laid(), { top: -box.scrollTop - own.scrollTop });
+  await stand();
+  // Its first size, which a browser tells of whatever is watched.
+  sizes.fire(own);
+  await frame();
+  const scrollTo = async (el: HTMLElement, px: number): Promise<void> => {
+    act(() => {
+      el.scrollTop = px;
+      el.dispatchEvent(new dom.Event('scroll'));
+    });
+    await frame();
+  };
+  await scrollTo(box, 6000);
+  assert.ok(ids().includes('r220') && !ids().includes('r5') && !own.hasAttribute('data-scrolls'), ids().join(' '));
+  // What is drawn as the tellers of sizes have been heard is what the browser paints. The size of the box round it is what
+  // it was, so nobody tells of that one.
+  const painted: string[] = [];
+  const Observer = (dom as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
+  new Observer(() => painted.push(`${own.hasAttribute('data-scrolls') ? 'its own' : 'the box round it'}: ${ids().filter((id) => ['r0', 'r14', 'r21'].includes(id!)).join(' ')}`)).observe(own);
+  // Held to 400 px it scrolls by itself, from its top; what is round it has nothing left to scroll.
+  held = 400;
+  box.scrollTop = 0;
+  sizes.fire(own);
+  assert.deepEqual(painted, ['its own: r0 r14']);
+  await stand();
+  await frame();
+  await scrollTo(own, 3000);
+  assert.ok(ids().includes('r110') && !ids().includes('r14'), ids().join(' '));
+  // Let go, at a height that shows all of them again.
+  held = 500 * 28;
+  own.scrollTop = 0;
+  sizes.fire(own);
+  assert.deepEqual(painted.slice(1), ['the box round it: r0 r14 r21']);
+});
+
 test('a tree in a box whose height is its page’s own state: as it comes to scroll by itself and no longer does, and hidden and shown, no size is changed while sizes are being told', async (t) => {
   const box = { set: (_: number): void => undefined };
   function Page({ count }: { count: number }) {
