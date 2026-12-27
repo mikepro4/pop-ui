@@ -2,7 +2,7 @@
 // A small motion editor in one file: layers on a picture, keys over time, the values of what is chosen, undo, a menu on every
 // right click, light and dark, at a desk and on a phone. What is pressed is POP UI's. What is drawn, and what a change means,
 // is written here. Take the file and make it yours.
-import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
   BringForwardIcon, ClockIcon, CopyIcon, DiamondIcon, LayersIcon, MoonIcon, PlayIcon, RedoIcon, SendBackwardIcon, SlidersIcon, SparksIcon, SunIcon, TextIcon, TrashIcon, UndoIcon, WaveIcon,
 } from '@mikepro4/pop-ui/icons';
@@ -268,29 +268,23 @@ function Values({ one, time, keys, edit }: { one: Layer; time: number; keys: rea
 
 // ----------------------------------------------------------------------------------------------------- the editor
 
-/** The theme is the page's, on its root, where every part looks for it. A page that has none is given the system's. */
-const root = (): HTMLElement => document.documentElement;
-const setTheme = (to: string): void => void (root().dataset.theme = to);
-function watchTheme(told: () => void): () => void {
-  const watch = new MutationObserver(told);
-  watch.observe(root(), { attributeFilter: ['data-theme'] });
-  root().dataset.theme ??= matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  return () => watch.disconnect();
-}
-
 export default function OneFileEditor() {
+  const all = useRef<HTMLDivElement>(null);
+  /** The page's, for as long as this is none: the parts follow the page they stand in. */
+  const [theme, setTheme] = useState<'light' | 'dark'>();
+  /** What is written in white stands in the dark. */
+  const turn = (): void => setTheme(all.current && getComputedStyle(all.current).color === 'rgb(255, 255, 255)' ? 'light' : 'dark');
   return (
-    <div className="editor">
+    <div className="editor" ref={all} data-theme={theme}>
       <style>{STYLES}</style>
       <Toaster>
-        <Editor />
+        <Editor onTheme={turn} />
       </Toaster>
     </div>
   );
 }
 
-function Editor() {
-  const theme = useSyncExternalStore(watchTheme, () => (root().dataset.theme === 'light' ? 'light' : 'dark'), () => 'dark');
+function Editor({ onTheme }: { onTheme(): void }) {
   const edit = useDocument();
   const { doc, history } = edit;
   const toast = useToast();
@@ -336,7 +330,7 @@ function Editor() {
   const step = (id: string, by: number): void => void edit.keep(by < 0 ? 'Bring forward' : 'Send backward', `step-${id}-${history.index}`, moved([{ id, index: Math.min(doc.length - 1, Math.max(0, doc.findIndex((layer) => layer.id === id) + by)) }]));
 
   // The menus are written once; what they do is what these are now.
-  const acts = { playing, theme, history, play, duplicate, remove, step, copyCss, layer: ({ element }: MenuTarget) => element.getAttribute('data-id') ?? one?.id ?? '' };
+  const acts = { playing, history, onTheme, play, duplicate, remove, step, copyCss, layer: ({ element }: MenuTarget) => element.getAttribute('data-id') ?? one?.id ?? '' };
   const act = useRef(acts);
   act.current = acts;
   const registry = useMemo(() => {
@@ -347,7 +341,7 @@ function Editor() {
         undo: { label: 'Undo', icon: UndoIcon, keys: '⌘ Z', enabled: () => act.current.history.canUndo, run: () => void act.current.history.undo() },
         redo: { label: 'Redo', icon: RedoIcon, keys: '⇧ ⌘ Z', enabled: () => act.current.history.canRedo, run: () => void act.current.history.redo() },
         css: { label: 'Copy the motion as CSS', icon: CopyIcon, run: () => act.current.copyCss() },
-        theme: { label: () => (act.current.theme === 'dark' ? 'Light' : 'Dark'), icon: SunIcon, run: () => setTheme(act.current.theme === 'dark' ? 'light' : 'dark') },
+        theme: { label: 'Light or dark', icon: SunIcon, run: () => act.current.onTheme() },
         duplicate: { label: 'Duplicate', icon: CopyIcon, keys: '⌘ D', run: of((id) => act.current.duplicate(id)) },
         forward: { label: 'Bring forward', icon: BringForwardIcon, run: of((id) => act.current.step(id, -1)) },
         backward: { label: 'Send backward', icon: SendBackwardIcon, run: of((id) => act.current.step(id, 1)) },
@@ -413,8 +407,7 @@ function Editor() {
       {acts}
     </header>
   );
-  const other = theme === 'dark' ? 'light' : 'dark';
-  const light = <IconButton key="theme" icon={theme === 'dark' ? SunIcon : MoonIcon} label={`${other === 'dark' ? 'Dark' : 'Light'} theme`} onClick={() => setTheme(other)} />;
+  const light = <IconButton key="theme" icon={SunIcon} label="Light or dark" onClick={onTheme} />;
   const toggleSheet = (id: string): void => setSheet(sheet === id ? null : id);
 
   return (

@@ -22,7 +22,7 @@ export const EDITOR = {
   take: 'Take it',
   withCommand: 'Where shadcn’s command is set up:',
   byHand: 'In any other project with React 19: install the package, put the file beside your own, and draw what it gives.',
-  fromNothing: 'With no project yet, Vite makes one.',
+  fromNothing: 'With no project yet, this makes one with Vite, puts the file in as its page, and starts it. (The styles Vite brings are for a page of its own.)',
   parts: 'What it is made of',
   file: 'The file',
   fileSays: 'What is pressed is POP UI’s. What is drawn, and what a change means, is written here.',
@@ -38,7 +38,12 @@ export type EditorPageProps = {
   parts: readonly { name: string; slug: string }[];
 };
 
-const fromNothing = (install: string): string => `npm create vite@latest my-editor -- --template react-ts\ncd my-editor\n${install}`;
+/** The file is the whole of the new project's page, as it was when the package in `install` was released. */
+const fromNothing = (install: string): string => {
+  const at = /\/download\/([^/]+)\//.exec(install)?.[1] ?? 'main';
+  const file = `${REPOSITORY.replace('github.com', 'raw.githubusercontent.com')}/${at}/${FILE}`;
+  return ['npm create vite@latest my-editor -- --template react-ts --no-interactive', 'cd my-editor', install, `curl -o src/App.tsx ${file}`, "echo ':root { color-scheme: light dark } body { margin: 0 }' > src/index.css", 'npm run dev'].join('\n');
+};
 const DRAWN = `import OneFileEditor from './editor';\n\nexport default function App() {\n  return <OneFileEditor />;\n}`;
 const linesOf = (code: string): number => code.trimEnd().split('\n').length;
 

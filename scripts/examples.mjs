@@ -37,7 +37,7 @@ const PROJECTS = {
     serve: (port) => ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
     at: 'src',
     files: {
-      'index.html': '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <title>One file</title>\n    <style>body { margin: 0 }</style>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n',
+      'index.html': '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <title>One file</title>\n    <style>:root { color-scheme: light dark } body { margin: 0 }</style>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n',
       'vite.config.ts': "import react from '@vitejs/plugin-react';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({ plugins: [react()] });\n",
       'tsconfig.json': compiler({ jsx: 'react-jsx', types: ['vite/client'], skipLibCheck: false }),
       'src/main.tsx': "import { createRoot } from 'react-dom/client';\nimport Example from './example';\n\ncreateRoot(document.getElementById('root')!).render(<Example />);\n",
@@ -51,7 +51,7 @@ const PROJECTS = {
     at: 'app',
     files: {
       'tsconfig.json': compiler({ jsx: 'preserve', skipLibCheck: true, allowJs: true, esModuleInterop: true, resolveJsonModule: true, incremental: true, plugins: [{ name: 'next' }] }),
-      'app/layout.tsx': "import type { ReactNode } from 'react';\n\nexport const metadata = { title: 'One file' };\nexport const viewport = { viewportFit: 'cover' as const };\n\nexport default function Layout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body style={{ margin: 0 }}>{children}</body>\n    </html>\n  );\n}\n",
+      'app/layout.tsx': "import type { ReactNode } from 'react';\n\nexport const metadata = { title: 'One file' };\nexport const viewport = { viewportFit: 'cover' as const };\n\nexport default function Layout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\" style={{ colorScheme: 'light dark' }}>\n      <body style={{ margin: 0 }}>{children}</body>\n    </html>\n  );\n}\n",
       'app/page.tsx': "export { default } from './example';\n",
     },
   },
