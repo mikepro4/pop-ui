@@ -95,8 +95,8 @@ export function Shell({ address, text = `/${address}.md`, className = '', childr
  */
 export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
 
-/** Code with a press that copies the whole of it. */
-export const copied = (code: string): ReactElement => h('div', { className: 'doc-copied' }, drawCode(code), copies(code, 'Copy'));
+/** Code with a press that copies the whole of it. A whole `file` has its name and the press in a bar over it. */
+export const copied = (code: string, file?: string): ReactElement => h('div', { className: `doc-copied${file ? ' doc-copied--file' : ''}` }, file ? h('code', { className: 'doc-copied__name' }, file) : null, drawCode(code), copies(code, 'Copy'));
 
 /** What a press on the page does, said after other words. It is a script's to do, and a page without one does not say it (pages.css). */
 export const byPress = (words: string): ReactElement => h('span', { className: 'doc-by-press' }, ` ${words}`);

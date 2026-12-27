@@ -13,6 +13,16 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* A box is as tall as its line, however much is said beside it; and a line is seen whole, however narrow the page. */
+  .start-step > .doc-section__body {
+    align-content: start;
+  }
+
+  .start-step .doc-copied:not(.doc-copied--file) > .doc-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .start-live {
     overflow: hidden;
     border-radius: var(--doc-corner);

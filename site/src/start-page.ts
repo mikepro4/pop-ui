@@ -75,7 +75,7 @@ export function StartPage({ install, code, html }: StartPageProps): ReactElement
       h('div', { className: 'doc-title' }, h('h1', null, BEGIN.name), h('p', { className: 'doc-lead' }, BEGIN.lead)),
       step(1, 'install', BEGIN.install, copied(install)),
       step(2, 'styles', BEGIN.styles, copied(styles)),
-      step(3, 'panel', BEGIN.panel, h('div', { className: 'start-live doc-live' }, h('div', { className: 'doc-waits', 'data-first': '', dangerouslySetInnerHTML: { __html: html } })), copied(rest)),
+      step(3, 'panel', BEGIN.panel, h('div', { className: 'start-live doc-live' }, h('div', { className: 'doc-waits', 'data-first': '', dangerouslySetInnerHTML: { __html: html } })), copied(rest, 'src/App.tsx')),
       step(4, 'audit', BEGIN.audit, copied(AUDIT)),
       step(5, 'upgrade', BEGIN.upgrade, copied(UPGRADE)),
       h('section', { className: 'doc-section', 'aria-labelledby': 'then' }, h('h2', { id: 'then' }, BEGIN.then),

@@ -25,6 +25,30 @@
     user-select: none;
   }
 
+  /* A file: its name and the press in a bar over it, and the code as wide as the box. */
+  .doc-copied--file > .doc-copied__name {
+    padding: 0 18px;
+    color: var(--pu-ink-2);
+  }
+
+  .doc-copied--file > .doc-copy {
+    grid-row: 1;
+    grid-column: 2;
+    height: 48px;
+  }
+
+  .doc-copied--file > .doc-code {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--pu-line);
+    border-radius: 0 0 var(--doc-corner) var(--doc-corner);
+  }
+
+  .doc-copied--file > .doc-copy[data-said]::after {
+    inset-block: 0;
+    align-content: center;
+  }
+
   @media (scripting: none) {
     .doc-copied > .doc-copy {
       display: none;
@@ -32,11 +56,11 @@
   }
 
   @media (width < 760px) {
-    .doc-copied > .doc-copy {
+    .doc-copied:not(.doc-copied--file) > .doc-copy {
       padding-block: 12px;
     }
 
-    .doc-copied > .doc-copy[data-said]::after {
+    .doc-copied:not(.doc-copied--file) > .doc-copy[data-said]::after {
       top: 12px;
     }
   }

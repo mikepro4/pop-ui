@@ -113,6 +113,21 @@
     gap: 20px;
   }
 
+  /* All of it has room down to the width where the rest stands under Menu. */
+  @media (width < 840px) {
+    .doc-head__in {
+      column-gap: 20px;
+    }
+
+    .doc-head__in > nav {
+      gap: 16px;
+    }
+
+    .doc-head__acts {
+      gap: 14px;
+    }
+  }
+
   .doc-head :is(a, summary, .doc-search) {
     color: var(--pu-ink-2);
     text-decoration: none;

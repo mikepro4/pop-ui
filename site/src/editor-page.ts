@@ -66,7 +66,7 @@ export function EditorPage({ html, picture, code, install, parts }: EditorPagePr
       section('parts', EDITOR.parts, h('ul', { className: 'doc-links' }, parts.map((one) => h('li', { key: one.slug }, h('a', { href: `/components/${one.slug}` }, one.name))))),
       h('section', { className: 'doc-section one-file', 'aria-labelledby': 'file' },
         h('div', null, h('h2', { id: 'file' }, EDITOR.file), h('p', { className: 'doc-section__says' }, EDITOR.fileSays), h('p', { className: 'doc-section__more' }, h('a', { href: `${REPOSITORY}/blob/main/${FILE}` }, 'On GitHub'))),
-        h('div', { className: 'doc-section__body' }, copied(code.trimEnd())))));
+        h('div', { className: 'doc-section__body' }, copied(code.trimEnd(), 'editor.tsx')))));
 }
 
 /** The editor and nothing round it: its bar has the heading. */
