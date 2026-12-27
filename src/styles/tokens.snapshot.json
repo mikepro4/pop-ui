@@ -554,6 +554,7 @@
     "--pu-ring-track",
     "--pu-row",
     "--pu-row-areas",
+    "--pu-row-caption",
     "--pu-row-gap",
     "--pu-row-inset",
     "--pu-row-key",

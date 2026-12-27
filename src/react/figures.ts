@@ -6,7 +6,7 @@
 import { createElement as h, type HTMLAttributes, type JSX, type Ref } from 'react';
 import { cx } from './parts.ts';
 
-const roomOf = (text: string): string => text.replace(/\d/g, '0');
+export const roomOf = (text: string): string => text.replace(/\d/g, '0');
 
 /** Whether a text stands in the room of another: its signs are among the other's, in their order. */
 function fits(text: string, room: string): boolean {

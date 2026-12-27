@@ -395,6 +395,35 @@ test('the field’s own menu pastes a colour as the keys do, wherever the caret 
   }
 });
 
+test('the keyboard comes to the whole code: by ⇥, and by a press that chooses no part of it; what is chosen in it by hand stays', async () => {
+  show();
+  const chosen = (): string => code().value.slice(code().selectionStart!, code().selectionEnd!);
+  /** A press in the code as a browser makes it: the keyboard comes with the pointer going down, and the caret goes where it was pressed. */
+  const pressAt = async (from: number, end = from): Promise<void> => {
+    pointer(code(), 'pointerdown', 5);
+    if (dom.document.activeElement !== code()) await focus(code());
+    code().setSelectionRange(from, end);
+    pointer(code(), 'pointerup', 5);
+    fire(code(), new dom.MouseEvent('click', { bubbles: true }));
+  };
+  await focus(code());
+  assert.equal(chosen(), '#D2467A', 'by ⇥');
+  await act(async () => code().blur());
+  await pressAt(3);
+  assert.equal(chosen(), '#D2467A', 'by a press');
+  await pressAt(3);
+  assert.deepEqual([chosen(), code().selectionStart], ['', 3], 'a press in the code that has the keyboard puts the caret');
+  await act(async () => code().blur());
+  await pressAt(1, 3);
+  assert.equal(chosen(), 'D2', 'a part drawn over is that part');
+  // A menu over it takes the keyboard and gives it back, and it is as it was left.
+  rightClick(code());
+  await act(async () => {});
+  assert.ok(dom.document.activeElement !== code());
+  await focus(code());
+  assert.equal(chosen(), 'D2', 'back from its menu');
+});
+
 test('typed behind the # that stood there, a colour is understood as well', async () => {
   for (const text of ['##1D2A26', '#rgb(29, 42, 38)', '# 1d2a26', '# #1d2a26 ', '#hsl(162 18% 14%)']) {
     show();

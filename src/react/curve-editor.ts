@@ -90,7 +90,7 @@ import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
 import { useTrackpad } from './use-trackpad.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type MenuPlace } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, useMenuPlace, Value, type MenuPlace } from './value.ts';
 
 export type CurveTrack = {
   id: string;
@@ -1848,7 +1848,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           }),
         })
       : null,
-    menu.place ? partMenu(menuOn.current.on === 'key' ? keyMenu() : graphMenu(), menu.place, messages.menuOf(label), menuOn.current.from, menu.close) : null,
+    menu.place ? partMenu(menuOn.current.on === 'key' ? keyMenu() : graphMenu(), menu.place, menuNamed(messages, label), menuOn.current.from, menu.close) : null,
   );
 }
 

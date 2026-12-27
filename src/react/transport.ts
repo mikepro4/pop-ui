@@ -27,7 +27,7 @@ import { Menu } from './menu.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords, type TimelineWords } from './timeline-messages.ts';
-import { Figures, writeFigures } from './figures.ts';
+import { Figures, roomOf, writeFigures } from './figures.ts';
 import { FoldStrip } from './fold-strip.ts';
 import { useTouchScope } from './density.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
@@ -246,7 +246,8 @@ function Clock(props: ClockProps): JSX.Element {
     { className: 'pu-transport__clock', ref: clockBox, onPointerDown: onClockDown, onLostPointerCapture: (event: ReactPointerEvent<HTMLLabelElement>) => drag.lost(event.nativeEvent) },
     h(
       'span',
-      { className: 'pu-transport__field' },
+      // As wide as the last moment there is: no other is wider, so the clock is as wide as it plays as it is at rest.
+      { className: 'pu-transport__field', 'data-room': roomOf(seconds(length)) },
       h('input', {
         ref: field,
         className: 'pu-transport__time',
@@ -266,7 +267,8 @@ function Clock(props: ClockProps): JSX.Element {
         onBlur: () => write(latest.current.tl?.bus.now() ?? latest.current.time),
       }),
     ),
-    h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `/ ${seconds(length)}`),
+    // The same space on both sides of the stroke, in every typeface.
+    h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `\u00a0/ ${seconds(length)}`),
     h('span', { className: 'pu-transport__suffix', 'aria-hidden': true }, words.secondsShort),
   );
 }

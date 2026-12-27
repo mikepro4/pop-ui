@@ -209,5 +209,5 @@ export type PaletteMessages = {
     { do: 'Link values by the colour’s id and draw them with resolveColour.', dont: 'Copy a named colour’s code into every value: a change would have to rewrite them all.' },
     { do: 'Give usedBy, so that a colour in use is asked about before it goes.', dont: 'Leave it out where values follow the colours: each then goes without a question.' },
   ],
-  size: 82034,
+  size: 82199,
 };

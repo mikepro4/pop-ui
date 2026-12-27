@@ -22,7 +22,7 @@ export const SPEC: Spec = {
     { part: 'Picture', measure: 'In its own ratio (`ratio`, 16:9 by default), as large as the well allows less 12 px each side, radius 4; flat: no shadow' },
     { part: 'Tag', measure: 'In a top corner of the picture itself, start or end, 6 px in (6% of a picture narrower than 100 px, at least 2; on a low one the middle of its height): 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, white; one line, cut where the picture is narrower', note: 'None is drawn on a picture under 28 px wide or 17 px tall; the card still says it' },
     { part: 'Badge', measure: 'The bottom end corner, 8 px in: 2 × 5 px padding, radius 5, black at 60%, 10.5 px weight 500, tabular, white' },
-    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and a line or two of facts at 11 px in ink 3, each cut; at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown' },
+    { part: 'Foot', measure: 'Padding 0 2 0 4 px: the name at 12.5 px weight 550 in ink 1 and a line or two of facts at 11 px in ink 3, each cut (of two facts on one line, the first alone); at the end `actions`, or the ⋯ (24 px) of its menu, hidden until hover, focus or an open menu but always holding its room; under touch always shown' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
 // MenuEntry: see Menu.
@@ -42,10 +42,11 @@ export type PictureSlot = ReactNode | ((state: PictureState) => ReactNode);
 
 export type CardProps = {
   name: string;
-  /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". */
-  facts?: string;
-  /** A second line, under that one: "Edited 2 h ago". */
-  moreFacts?: string;
+  /** One line under the name: "Film · 16:9 · 6 scenes · 2 h". Or two facts, with a dot between them: where there is no room
+   *  the first gives way, and the last stands whole: ["Office tour, second cut", "2 h ago"]. */
+  facts?: string | readonly [first: string, last: string];
+  /** A second line, under that one: "Edited 2 h ago"; or two facts, as above. */
+  moreFacts?: string | readonly [first: string, last: string];
   picture: PictureSlot;
   /** Width over height of the asset. Default 16 / 9. */
   ratio?: number;
@@ -130,6 +131,7 @@ export type BeforeAfterProps = {
     'The picture lies flat in its well: no shadow under it in any state. Shadows are for what floats.',
     'The tag lies wholly on the picture, whatever its ratio, in the corner `tagAt` says as the page reads, and over all that the picture stacks in itself. It has a ground of its own, so that it is read on a white picture as on a black one.',
     'Selected is an even 2 px accent ring inside the well’s edge, never a line along one side; nothing moves between states (the ⋯ keeps its room while hidden).',
+    'Two facts given for one line, [first, last], stand there with a dot between them: where the card is narrow the first gives way, and the last stands whole.',
     'The name, each line of facts and the tag are one line, cut with an ellipsis; the whole name is in the card’s accessible name, the rest in its description. The tooltip shows only where one is cut: the name with the facts, else what is cut alone.',
     'BeforeAfter, for a picture that compares two: the line between `before` and `after` goes where it is pressed or dragged, and by ← → one per cent (⇧ ten), PageUp and PageDown ten, Home and End to the ends. With `follow` it has no handle, follows the pointer over a card and leaves the press to it.',
     'Never: draws, fetches or plays anything itself; plays more pictures than its LiveLimit allows.',

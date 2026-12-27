@@ -39,7 +39,11 @@ export const stage: StageOf = {
   },
   first: ['name', 'facts', 'moreFacts', 'tag', 'tagAt', 'badge', 'ratio', 'selected', 'loading'],
   defaults: { tagAt: 'start' },
-  knobs: { ratio: { min: 0.5, max: 2.4, step: 0.01 } },
+  knobs: {
+    ratio: { min: 0.5, max: 2.4, step: 0.01 },
+    facts: { kind: 'text' },
+    moreFacts: { kind: 'text' },
+  },
   inCode: { picture: 'Your picture: told whether it may play.', actions: 'What stands in the place of its ⋯.' },
   width: 280,
 };

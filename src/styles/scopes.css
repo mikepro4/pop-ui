@@ -24,7 +24,9 @@
  * (none at a desk, block under a finger: captions and lines that stand in for hover) and --pu-desk-only (the other
  * way round: tooltips), --pu-row-key-idle, how much an empty diamond shows at rest in a row (0 at a desk, where
  * it shows on hover and focus; 1 under a finger, which has no hover), and --pu-row-areas, the row's grid: one line at
- * a desk, the stacked form under a finger (the name and the key slot over the control, which takes the full width). The last rule of this file works the roles
+ * a desk, the stacked form under a finger (the name and the key slot over the control, which takes the full width), and
+ * --pu-row-caption, where the name and the key stand beside a control with a caption under it: at a desk on the control's
+ * own line, under a finger, where the control has a line of its own, as ever. The last rule of this file works the roles
  * out of both wherever a theme or a scope is declared, so a compact region inside a light page stays light, and a
  * light card inside a touch page keeps touch's sizes. Every scope sets every one of these tokens, so a scope inside another never keeps a value of the
  * outer one by mistake.
@@ -100,6 +102,7 @@
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
     --pu-row-areas: "head control key";
+    --pu-row-caption: start;
     --pu-timeline-ruler: 28px;
     --pu-timeline-names: 200px;
     --pu-timeline-names-most: 360px;
@@ -347,6 +350,7 @@
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
     --pu-row-areas: "head control key";
+    --pu-row-caption: start;
     --pu-timeline-ruler: 32px;
     --pu-timeline-names: 200px;
     --pu-timeline-names-most: 360px;
@@ -588,6 +592,7 @@
     --pu-row-name-weight: 600;
     --pu-row-key-idle: 1;
     --pu-row-areas: "head head key" "control control control";
+    --pu-row-caption: center;
     --pu-timeline-ruler: 44px;
     --pu-timeline-names: 128px;
     --pu-timeline-names-most: 128px;
@@ -651,7 +656,7 @@
     --pu-layersrail-gap: 8px;
     --pu-layersrail-inner: 28px;
     /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
-    --pu-segmented-pad: 12px;
+    --pu-segmented-pad: 14px;
     --pu-switch-w: 44px;
     --pu-switch-h: 26px;
     --pu-checkbox-box: 22px;
@@ -827,6 +832,7 @@
       --pu-row-name-weight: 600;
       --pu-row-key-idle: 1;
       --pu-row-areas: "head head key" "control control control";
+      --pu-row-caption: center;
       --pu-timeline-ruler: 44px;
       --pu-timeline-names: 128px;
       --pu-timeline-names-most: 128px;
@@ -890,7 +896,7 @@
       --pu-layersrail-gap: 8px;
       --pu-layersrail-inner: 28px;
       /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
-      --pu-segmented-pad: 12px;
+      --pu-segmented-pad: 14px;
       --pu-switch-w: 44px;
       --pu-switch-h: 26px;
       --pu-checkbox-box: 22px;

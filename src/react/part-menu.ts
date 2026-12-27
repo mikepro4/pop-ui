@@ -31,14 +31,18 @@ export function placeOf(at: LongPressAt): MenuPlace {
   return { x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' };
 }
 
+/** A menu's two names: what a reader hears ("Glow menu"), and what heads its sheet under a finger, the thing's own. */
+export type MenuNames = { label: string; title: string };
+export const menuNamed = ({ menuOf }: { menuOf(name: string): string }, name: string): MenuNames => ({ label: menuOf(name), title: name });
+
 /**
  * A part's own menu at a place: the overlays' Menu, opened at a point taken on `from` (whose theme, density and
  * direction it takes, and where focus goes back), closed by its own lines, Esc, ⇥ or a press outside.
  */
-export function partMenu(items: readonly MenuEntry[], place: MenuPlace, label: string, from: HTMLElement | null, onClose: () => void): ReactElement {
+export function partMenu(items: readonly MenuEntry[], place: MenuPlace, name: string | MenuNames, from: HTMLElement | null, onClose: () => void): ReactElement {
   return h(Menu, {
     items,
-    label,
+    ...(typeof name === 'string' ? { label: name } : name),
     open: true,
     anchor: { x: place.x, y: place.y, from },
     openedBy: place.how,
@@ -238,7 +242,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const el = element.current;
   const menu =
     !joined && shown && has
-      ? partMenu(asOpened(shown.opened ?? lines, lines), shown.place, options.label ?? messages.menuOf(options.name || nameOf(el) || ''), shown.from, () => setShown(null))
+      ? partMenu(asOpened(shown.opened ?? lines, lines), shown.place, options.label ?? menuNamed(messages, options.name || nameOf(el) || ''), shown.from, () => setShown(null))
       : null;
   return {
     handlers,

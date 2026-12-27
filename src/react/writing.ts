@@ -12,7 +12,7 @@ import { keyboardOf, matchKeys } from './match-keys.ts';
 import { controlAt, MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { overIt, useUnderMenu } from './over-menu.ts';
-import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { goesNoFurther } from './parts.ts';
 import type { RowAround } from './row-context.ts';
 import { keepsKey } from './text-keys.ts';
@@ -182,6 +182,6 @@ export function useWriting(props: Controlled<string> & ValueEvents<string> & { l
       event.preventDefault();
       openMenu({ x: event.clientX, y: event.clientY, how: 'pointer' }, element as Typed);
     },
-    menu: place ? partMenu(place.lines, place.at, messages.menuOf(words.text), place.field, () => setPlace(null)) : null,
+    menu: place ? partMenu(place.lines, place.at, menuNamed(messages, words.text), place.field, () => setPlace(null)) : null,
   };
 }

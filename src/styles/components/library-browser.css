@@ -6,13 +6,14 @@
  *             little smaller on the out curve (still under less motion)
  *   rail      208 px: kinds as rows of 32 px, 2 px apart, padding 12 × 8: a 20 px tile for the kind's icon (in its
  *             hue only when open), the label at 12 px weight 500, the count at 10.5 px in ink 3, tabular; under
- *             752 px of sheet (800 of window) 56 px of icons, each named in its tooltip
+ *             752 px of sheet (800 of window) 56 px of icons, each named in its tooltip; under a finger 84 px, the name
+ *             under the icon, each row at least 44 px
  *   head      a 28 px search on the well, and Close
  *   bar       the open kind's groups as chips, each with its count after its word, on one line that scrolls under a
  *             fade; at its end, where they do not all fit, the button of the list of every group; the consumer's own
- *             control; and the view switch (three signs in one well). Under a finger the switch is in the search's row
+ *             control; and the view switch (three signs in one well). In a phone's sheet the switch is in the search's row
  *   filters   a row each under it: its name in ink 3 at 11 px, then its options as chips on their own line, the lines
- *             starting under one another. Under a finger one row for all of them: several are fields that open a list
+ *             starting under one another. In a phone's sheet one row for all of them: several are fields that open a list
  *   controls  the open kind's own, on one line under those: the consumer's parts, a field 132 px wide, 8 px apart, as many as
  *             fit; a button at its end opens the others, each beside its name
  *   grid      cards at least 248 px, as many as fit and never more than six a row; dense at least 184 and eight; a
@@ -32,8 +33,8 @@
  *   details   in place of the grid: Back, where the thing is from and its bookmark; the thing large (16:9, radius 10),
  *             its name, all that is said of it and its facts, then the consumer's own part. What can be done with it, Add
  *             last in the accent, stands at the end of the browser's foot, where the keys were
- *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
- *             search and the foot stay
+ *   low       a sheet of less than 480 px, or a tablet's window over its keyboard: the title, the kinds and those lines
+ *             scroll away with the grid, and the search and the foot stay
  *   foot      40 px at least: the consumer's foot at the start, the keys at the end
  *   popover   320 px with the popover's 8 px round everything: its title and Close when it has a title, the search, the
  *             chips, cards two a row whose name has the whole line, the consumer's foot
@@ -43,6 +44,7 @@
  *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box. What the browser gives the
  *             keyboard to itself and is no control (the details, the grid, the window) has none
  *   on now    an even 1.5 px accent ring inside the tile's edge
+ *   first     what ↵ in the search takes, where it does: the same ring in the ink at 40%, while the search has the keyboard
  *   coming    the picture a well that breathes, the name in ink 3; not pressed
  *   added     the picture darkens and a 24 px tick stands in its middle for a second
  *   not now   a thing that cannot be added now is drawn as any other, its Add off; asked for, why not stands over its
@@ -65,6 +67,7 @@
     /* The page under it never scrolls with it: a wheel or a swipe over the dimmed page stays here, as under a sheet. */
     overflow: hidden;
     overscroll-behavior: contain;
+    touch-action: none;
   }
 
   .pu-librarybrowser__dim {
@@ -75,11 +78,13 @@
     backdrop-filter: blur(var(--pu-librarybrowser-blur));
   }
 
+  /* Clear of a tablet's edges, and of its keyboard while something is typed: the window is then as high as what is seen. */
   .pu-librarybrowser__room {
     position: relative;
     display: grid;
     min-width: 0;
     min-height: 0;
+    margin: var(--pu-safe-top) var(--pu-safe-right) max(var(--pu-safe-bottom), var(--pu-keyboard)) var(--pu-safe-left);
     padding: var(--pu-librarybrowser-inset);
     pointer-events: none;
   }
@@ -142,11 +147,11 @@
     --pu-librarybrowser-gap: 8px;
   }
 
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) {
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) {
     --pu-librarybrowser-pad: 0px;
   }
 
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) {
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -167,7 +172,7 @@
     grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 8px;
     align-items: center;
-    min-height: 32px;
+    min-height: max(32px, var(--pu-target));
     margin: 0;
     padding: 0 8px 0 6px;
     padding-inline: 6px 8px;
@@ -234,6 +239,26 @@
     .pu-librarybrowser__kind .pu-librarybrowser__count {
       display: none;
     }
+
+    /* Under a finger, where no rest tells a sign's name, the name stands under it. */
+    .pu-librarybrowser__body[data-touch] {
+      & .pu-librarybrowser__rail {
+        width: max(84px, var(--pu-librarybrowser-rail-narrow));
+      }
+
+      & .pu-librarybrowser__kind {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        justify-items: center;
+        padding: 6px 2px;
+      }
+
+      & .pu-librarybrowser__label {
+        display: block;
+        max-width: 100%;
+        font-size: 11px;
+      }
+    }
   }
 
   /* -------------------------------------------------------------------------------------- head and bar */
@@ -262,7 +287,7 @@
   }
 
   /* A sheet's body and a popover have their own room at the top. */
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__main > :first-child {
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) .pu-librarybrowser__main > :first-child {
     margin-top: 0;
     padding-top: 0;
   }
@@ -578,6 +603,12 @@
 
   .pu-librarybrowser__tile:active:not([data-coming]) {
     scale: var(--pu-press-scale);
+  }
+
+  /* What ↵ in the search takes, while the search has the keyboard. */
+  :where(.pu-librarybrowser__body:has(.pu-librarybrowser__field:focus)) .pu-librarybrowser__tile[data-first] {
+    background: rgb(var(--pu-ink-rgb) / 0.07);
+    box-shadow: inset 0 0 0 1.5px rgb(var(--pu-ink-rgb) / 0.4);
   }
 
   /* The thing that is on now: the ring inside its edge, clear of the focus ring round its picture. */
@@ -1090,19 +1121,21 @@
     display: contents;
   }
 
-  /* In a popover and under a finger they have a line of their own, under what the consumer has there; a finger's share
-     its whole width. */
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot {
-    flex: 1 1 100%;
-  }
-
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot > .pu-librarybrowser__why {
-    flex: 1 1 100%;
-  }
-
   .pu-librarybrowser__body[data-touch] .pu-librarybrowser__detailsfoot .pu-button {
     --pu-button-h: var(--pu-target);
+  }
 
+  /* In a popover and a sheet they have a line of their own, under what the consumer has there; a sheet's share its whole
+     width. */
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) .pu-librarybrowser__detailsfoot {
+    flex: 1 1 100%;
+  }
+
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) .pu-librarybrowser__detailsfoot > .pu-librarybrowser__why {
+    flex: 1 1 100%;
+  }
+
+  .pu-librarybrowser__body[data-sheet] .pu-librarybrowser__detailsfoot .pu-button {
     flex: 1 1 auto;
   }
 
@@ -1170,7 +1203,7 @@
 
   /* The popover is 320 px with its own 8 px round what it holds; the grid scrolls and the popover does not, so the head
      and the foot stay in view where the popover is held to a low window. */
-  .pu-librarybrowser__body[data-form="popover"]:not([data-touch]) {
+  .pu-librarybrowser__body[data-form="popover"]:not([data-sheet]) {
     flex: 0 1 480px;
     width: calc(min(320px, 100vw - 16px) - 2 * var(--pu-panel-pad));
     height: auto;
@@ -1183,11 +1216,11 @@
   }
 
   /* What stands last in it, the foot or the grid, goes to the popover's edges, over that padding. */
-  .pu-librarybrowser__body[data-form="popover"]:not([data-touch]) .pu-librarybrowser__main > :last-child {
+  .pu-librarybrowser__body[data-form="popover"]:not([data-sheet]) .pu-librarybrowser__main > :last-child {
     margin-bottom: calc(-1 * var(--pu-panel-pad));
   }
 
-  .pu-librarybrowser__body[data-form="popover"]:not([data-touch]) .pu-librarybrowser__foot {
+  .pu-librarybrowser__body[data-form="popover"]:not([data-sheet]) .pu-librarybrowser__foot {
     margin-inline: calc(-1 * var(--pu-panel-pad));
     padding-inline: var(--pu-panel-pad);
   }
@@ -1196,24 +1229,28 @@
     padding-bottom: var(--pu-panel-pad);
   }
 
-  /* Under a finger both forms fill their sheet, whose own body never scrolls round them; the foot goes to its edges. */
-  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__foot {
+  /* On a phone both forms fill their sheet, whose own body never scrolls round them; the foot goes to its edges. */
+  .pu-librarybrowser__body[data-sheet] .pu-librarybrowser__foot {
     margin-inline: calc(-1 * var(--pu-edge));
     padding-inline: var(--pu-edge);
   }
 
-  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__head {
+  .pu-librarybrowser__body[data-sheet] .pu-librarybrowser__head {
     padding-top: 8px;
   }
 
-  /* A low sheet: all of it scrolls, to its edges, and the search and the foot stay over the grid. */
+  /* A low sheet, or a tablet's window over its keyboard: all of it scrolls, a sheet's to its edges, and the search and the
+     foot stay over the grid. */
   .pu-librarybrowser__body[data-low] .pu-librarybrowser__main {
     display: block;
-    margin-inline: calc(-1 * var(--pu-edge));
-    padding-inline: var(--pu-edge);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .pu-librarybrowser__body[data-low][data-sheet] .pu-librarybrowser__main {
+    margin-inline: calc(-1 * var(--pu-edge));
+    padding-inline: var(--pu-edge);
   }
 
   .pu-librarybrowser__body[data-low] .pu-librarybrowser__scroll {
@@ -1228,6 +1265,10 @@
   .pu-librarybrowser__body[data-low] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
     position: sticky;
     z-index: var(--pu-z-raised);
+    background: var(--pu-ground-panel);
+  }
+
+  .pu-librarybrowser__body[data-low][data-sheet] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
     background: var(--pu-ground-sheet);
   }
 
@@ -1252,7 +1293,7 @@
     margin-inline-end: -8px;
   }
 
-  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__where {
+  .pu-librarybrowser__body:is([data-sheet], [data-form="popover"]) .pu-librarybrowser__where {
     white-space: normal;
   }
 

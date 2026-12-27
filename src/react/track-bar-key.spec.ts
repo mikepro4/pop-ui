@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Key mark', measure: 'Diamond 6.5 px turned 45° (9.2 across) for a curve, a spring or points; a ring of 9 px with a 2 px stroke for linear; a square of 8 px with its top-left quarter cut away for steps, whole for hold. Touch: 9, 12 and 11 px', note: 'In the key colour, cut from what is under it by a 1.5 px ring of the ground' },
     { part: 'Key states', measure: 'Hover: 2 px larger in a lighter key colour (140 ms). Chosen: a second ring, 3 px, in the accent. Dragging: chosen and a shadow, the time tag above. Cannot be followed: a dashed ring of 1 px in ink 2 at 3 px out' },
     { part: 'Time tag', measure: 'A pill of --pu-accent-fill 1 px above the key: 10 px weight 600 in white, 2 px by 5 px of padding, tabular; “1.12 s”' },
-    { part: 'Bar', measure: '3 px in from its row’s top and bottom, radius 5, at least 4 px wide; its hue at 34%, its name 11 px weight 500 in ink 1, 7 px from its start, cut', note: 'A group’s bar: 6 px in, radius 4, the ink at 7%, with no name on it' },
+    { part: 'Bar', measure: '3 px in from its row’s top and bottom, radius 5, at least 4 px wide; its hue at 34%, its name (with its `ordinal`, where it has one) 11 px weight 500 in ink 1, 7 px from its start, cut', note: 'A group’s bar: 6 px in, radius 4, the ink at 7%, with no name on it' },
     { part: 'Bar ends', measure: 'The 7 px at each end take the pointer (ew-resize); a grip of 2 × 8 px, white at 85%, shows on hover and when chosen' },
     { part: 'Bar states', measure: 'Hover: the hue at 40%. Chosen: 44% and an even 1.5 px accent ring inside. Dragging: and a shadow, the moving end’s time in a tag. Locked: stripes of the hue, 4 px, turned −45°, no grips. Hidden: its lane at 35%, the bar at 40%' },
     { part: 'Summary keys', measure: 'A folded bar’s keys, all of them, as diamonds of 4 px at 80% at its foot, not pressable', note: 'So a folded row still says where its keys are' },
@@ -48,10 +48,13 @@ export type KeyProps = {
 
 // Not exported: what the types above are made of.
 
+/** A value over time. \`ordinal\`, here as on a bar and a group: the number that tells a row from the others of its name, drawn after
+ *  the name ("#2") and said with it. It is yours to count; left out, the name stands alone. */
 type TrackRow = {
   kind: 'track';
   id: string;
   name: string;
+  ordinal?: number;
   depth?: number;
   hue?: Hue;
   keys: readonly Key[];
@@ -63,6 +66,7 @@ type BarRow = {
   kind: 'bar';
   id: string;
   name: string;
+  ordinal?: number;
   depth?: number;
   hue?: Hue;
   icon?: ReactNode;

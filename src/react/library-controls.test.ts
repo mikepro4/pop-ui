@@ -14,6 +14,9 @@ import { Select } from './select.ts';
 import { TextField } from './text-field.ts';
 import { Value } from './value.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 /** What this DOM does not lay out: how wide each control is, the button, and the room of their line. */
 const WIDE: Record<string, number> = { style: 132, moves: 132, strength: 200, way: 120, often: 190 };
 const line = { room: 0, button: 100, read: 0 };

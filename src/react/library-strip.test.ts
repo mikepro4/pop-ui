@@ -14,6 +14,9 @@ import { LOOKING_MESSAGES } from './looking-messages.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { TextField } from './text-field.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 // What this DOM does not lay out: chips 60 px wide and 4 apart, on a line of `line.room`; the grid's room and height.
 const line = { room: 1000, rtl: false, chip: 60 };
 const grid = { width: 1132, height: 600 };
@@ -255,6 +258,8 @@ test('what a group and a kind bring is drawn on the lines: an icon on a group’
 
 test('the button at the end of the line says what it opens, and its list ends where it does', () => {
   line.room = 200;
+  // A desk's window: there is room for the list before the button's end.
+  dom.innerWidth = 1024;
   const undo = sizeAll('pu-select__list', 220, 200);
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
@@ -267,6 +272,7 @@ test('the button at the end of the line says what it opens, and its list ends wh
     press(button);
     assert.equal(q('.pu-select__list')!.style.left, `${728 - 220}px`);
   } finally {
+    dom.innerWidth = 390;
     mock.timers.reset();
     undo();
     line.room = 1000;
@@ -645,9 +651,10 @@ test('the views are three signs in one well, a radio group: at the end of the li
 
 // --------------------------------------------------------------------------------------------------- a low sheet
 
-/** A window this tall, for as long as `run`; `set` makes it another height and tells the page. */
+/** A phone's window this tall, upright or turned, for as long as `run`; `set` makes it another height and tells the page. */
 function tall(px: number, run: (set: (next: number) => void) => void): void {
   const had = Object.getOwnPropertyDescriptor(dom, 'innerHeight');
+  dom.innerWidth = px < 500 ? 844 : 390;
   const put = (next: number) => Object.defineProperty(dom, 'innerHeight', { configurable: true, value: next });
   put(px);
   try {
@@ -657,6 +664,7 @@ function tall(px: number, run: (set: (next: number) => void) => void): void {
     });
   } finally {
     cleanup();
+    dom.innerWidth = 390;
     if (had) Object.defineProperty(dom, 'innerHeight', had);
   }
 }

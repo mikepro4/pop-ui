@@ -17,7 +17,7 @@ export const SPEC: Spec = {
     { part: 'Buttons', measure: 'IconButtons of 28 px (the bar’s size), icons 14 px: To the start, Keyframe before, Keyframe after, and Loop when onLoop is given' },
     { part: 'Play', measure: '32 px, a true circle (border-radius 50% with corner-shape round), ink 1 with the inverse ink’s icon; Pause takes its place at the same size; plays when ready: the accent with a white icon; getting ready, plays when ready and waiting: a whole 2 px ring inside its edge (the brighter part the share)' },
     { part: 'Loop on', measure: 'The chosen fill (one step) on its button, as every pressed IconButton' },
-    { part: 'Clock', measure: '104 px fixed, 28 px tall, the well, radius 7; the field for the time (tabular, right-aligned, ew-resize) takes what is left beside “/”, the length in ink 2 and “s” in ink 3 11 px' },
+    { part: 'Clock', measure: 'At least 104 px wide, and as wide as the last moment beside the length needs (from 100 seconds on); 28 px tall, the well, radius 7; the field for the time (tabular, right-aligned, ew-resize) takes what is left beside “/”, the length in ink 2 and “s” in ink 3 11 px' },
     { part: 'Speed', measure: 'With onRate: at least 40 px, 28 tall, 11 px weight 500 tabular in ink 3: “1×”; a press opens a menu of 0.25×, 0.5×, 1×, 2×' },
     { part: 'Touch', measure: 'The play strip: Play 44 px, the scrub (FoldStrip) and the time in 15 px tabular, 8 px apart; `start` (your Undo and Redo) before them. The other buttons, the typed clock and the speed are not in it' },
   ],
@@ -59,7 +59,7 @@ export type TransportReady = {
   left: number | null;
 };`,
   contract: [
-    'Play calls onPlay(!playing) and turns into Pause in the same place at the same size; nothing beside it moves (the clock has a fixed width, the figures are tabular).',
+    'Play calls onPlay(!playing) and turns into Pause in the same place at the same size; nothing beside it moves (the clock is as wide from the first moment on as its last one needs, by the length alone, and the figures are tabular).',
     'The clock: typed (sums and units as Value takes them, “1.5”, “+12f”, “90f”), stepped (↑ ↓ a frame, ⇧ ten) or scrubbed sideways (1 frame per 4 px, after 3 px of travel, 8 for a finger). ↵ keeps what was typed (onTime(t, "jump")); Esc, or leaving the field, drops it. A step calls onTime(t, "step"), a scrub onTime(t, "scrub") once when it ends; while playing it is written from the clock outside React.',
     'To the start jumps to 0 (onTime(0, "jump")). Inside a Timeline the keyframe buttons go to the key before or after on any row (onTime(t, "key")); standing alone they call onPreviousKey and onNextKey, and are disabled without them.',
     'Loop calls onLoop; its on state is the chosen fill. A line of the speed’s menu calls onRate.',

@@ -21,7 +21,7 @@ import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { keepTyped } from './typing.ts';
 import { useLatest, usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value } from './value.ts';
+import { isMenuKey, menuNamed, partMenu, placeAt, placeOf, useMenuPlace, Value } from './value.ts';
 import { nextGesture } from './gesture.ts';
 import { announce } from './announce.ts';
 
@@ -573,6 +573,6 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         : null,
       typeof disabled === 'string' ? h('span', { id: reason, className: 'pu-bezierpad__reason' }, disabled) : null,
     ),
-    menu.place ? partMenu(menuLines, menu.place, messages.menuOf(label), opener.current, menu.close) : null,
+    menu.place ? partMenu(menuLines, menu.place, menuNamed(messages, label), opener.current, menu.close) : null,
   );
 }

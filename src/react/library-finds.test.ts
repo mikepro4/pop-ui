@@ -147,6 +147,49 @@ test('looked for while its kind is still coming, a thing is found as it comes: n
   }
 });
 
+test('↵ in the search takes the first of what is found, where the page asks for that: its tile is marked, and it is said', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const g = got();
+  mount(h(Page, { got: g, stays: true, more: { enterTakesFirst: true } }));
+  const first = (): (string | undefined)[] => all('[data-first]').map((el) => el.closest<HTMLElement>('[data-item]')?.dataset.item);
+  act(() => field().focus());
+  key(field(), 'Enter');
+  assert.deepEqual([g.added, first()], [[], []], 'nothing is looked for yet');
+  quiet();
+  type(field(), 'item 7');
+  assert.deepEqual(first(), ['boxes-7']);
+  act(() => mock.timers.tick(1000));
+  assert.equal(said(), '38 found, Item 7 first');
+  assert.ok(key(field(), 'Enter', { repeat: true }).defaultPrevented);
+  assert.deepEqual(g.added, [], 'a key held down from before takes nothing');
+  key(field(), 'Enter', { shiftKey: true });
+  assert.deepEqual([g.added, active() === field(), g.opens], [[['boxes-7', true]], true, []], '⇧ ↵ adds it and stays');
+  type(field(), 'nothing of that name');
+  key(field(), 'Enter');
+  assert.deepEqual([g.added.length, first()], [1, []]);
+  type(field(), 'item 7');
+  key(field(), 'Enter');
+  assert.deepEqual(g.added.at(-1), ['boxes-7', false]);
+});
+
+test('not asked for, ↵ in the search takes nothing; nor under a finger, whose keyboard ↵ puts away, nor with one thing large', () => {
+  for (const page of [{ more: {} }, { more: { enterTakesFirst: true }, touch: true }] as const) {
+    const g = got();
+    mount(h(Page, { got: g, ...page }));
+    type(field(), 'item 7');
+    key(field(), 'Enter');
+    assert.deepEqual([g.added, all('[data-first]').length], [[], 0]);
+    cleanup();
+  }
+  const g = got();
+  mount(h(Page, { got: g, more: { enterTakesFirst: true } }));
+  type(field(), 'item 7');
+  act(() => tile('boxes-77').focus());
+  key(active()!, ' ');
+  assert.ok(q('.pu-librarybrowser__details'));
+  assert.equal(all('[data-first]').length, 0);
+});
+
 test('a kind whose own things come late, with nothing looked for, says nothing there is only once they have not come', () => {
   let come: () => void = () => {};
   mock.timers.enable({ apis: ['setTimeout'] });

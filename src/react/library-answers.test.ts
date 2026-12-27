@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { all, got, item, key, Page, q, quiet, said, tile, type Got, type Props } from './library-page.test-helper.ts';
 import { cleanup, mount, press } from './render.test-helper.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 afterEach(() => {
   cleanup();
   quiet();
