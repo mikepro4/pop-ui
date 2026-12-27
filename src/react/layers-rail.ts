@@ -208,7 +208,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     const ids = nodes.map((n) => n.id);
     return { ids, all: new Set(ids) };
   }, [nodes]);
-  const settling = useSettling(list, '[role="option"]', shown, (target) => hover(tileOf(target)));
+  const settling = useSettling(list, '[role="option"]', shown, { say: (target) => hover(tileOf(target)) });
 
   const wantFocus = useRef(false);
   useBrowserLayoutEffect(() => {

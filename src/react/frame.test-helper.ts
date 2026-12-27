@@ -1,8 +1,9 @@
 // For the editor frame's tests only (named *.test-helper.ts, so a published build leaves it out): a ResizeObserver the
 // test fires itself (the small DOM lays nothing out, so it never would), and widths given to every element of a class.
-import { act } from 'react';
-import { dom } from './dom.test-helper.ts';
-import { sizeAll } from './render.test-helper.ts';
+import { act, createElement as h, Fragment, useLayoutEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { dom, frame as nextFrame } from './dom.test-helper.ts';
+import { mount, sizeAll } from './render.test-helper.ts';
 
 type Callback = (entries: unknown[], observer: unknown) => void;
 
@@ -82,6 +83,45 @@ export function browserResize(sizeOf: (element: Element) => number): { tell(): v
       if (changed(0).length) dom.dispatchEvent(Object.assign(new dom.Event('error'), { message: 'ResizeObserver loop completed with undelivered notifications.' }));
     },
     undo: () => put(before),
+  };
+}
+
+/**
+ * Draws `what` on a page that is drawn anew while the browser is telling sizes, by one who hears of a size further in than
+ * anything `what` has: whatever begins to be watched in that drawing is told too late. `drawn()` is a frame with such a
+ * drawing (`what` is given how many there have been), `frame()` one without; `late` is what the window has heard of them.
+ * `frame`: how a frame passes, in a file with a clock of its own.
+ */
+export function drawnAsTold(what: (count: number) => ReactNode, frame: () => Promise<void> = () => act(async () => nextFrame())): { drawn(): Promise<void>; frame(): Promise<void>; late: string[]; undo(): void } {
+  let count = 0;
+  const sizes = browserResize((el) => (el.id === 'told' ? count : el.isConnected ? 10 : 0));
+  const late: string[] = [];
+  const failed = (event: Event): void => void late.push((event as ErrorEvent).message);
+  dom.addEventListener('error', failed);
+  function Page(): ReactNode {
+    const [now, draw] = useState(count);
+    useLayoutEffect(() => {
+      const watch = new dom.ResizeObserver(() => flushSync(() => draw(count)));
+      watch.observe(dom.document.querySelector('#told')!);
+      return () => watch.disconnect();
+    }, []);
+    let told: ReactNode = h('div', { id: 'told' });
+    for (let i = 0; i < 30; i += 1) told = h('div', null, told);
+    return h(Fragment, null, what(now), told);
+  }
+  mount(h(Page));
+  const next = async (): Promise<void> => {
+    await frame();
+    await act(async () => sizes.tell());
+  };
+  return {
+    drawn: () => ((count += 1), next()),
+    frame: next,
+    late,
+    undo() {
+      dom.removeEventListener('error', failed);
+      sizes.undo();
+    },
   };
 }
 

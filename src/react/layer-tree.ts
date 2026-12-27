@@ -355,7 +355,7 @@ export function Layers(props: LayersProps): JSX.Element {
     scroller.look();
     vr.scrollToIndex(index, how);
   };
-  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]', useMemo(() => ({ ids: rows.map((r) => r.node.id), all: index }), [rows, index]), (target) => hover(rowOf(target)));
+  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]', useMemo(() => ({ ids: rows.map((r) => r.node.id), all: index }), [rows, index]), { say: (target) => hover(rowOf(target)) });
   // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
   // sheet), a swipe it cannot take must carry on to the box round it.
   useBrowserLayoutEffect(() => {
