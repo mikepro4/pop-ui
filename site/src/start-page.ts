@@ -31,7 +31,7 @@ export const BEGIN = {
   name: 'Start',
   description: 'From an empty page to a panel with undo in three steps, and the two commands that keep it right.',
   lead: 'In three steps this stands on a page of your own: a picture, two values that change it, and one undo for both.',
-  tries: 'Drag a value, or type `/2` into it and it halves. Undo takes either back. On a phone, tap one: it opens as a dial.',
+  tries: 'Drag a value, or press an arrow key on it. Undo takes either back. On a phone, tap one: it opens as a dial.',
   install: {
     title: 'Install the package',
     says: ['It needs React 19, whatever your project is built with. It is not on npm yet, so the line names the file of its release.'],

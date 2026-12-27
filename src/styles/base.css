@@ -123,21 +123,20 @@
 
   /*
    * A part is as wide as what holds it. Some places leave that to the part: a flex row, a column that puts what is in it in
-   * the middle (the body of a new Next.js project is one), `width: fit-content`. A part that goes by its own width, or cuts
+   * the middle (the page of a new Next.js project is one), `width: fit-content`. A part that goes by its own width, or cuts
    * its words to fit, would have none there, and nobody would see it. So it has one of its own, as a <video> or a field of
-   * the browser's has, and gives it up where there is less room. It is a small one, because a grid or a row of a page makes
-   * nothing narrower than what it holds: a card would stand out of its place for it. A width of yours on the part wins.
+   * the browser's has, and gives it up in a row or a grid with less room. It is a small one, because a row, a grid or a table
+   * makes no box narrower than what it holds: a card with a part in it would stand out of its place for a wide one. A width of
+   * yours on the part wins, and a margin that takes it past its box does too: nothing here holds it to the box.
    */
   .pu-bezierpad, .pu-canvas, .pu-curves, .pu-easerow, .pu-focuspoint, .pu-frame, .pu-layerrow, .pu-layers, .pu-lights,
-  .pu-range, .pu-scenes, .pu-shadowlist, .pu-staggerpad, .pu-styletiles, .pu-tabbar, .pu-tiles, .pu-timeline,
-  .pu-value-row {
+  .pu-range, .pu-scenes, .pu-shadowlist, .pu-staggerpad, .pu-styletiles, .pu-tiles, .pu-timeline, .pu-value-row {
     min-inline-size: 0;
-    max-inline-size: 100%;
     contain-intrinsic-inline-size: var(--pu-own-width);
   }
 
   /* A page with nothing on it yet but such a part may be as wide as the part: `main { margin: 0 auto }` in the body of a new
-     Next.js project. Nothing is pushed apart there, so it is a wide one. */
+     Next.js project. Nothing is pushed apart there, so it is a wide one, with room for what stands beside the main. */
   :is(.pu-canvas, .pu-curves, .pu-frame, .pu-scenes, .pu-timeline):where(main > *) {
     contain-intrinsic-inline-size: var(--pu-own-width-wide);
   }
@@ -150,7 +149,7 @@
   }
 
   /* Those that are no containers go by it all the same. */
-  .pu-focuspoint, .pu-layerrow, .pu-layers, .pu-range, .pu-styletiles, .pu-tabbar {
+  .pu-focuspoint, .pu-layerrow, .pu-layers, .pu-range, .pu-styletiles {
     contain: inline-size;
   }
 

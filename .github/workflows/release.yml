@@ -46,9 +46,12 @@ jobs:
       - name: Check (the guard, the type check, the tests, the build and its checks)
         run: npm run check
 
+      # package.json holds this repository to the one Node its site runs on. The package does not say so: Yarn would install it on
+      # no other.
       - name: Pack
         id: pack
         run: |
+          npm pkg delete engines
           file="$(npm pack --ignore-scripts --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s)[0].filename))")"
           echo "file=$file" >> "$GITHUB_OUTPUT"
           echo "Packed $file"
