@@ -71,8 +71,8 @@ export type ToasterProps = {
   /** Draft, and may still change. Pixels at the window's end side to keep clear (the right; the left in a right-to-left page):
    *  a panel that is open there. The toasts stand in the middle of what is left. */
   end?: number;
-  /** Draft, and may still change. 2: where the toasts have little room (a phone), a title, and the text under it, may each take
-   *  a second line before it is cut. Default 1. */
+  /** Draft, and may still change. 2: a title, and the text under it, may each take a second line before it is cut, in a window
+   *  of any width. Default 1. */
   lines?: 1 | 2;
   /** Names the region. Default messages.overlays.notifications. */
   label?: string;

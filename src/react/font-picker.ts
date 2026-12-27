@@ -39,7 +39,7 @@ import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect, type Align } from './parts.ts';
+import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
 import { usePicturesMessages } from './pictures-messages.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
@@ -67,6 +67,9 @@ export type FontPickerProps = Controlled<string | null> &
     preview?: boolean;
     /** A line at the list's foot. It opens nothing itself: yours to answer. */
     onUpload?(): void;
+    /** Where its list opens beside the field, if there is room: over it, for a field in a bar at the foot of what it is about.
+     *  Default bottom. */
+    side?: Side;
     align?: Align;
     /** Several things in different families: a choice sets them all. */
     mixed?: boolean;
@@ -449,7 +452,7 @@ type Run = { gesture: string; from: string | null; back: () => string | null; mi
 type Opening = { begun: string; n: number };
 
 export function FontPicker(props: FontPickerProps): JSX.Element {
-  const { label, families, pinned = NONE, align = 'start', mixed: givenMixed = false, error, name } = props;
+  const { label, families, pinned = NONE, side = 'bottom', align = 'start', mixed: givenMixed = false, error, name } = props;
   const words = usePicturesMessages();
   const messages = useMessages();
   const id = useId();
@@ -595,6 +598,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
         trigger,
         open: open !== null,
         onOpenChange: (next: boolean) => (next ? openWith('') : shut()),
+        side,
         align,
         modal: touch,
         // A phone's own keyboard waits until the search is tapped.

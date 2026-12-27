@@ -10,7 +10,7 @@ export const SPEC: Spec = {
     'Suggestion',
     'SuggestionsProps',
   ],
-  purpose: 'A row of at most four next steps that arrived with an answer, over the field: drawn only when an answer carried some, taken away by the application while the person types or work goes on, each one refused with “Not this”. It holds no list of its own: with nothing relevant to offer it draws nothing at all and keeps no room.',
+  purpose: 'A row of the few next steps that arrived with an answer (four at most, or as many as you say), over the field: drawn only when an answer carried some, taken away by the application while the person types or work goes on, each one refused with “Not this”. It holds no list of its own: with nothing relevant to offer it draws nothing at all and keeps no room.',
   anatomy: [
     { part: 'Row', measure: 'Chips 4 px apart, wrapping; 2 px above; put between the talk and the Composer it grows upward, so the field and Send never move' },
     { part: 'Chip', measure: '24 px tall (touch 44), a full pill, 9 px each side (equal: the words stand in the middle), the well; 12 px weight 500 in ink 2, one line, never wrapped: one wider than the row ends in dots' },
@@ -33,8 +33,10 @@ export type Suggestion = {
 };
 
 export type SuggestionsProps = {
-  /** What came with the last answer. Four are drawn at most; none, and nothing is. */
+  /** What came with the last answer. Those after \`max\` are not drawn; none, and nothing is. */
   items: readonly Suggestion[];
+  /** The most that are drawn. Default 4: few, and to the point. More where an answer asks to choose among as many. */
+  max?: number;
   /**
    * A press: send its words. Asked once: until the step has left \`items\`, another press of it asks for nothing, unless
    * this answers \`false\` or gives a promise that fails.
@@ -51,7 +53,7 @@ export type SuggestionsProps = {
 };`,
   contract: [
     'Data only: the suggestions arrive with an answer (Turn.next, read by nextOf). The component holds no list, no default, no fallback and no example; with no items it renders nothing (null) and keeps no room, no empty row and no placeholder.',
-    'At most four are drawn, in the order given; a fifth and more are ignored.',
+    'At most `max` are drawn (4 by default), in the order given; those after them are ignored. More is for an answer that asks to choose among as many, never for more to say.',
     'A press sends the request (onPick). Put it in the field (onDraft) and Not this (onDismiss) are on its menu; ⌫ or Delete on a focused chip is Not this. Without onDismiss there is no such line and no such key.',
     'Resting on a chip whose preview is true, with the pointer or from the keyboard, or opening its menu, calls onPreview(item) at once; leaving the row, or resting on a chip with none, calls onPreview(null). What a preview shows is the consumer’s.',
     'It is the consumer that hides them while the person types, while work goes on and when nobody answers, by passing no items; nextOf already gives nothing unless the last turn is done.',
@@ -60,7 +62,7 @@ export type SuggestionsProps = {
     'Never: a fixed list, canned starts, examples shipped in the package, or a chip that sends something other than its words.',
   ],
   states: [
-    { state: 'rest', shows: 'Up to four pills on the well, words in ink 2.' },
+    { state: 'rest', shows: 'Up to `max` pills (4 by default) on the well, words in ink 2.' },
     { state: 'hover', shows: 'One step of fill and ink 1 in 140 ms; the tooltip with why after 350 ms; onPreview is told where the chip has a preview.' },
     { state: 'pressed', shows: 'Gives to 0.97 in 90 ms (not under a finger).' },
     { state: 'sent', shows: 'Until the application takes it away: words in ink 3, no hover, and another press asks for nothing.' },

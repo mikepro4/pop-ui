@@ -8,7 +8,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
-import { Card } from './card.ts';
+import { Card, type CardProps } from './card.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { LiveLimit, liveBudget, type PictureState } from './live-limit.ts';
 import { Menu } from './menu.ts';
@@ -301,6 +301,21 @@ test('while it loads there is a still line for each line that is coming, and no 
   for (const name of ['L', 'F']) for (const id of card(name).querySelector('.pu-card__press')!.getAttribute('aria-describedby')!.split(' ')) assert.ok(dom.document.getElementById(id), `${name}: ${id}`);
 });
 
+test('with no menu and no actions its words have their room: no empty box stands beside them', () => {
+  const foot = (more: Partial<CardProps>): string[] => {
+    const m = mount(h('div', { 'data-name': 'A' }, h(Card, { name: 'A', picture: picture('A'), ...more })));
+    const parts = [...card('A').querySelector('.pu-card__foot')!.children].map((el) => el.className);
+    m.unmount();
+    return parts;
+  };
+  const both = ['pu-card__text', 'pu-card__actions'];
+  assert.deepEqual(foot({ onOpen: () => {} }), both, 'the ⋯ of its menu');
+  assert.deepEqual(foot({ menu: false, actions: h('button', null, 'Pin') }), both);
+  assert.deepEqual(foot({ onOpen: () => {}, menu: false }), ['pu-card__text']);
+  assert.deepEqual(foot({}), ['pu-card__text'], 'nor with no line for a menu');
+  assert.deepEqual(foot({ onOpen: () => {}, actions: false }), ['pu-card__text'], 'its menu on a right click alone');
+});
+
 test('the stylesheet: no shadow under the picture in any state; the actions keep their room hidden', () => {
   const css = readFileSync(new URL('../styles/components/card.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }));
@@ -309,6 +324,7 @@ test('the stylesheet: no shadow under the picture in any state; the actions keep
   const actions = rules.find((r) => r.selector === '.pu-card__actions');
   assert.match(actions?.body ?? '', /opacity:\s*0/);
   assert.match(actions?.body ?? '', /min-width:\s*var\(--pu-iconbutton\)/);
+  assert.match(rules.find((r) => r.selector === '.pu-card__foot')?.body ?? '', /min-height:\s*var\(--pu-iconbutton\)/, 'and a card without any has a foot as tall');
 });
 
 test('the budget puts first the picture a person is on, before more recent asks', () => {

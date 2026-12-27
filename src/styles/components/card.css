@@ -5,7 +5,7 @@
  * under it. A tag stands in one of the picture's own top corners, 6 px in and wholly on it whatever its shape; the badge in
  * the well's bottom end corner, 8 px in. The foot: the name (12.5 px, weight 550, ink 1) and a line or two of facts (11 px,
  * ink 3), each one line, cut (of two facts on a line the first alone); the actions at the end (the ⋯, 24 px), hidden until hover or focus but always holding their
- * room, so the name never widens and shrinks.
+ * room, so the name never widens and shrinks. A card that has none gives that room to its words.
  *
  *   hover      the well at 6% in 140 ms; the ⋯ shown
  *   pressed    the well gives by the scope's press scale in 90 ms
@@ -172,6 +172,8 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px;
     align-items: center;
+    /* As tall as its actions, with none too: the words of all cards in a row stand on one line. */
+    min-height: var(--pu-iconbutton);
     padding: 0 2px 0 4px;
     padding-inline: 4px 2px;
   }
@@ -180,6 +182,11 @@
     display: grid;
     gap: 2px;
     min-width: 0;
+
+    /* No actions: the words have their room, and the gap before it. */
+    &:only-child {
+      grid-column: 1 / -1;
+    }
   }
 
   .pu-card__name {

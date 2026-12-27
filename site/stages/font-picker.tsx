@@ -36,8 +36,8 @@ export default function Typeface() {
 
 export const stage: StageOf = {
   start: { label: 'Font', value: 'Georgia' },
-  first: ['label', 'value', 'preview', 'align', 'mixed', 'error', 'disabled'],
-  defaults: { align: undefined },
+  first: ['label', 'value', 'preview', 'side', 'align', 'mixed', 'error', 'disabled'],
+  defaults: { side: undefined, align: undefined },
   knobs: { value: { options: ['system-ui', 'Georgia', 'Helvetica', 'Verdana', 'Courier New', 'Times New Roman'] } },
   inCode: { families: 'Every family, the most used first.', pinned: 'Those listed first.', kinds: 'The kinds offered as chips.' },
   width: 260,

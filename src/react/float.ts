@@ -205,6 +205,38 @@ export function watchPlace(view: Window | null | undefined, { at, point, own, go
   };
 }
 
+/**
+ * Calls `moved` when a thing has come to stand elsewhere, or is no longer drawn, until the returned function is called. The
+ * browser looks: the thing is given a frame that it just fills, and any step out of it is told. So nothing runs while it
+ * stands still, and nothing at all where the browser cannot look.
+ */
+export function watchMove(at: () => Element | null, moved: () => void): () => void {
+  let eye: IntersectionObserver | undefined;
+  /** `part`: how much of the thing is seen, where something round it cuts it. */
+  const frame = (part: number): void => {
+    eye?.disconnect();
+    const el = at();
+    const Observer = el?.ownerDocument.defaultView?.IntersectionObserver;
+    if (!el || !Observer) return;
+    const { clientWidth, clientHeight } = el.ownerDocument.documentElement;
+    const stood = edgesOf(el);
+    const rooms = [stood.top, clientWidth - stood.right, clientHeight - stood.bottom, stood.left];
+    eye = new Observer(
+      ([seen]) => {
+        const now = edgesOf(el);
+        if (Math.abs(now.top - stood.top) >= 1 || Math.abs(now.left - stood.left) >= 1) {
+          moved();
+          frame(1);
+        } else if (seen && seen.intersectionRatio < part) frame(seen.intersectionRatio);
+      },
+      { root: el.ownerDocument, rootMargin: rooms.map((room) => `${-Math.floor(room)}px`).join(' '), threshold: part },
+    );
+    eye.observe(el);
+  };
+  frame(1);
+  return () => eye?.disconnect();
+}
+
 const holds = (edges: Edges, { x, y }: { x: number; y: number }): boolean => x >= edges.left && x <= edges.right && y >= edges.top && y <= edges.bottom;
 
 /** Calls `changed` when any of the elements changes size, until the returned function is called. */

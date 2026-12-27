@@ -1074,8 +1074,10 @@
     --pu-timeline-beat: rgb(var(--pu-ink-rgb) / 0.1);
     --pu-timeline-key-mark: color-mix(in oklab, var(--pu-key-mark), #000 var(--pu-timeline-key-shade-share));
     --pu-timeline-key-hover: color-mix(in oklab, var(--pu-timeline-key-mark) 60%, var(--pu-ink-1));
-    --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.08);
-    --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.11);
+    /* On a phone the strip is all there is of time, 6 px tall: its spans stand 1.41 to 1 from the light grounds and 1.48 to 1.64
+       from the dark ones (at 8% it was 1.18 and 1.16 to 1.25), and under the pointer 1.55 and 1.71 to 1.90. */
+    --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.2);
     --pu-timeline-grip: rgb(var(--pu-ink-rgb) / 0.85);
     /* A Beats part: a beat's and a bar's tick on the ruler, and their lines through the lanes. */
     --pu-beats-tick: rgb(var(--pu-ink-rgb) / 0.16);

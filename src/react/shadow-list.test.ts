@@ -2,7 +2,7 @@
 // values, in px of the words' size; many inputs and one commit for a gesture, none at Esc; and the choice and what is typed
 // going with their shadow.
 import { dom } from './dom.test-helper.ts';
-import { useTestClock } from './clock.test-helper.ts';
+import { runFrames, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mount, press as click } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -357,6 +357,8 @@ test('the sentence of a row: on its name as any row’s, in its control’s desc
   assert.match(heard(field(t, 'Blur')), /How soft it is\./);
   const strength = items(t)[1]!.querySelector('input')!;
   assert.match(heard(strength), /How strong/);
+  // (Later than a focus that the ↵ of the typing before could have given it.)
+  await act(async () => runFrames(500));
   await act(async () => strength.focus());
   strength.matches = ((what: string) => what === ':focus-visible' || dom.Element.prototype.matches.call(strength, what)) as typeof strength.matches;
   await act(async () => void strength.dispatchEvent(new dom.FocusEvent('focusin', { bubbles: true }) as never));

@@ -284,6 +284,7 @@ type Gesture =
       sent: boolean;
       still: boolean;
       pressedChosen: boolean;
+      toggled: boolean;
       targets: SnapTarget[];
     }
   | { kind: 'marquee'; x0: number; y0: number; add: boolean; box: { x: number; y: number; w: number; h: number } | null };
@@ -1597,7 +1598,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           }
           if (g.kind === 'bar') {
             if (!moved) {
-              if (at.pointerType === 'touch') choose([g.row.id]);
+              if (!g.toggled) chooseAlone([g.row.id]);
               return;
             }
             clearBarDrag(g);
@@ -1615,7 +1616,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (g.kind === 'group') {
             const { gathered: from, move } = g;
             if (!moved) {
-              if (at.pointerType === 'touch') choose(from.bars.map((bar) => bar.id));
+              if (!g.toggled) chooseAlone(from.bars.map((bar) => bar.id));
               return;
             }
             clearGroupDrag(g);
@@ -1701,6 +1702,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   const chosenRef = useRef(chosen);
   chosenRef.current = chosen;
+  /** Chooses these and nothing else, and tells it only where it is not so already: a press has chosen as it landed. */
+  const chooseAlone = (ids: readonly string[]): void => {
+    if (chosenRef.current.size !== ids.length || ids.some((id) => !chosenRef.current.has(id))) choose(ids);
+  };
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const runIds = useRef(new Set<string>());
@@ -1788,13 +1793,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       const ids = found.bars.map((bar) => bar.id);
       const was = chosenRef.current;
       const pressedChosen = ids.length > 0 && ids.every((id) => was.has(id));
+      const toggled = !touch && adding;
       if (!touch) {
-        if (adding) choose(pressedChosen ? [...was].filter((id) => !ids.includes(id)) : [...was, ...ids]);
+        if (toggled) choose(pressedChosen ? [...was].filter((id) => !ids.includes(id)) : [...was, ...ids]);
         else if (!pressedChosen) choose(ids);
         setFocusId(`group:${found.group.id}`);
       }
       const still = !latest.current.onGroupCommit || !(found.moving.bars.length || found.moving.tracks.some((track) => track.keys.length));
-      gesture.current = { kind: 'group', gathered: found, el: groupEl, move: null, sent: false, still, pressedChosen, targets: [] };
+      gesture.current = { kind: 'group', gathered: found, el: groupEl, move: null, sent: false, still, pressedChosen, toggled, targets: [] };
       drag.press(event, el);
       return;
     }

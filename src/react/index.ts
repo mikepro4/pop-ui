@@ -171,7 +171,7 @@ export type { MenuHow } from './menu-host.ts';
 export type { MenuPlace } from './part-menu.ts';
 export { Popover } from './popover.ts';
 export type { PopoverProps } from './popover.ts';
-export { Tooltip } from './tooltip.ts';
+export { TIP_CLEARS, Tooltip } from './tooltip.ts';
 export type { TooltipProps } from './tooltip.ts';
 export { Dialog } from './dialog.ts';
 export type { DialogProps } from './dialog.ts';
