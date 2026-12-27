@@ -145,5 +145,5 @@ export type PresenceMessages = {
     { do: 'Say what each is at, in a few words (`doing`): “In the timeline”.', dont: 'Leave a row of colours that says no more than how many there are.' },
     { do: 'Keep the order people came in.', dont: 'Sort them anew whenever somebody moves.' },
   ],
-  size: 33926,
+  size: 35477,
 };

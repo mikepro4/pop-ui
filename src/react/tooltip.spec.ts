@@ -58,7 +58,7 @@ export type TooltipProps = {
 
 /** Written on a bar not much taller than its controls (a toast): a tooltip over or under one of them clears the whole bar,
  *  and does not end on its edge. */
-export const TIP_CLEARS = 'data-pu-tip-clears';
+export const TIP_CLEARS = "data-pu-tip-clears";
 
 // Not exported: what the types above are made of.
 
@@ -124,5 +124,5 @@ type TooltipLine = string | {
     { do: 'Give every icon button a tooltip with its name and its key.', dont: 'Leave an icon to explain itself.' },
     { do: 'Open beside a panel toward the picture (to the side asked for).', dont: 'Cover the next control in a row with a tooltip that opens above it.' },
   ],
-  size: 6894,
+  size: 7539,
 };

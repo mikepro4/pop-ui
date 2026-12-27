@@ -79,5 +79,5 @@ export type DialFieldProps = Omit<ValueProps, 'value' | 'defaultValue' | 'error'
     { do: 'Use it for a number whose name is a letter inside it, or that a bar has no room to name.', dont: 'Put a name beside it by hand: that is a ValueRow, whose whole line opens the Dial.' },
     { do: 'Write the reason it is off somewhere near, for a finger that cannot rest on it.', dont: 'Leave a readout at 40% with no word of why.' },
   ],
-  size: 44933,
+  size: 46491,
 };

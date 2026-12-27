@@ -104,5 +104,5 @@ export type PersonPlace = {
     { do: 'Tell a store the places (createPresencePlaces).', dont: 'Draw your editor again for each move of somebody’s hand.' },
     { do: 'Use names “moving” once there are more than eight or so.', dont: 'Cover the picture with names that stand still.' },
   ],
-  size: 10617,
+  size: 12257,
 };

@@ -373,5 +373,5 @@ export type ChatDock = {
     { do: 'Write styles in onPlaceInput and onDockInput, and store the place on onPlace and onDockWidth.', dont: 'Set React state on every frame of a resize: the editor beside it would redraw per move.' },
     { do: 'Let Esc stop the work or leave the field.', dont: 'Close the chat on Esc: it is where the person was working.' },
   ],
-  size: 49356,
+  size: 50952,
 };

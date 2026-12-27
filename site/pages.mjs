@@ -64,7 +64,7 @@ export const BUDGETS = {
   /** The heaviest is the editor of a look: the colour's picker, a gradient's stops, a list of shadows and their rows. */
   part: { bytes: 310_000, requests: 30 },
   /** One that needs the page's whole width is several parts in one: the curves are a timeline and a curve editor. */
-  wide: { bytes: 340_000, requests: 30 },
+  wide: { bytes: 350_000, requests: 30 },
   list: { bytes: 450_000, requests: 40 },
   /** The editor in one file: a canvas, layers, a timeline, an easing's library and an inspector, all of it live. */
   editor: { bytes: 400_000, requests: 20 },

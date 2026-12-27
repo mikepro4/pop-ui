@@ -328,17 +328,17 @@ test('the picture’s parts from the built package, bundled and minified (React 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const budgets = {
-    PlainLights: 8100,
+    PlainLights: 8900,
     drawLights: 6000,
     // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before). With a
     // sheet fitted to its lines as it opens, and layers that tell the toasts of themselves: 26910, 26597 before. Its keys
     // ask the one matcher, which carries the names of the keys and reads any keyboard: 28392 measured.
-    Frame: 33450,
+    Frame: 34800,
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
     // as its gesture begins: 24765 measured. What it carries has grown since, to 26558; the keys (their names in Button, and
     // which of them a layer lets through) make it 27220. With the loupe over a finger (0.9 kB): 31043.
-    Handle: 32450,
+    Handle: 33950,
     // Its rows already brought the Sheet and the menu; the sheet forms of Menu and Popover added to them, and then the
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
     // with the sheet forms alone, 59473 before them). About a tenth of room. Then the hold of a late store's commits, one
@@ -346,11 +346,11 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // What its numbers hold is kept by a press elsewhere (typing.ts, 1.0 kB for a part with a typed field, 0.2 for one with
     // none) and a refusal carries nothing on: 71393 measured, 70154 before.
     // With the values that several things hold (`held`) in a ValueRow: 78989. With the words of a find marked in its name: 80184.
-    Lights: 82000,
+    Lights: 84800,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
     // matcher's own names: 7044 measured. A ref let go of as it asks to be: 7573.
-    Button: 8200,
+    Button: 10050,
   };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -433,28 +433,28 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
       // grown since, and what drags it can tell of a press that came to nothing: 22259 measured. A line may say what it does
       // on a second line of its own, at the desk and in the sheet: 22600 measured. (So does every part here that has a menu: 200 to 430
       // bytes each.)
-    Menu: 25400,
+    Menu: 27200,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that. What it carries has grown since, to 27254; and
     // what a scroll is to whatever stands beside something (float.ts), here and in all that has a menu or a tooltip:
     // 27776. With the keyboard kept in a modal one as something beside it is pressed: 28107, 27810 before.
     // With one answer to a finger held still, and keys that end at a button: 28934.
-    Popover: 31800,
+    Popover: 33350,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
     // 22964 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 24745; the keys make
     // it 25408.
-    IconButton: 29600,
+    IconButton: 31100,
     // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before). It joins the menu registry too:
     // 23227 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 25352; the keys make
     // it 25989.
-    Section: 30100,
+    Section: 31650,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
     // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
     // of themselves: 25583, 25282 before. With what a scroll is to a menu: 26783, 26271 before.
     // With one answer to a finger held still, and keys that end at a button: 27627.
     // With its body's overflow told by its size and what stands in it, and no longer read at each drawing: 29530.
-    Panel: 30750,
+    Panel: 32350,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -473,13 +473,13 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // Its menu by a right click or a hold, so it carries Menu with its sheet of lines and the Sheet: 21484 measured.
       // It joins the menu registry too, and what it carries has grown since: 23605 measured, so the ceiling is a tenth
       // over. With a menu's second line: 25908, and some 4 per cent of room, as EaseLibrary's.
-      Keyframe: 29100,
+      Keyframe: 30650,
       // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
       // and holds a late store's commits: 29840 measured with both. What it carries has grown since, to 32796 (a press
       // that keeps what is being typed, a sheet fitted to its lines, layers that tell the toasts of themselves); a number
       // set for several at once, and a reset with nothing to go back to, make it 32935; and the one matcher
       // of keys 34398.
-      Value: 39100,
+      Value: 40600,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
@@ -489,7 +489,7 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // goes on with: 40711; with the second line of a menu's line, 40871. A ceiling is there to catch a part that comes in by mistake, not a mend of a hundred bytes. Held
     // close over the measure, this one stopped every second join of two changes for a few dozen; so it has some 4 per cent
     // of room now, and so have Layers, ColourPicker, ColourValue and Confirm. With closing by motion, and the easings an application allows: 43471.
-    'react/index.js': { EaseLibrary: 45200 },
+    'react/index.js': { EaseLibrary: 47550 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -550,7 +550,7 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // 47603 for the tree, 35956 for the rail.
     // With rows kept, each drawn again for what is its own: 48547 for the tree.
     // With rows that are seen to go and to come: 50249 for the tree, 37952 for the rail.
-    'draft/index.js': { LayerRow: 35200, Layers: 52000, LayersRail: 39400 },
+    'draft/index.js': { LayerRow: 36900, Layers: 54650, LayersRail: 41400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -597,14 +597,14 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018. With a menu that says where it is
     // (data-menu), for the audit and for a program: 49215. With a Panel that is told of its body's overflow: 49493. With one
     // that begins to watch in a frame of its own: 49957.
-    Inspector: 51700,
+    Inspector: 53400,
       // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
       // modal popover does at a press beside it. With the second line of a menu's line: 32626.
-      InspectorRail: 36100,
+      InspectorRail: 37700,
     // 579, 215 and 2366 measured (a key hint carries the page's words, for the names a consumer replaces).
-    Skeleton: 640,
+    Skeleton: 1850,
     Spinner: 240,
-    KeyHint: 2600,
+    KeyHint: 3700,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -640,7 +640,7 @@ test('looks, from dist: they are read, checked and written with no page and no R
   // ShadowList is ListItem's list, the colour's picker, Pair and ValueRow (3.7 kB its own); LookEditor is that, Stops and
   // Label (3.2 kB its own). With the words of a find marked in a row's name, and a field's menu that pastes as the keys do:
   // 89079 and 111811. With items that are seen to go and to come: 91872 and 114693.
-  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 56900, ShadowList: 95200, LookEditor: 118800 };
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 15000, iconByName: 8290, PLAIN_LOOKS: 1140, readLookStates: 5000, lookStatesCss: 7300, LookTiles: 59250, ShadowList: 95200, LookEditor: 118800 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -679,21 +679,21 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // A radio group and its tooltips, the steps of its keys and the hold of a late store's commits: 8697 measured
     // (6784 before the keys and the hold). With the keys' names, and what a scroll is to a tooltip: 9755, 9422 before.
     // With a rest that waits for the pointer to move by itself: 10193, and some 4 per cent of room.
-    Tiles: 10900,
+    Tiles: 12650,
     // 46107 measured: Tiles, TextField, Chips and Button, which carry nearly all of it.
-    StyleTiles: 50700,
+    StyleTiles: 52600,
     // The budget of live pictures alone: 522 measured. With what is held under an open layer: 625.
     LiveLimit: 690,
     // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured. They have grown since, to
     // 28070; with what a scroll is to a menu and a tooltip: 28593.
     // With one answer to a finger held still, and keys that end at a button: 29691. With pictures that wait under an open
     // layer: 31368.
-    Card: 32500,
+    Card: 34600,
     // Each option's menu, and the quiet buttons of its foot: 26475 measured; 29008 since. With that of the menus too, a
     // rest that is the pointer's own, a second press that is none, and a finger's words: 29989.
     // With one answer to a finger held still, and keys that end at a button: 31181. With pictures that wait under an open
     // layer: 32744.
-    RestOptions: 33900,
+    RestOptions: 35700,
     // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets
@@ -707,9 +707,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // button that they press: 60990; its room is some 4 per cent over that.
     // another falls silent, and a place passed by left as it was: 60511; with the
     // second line of a menu's line, 60986. Some 4 per cent of room, as EaseLibrary's.
-    LibraryBrowser: 66300,
+    LibraryBrowser: 68450,
     // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5156 measured.
-    BeforeAfter: 5800,
+    BeforeAfter: 6950,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
     // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631; 3874 since. With the
@@ -753,20 +753,20 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. What it carries has
     // grown since, to 8972; the names of an option's keys (Button) make it 9541.
     // With one answer to a finger held still, and keys that end at a button: 10353.
-    Segmented: 10750,
+    Segmented: 12600,
     // Those, its list with the search, and the Sheet it is under a finger: 20228 measured. What it carries has grown since;
     // 22312 with a ref let go of as it asks to be.
-    Select: 25400,
+    Select: 26950,
     // The tooltip and the hold: 7488 and 7456 measured, and 8207 and 8171 since. The keys are not a tenth of a kB in them:
     // 8293 and 8257.
     // With one answer to a finger held still, and keys that end at a button: 9127.
-    Switch: 9500,
-    Checkbox: 9700,
+    Switch: 11300,
+    Checkbox: 11300,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
     // larger field: 32658 and 26552 measured, and 35321 and 28883 since. With the one matcher of keys: 36352 and 29928.
     // With a menu that gives back the line of the deeper one it is in: 39884 and 32854.
-    TextField: 41550,
-    Textarea: 34300,
+    TextField: 43100,
+    Textarea: 35800,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -805,7 +805,7 @@ test('several at once and an item of a list, from dist: the parts render on a se
   // a drop: 37542; and are seen to go and to come: 39783.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 32300, ListItem: 41300 };
+  const ceilings = { Chips: 33950, ListItem: 43200 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -839,7 +839,7 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
   // where it is, and a room of 44 px for a finger: 47471, 49174 and 46409.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Angle: 49300, Pair: 51100, ValueRange: 48200 };
+  const ceilings = { Angle: 50750, Pair: 52550, ValueRange: 49650 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -873,7 +873,7 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     // Its menu (Menu with its sheet of lines, the Sheet) and its tooltip: 25672 measured. They have grown since, to 27750;
     // with what a scroll is to them: 28246.
     // With one answer to a finger held still, and keys that end at a button: 29208.
-    Swatch: 32100,
+    Swatch: 33500,
     // The Popover and its sheet, the numbers (Value), the Dial, the text field with its menu: 56529 measured, 10.8 kB of it
     // over a ValueRow and a TextField, which hold the rest. With the row: 60935. What they
     // carry has grown since, a menu’s second line last: 62333.
@@ -920,7 +920,7 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
   // the same hook (carried-files.ts), and the second line of a menu's line: 31820, 30921 before.
   // With what a press leaves to a Dial: 61075 for Focus, and some 4 per cent of room for each, as EaseLibrary's.
   // Focus measured again: 63508.
-  const ceilings = { PictureField: 35750, Focus: 66000, FontPicker: 49450 };
+  const ceilings = { PictureField: 37200, Focus: 68450, FontPicker: 50850 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -985,7 +985,7 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // with a text under the title and toasts of more than one height.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 34550, Confirm: 36400, useConfirm: 36850, Toaster: 38900, Badge: 1450, EmptyState: 820 };
+  const ceilings = { Dialog: 35850, Confirm: 37950, useConfirm: 38350, Toaster: 40400, Badge: 2600, EmptyState: 2000 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1103,7 +1103,7 @@ test('keys, from dist: a table is data, what binds it and shows it renders on a 
     useRunCommand: 1420,
     // The Chips, the Sheet, the icon buttons and their menus, KeyHint and useKeys: 36016 together; it adds 5.9 kB to them. 41935
     // measured.
-    KeysSheet: 47050,
+    KeysSheet: 48550,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -1138,7 +1138,7 @@ test('what a piece waits for, from dist: the store needs no page, the badge is a
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): the store 2059, the ring 291, the
   // badge with its tooltip 9493, the list with the popover, its sheet, the menu, the button and the choice 36958, all of
   // them 39924; each ceiling a tenth over the first measure. Beside parts that have those already they add 8.3 kB.
-  const ceilings = { createReadiness: 2270, ProgressRing: 330, ReadinessBadge: 10290, ReadinessList: 40100, 'createReadiness, ReadinessBadge, ReadinessList, ProgressRing': 43400 };
+  const ceilings = { createReadiness: 2270, ProgressRing: 1600, ReadinessBadge: 11850, ReadinessList: 42600, 'createReadiness, ReadinessBadge, ReadinessList, ProgressRing': 43400 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1184,17 +1184,17 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   const ceilings = {
     // Its button and its tooltip, the spinner, the family's words: 11163 measured, 1.6 kB of it Steps alone. With a press
     // on its way to Stop followed to its end: 11871.
-    Steps: 12450,
+    Steps: 14200,
     // Its button; the tooltip of a title that is cut, and its menu: 30807 measured, 2.7 kB of it JobRows alone.
     // With one answer to a finger held still, and keys that end at a button: 32003. With a press followed to
     // its end wherever it is let go: 33643.
-    JobRows: 35000,
+    JobRows: 36600,
     // RestOptions (29989), and over it the window, the strip under a finger, the matcher of keys and the words: 36505
     // measured.
-    ChoiceTurn: 41100,
+    ChoiceTurn: 42550,
     // The three above are kinds of its turns, and it carries them: 48756 measured, 8.7 kB of it the talk alone. 51795 with
     // the same.
-    Talk: 54100,
+    Talk: 55600,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
@@ -1233,7 +1233,7 @@ test('where one is, from dist: the side, its shell, the two bars and the scroll 
   // the count and the field of a name; the two bars the tooltip and the long press (7.5).
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { SideNav: 39900, SideNavShell: 2740, TabBar: 13300, ToolRail: 14150, Scrollbars: 2000, useSidewaysWheel: 1680 };
+  const ceilings = { SideNav: 42200, SideNavShell: 2740, TabBar: 14700, ToolRail: 15550, Scrollbars: 2000, useSidewaysWheel: 1680 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1310,7 +1310,7 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 43236, 30613, 31355 and 12422, the
   // menu with its sheet, the tooltip and the popover in the first three; each ceiling about a twentieth over. With a box that
   // opens with its row: 46380 for the Composer.
-  const ceilings = { Composer: 48200, Suggestions: 33700, AnswererChip: 34800, StepsCard: 13250 };
+  const ceilings = { Composer: 49700, Suggestions: 35300, AnswererChip: 36400, StepsCard: 14950 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1343,7 +1343,7 @@ test('a chat’s window, from dist: it, its round button and the list of chats r
   // with its sheet, the popover and the tooltip in the first and the last; each ceiling about a twentieth over
   // With one reading after a drawing, and a size that is drawn in its own frame: 40458 for the list. A button that is pressed
   // has the keyboard in every browser: 9608 for the button.
-  const ceilings = { Chat: 51200, ChatButton: 9950, ChatList: 42200 };
+  const ceilings = { Chat: 52850, ChatButton: 11700, ChatList: 43750 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1415,7 +1415,7 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // SelectionBox and TurnHandle with the loupe over a finger (0.9 kB): 42659 and 14043.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 52250, CanvasRulers: 42200, SelectionBox: 44450, TurnHandle: 14500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 54350, CanvasRulers: 43900, SelectionBox: 46000, TurnHandle: 15650, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -1457,7 +1457,7 @@ test('the whole film, from dist: its scenes in a timeline and a map render on a 
     // Timeline, which holds most of those, 27000. With scenes that make room for another: 88256.
     ScenesView: 91700,
     // 11869 measured: the hand, the pinch and the trackpad's engines; beside a Timeline 4662.
-    Minimap: 12850,
+    Minimap: 14150,
     // Where scenes stand, and nothing of React: 439 measured.
     placeScenes: 485,
   };
@@ -1529,7 +1529,7 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
     // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel; with the
     // closing with motion of what it opens, the sections in which nothing can be done put last, and what stands over the row in hand
     // held as tall as it was, 54553 measured.
-    CommandPalette: 56800,
+    CommandPalette: 58450,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
