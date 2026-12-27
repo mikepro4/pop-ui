@@ -34,6 +34,8 @@ export function circles(t: Tools) {
       if (!isRound || Math.max(wide, tall) > LARGEST || Math.max(wide, tall) < 4 || /blur/.test(style.filter)) return [];
       const isDrawn = style.backgroundImage !== 'none' || !/^(?:transparent|rgba\(.*, 0\))$|\/ 0\)$/.test(style.backgroundColor) || t.pixels(style.borderTopWidth) > 0 || style.boxShadow !== 'none' || el.localName === 'img';
       if (!isDrawn) return [];
+      // A picture with corners a little rounded, squeezed until they meet, was never meant for a circle.
+      if (el.localName === 'img' && !isShare && t.pixels(corners[0]!) < 16) return [];
       const words = el.innerText.trim();
       const off = Math.abs(wide - tall);
       const isNear = off / Math.max(wide, tall) < 0.22;
