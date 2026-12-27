@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { audit } from './audit/audit.ts';
 import { CannotRun } from './audit/chrome.ts';
 import { HELP, readOptions } from './audit/options.ts';
-import { print, printJson } from './audit/print.ts';
+import { harmless, print, printJson } from './audit/print.ts';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 const [command, ...words] = process.argv.slice(2);
@@ -40,6 +40,6 @@ async function run(): Promise<number> {
 try {
   process.exitCode = await run();
 } catch (error) {
-  stderr.write(error instanceof CannotRun ? `${error.message}\n` : `The audit could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+  stderr.write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The audit could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
   process.exitCode = 2;
 }

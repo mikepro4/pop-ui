@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="734" height="952" viewBox="0 0 734 952" role="img" aria-label="a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 8 s">
+<svg xmlns="http://www.w3.org/2000/svg" width="734" height="952" viewBox="0 0 734 952" role="img" aria-label="a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 6 s">
 <style>text { font: 13px/1 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; fill: #17181c; white-space: pre } .strong { font-weight: 700 } .quiet { fill: #646874 } .place { fill: #1a5fc4 }</style>
 <rect x="0.5" y="0.5" width="733" height="951" rx="12" fill="#f6f7f9" stroke="#e2e4e9"/>
-<text x="4" y="33" xml:space="preserve">  <tspan class="quiet">$</tspan> npx pop-ui audit http://localhost:3000</text>
+<text x="4" y="33" xml:space="preserve">  <tspan class="quiet">$</tspan> npx --no pop-ui audit http://localhost:3000</text>
 <text x="4" y="71" xml:space="preserve">  <tspan class="strong">http://localhost:3000</tspan></text>
-<text x="4" y="90" xml:space="preserve">  <tspan class="quiet">a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 8 s</tspan></text>
+<text x="4" y="90" xml:space="preserve">  <tspan class="quiet">a desk, 360, 390 and 430 wide, light and dark · 10 controls, 19 texts · 6 s</tspan></text>
 <text x="4" y="128" xml:space="preserve">  <tspan class="strong">keyboard    </tspan>Tab does not get out of it, nor does Esc</text>
 <text x="4" y="147" xml:space="preserve">              <tspan class="place">.code</tspan> “wiggle(2, 30)”</text>
 <text x="4" y="166" xml:space="preserve">              → let Tab go on, or let Esc give it back</text>

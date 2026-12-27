@@ -228,7 +228,7 @@ export function differs(a: Taken, b: Taken, within: Rect | null, but: Rect | nul
   return false;
 }
 
-async function keyboard(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]> {
+async function keyboard(page: Page, rules: ReadonlySet<RuleName>, note: (text: string) => void): Promise<Fault[]> {
   const faults: Fault[] = [];
   await page.rescale(1);
   await page.ask('settle');
@@ -274,16 +274,26 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault
 
   await take();
   let [isPut, again] = [false, 0];
-  for (let i = 1; i <= FAR; i += 1) {
+  for (let i = 1; ; i += 1) {
+    if (i > FAR) {
+      note(`has more to it than ${FAR} presses of Tab: the keyboard was walked so far, and no further.`);
+      break;
+    }
     if (!isPut) await page.key('Tab');
     isPut = false;
-    const last = past.at(-1)!.stop.id;
+    const { id: last, at: from } = past.at(-1)!.stop;
     const { stop } = await take();
     const { id, at, isKept, isDeep } = stop;
     if (id !== last) judge();
     if (id === null) {
       // The end of the page: the key goes on to the browser's own, and comes back at the top.
-      if (i > 1) break;
+      if (i > 1) {
+        // Or not the end, where more comes after the furthest it has been to: that one let go of it as it came.
+        const now = await page.ask('keys.all');
+        const next = now[now.findLastIndex((one) => came.has(one)) + 1];
+        if (next !== undefined) note(`loses the keyboard between ${from.selector} and ${(await page.ask('place', next))?.at.selector}: from there on it was not walked.`);
+        break;
+      }
       continue;
     }
     if (!came.has(id)) {
@@ -321,11 +331,12 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault
   return faults.filter((one) => rules.has(one.rule));
 }
 
-/** Everything that breaks a rule on the page as it stands open. */
-export async function look(page: Page, { rules, menus: withMenus, keyboard: withKeys }: Asks): Promise<Fault[]> {
+/** Everything that breaks a rule on the page as it stands open; and in `notes` what was not looked at. */
+export async function look(page: Page, { rules, menus: withMenus, keyboard: withKeys }: Asks): Promise<{ faults: Fault[]; notes: string[] }> {
+  const notes: string[] = [];
   const faults = await still(page, rules);
   if (rules.has('name')) faults.push(...(await names(page)));
-  if (withKeys && (rules.has('keyboard') || rules.has('name'))) for (const one of await keyboard(page, rules)) faults.push({ ...one, met: 'by keyboard' });
+  if (withKeys && (rules.has('keyboard') || rules.has('name'))) for (const one of await keyboard(page, rules, (text) => notes.push(text))) faults.push({ ...one, met: 'by keyboard' });
   if (withMenus) for (const one of await menus(page, rules)) faults.push({ ...one, met: 'in a menu' });
-  return faults.filter(({ at, rule }) => !at.left?.includes(rule));
+  return { faults: faults.filter(({ at, rule }) => !at.left?.includes(rule)), notes };
 }

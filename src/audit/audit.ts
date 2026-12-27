@@ -1,6 +1,6 @@
 // The whole of it: each page in each view, several side by side in one Chrome, and what was met told once.
 import { CannotRun, findChrome, startChrome } from './chrome.ts';
-import { chosen, join, type Kind, type Met } from './join.ts';
+import { chosen, inOrder, join, type Kind, type Met } from './join.ts';
 import { look } from './look.ts';
 import type { Options } from './options.ts';
 import { openPage } from './page.ts';
@@ -16,12 +16,20 @@ export type Page = {
   /** How much of it was looked at: what is pressed, and what bears words. */
   controls: number;
   texts: number;
+  /** What of it was not looked at, each a sentence that begins with the page: “has a frame in it…”. */
+  notes: readonly string[];
 };
 export type Report = { pages: readonly Page[]; views: readonly View[]; rules: readonly RuleName[]; kinds: readonly Kind[]; seconds: number };
 export { chosen };
 
 /** Longest a page may take in one view, in ms. */
 const LONGEST = 240_000;
+
+/** The page went elsewhere, or was loaded anew, while it was looked at. */
+class Left extends CannotRun {}
+const plain = (address: string): string => address.replace(/#.*$/, '').replace(/\/$/, '');
+const leftFor = (address: string, to: string): Left =>
+  new Left(plain(new URL(address).href) === plain(to) ? `${address} is loaded anew again and again while it is looked at. Ask for it as it stands still.` : `${address} goes on to ${to} while it is looked at. Give the address of a page that stays.`);
 
 async function within<T>(work: Promise<T>, most: number, why: string): Promise<T> {
   let late: NodeJS.Timeout | undefined;
@@ -39,6 +47,8 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
   const chrome = await startChrome(findChrome(options.chrome), options.flags);
   const stop = (): void => void chrome.stop();
   signal?.addEventListener('abort', stop);
+  // It may have been told to while Chrome was starting.
+  if (signal?.aborted) stop();
   try {
     const views = options.views;
     const phone = views.find((one) => one.finger);
@@ -54,11 +64,15 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
       const page = await openPage(chrome, view, { cookies: options.cookies, passes: options.passes, ...(options.theme ? { theme: options.theme } : {}) });
       try {
         const { status, led } = await page.open(address);
-        const { controls, texts } = await page.ask('counts');
+        const { controls, texts, frames } = await page.ask('counts');
+        const { faults, notes } = await look(page, { rules: options.rules, menus: opened.includes(view), keyboard: walked.includes(view) });
+        if (frames) notes.unshift('has a frame in it: what is in a frame is looked at only by its own address.');
+        for (const fault of faults) met.push({ ...fault, page: address, view, looked: fault.met === 'by keyboard' ? walked : fault.met === 'in a menu' ? opened : views });
         const known = pages[i];
-        pages[i] = { address, led, status, controls: Math.max(controls, known?.controls ?? 0), texts: Math.max(texts, known?.texts ?? 0) };
-        for (const fault of await look(page, { rules: options.rules, menus: opened.includes(view), keyboard: walked.includes(view) }))
-          met.push({ ...fault, page: address, view, looked: fault.met === 'by keyboard' ? walked : fault.met === 'in a menu' ? opened : views });
+        pages[i] = { address, led, status, controls: Math.max(controls, known?.controls ?? 0), texts: Math.max(texts, known?.texts ?? 0), notes: [...new Set([...(known?.notes ?? []), ...notes])] };
+      } catch (error) {
+        const to = page.went();
+        throw to === null || error instanceof CannotRun ? error : leftFor(address, to);
       } finally {
         await page.close();
       }
@@ -70,7 +84,7 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
           await within(one(task), LONGEST, why);
         } catch (error) {
           // A page that was loaded anew under it (a development server does so once it knows what the page imports) is looked at again.
-          if (error instanceof CannotRun || signal?.aborted) throw error;
+          if ((error instanceof CannotRun && !(error instanceof Left)) || signal?.aborted) throw error;
           await within(one(task), LONGEST, why);
         }
         done += 1;
@@ -80,7 +94,7 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
     await Promise.all(Array.from({ length: Math.min(options.jobs, tasks.length) }, work));
     const empty = pages.find((page) => !page.controls && !page.texts);
     if (empty) throw new CannotRun(`${empty.address} is empty: not one word and nothing to press. Does it run?`);
-    return { pages, views, rules: [...options.rules], kinds: join(met), seconds: (performance.now() - from) / 1000 };
+    return { pages, views, rules: [...options.rules], kinds: join(inOrder(met, options.addresses, views)), seconds: (performance.now() - from) / 1000 };
   } finally {
     signal?.removeEventListener('abort', stop);
     await chrome.stop();

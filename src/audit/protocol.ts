@@ -24,6 +24,8 @@ type Protocol = {
   'Target.disposeBrowserContext': [{ browserContextId: string }, None];
   'Target.createTarget': [{ url: string; browserContextId: string; width: number; height: number }, { targetId: string }];
   'Target.attachToTarget': [{ targetId: string; flatten: true }, { sessionId: string }];
+  'Target.setAutoAttach': [{ autoAttach: true; waitForDebuggerOnStart: true; flatten: true; filter?: readonly { type: string }[] }, None];
+  'Target.closeTarget': [{ targetId: string }, None];
   'Page.enable': [None, None];
   'Page.navigate': [{ url: string }, { frameId: string; errorText?: string }];
   'Page.addScriptToEvaluateOnNewDocument': [{ source: string }, None];
@@ -34,6 +36,7 @@ type Protocol = {
   'Network.enable': [None, None];
   'Network.setCookie': [{ url: string; name: string; value: string }, { success: boolean }];
   'Runtime.enable': [None, None];
+  'Runtime.runIfWaitingForDebugger': [None, None];
   'Runtime.evaluate': [{ expression: string; contextId?: number; awaitPromise?: boolean; returnByValue?: boolean }, Outcome];
   'Runtime.callFunctionOn': [{ functionDeclaration: string; objectId: string; arguments?: readonly { value: unknown }[]; returnByValue?: boolean }, Outcome];
   'Runtime.releaseObjectGroup': [{ objectGroup: string }, None];
@@ -58,5 +61,8 @@ export type Method = keyof Protocol;
 export type Asks<M extends Method> = Protocol[M][0];
 export type Gives<M extends Method> = Protocol[M][1];
 
-/** What a page tells of itself, unasked. */
-export type Told = { method: string; params: { requestId?: string; type?: string; frameId?: string; response?: { status: number } } };
+/** What a page tells of itself, unasked; and Chrome, of what a page has brought: a frame of another site, a worker, a tab. */
+export type Told = {
+  method: string;
+  params: { requestId?: string; type?: string; frameId?: string; response?: { status: number }; frame?: { id: string; url: string }; sessionId?: string; targetInfo?: { targetId: string; type: string; openerId?: string } };
+};

@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Report } from './audit.ts';
 import { join, type Met } from './join.ts';
-import { print, printJson } from './print.ts';
+import { harmless, print, printJson } from './print.ts';
 import { RULES, type RuleName } from './rules/rule.ts';
 import { VIEWS } from './views.ts';
 
 const met = (rule: RuleName, kind: string, selector: string, more: Partial<Met> = {}): Met => ({ rule, kind, at: { selector, words: 'Play' }, says: 'something is wrong', needs: null, todo: 'mend it', off: 1, page: 'http://localhost:3000/a', view: VIEWS[0]!, looked: VIEWS, ...more });
-const report = (all: readonly Met[], pages = ['http://localhost:3000/a']): Report => ({ pages: pages.map((address) => ({ address, led: address, status: 200, controls: 12, texts: 30 })), views: VIEWS, rules: RULES, kinds: join(all), seconds: 3.6 });
+const report = (all: readonly Met[], pages = ['http://localhost:3000/a']): Report => ({ pages: pages.map((address) => ({ address, led: address, status: 200, controls: 12, texts: 30, notes: [] })), views: VIEWS, rules: RULES, kinds: join(all), seconds: 3.6 });
 const paper = { colour: false, columns: 100 };
 
 test('a fault is three lines: what and by how much, where, and what to do', () => {
@@ -56,6 +56,28 @@ test('a page that answered badly, or led elsewhere, is said to have', () => {
   const [page] = one.pages;
   assert.match(print({ ...one, pages: [{ ...page!, status: 404 }] }, { all: false, paper }), /It answered 404/);
   assert.match(print({ ...one, pages: [{ ...page!, led: 'http://localhost:3000/login' }] }, { all: false, paper }), /It led to http:\/\/localhost:3000\/login/);
+});
+
+test('what was not looked at is said, before what was found', () => {
+  const one = report([]);
+  const [page] = one.pages;
+  const text = print({ ...one, pages: [{ ...page!, notes: ['has a frame in it: what is in a frame is looked at only by its own address.'] }] }, { all: false, paper: { colour: false, columns: 60 } });
+  assert.match(text, /\n {2}It has a frame in it: what is in a frame is looked at only\n {2}by its own address\.\n {2}a desk, 360/);
+});
+
+test('nothing a page has written is an order to the terminal', () => {
+  const [RED, TITLE, CLEAR, TURN] = ['\x1b[31m', '\x1b]0;Mine\x07', '\x9b2J', '\u202e'];
+  const bad = met('name', 'a', `.a[aria-label="${CLEAR}x"]`, { at: { selector: `.a[aria-label="${CLEAR}x"]`, words: `Pay${RED}${TITLE}${TURN}now` }, says: `it says ${RED}`, todo: `a name${TITLE}` });
+  const one = report([bad]);
+  const pages = [{ ...one.pages[0]!, led: `http://localhost:3000/${TITLE}`, notes: [`loses ${CLEAR}`] }];
+  const text = print({ ...one, pages }, { all: true, paper });
+  assert.doesNotMatch(text, /[^\P{Cc}\n]|[\u202a-\u202e\u2066-\u2069]/u);
+  assert.match(text, /“Pay\[31m\]0;Minenow”/, 'its words are left');
+  assert.equal(harmless(`one\ntwo${RED}${TURN}`), 'one\ntwo[31m');
+  // A program is given all of it, each written by its number.
+  const json = printJson({ ...one, pages }, '0.2.0');
+  assert.doesNotMatch(json, /[^\P{Cc}\n]|[\u202a-\u202e\u2066-\u2069]/u);
+  assert.equal((JSON.parse(json) as { faults: { places: { words: string }[] }[] }).faults[0]!.places[0]!.words, bad.at.words);
 });
 
 test('lines fit the terminal, and colour is there only where it was asked for', () => {
