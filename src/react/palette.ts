@@ -29,6 +29,7 @@ import { neverTheBrowsers, useChoice, type Choice } from './choice.ts';
 import { onClipboardKey } from './clipboard-keys.ts';
 import { codeOf } from './colour-panel.ts';
 import { PickerView } from './colour-picker.ts';
+import { isComposed } from './composed.ts';
 import { Confirm } from './confirm.ts';
 import { wholeCount, writeCount } from './count-words.ts';
 import { isDeleteKey } from './delete-key.ts';
@@ -455,7 +456,7 @@ export function Palette(props: PaletteProps): JSX.Element {
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // One gesture at a time: while a colour is carried the keys are not the list's.
-    if (event.defaultPrevented || event.target !== event.currentTarget || event.nativeEvent.isComposing || carry.current) return;
+    if (event.defaultPrevented || event.target !== event.currentTarget || isComposed(event.nativeEvent) || carry.current) return;
     settling.stop();
     const { key, altKey: alt, repeat } = event;
     const here = inHand;

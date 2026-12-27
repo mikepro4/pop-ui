@@ -35,7 +35,8 @@ function paste(field: HTMLElement, text: string): void {
   const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true });
   // By hand: some browsers leave it out of an event a page makes.
   Object.defineProperty(event, 'clipboardData', { value });
-  if (field.dispatchEvent(event)) replaceChosen(field, text);
+  // (With no text, a picture was copied: what is chosen stays, as by the keys.)
+  if (field.dispatchEvent(event) && text) replaceChosen(field, text);
 }
 
 /** Puts `text` in place of what is chosen in a field, and tells the page (and React) the field changed. */
@@ -45,8 +46,8 @@ function replaceChosen(field: HTMLElement, text: string): void {
     try {
       field.setRangeText(text, field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, 'end');
     } catch {
-      // A number field: no range to set; the whole value is replaced.
-      field.value = text;
+      // A number field: no range to set; the whole value is replaced, past the setter that React watches, so that it hears.
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text);
     }
   } else {
     const selection = field.ownerDocument.getSelection();

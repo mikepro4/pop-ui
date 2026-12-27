@@ -1,20 +1,24 @@
 /*
  * A name cut in the middle (cut-name.ts), inside a part's own flex line: the start gives way with an ellipsis, the end
- * stays whole. Where there is no room for both, the start keeps a letter and its ellipsis, and the end gives way at its own
- * end: what is cut always says so. Both keep their spaces: the space between the two halves is the start's last letter.
+ * stays whole. The start keeps at least as much as the end, by three steps of the line's width, in letters of its own size
+ * (the line is the container pu-name):
+ *
+ *   from 14em   the end keeps 11 letters, 8 to 14 where a word begins
+ *   narrower    the end keeps 7, 5 to 8 where a word begins; so does a line that is no container
+ *   to 9em      no room for two halves: the start alone, which says that it is cut also where it is whole itself
+ *
+ * Of letters as wide as they are tall (Chinese, Japanese, Korean) the end keeps 7 where it is 11 of others, and 4 for 7.
+ * Both keep their spaces: the space between the two halves is the start's last letter.
  */
 
 @layer pop-ui.components {
   .pu-cut__head,
   .pu-cut__tail {
+    flex: 0 1 auto;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: pre;
-  }
-
-  .pu-cut__head {
-    flex: 0 1 auto;
-    min-inline-size: 0;
   }
 
   .pu-cut__head:has(+ .pu-cut__tail) {
@@ -22,8 +26,31 @@
     min-inline-size: 1.8em;
   }
 
-  .pu-cut__tail {
-    flex: 0 1 auto;
-    min-inline-size: 0;
+  @container pu-name (min-width: 14em) {
+    .pu-cut__head:has(> .pu-cut__more) {
+      display: flex;
+    }
+
+    .pu-cut__start {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pu-cut__more {
+      flex: none;
+    }
+  }
+
+  @container pu-name (max-width: 9em) {
+    .pu-cut__tail {
+      display: none;
+    }
+
+    .pu-cut__head:has(+ .pu-cut__tail)::after {
+      content: "…";
+      content: "…" / "";
+    }
   }
 }

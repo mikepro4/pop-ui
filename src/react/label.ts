@@ -107,6 +107,7 @@ export function Label(props: LabelProps): JSX.Element {
       ...(tag === 'button'
         ? {
             type,
+            tabIndex: rest.tabIndex ?? 0,
             disabled: native || undefined,
             onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
               if (loading || off) event.preventDefault();

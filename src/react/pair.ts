@@ -194,7 +194,7 @@ export function Pair(props: PairProps): JSX.Element {
     icon: ChainIcon,
     // What the tooltip says changes with the link; its name does not (aria-pressed says it is on).
     label: linked ? words.keepProportionOn : words.keepProportion,
-    render: (own) => h('button', { type: 'button', ...own, 'aria-label': words.keepProportion } as Record<string, unknown>),
+    render: (own) => h('button', { ...own, type: 'button', tabIndex: 0, 'aria-label': words.keepProportion } as Record<string, unknown>),
     pressed: linked,
     disabled: disabled ? (typeof disabled === 'string' ? disabled : true) : loading || !onLink,
     className: 'pu-pair__link',

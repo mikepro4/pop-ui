@@ -32,6 +32,7 @@ import { ChevronDownIcon } from '../icons/icons.ts';
 import { keepPressKeys } from './button.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchPlace } from './float.ts';
 import { rememberOpener } from './focus.ts';
@@ -532,7 +533,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const { key } = event;
     const plainKey = !event.metaKey && !event.ctrlKey && !event.altKey;
-    if (event.nativeEvent.isComposing) return;
+    if (isComposed(event.nativeEvent)) return;
     const take = (): void => {
       event.preventDefault();
       event.stopPropagation();
@@ -686,6 +687,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     {
       ref: fieldRef,
       type: 'button',
+      tabIndex: 0,
       role: 'combobox',
       className: 'pu-select__field',
       'aria-haspopup': 'listbox',

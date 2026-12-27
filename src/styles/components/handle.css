@@ -81,7 +81,7 @@
   .pu-handle[data-kind="shape"] .pu-handle__mark {
     --pu-handle-size: calc(var(--pu-handle-dot) * 0.8);
 
-    border-radius: calc(var(--pu-handle-dot) * 0.2);
+    border-radius: calc(var(--pu-handle-dot) * 0.2 * var(--pu-radius-scale));
     corner-shape: var(--pu-corner-shape);
   }
 

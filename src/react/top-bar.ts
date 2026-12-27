@@ -17,6 +17,7 @@ import {
   useId,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -24,6 +25,7 @@ import {
   type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { isComposed } from './composed.ts';
 import { useMenuProvider } from './context-menu.ts';
 import { densityAt } from './density.ts';
 import { PHONE_UNDER } from './dock-room.ts';
@@ -36,6 +38,7 @@ import { IconButton } from './icon-button.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
+import { overIt, useUnderMenu } from './over-menu.ts';
 import { cx, drawIcon, joinProps, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { Tooltip } from './tooltip.ts';
@@ -442,6 +445,8 @@ export function TopBar(props: TopBarProps): JSX.Element {
     if (commit) tell(value);
     told.current = null;
   };
+  const renameNow = useRef(rename);
+  renameNow.current = rename;
   // A press elsewhere keeps the words as leaving the field does, and the field goes on with the keyboard: left with the
   // same ones, it tells nothing more.
   const told = useRef<string | null>(null);
@@ -452,12 +457,13 @@ export function TopBar(props: TopBarProps): JSX.Element {
     onRename({ value: next, from: title, gesture: nextGesture('type'), label: words.rename(title) });
   };
   const titleInput = useRef<HTMLInputElement | null>(null);
+  const under = useUnderMenu();
   const listed = useTyping({
     keep: () => {
       listed.end();
       tell(titleInput.current!.value);
     },
-    holds: (at) => at === titleInput.current,
+    holds: (at) => at === titleInput.current || overIt(at, titleInput.current),
   });
   useBrowserLayoutEffect(() => {
     if (renaming || !backToTitle.current) return;
@@ -474,8 +480,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
         onInput: (event: { currentTarget: HTMLInputElement; nativeEvent: Event }) => listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          // The ↵ that confirms a composition (Japanese, Chinese, Korean input) is the input method's, not a rename.
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isComposed(event.nativeEvent)) return;
           if (event.key === 'Enter') {
             event.preventDefault();
             rename(true, event.currentTarget.value, true);
@@ -485,7 +490,10 @@ export function TopBar(props: TopBarProps): JSX.Element {
             rename(false, '', true);
           }
         },
-        onBlur: (event: { currentTarget: HTMLInputElement }) => rename(true, event.currentTarget.value),
+        onBlur: (event: ReactFocusEvent<HTMLInputElement>) => {
+          const el = event.currentTarget;
+          under.leave(el, event.relatedTarget as Element | null, () => renameNow.current(true, el.value));
+        },
       })
     : null;
   const state = visiting ? words.notSaved : '';

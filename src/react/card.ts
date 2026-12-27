@@ -139,6 +139,7 @@ export function Card(props: CardProps): JSX.Element {
     {
       className: 'pu-card__press',
       type: render ? undefined : 'button',
+      tabIndex: render ? undefined : 0,
       'aria-labelledby': nameId,
       'aria-describedby': [tagged ? tagId : '', facts ? factsId : '', moreFacts ? moreId : '', reason ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined,
       'aria-disabled': off || loading || undefined,

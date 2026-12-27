@@ -198,10 +198,17 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   });
   const carriedAt = carried === null ? -1 : nodes.findIndex((n) => n.id === carried);
   const vr = useVirtualRows({ count: nodes.length, scroller, list, gap, pinned: carriedAt >= 0 ? [focusIndex, carriedAt] : [focusIndex] });
-  const settling = useSettling(list, '[role="option"]', useMemo(() => {
+  const hovered = useRef<string | null>(null);
+  const hover = (id: string | null): void => {
+    if (hovered.current === id) return;
+    hovered.current = id;
+    latest.current.onHover?.(id);
+  };
+  const shown = useMemo(() => {
     const ids = nodes.map((n) => n.id);
     return { ids, all: new Set(ids) };
-  }, [nodes]));
+  }, [nodes]);
+  const settling = useSettling(list, '[role="option"]', shown, (target) => hover(tileOf(target)));
 
   const wantFocus = useRef(false);
   useBrowserLayoutEffect(() => {
@@ -215,7 +222,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     if (!node) return null;
     wantFocus.current = true;
     setFocused(node.id);
-    latest.current.onHover?.(node.id);
+    hover(node.id);
     return node.id;
   };
 
@@ -237,7 +244,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   };
 
   // A drag of a tile along the column; the line between tiles says where it lands.
-  const pressed = useRef<{ pointerId: number; id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; locked: boolean; clientY: number; top: number; left: number; to: number; pitch: number; scale: number } | null>(null);
   const swallowClick = useRef(false);
   const placeTo = (): void => {
     const p = pressed.current;
@@ -282,7 +289,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         const from = nodes.findIndex((n) => n.id === p.id);
         const to = p.to > from ? p.to - 1 : p.to;
         if (to !== from) {
-          settling.drop((id) => id === p.id);
+          settling.drop((id) => id === p.id, at.pointerType === 'touch' ? null : { clientX: p.left + at.x * p.scale, clientY: p.top + at.y * p.scale });
           commitMove(p.id, to, at.gesture);
         }
       }
@@ -433,13 +440,14 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               locked: Boolean(id !== null && index.get(id)?.node.locked),
               clientY: event.clientY,
               top: box.top,
+              left: box.left,
               to: -1,
               pitch: 0,
               scale: el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1,
             };
           },
-          onPointerOver: (event: ReactPointerEvent) => settling.tell(event, (target) => latest.current.onHover?.(tileOf(target))),
-          onPointerLeave: () => settling.tell(null, () => latest.current.onHover?.(null)),
+          onPointerOver: (event: ReactPointerEvent) => settling.tell(event.target, event),
+          onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'mouse' ? event : null),
         },
         vr.indices.map((i) => {
           const node = nodes[i]!;

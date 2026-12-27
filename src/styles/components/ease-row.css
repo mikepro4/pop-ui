@@ -2,8 +2,8 @@
  * EaseRow: name · the picture (the control) · the easing's name · its numbers, 8 px between. The name and the picture
  * stand in line with those of the value rows beside it: the name in by the row's inset, its column --pu-row-name wide,
  * and --pu-row-name-wide once the row is 320 px wide. The row is its own container with no padding (the inset is the
- * name's), so 320 px is the row's own width. At least a row's height (28 px at a desk, 52 under a finger). The numbers
- * stand whole or not at all: never cut, never wrapped.
+ * name's), so 320 px is the row's own width. As tall as any other row (24 px at a desk, 40 comfortable, 52 under a
+ * finger). The numbers stand whole or not at all: never cut, never wrapped.
  *
  *   rest       the picture in its well in ink 2; the name in ink 1; the numbers in ink 3
  *   hover      the well one step up in 140 ms; the picture in ink 1, its dot running
@@ -22,7 +22,7 @@
     grid-template-columns: auto var(--pu-easerow-glyph-w) auto minmax(0, 1fr);
     column-gap: 8px;
     align-items: center;
-    min-height: max(28px, var(--pu-row));
+    min-height: var(--pu-row);
     font-family: var(--pu-font-sans);
     /* The row holds a long press (its menu): a held finger selects none of its words and shows no callout. */
     -webkit-touch-callout: none;
@@ -81,7 +81,7 @@
       color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-colour);
     --pu-easeglyph-w: calc(var(--pu-easerow-glyph-w) - 8px);
-    --pu-easeglyph-h: 22px;
+    --pu-easeglyph-h: min(22px, calc(var(--pu-easerow-glyph-h) - 6px));
   }
 
   .pu-easerow[data-state="hover"] .pu-easerow__glyph,

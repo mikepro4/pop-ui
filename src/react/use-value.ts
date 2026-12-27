@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
@@ -652,6 +653,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
 
   const onInputKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (isComposed(event.nativeEvent)) return;
       const field = event.currentTarget;
       const o = tools.now();
       if (event.key === 'Enter') {

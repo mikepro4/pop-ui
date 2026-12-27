@@ -120,5 +120,5 @@ test('it is a button wherever it stands: no form is sent by it, its element is g
   same(ref.current, button());
   pressOn(button());
   assert.equal(sent, 0);
-  assert.match(renderToString(h(ChatButton, { state: 'unread' })), /^<button type="button" class="pu-chatbutton" data-state="unread" aria-label="Open the chat, new answer"/);
+  assert.match(renderToString(h(ChatButton, { state: 'unread' })), /^<button type="button" class="pu-chatbutton" tabindex="0" data-state="unread" aria-label="Open the chat, new answer"/);
 });

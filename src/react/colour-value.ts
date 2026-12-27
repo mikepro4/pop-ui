@@ -116,6 +116,7 @@ function Field(given: FieldProps): JSX.Element {
     {
       ref,
       type: 'button',
+      tabIndex: 0,
       className: 'pu-colourvalue__field',
       // In a row of the consumer's its name is that row's; in its own, and alone, its label and the colour's.
       ...(row && bare ? { 'aria-labelledby': `${row.nameId} ${id}-words` } : { 'aria-label': `${label}: ${[words, share].filter(Boolean).join(', ')}` }),

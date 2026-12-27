@@ -82,6 +82,7 @@ function useToggle(props: ToggleBaseProps, kind: 'switch' | 'checkbox', drawn: R
       id,
       type: 'checkbox',
       role: kind === 'switch' ? 'switch' : undefined,
+      tabIndex: 0,
       className: 'pu-toggle__input',
       name: props.name,
       checked: on,
