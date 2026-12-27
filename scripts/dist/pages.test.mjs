@@ -63,7 +63,7 @@ function names(text, where) {
   const wrong = [];
   for (const [, code = ''] of text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/`([^`\n]+)`/g)) {
     // A variable, a colour, an address, a file, an attribute or a tag of a page, and what is in quotes.
-    if (/^(?:--|#|@|\/|https?:|\.|:root|npm |curl |!|pu-|pop-ui|data-|[\w-]+\.(?:md|txt|css|json|ts)$|v?\d)|=|<html/.test(code)) continue;
+    if (/^(?:--|#|@|\/|https?:|\.|:root|npm |npx |curl |!|pu-|pop-ui|data-|[\w-]+\.(?:md|txt|css|json|ts)$|v?\d)|=|<html/.test(code)) continue;
     for (const [name] of code.replace(/'[^']*'|"[^"]*"/g, '').matchAll(/(?<![\w-])[A-Za-z]\w{2,}(?![\w-])/g)) {
       const own = /^[A-Z]/.test(name) || /^use[A-Z]/.test(name);
       if (anywhere.has(name) || ELSEWHERE.has(name) || (!own && members.has(name))) continue;
