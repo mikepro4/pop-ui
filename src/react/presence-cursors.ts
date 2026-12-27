@@ -7,7 +7,7 @@
 // smoothly, and with less motion asked for they stand where they were told to be last.
 //
 // Who is outside the view is a disc at its edge, on the way out to them.
-import { createElement as h, useContext, useState, type JSX, type ReactNode } from 'react';
+import { createElement as h, useContext, useState, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { pressKeys } from './button.ts';
 import { CanvasContext, OverPicture, ruledOff } from './canvas-context.ts';
 import { toPixels, type FramePlace, type Point, type Size } from './canvas-math.ts';
@@ -255,8 +255,9 @@ export function PresenceCursors(props: PresenceCursorsProps): JSX.Element {
     const { id, name } = person;
     const own = { className: 'pu-people__edge', 'data-edge': '', 'data-pu-part': `edge ${id}`, style: inColour(colours.get(id)) };
     const inside = [h('span', { key: 'pin', className: 'pu-people__pin' }), h(PersonDisc, { key: 'disc', person, colour: colours.get(id) })];
-    // (Unheard, and no stop of ⇥: a reader and the keyboard have the same people in the row of who is here.)
-    const control = onPick ? h('button', { type: 'button', ...pressKeys, tabIndex: -1, ...own, onClick: () => onPick(id) }, inside) : h('span', own, inside);
+    // (Unheard, and no stop of ⇥: a reader and the keyboard have the same people in the row of who is here. A press takes no
+    // keyboard either: the disc goes as they come into view, and what the picture hears of the keys would go with it.)
+    const control = onPick ? h('button', { type: 'button', ...pressKeys, tabIndex: -1, ...own, onMouseDown: (event: ReactMouseEvent) => event.preventDefault(), onClick: () => onPick(id) }, inside) : h('span', own, inside);
     return h(Tooltip, { key: `edge ${id}`, label: name, kind: 'label', children: control });
   };
   const drawn = h(

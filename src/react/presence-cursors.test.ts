@@ -254,6 +254,15 @@ test('a finger that leaves a disc without a press lets them go on a little later
   assert.equal(edge.style.transform, gone);
 });
 
+test('a disc takes no keyboard as it is pressed: it goes as they come into view, and the picture’s keys would go with it', () => {
+  const places = createPresencePlaces();
+  places.tell('ben', { x: 4000, y: 540 });
+  mount(over({ places, onPick: () => {} }));
+  const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  act(() => void part('edge ben').dispatchEvent(down));
+  assert.equal(down.defaultPrevented, true);
+});
+
 test('who leaves while a pointer is on their disc holds the others no longer', () => {
   const places = createPresencePlaces();
   places.tell('ana', { x: 4000, y: 100 });
