@@ -394,9 +394,9 @@
     color: var(--pu-ink-3);
   }
 
-  /* The last number stands before its mark, inside the lanes, never cut by their end. */
+  /* The last number stands before its mark, inside the lanes, never cut by their end; clear of the notch of the length's own. */
   .pu-timeline__count[data-last] {
-    padding: 7px 3px 0 0;
+    padding: 7px 5px 0 0;
     translate: -100% 0;
   }
 
@@ -478,6 +478,18 @@
 
   .pu-timeline__flag > .pu-figures__now {
     text-align: center;
+  }
+
+  /* The line begins at the flag's foot: that of the lanes goes by under the ruler, unseen. */
+  .pu-timeline__flag::after {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 1px;
+    height: calc(var(--pu-timeline-ruler) - 5px - var(--pu-timeline-pill));
+    margin-left: -0.5px;
+    background: inherit;
+    content: "";
   }
 
   .pu-timeline__pointer-time {

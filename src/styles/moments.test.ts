@@ -183,6 +183,16 @@ test('a contrast theme: an edge round each name and the chosen one Highlight, wi
   assert.equal(decl('markers', '.pu-workarea__shade[data-pu-loop="after"]', 'background-position-x', FORCED), '0', 'and the second begins');
 });
 
+test('the playhead is one line from its flag down: through the ruler, whatever its height, and then the lanes', () => {
+  const flag = (prop: string): string | undefined => decl('timeline', '.pu-timeline__flag', prop);
+  const stem = (prop: string): string | undefined => decl('timeline', '.pu-timeline__flag::after', prop);
+  assert.deepEqual([flag('top'), stem('top'), stem('height')], ['5px', '100%', 'calc(var(--pu-timeline-ruler) - 5px - var(--pu-timeline-pill))'], 'to the ruler’s foot');
+  assert.deepEqual([stem('left'), stem('width'), stem('margin-left'), stem('background')], ['50%', decl('timeline', '.pu-timeline__playhead', 'width'), decl('timeline', '.pu-timeline__playhead', 'margin-left'), 'inherit'], 'where that of the lanes is');
+  // The last number ends clear of the notch over the length: half of its width, and a gap.
+  const notch = parseFloat(decl('timeline', '.pu-timeline__length-mark::after', 'width')!) / 2;
+  assert.ok(parseFloat(decl('timeline', '.pu-timeline__count[data-last]', 'padding')!.split(' ')[1]!) >= notch + 2);
+});
+
 test('a hidden bar is dimmed once, with its lane: its name is 3 : 1 at least on every hue, and well under a shown one’s, in both themes', () => {
   assert.equal(decl('timeline', '.pu-timeline__row[data-dim] .pu-timeline__lane', 'opacity'), 'var(--pu-timeline-hidden)');
   const dims = of('timeline').filter((b) => b.prelude.includes('[data-hidden]') && b.decls.some((d) => d.prop === 'opacity'));
