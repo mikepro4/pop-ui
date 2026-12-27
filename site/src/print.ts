@@ -35,6 +35,27 @@ export const codeOf = (file: string): string => {
 
 export type Density = 'compact' | 'comfortable' | 'touch';
 
+/**
+ * What a file holds for a prop that is left out is left out too: whatever nothing reads goes, with the words over it, and then
+ * what that alone had read. A new project's own rules may refuse a name that is never read, and this file is built there.
+ */
+function tidied(code: string): string {
+  // Read is what is neither a key of an object (`name:`) nor a thing of something else (`.name`), and `...name` is.
+  const kept = (names: readonly string[], own: string): string[] => names.filter((name) => new RegExp(`(?<![\\w$-]|(?<!\\.\\.)\\.)${name.replace(/^type |^.* as /, '')}(?![\\w$:-])`).test(code.replace(own, '')));
+  for (let before = ''; before !== code; ) {
+    before = code;
+    for (const [own, type = '', names = '', from] of code.matchAll(/^import (type )?\{ ([^}]*) \} from ('[^']*');\n/gm)) {
+      const read = kept(names.split(', '), own);
+      code = code.replace(own, read.length ? `import ${type}{ ${read.join(', ')} } from ${from};\n` : '');
+    }
+    // One of the file's own, or a state and what is made inside the component: up to the line that begins what comes after it.
+    for (const [own, , name = '', setter = name] of code.matchAll(/^(?=( {2})?\S)(?:\1\/\/.*\n)*\1const (?:(?=\w)|\[)(\w+)(?:, (\w+)\])?(?:: [^=\n]*)? = [\s\S]*?;\n(?=\n*\1[^\s)\]}])/gm))
+      if (!kept([name, setter], own).length) code = code.replace(own, '');
+    code = code.replace(/\n{3,}/g, '\n\n');
+  }
+  return code;
+}
+
 export function printed(code: string, order: readonly string[], values: Values, density?: Density): string {
   const taken = [...heldBy(code), ...saidBy(code)];
   const names = order.filter((name) => !taken.includes(name) && values[name] !== undefined);
@@ -53,10 +74,6 @@ export function printed(code: string, order: readonly string[], values: Values, 
   // Where nothing is given, nothing is held open for it.
   out = out.replace(/^( *)(<[\w.]+)\n *\/>/gm, '$1$2 />').replace(/^( *)\{\n *\},\n/gm, '');
 
-  // What the file holds for a prop that is left out is left out too.
-  for (const [, held = ''] of code.matchAll(/useKnobs\(\{ ([^}]*) \}\)/g))
-    for (const name of held.split(', ')) if (out.split(new RegExp(`\\b${name}\\b`)).length === 2) out = out.replace(new RegExp(`^const ${name} = [\\s\\S]*?;\\n\\n`, 'm'), '');
-
   const icons = [...new Set(order.flatMap((name) => { const value = values[name]; return isIcon(value) ? [value.icon] : []; }))].sort();
   const had = new RegExp(`^import \\{ ([^}]*) \\} from '${ICONS}';\n`, 'm').exec(out);
   if (had) out = out.replace(had[0], '');
@@ -68,6 +85,7 @@ export function printed(code: string, order: readonly string[], values: Values, 
     const hooks = [...new Set([...(react?.[1]?.split(', ') ?? []), 'useState'])].sort();
     out = `import { ${hooks.join(', ')} } from 'react';\n${react ? out.replace(react[0], '') : out}`;
   }
+  out = tidied(out);
   // The scope the stage is set to is an element round what is drawn.
   if (density) out = out.replace(/(?<=^export default function [\s\S]*)^  return \(\n([\s\S]*?)^  \);$/m, (_, drawn: string) => `  return (\n    <div data-density="${density}">\n${drawn.replace(/^(?=.)/gm, '  ')}    </div>\n  );`);
   return out;

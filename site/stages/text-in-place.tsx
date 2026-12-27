@@ -59,7 +59,7 @@ export default function Title() {
             onOpen={() => setTyping(true)}
             onInput={place}
             onCommit={(commit) => place(commit.value)}
-            onCancel={(gesture, back) => place(back)}
+            onCancel={(_, back) => place(back)}
           />
         )}
       </CanvasView>

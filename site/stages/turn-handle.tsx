@@ -36,7 +36,7 @@ export default function Turning() {
           box={{ ...box, turn }}
           onInput={setTurn}
           onCommit={(commit) => setTurn(commit.value)}
-          onCancel={(gesture, back) => setTurn(back)}
+          onCancel={(_, back) => setTurn(back)}
         />
       </CanvasView>
     </div>
