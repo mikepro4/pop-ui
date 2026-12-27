@@ -1,30 +1,11 @@
 // One page in one view, as somebody has it before them: opened, waited for until it stands, asked, pressed and photographed.
 import { CannotRun, HOLD, type Chrome } from './chrome.ts';
+import { GUARD } from './guard.ts';
 import { KEPT, kit, type Kit } from './kit.ts';
 import type { Rect } from './pictures.ts';
 import { readPng, type Picture } from './png.ts';
 import type { Heard } from './protocol.ts';
 import type { View } from './views.ts';
-
-/**
- * What a page is kept from doing while it is looked at, and every frame in it, before any script of its own: everything that would
- * reach the person at the computer. Their clipboard keeps what it holds, nothing is printed or shared, and no picker of the system opens.
- */
-const GUARD = `(() => {
-const refuse = () => Promise.reject(new DOMException('Not while it is looked at.', 'NotAllowedError'));
-const put = (on, name, value) => { try { if (on && name in on) Object.defineProperty(on, name, { value, configurable: true, writable: true }); } catch {} };
-put(window, 'print', () => undefined);
-for (const name of ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) put(window, name, refuse);
-put(window, 'open', () => null);
-put(Navigator.prototype, 'share', refuse);
-if (window.Clipboard) for (const name of ['write', 'writeText', 'read', 'readText']) put(Clipboard.prototype, name, refuse);
-if (window.Notification) put(Notification, 'requestPermission', () => Promise.resolve('denied'));
-for (const one of [HTMLInputElement, HTMLSelectElement]) put(one.prototype, 'showPicker', () => undefined);
-const press = HTMLElement.prototype.click;
-put(HTMLInputElement.prototype, 'click', function () { if (!/^(?:file|color|date|datetime-local|month|week|time)$/.test(this.type)) press.call(this); });
-const run = Document.prototype.execCommand;
-put(Document.prototype, 'execCommand', function (name, ...more) { return /^(?:copy|cut|paste)$/i.test(name) ? false : run.call(this, name, ...more); });
-})();`;
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Mobile Safari/537.36';
 
@@ -52,8 +33,8 @@ export type Page = {
   key(key: 'Tab' | 'Escape', shift?: boolean): Promise<void>;
   /** A press in the window: of a mouse at a desk, of a finger on a phone. */
   press(x: number, y: number): Promise<void>;
-  /** Where it has gone by itself since it was opened; null where it stands. */
-  went(): string | null;
+  /** Settled once it has gone elsewhere by itself, or was loaded anew, with where to. What is asked of it then may never be answered. */
+  readonly left: Promise<string>;
   close(): Promise<void>;
 };
 
@@ -77,14 +58,15 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
   const document = targetId;
   let onLoad: (() => void) | null = null;
   let [isOpen, isOver] = [false, false];
-  let went: string | null = null;
+  let leave!: (to: string) => void;
+  const left = new Promise<string>((done) => (leave = done));
   void chrome.ended.then(() => {
     isOver = true;
     onLoad?.();
   });
   const hearing = [chrome.hear(sessionId, ({ method, params }) => {
     if (method === 'Page.loadEventFired') onLoad?.();
-    else if (method === 'Page.frameNavigated' && isOpen && params.frame?.id === document) went = params.frame.url;
+    else if (method === 'Page.frameNavigated' && isOpen && params.frame?.id === document) leave(params.frame.unreachableUrl ?? params.frame.url);
     else if (method === 'Page.javascriptDialogOpening') void send('Page.handleJavaScriptDialog', { accept: params.type === 'beforeunload' }).catch(() => undefined);
     else if (method === 'Network.requestWillBeSent' && !/^(?:EventSource|WebSocket|Ping|Media)$/.test(params.type ?? '')) {
       asked.set(params.requestId ?? '', params.frameId ?? '');
@@ -101,9 +83,11 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
       if (method !== 'Target.attachedToTarget' || !own) return;
       // The frame's own answer is told of there, and not here.
       for (const [request, frame] of asked) if (frame === targetInfo?.targetId) asked.delete(request);
-      // It goes on once it has the guard; and one that can take none (a worker: it has no window) goes on at once.
       const goOn = (): void => void chrome.send('Runtime.runIfWaitingForDebugger', {}, own).catch(() => undefined);
-      void guarded(own).then(goOn, goOn);
+      // It goes on once it has the guard. A worker has no window to keep from anybody, and one of them (a service worker) never
+      // answers as long as it is held: it goes on at once, or a page that waits for it is never there.
+      if (!/^(?:page|iframe)$/.test(targetInfo?.type ?? '')) goOn();
+      else void guarded(own).then(goOn, goOn);
     }));
     return Promise.all([
       chrome.send('Page.enable', {}, session),
@@ -195,7 +179,7 @@ export async function openPage(chrome: Chrome, view: View, options: PageOptions 
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
     },
-    went: () => went,
+    left,
     async close() {
       for (const stop of hearing) stop();
       await chrome.send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined);

@@ -152,7 +152,7 @@ async function names(page: Page, within?: number): Promise<Fault[]> {
 }
 
 /** What opens by a press or a right click, each gone over as the page was, and closed again. */
-async function menus(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]> {
+async function menus(page: Page, rules: ReadonlySet<RuleName>, note: (text: string) => void): Promise<Fault[]> {
   const faults: Fault[] = [];
   const inside = new Set([...rules].filter((one) => ['name', 'target', 'contrast', 'option', 'pill', 'circle', 'edge'].includes(one)));
   const close = async (before: readonly number[]): Promise<void> => {
@@ -167,8 +167,11 @@ async function menus(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]>
   };
 
   const seen = new Set<string>();
-  if (inside.size)
-    for (const { id, make, at } of await page.ask('openers')) {
+  if (inside.size) {
+    const { pressed, passed } = await page.ask('openers');
+    const [link, ...others] = passed;
+    if (link) note(others.length ? `has ${passed.length} links that say they open a menu, and lead to another page. They were not pressed, nor their menus looked at. The first is ${link.selector}` : `has a link that says it opens a menu, and leads to another page. It was not pressed, nor its menu looked at: ${link.selector}`);
+    for (const { id, make, at } of pressed) {
       const before = await page.ask('popups');
       const middle = await page.ask('middle', id);
       if (!middle) continue;
@@ -177,6 +180,7 @@ async function menus(page: Page, rules: ReadonlySet<RuleName>): Promise<Fault[]>
       seen.add(`${make} ${at.selector}`);
       await close(before);
     }
+  }
   if (rules.has('menu') || inside.size)
     for (const { id, at, make } of await page.ask('menu.spots')) {
       const before = await page.ask('popups');
@@ -198,6 +202,7 @@ const FAR = 600;
 const [LONG, DEEP] = [12, 60];
 /** How many of things made alike are looked at with the keyboard on them. */
 const ALIKE = 4;
+const BEHIND = 'has a dialog open that keeps the keyboard: what is behind it was not walked.';
 
 /** How many pixels in a row, across or down, differ where a person sees a change. The edge of a round corner may differ in a few, each by itself. */
 const RUN = 4;
@@ -292,6 +297,7 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>, note: (text: s
         const now = await page.ask('keys.all');
         const next = now[now.findLastIndex((one) => came.has(one)) + 1];
         if (next !== undefined) note(`loses the keyboard between ${from.selector} and ${(await page.ask('place', next))?.at.selector}: from there on it was not walked.`);
+        else if (await page.ask('keys.isShut')) note(BEHIND);
         break;
       }
       continue;
@@ -306,7 +312,10 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>, note: (text: s
     // Here again. Round the whole page, or held inside a dialog that is open, is as it should be.
     if (id === last && (again += 1) < (isDeep ? DEEP : LONG)) continue;
     const missed = all.find((one) => !came.has(one));
-    if (isKept) break;
+    if (isKept) {
+      if (missed !== undefined) note(BEHIND);
+      break;
+    }
     if (id === last && !isDeep) {
       await page.key('Escape');
       await page.key('Tab');
@@ -334,9 +343,10 @@ async function keyboard(page: Page, rules: ReadonlySet<RuleName>, note: (text: s
 /** Everything that breaks a rule on the page as it stands open; and in `notes` what was not looked at. */
 export async function look(page: Page, { rules, menus: withMenus, keyboard: withKeys }: Asks): Promise<{ faults: Fault[]; notes: string[] }> {
   const notes: string[] = [];
+  const note = (text: string): void => void notes.push(text);
   const faults = await still(page, rules);
   if (rules.has('name')) faults.push(...(await names(page)));
-  if (withKeys && (rules.has('keyboard') || rules.has('name'))) for (const one of await keyboard(page, rules, (text) => notes.push(text))) faults.push({ ...one, met: 'by keyboard' });
-  if (withMenus) for (const one of await menus(page, rules)) faults.push({ ...one, met: 'in a menu' });
+  if (withKeys && (rules.has('keyboard') || rules.has('name'))) for (const one of await keyboard(page, rules, note)) faults.push({ ...one, met: 'by keyboard' });
+  if (withMenus) for (const one of await menus(page, rules, note)) faults.push({ ...one, met: 'in a menu' });
   return { faults: faults.filter(({ at, rule }) => !at.left?.includes(rule)), notes };
 }
