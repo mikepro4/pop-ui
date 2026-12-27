@@ -1136,6 +1136,13 @@
       padding: 16px;
     }
 
+    .doc-find {
+      max-width: none;
+    }
+  }
+
+  /* Under a finger, however wide the window is: a phone on its side has a desk's columns. */
+  @media (pointer: coarse) {
     .doc-agents {
       gap: 0 24px;
     }
@@ -1158,14 +1165,17 @@
       padding: 0;
     }
 
-    .doc-find {
-      max-width: none;
-    }
-
     .doc-find input {
       height: 44px;
       /* A phone zooms the page to a field of smaller letters. */
       font-size: 16px;
+    }
+
+    /* Not in columns: they cut off what the first and the last line of each reach past them. */
+    .doc-links {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      columns: auto;
     }
   }
 }
