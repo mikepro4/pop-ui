@@ -168,10 +168,10 @@
     &[data-by] {
       --pu-toolrail-from: var(--pu-toolrail-slide);
 
-      /* The second keeps a sideways swipe the strip's own (base.css). */
-      animation: pu-toolrail-come var(--pu-duration-page) var(--pu-ease-out), pu-keeps-x linear;
-      animation-timeline: auto, scroll(self x);
-      animation-range: normal, 0% 200%;
+      /* The last keeps a sideways swipe the strip's own (base.css). */
+      animation: pu-toolrail-come var(--pu-duration-page) var(--pu-ease-out), none, none, pu-keeps-x linear;
+      animation-timeline: auto, auto, auto, scroll(self x);
+      animation-range: normal, normal, normal, 0% 200%;
     }
 
     &[data-by="back"],

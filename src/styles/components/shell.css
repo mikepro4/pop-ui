@@ -301,15 +301,15 @@
   }
 
   .pu-dock[data-direction="row"][data-side="start"] > .pu-dock__body > .pu-panel > * {
-    animation: pu-dock-holds-start var(--pu-duration-open), pu-keeps linear, pu-keeps-x linear;
-    animation-timeline: auto, scroll(self y), scroll(self x);
-    animation-range: normal, 0% 200%, 0% 200%;
+    animation: pu-dock-holds-start var(--pu-duration-open), none, none, pu-keeps linear, pu-keeps-x linear;
+    animation-timeline: auto, auto, auto, scroll(self y), scroll(self x);
+    animation-range: normal, normal, normal, 0% 200%, 0% 200%;
   }
 
   .pu-dock[data-direction="row"][data-side="end"] > .pu-dock__body > .pu-panel > * {
-    animation: pu-dock-holds-end var(--pu-duration-open), pu-keeps linear, pu-keeps-x linear;
-    animation-timeline: auto, scroll(self y), scroll(self x);
-    animation-range: normal, 0% 200%, 0% 200%;
+    animation: pu-dock-holds-end var(--pu-duration-open), none, none, pu-keeps linear, pu-keeps-x linear;
+    animation-timeline: auto, auto, auto, scroll(self y), scroll(self x);
+    animation-range: normal, normal, normal, 0% 200%, 0% 200%;
   }
 
   .pu-dock[data-direction="row"][data-side="start"]:is([data-folded], [data-folding]) > .pu-dock__body > .pu-panel > * {

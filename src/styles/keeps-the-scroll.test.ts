@@ -23,14 +23,21 @@ const subject = (selector: string): string => selector.replace(/\((?:[^()]|\((?:
 const classOf = (selector: string): string => /\.pu-[\w-]+/.exec(subject(selector))![0];
 
 const SCROLLS = '@supports (animation-timeline: scroll())';
-const [down, across, ...more] = base.filter((one) => one.decls.some(({ prop, value }) => prop.startsWith('overscroll-behavior') && value === 'contain'));
+const [down, either, across, ...more] = base.filter((one) => one.decls.some(({ prop, value }) => prop.startsWith('overscroll-behavior') && value === 'contain'));
 const told = (list: Block): string[] => said(base.find((one) => one.prelude === SCROLLS && one.path.at(-2) === list.prelude)!);
+/** What keeps the scroll of a box that goes these ways: an animation of ours for each, after three places left to a page's own. */
+const keeps = (prop: string, value: string, ...ways: ('x' | 'y')[]): string[] => {
+  const each = (free: string, ours: (way: 'x' | 'y') => string): string => [free, free, free, ...ways.map(ours)].join(', ');
+  return [`${prop}: ${value}`, `animation-name: ${each('none', (way) => (way === 'y' ? 'pu-keeps' : 'pu-keeps-x'))}`, `animation-timeline: ${each('auto', (way) => `scroll(self ${way})`)}`, `animation-range: ${each('normal', () => '0% 200%')}`];
+};
 
 test('a box in a page keeps the scroll while it has something to scroll, and always in a browser that cannot tell', () => {
-  assert.ok(down && across && !more.length);
-  assert.deepEqual([said(down), said(across)], [['overscroll-behavior: contain'], ['overscroll-behavior-x: contain']]);
-  assert.deepEqual(told(down), ['overscroll-behavior: var(--pu-keeps-x, auto) var(--pu-keeps-y, auto)', 'animation-name: pu-keeps, pu-keeps-x', 'animation-timeline: scroll(self y), scroll(self x)', 'animation-range: 0% 200%']);
-  assert.deepEqual(told(across), ['overscroll-behavior-x: var(--pu-keeps-x, auto)', 'animation-name: pu-keeps-x', 'animation-timeline: scroll(self x)', 'animation-range: 0% 200%']);
+  assert.ok(down && either && across && !more.length);
+  assert.deepEqual([down, either, across].map(said), [['overscroll-behavior: contain'], ['overscroll-behavior: contain'], ['overscroll-behavior-x: contain']]);
+  const both = 'var(--pu-keeps-x, auto) var(--pu-keeps-y, auto)';
+  assert.deepEqual(told(down), keeps('overscroll-behavior', both, 'y'));
+  assert.deepEqual(told(either), keeps('overscroll-behavior', both, 'y', 'x'));
+  assert.deepEqual(told(across), keeps('overscroll-behavior-x', 'var(--pu-keeps-x, auto)', 'x'));
   // Held back from what is in the box: a list in a list has its own.
   for (const name of ['--pu-keeps-x', '--pu-keeps-y']) assert.deepEqual(said(base.find((one) => one.prelude === `@property ${name}`)!), ['syntax: "*"', 'inherits: false']);
 });
@@ -38,7 +45,7 @@ test('a box in a page keeps the scroll while it has something to scroll, and alw
 test('what is in the lists scrolls that way, and nothing else says it by itself but what lies over the page', () => {
   const scrolls = (name: string, way: 'x' | 'y'): boolean =>
     parts.some((one) => whole(one).some((selector) => subject(selector).startsWith(name)) && one.decls.some(({ prop, value }) => (prop === `overflow-${way}` && value === 'auto') || (prop === 'overflow' && value.split(' ').at(way === 'x' ? 0 : -1) === 'auto')));
-  for (const selector of selectors(down!.prelude)) assert.ok(scrolls(classOf(selector), 'y'), selector);
+  for (const selector of [...selectors(down!.prelude), ...selectors(either!.prelude)]) assert.ok(scrolls(classOf(selector), 'y'), selector);
   for (const selector of selectors(across!.prelude)) assert.ok(scrolls(classOf(selector), 'x') && !scrolls(classOf(selector), 'y'), selector);
   const OVER = ['choice-turn', 'command-palette', 'dialog', 'font-picker', 'keys-sheet', 'library-browser', 'menu', 'popover', 'select', 'sheet'];
   const say = sheets.filter((one) => one.file.startsWith('components/') && one.blocks.some((block) => block.decls.some(({ prop }) => prop.startsWith('overscroll-behavior'))));
@@ -46,7 +53,7 @@ test('what is in the lists scrolls that way, and nothing else says it by itself 
 });
 
 test('an animation of such a box’s own names those that keep its scroll, whose place it would take', () => {
-  const listed = [...selectors(down!.prelude), ...selectors(across!.prelude)].map(classOf);
+  const listed = [down, either, across].flatMap((one) => selectors(one!.prelude)).map(classOf);
   const theirs = parts.filter((one) => one.decls.some(({ prop }) => prop === 'animation') && whole(one).some((selector) => /^\*/.test(subject(selector)) || listed.some((name) => subject(selector).split(/[.[:]/)[1] === name.slice(1) && !subject(selector).includes('::'))));
   assert.ok(theirs.length >= 5, 'the strip of a tool rail, and what a side panel holds');
   for (const one of theirs) assert.match(one.decls.find(({ prop }) => prop === 'animation')!.value, /, pu-keeps-x linear$|^none$/, one.path.join(' > '));
@@ -64,12 +71,13 @@ const hasChrome = ((): boolean => {
 if (process.env.CI) assert.ok(hasChrome, 'CI has a Chrome');
 const skip = hasChrome ? false : 'there is no Chrome here';
 
-/** A page that scrolls both ways, and in it a long panel, a short one, one of each in a dock at the side, and two rows of tabs. */
+/** A page that scrolls both ways, and in it a long panel, a short one, a wide one, a long and a short one in a dock at the side, and
+ *  two rows of tabs. */
 const PAGE = (() => {
   const box = (id: string, holds: string, name = 'pu-panel__body'): string => `<div class="${name}" id="${id}" style="box-sizing: border-box; flex: none; width: 200px; max-height: 200px"><div style="${holds}"></div></div>`;
   const docked = (inner: string): string => `<div class="pu-dock" data-direction="row" data-side="start" style="width: 240px; height: 260px"><div class="pu-dock__body"><div class="pu-panel" style="height: 240px">${inner}</div></div></div>`;
   return `<div style="width: 3000px; height: 3000px; padding: 400px; display: grid; justify-items: start; align-content: start; gap: 20px">
-    ${box('long', 'height: 900px')}${box('short', 'height: 60px')}
+    ${box('long', 'height: 900px')}${box('short', 'height: 60px')}${box('wide', 'width: 900px; height: 60px')}
     ${docked(box('dock-long', 'height: 900px'))}${docked(box('dock-short', 'height: 60px'))}
     ${box('tabs-long', 'flex: none; width: 900px; height: 30px', 'pu-tabs')}${box('tabs-short', 'width: 60px; height: 30px', 'pu-tabs')}
   </div>`;
@@ -132,8 +140,9 @@ for (const less of [false, true])
       assert.deepEqual([await turn(`${one}long`, 'start'), await turn(`${one}long`, 'end')], ['the box', 'nothing'], one);
     }
     assert.deepEqual([await turn('tabs-short', 'start', true), await turn('tabs-long', 'start', true), await turn('tabs-long', 'end', true)], ['the page', 'the box', 'nothing']);
-    // Up and down over tabs, however many, is the page's.
+    // Up and down over tabs, however many, is the page's, and so it is over a panel with something wide in it.
     assert.deepEqual([await turn('tabs-short', 'start'), await turn('tabs-long', 'start')], ['the page', 'the page']);
+    assert.deepEqual([await turn('wide', 'start', true), await turn('wide', 'end', true), await turn('wide', 'start')], ['the box', 'nothing', 'the page']);
   });
 
 test('a box keeps the scroll from when it has something to scroll, and lets go of it when it has no more', { skip }, async () => {
@@ -145,5 +154,24 @@ test('a box keeps the scroll from when it has something to scroll, and lets go o
     await say(`(document.getElementById('short').scrollTo(0, ${last === 'end' ? '1e6' : '0'}), ${FRAMES})`);
     await grow(60);
     assert.equal(await turn('short', 'start'), 'the page', last);
+  }
+});
+
+test('an animation of a page’s own on such a box goes by the time, as it was written, and takes the place of ours', { skip }, async () => {
+  await say(`document.head.append(Object.assign(document.createElement('style'), { textContent: '@keyframes come { from { opacity: 0 } } @keyframes rise { from { translate: 0 9px } } @keyframes grow { from { scale: 0.9 } }' }))`);
+  for (const [as, own, many] of [['whole', 'animation: come 50ms', 1], ['by its name', 'animation-name: come; animation-duration: 50ms', 1], ['three by their names', 'animation-name: come, rise, grow; animation-duration: 50ms', 3]] as const) {
+    const [by, shows] = await say<[boolean[], string[]]>(`(async () => {
+      const box = document.getElementById('long');
+      box.style.cssText += ';${own}';
+      const running = box.getAnimations();
+      const by = running.map((one) => one.timeline === document.timeline);
+      if (!by.includes(false)) await Promise.all(running.map((one) => one.finished));
+      const { opacity, translate, scale } = getComputedStyle(box);
+      return [by, [opacity, translate, scale]];
+    })()`);
+    assert.deepEqual([by, shows], [Array(many).fill(true), ['1', 'none', 'none']], as);
+    assert.deepEqual([await turn('long', 'start'), await turn('long', 'end')], ['the box', 'the page'], as);
+    await say(`(document.getElementById('long').style.animation = '', ${FRAMES})`);
+    assert.equal(await turn('long', 'end'), 'nothing', 'and ours is back when it is gone');
   }
 });

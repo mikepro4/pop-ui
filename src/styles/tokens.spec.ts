@@ -112,9 +112,9 @@ export const TOKENS: readonly ['--pu-raw-black', '--pu-raw-white', '--pu-raw-ink
 
 export type Token = (typeof TOKENS)[number];
 
-/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor). They
- *  only feed the rules that make roles, and may change in any release. */
-export const INTERNAL: readonly ['--pu-timeline-key-lift', '--pu-timeline-bar-lift', '--pu-ink-3-lift' /* and 25 more */];
+/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor, whether a box
+ *  keeps the scroll). They only feed rules of the styles' own, and may change in any release. */
+export const INTERNAL: readonly ['--pu-timeline-key-lift', '--pu-timeline-bar-lift', '--pu-ink-3-lift' /* and 27 more */];
 
 /** The six ranges of window width (tokens.css): from \`from\` px, below \`below\` px (null: no end). */
 export const RANGES: readonly [{

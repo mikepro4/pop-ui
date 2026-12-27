@@ -163,8 +163,11 @@
    * that the scroll is kept. (It is made twice as long as the scroll, so that it never comes to its end: an animation that has
    * goes on saying what it last said when the box is short again.) A browser without such timelines keeps it always.
    *
-   * These are all the boxes that scroll in a page. An animation of a box's own, in its file, names these too. What lies over the
-   * page (a sheet, a dialog, a menu) keeps the scroll always, and says so in its own file: the page behind it stands still.
+   * These are all the boxes that scroll in a page, by the way they do; each has one of ours for each way. An animation of a
+   * box's own, in its file, names ours too. Those of a page's own take their place and go by the time, as they were written: a
+   * timeline belongs to a place in the list and not to a name, so the first three are left empty for what is given by its
+   * name alone. What lies over the page (a sheet, a dialog, a menu) keeps the scroll always, and says so in its own file: the
+   * page behind it stands still.
    */
   @property --pu-keeps-x {
     syntax: "*";
@@ -176,29 +179,42 @@
     inherits: false;
   }
 
+  /* Up and down. (Sideways a timeline has a word of its own: useTrackpad.) */
   .pu-chatlist__body, .pu-composer__input, .pu-composer__waiting, .pu-easelibrary__body, .pu-inspectorrail,
-  .pu-layers__scroller[data-scrolls], .pu-layersrail__scroller, .pu-lights__list, .pu-panel__body, .pu-readylist__rows,
-  .pu-sidenav__groups, .pu-sidenav__list:where([data-grow] > *), .pu-talk__log, .pu-timeline__body {
+  .pu-layers__scroller[data-scrolls], .pu-layersrail__scroller, .pu-readylist__rows, .pu-sidenav__groups,
+  .pu-sidenav__list:where([data-grow] > *), .pu-talk__log, .pu-timeline__body {
     overscroll-behavior: contain;
 
     @supports (animation-timeline: scroll()) {
       overscroll-behavior: var(--pu-keeps-x, auto) var(--pu-keeps-y, auto);
-      animation-name: pu-keeps, pu-keeps-x;
-      animation-timeline: scroll(self y), scroll(self x);
-      animation-range: 0% 200%;
+      animation-name: none, none, none, pu-keeps;
+      animation-timeline: auto, auto, auto, scroll(self y);
+      animation-range: normal, normal, normal, 0% 200%;
     }
   }
 
-  /* Those that scroll sideways alone: up and down over them is never theirs. */
+  /* Either way: what you put into a panel may be wider than it is, and the list of lights is a row under a finger. */
+  .pu-lights__list, .pu-panel__body {
+    overscroll-behavior: contain;
+
+    @supports (animation-timeline: scroll()) {
+      overscroll-behavior: var(--pu-keeps-x, auto) var(--pu-keeps-y, auto);
+      animation-name: none, none, none, pu-keeps, pu-keeps-x;
+      animation-timeline: auto, auto, auto, scroll(self y), scroll(self x);
+      animation-range: normal, normal, normal, 0% 200%, 0% 200%;
+    }
+  }
+
+  /* Sideways alone: up and down over them is never theirs. */
   .pu-chips[data-scroll], .pu-curves__scroller, .pu-restoptions__list:where(.pu-restoptions[data-layout="tray"] *),
   .pu-scenes__chips, .pu-scenes__scroller, .pu-suggestions[data-scroll], .pu-tabs, .pu-toolrail__track {
     overscroll-behavior-x: contain;
 
     @supports (animation-timeline: scroll()) {
       overscroll-behavior-x: var(--pu-keeps-x, auto);
-      animation-name: pu-keeps-x;
-      animation-timeline: scroll(self x);
-      animation-range: 0% 200%;
+      animation-name: none, none, none, pu-keeps-x;
+      animation-timeline: auto, auto, auto, scroll(self x);
+      animation-range: normal, normal, normal, 0% 200%;
     }
   }
 
