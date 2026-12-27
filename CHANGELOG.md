@@ -8,6 +8,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.16`, its package attached 
 
 ### Added
 
+- After `v0.2.0-rc.16`, on the site: a registry in shadcn's format. `npx shadcn@latest add https://ui.poppp.design/r/timeline.json` puts a small working file of the part into a project's components, in the folder `pop-ui`, and installs the package from its release; the file brings the styles, and is the project's own from then on. Every part that can be tried on its page has one, `/r/registry.json` lists them, and each is made of the very code its page shows, so the two cannot differ.
 - After `v0.2.0-rc.16`: `TextInPlace`, words typed on the picture where they stand. It lies over the text it changes, in the same type and at the same scale, follows the view as it pans and zooms, breaks its lines where the picture breaks them, and opens with every word chosen. Leaving it keeps the words as one commit; so does Esc, since what was typed is on the picture already and ⌘ Z takes it back. `oneLine` is for a title, `onSize` tells you how much room the words take, and a right click has its own menu.
 - After `v0.2.0-rc.16`: `pop-ui upgrade <folder>` brings code written for an earlier version to this one: imports from where the names are, and props under their names of now. It reads JSX and import lines, touches the kit's own parts alone, and says what it did to each file; `--dry` writes nothing.
 - After `v0.2.0-rc.16`: `SelectionBox` takes `keepProportion`, for what must keep its shape with no key held.

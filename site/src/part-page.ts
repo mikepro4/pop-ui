@@ -93,6 +93,9 @@ export function Shell({ address, text = `/${address}.md`, className = '', childr
  */
 export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
 
+/** Code with a press that copies the whole of it. */
+export const copied = (code: string): ReactElement => h('div', { className: 'doc-copied' }, drawCode(code), copies(code, 'Copy'));
+
 /** What a press on the page does, said after other words. It is a script's to do, and a page without one does not say it (pages.css). */
 export const byPress = (words: string): ReactElement => h('span', { className: 'doc-by-press' }, ` ${words}`);
 
@@ -107,8 +110,8 @@ export const Jump = ({ to }: { to: readonly { id: string; name: string }[] }): R
 const drawSection = (section: Section): ReactElement =>
   h('section', { key: section.id, className: 'doc-section', 'aria-labelledby': section.id }, h('h2', { id: section.id }, section.title), h('div', { className: 'doc-section__body' }, section.blocks.map((one, i) => h(Fragment, { key: i }, drawBlock(one)))));
 
-/** `stage` is the part itself, live (stage.ts), where it has one; `agent` is what gives the part to an agent (agents-page.ts). */
-export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElement | undefined; agent?: ReactElement | undefined }): ReactElement {
+/** `stage` is the part itself, live (stage.ts), where it has one; `take` is what gives the part to an agent or to a project (agents-page.ts). */
+export function PartPage({ page, stage, take }: { page: Page; stage?: ReactElement | undefined; take?: ReactNode }): ReactElement {
   return h(Shell, { address: `components/${page.slug}` },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
@@ -116,6 +119,6 @@ export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElem
       page.seen ? h('p', { className: 'doc-seen' }, page.seen.map((one, i) => h(Fragment, { key: i }, typeof one === 'string' ? one : h('a', { href: `/components/${one.slug}` }, one.name)))) : null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
       stage ? null : drawCode(page.bring),
-      agent ?? null,
+      take ?? null,
       page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
 }

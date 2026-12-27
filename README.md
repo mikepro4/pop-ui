@@ -38,11 +38,19 @@ npm start              # serves site/out on port 4391
 
 What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
-It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
+It is not on npm yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
+
+A project that has shadcn's `components.json` can begin with one part. This puts a small file into its components that uses the part well, with the state it needs and the styles, and installs the package behind it. The file is the one the part's page shows, and yours to change from then on:
+
+```sh
+npx shadcn@latest add https://ui.poppp.design/r/timeline.json
+```
+
+[`/r/registry.json`](https://ui.poppp.design/r/registry.json) lists them all. With `"registries": { "@popui": "https://ui.poppp.design/r/{name}.json" }` in your `components.json`, it is `npx shadcn@latest add @popui/timeline`.
 
 The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
 

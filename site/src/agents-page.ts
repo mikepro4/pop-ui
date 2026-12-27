@@ -2,12 +2,17 @@
 import { createElement as h, type ReactElement, type ReactNode } from 'react';
 import { AGENTS, AGENTS_PAGE, BRING, BRING_TAILWIND, KEEP_CODE, keepLine, labelOf, LINE, promptFor, TEXTS } from './agents.ts';
 import { drawCode } from './code.ts';
-import { byPress, copies, Shell, prose } from './part-page.ts';
+import { byPress, copied, copies, Shell, prose } from './part-page.ts';
+import { addsOf, addWith } from './registry.ts';
 import { KEEP_OPTIONS, WITH_TAILWIND } from './sections.ts';
 
 /** The agents by name: a press copies the line that keeps the text where that one looks for it. */
 const names = (): ReactElement =>
   h('ul', { className: 'doc-agents' }, AGENTS.map((one) => h('li', { key: labelOf(one) }, copies(keepLine(one.folder), labelOf(one)), one.was ? h('span', { className: 'doc-agents__was' }, `${one.was} before`) : null)));
+
+/** On a part's page: the file above put into a project by a command, for who has shadcn's there. */
+export const UseWithShadcn = ({ slug }: { slug: string }): ReactElement =>
+  h('section', { className: 'doc-section', 'aria-labelledby': 'with-shadcn' }, h('h2', { id: 'with-shadcn' }, 'Use with shadcn'), h('div', { className: 'doc-section__body' }, copied(addWith(slug)), h('p', null, prose(addsOf('the file above')))));
 
 /** The prompt, and the press that copies it: the first thing, and the largest. */
 const drawPrompt = (prompt: string): ReactElement =>
@@ -19,9 +24,6 @@ export function UseWithAgent({ part }: { part: { name: string; slug: string } })
     h('div', null, h('h2', { id: 'with-your-agent' }, 'Use with your agent'), h('p', { className: 'doc-section__more' }, h('a', { href: '/agents' }, 'How it works'))),
     h('div', { className: 'doc-section__body' }, drawPrompt(promptFor(part)), h('div', { className: 'doc-with__keep' }, h('p', null, 'Or copy the line that keeps POP UI’s rules in your project, for'), names())));
 }
-
-/** Code with a press that copies the whole of it. */
-const copied = (code: string): ReactElement => h('div', { className: 'doc-copied' }, drawCode(code), copies(code, 'Copy'));
 
 const section = (id: string, title: string, says: string, ...body: ReactNode[]): ReactElement =>
   h('section', { className: 'doc-section', 'aria-labelledby': id },

@@ -8,6 +8,7 @@
 //   changelog.html, changelog/<release>.html  CHANGELOG.md, by release
 //   agents.html, start.md                     how POP UI is given to a coding agent, and what that reads first
 //   <page>.md, llms.txt                       the same words for a program
+//   r/registry.json, r/<part>.json            every part that can be tried, for shadcn's command (src/registry.ts)
 //   first-<hash>.js, _next/static/            what the pages load, kept a year by their names
 //   reader-<hash>.js                          what a press does on a page that is read: it copies, finds and plays
 //   components/stage-<hash>.css               the sheets of the parts that a stage draws with
@@ -38,6 +39,7 @@ import { hung } from './src/wall-page.ts';
 import { TILES } from './src/wall-tiles.ts';
 import { pageOf } from './src/sections.ts';
 import { buildLive, bundled, hash, LIVE, settled, sheetWith } from './live.mjs';
+import { itemOf, registryFiles } from './src/registry.ts';
 import { readStages, SEEN, sheetsFor, sheetsOf, startCode, withOf } from './stages.mjs';
 import { readSetup } from './src/specs.ts';
 import { agentsTwin, startOf } from './src/start.ts';
@@ -317,6 +319,11 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
   /** These pages, with no link to one that is left out. */
   const make = (/** @type {string[]} */ kept) => {
     const files = new Map(staged);
+    const items = parts.flatMap((part) => {
+      const stage = left.has(`components/${part.slug}`) ? undefined : stages.get(part.slug);
+      return stage ? [itemOf(part, startCode(stage), setup)] : [];
+    });
+    for (const [address, text] of registryFiles(items)) files.set(address, text);
     files.set('/llms.txt', unlinked(llmsOf(parts.filter((one) => !left.has(`components/${one.slug}`)), setup), left.keys()));
     for (const name of kept) {
       const page = raw.get(name);
