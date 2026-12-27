@@ -1,4 +1,4 @@
-// Beats on a timeline: the grid that is one paint however long the film, thinned as there is less room for it, also in
+// Beats on a timeline: the grid that is two dashed lines however long the film, thinned as there is less room for it, also in
 // the middle of a pinch; what is dragged held to the beat or to the bar; each cut on the beat or so many frames off it,
 // by its shape and in words; the film's own numbers in every scene; a server's page hydrated in silence.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';

@@ -168,6 +168,9 @@
     top: 0;
     bottom: 0;
     left: 50%;
+    /* The tick of the range's end stands where the range does: room for it past that. */
+    box-sizing: content-box;
+    padding-right: 1.5px;
     translate: calc(-1 * var(--pu-dial-x)) 0;
     background-image:
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.26) 0 1px, transparent 1px var(--pu-dial-step)),
