@@ -200,8 +200,10 @@
     background: var(--pu-well-hover);
   }
 
+  /* It ends the play strip: as far from the edge as the picture of the button it begins with. */
   .pu-transport__now {
     flex: none;
+    margin-right: var(--pu-space-3);
     color: var(--pu-ink-1);
     font-size: var(--pu-transport-now);
     font-variant-numeric: tabular-nums;
