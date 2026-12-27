@@ -103,7 +103,6 @@
     min-height: 0;
     padding: var(--pu-panel-pad);
     overflow-y: auto;
-    overscroll-behavior: contain;
 
     &[data-flush] {
       padding: 0;

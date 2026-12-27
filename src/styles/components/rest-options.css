@@ -57,7 +57,6 @@
   .pu-restoptions[data-layout="tray"] .pu-restoptions__list {
     grid-template-columns: repeat(4, minmax(max-content, 1fr));
     overflow-x: auto;
-    overscroll-behavior-x: contain;
   }
 
   /* The picture is sized by its option, never the other way: every column here is at most its share of the room. */

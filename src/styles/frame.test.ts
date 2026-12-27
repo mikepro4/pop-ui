@@ -43,7 +43,8 @@ test('what a side panel holds keeps the width it has open, folded and on the way
     // Folded, and dragged to where it would fold.
     const shut = `${slot}:is([data-folded], [data-folding]) ${held}`;
     assert.deepEqual([decl(shut, `margin-inline-${inner}`), decl(shut, 'animation')], [beyond, 'none'], side);
-    assert.deepEqual([decl(`${slot} ${held}`, 'animation'), decl(`${slot} ${held}`, `margin-inline-${inner}`)], [`pu-dock-holds-${side} var(--pu-duration-open)`, undefined], side);
+    // The other two are how a body that scrolls keeps the scroll (base.css): this rule's would take the place of its own.
+    assert.deepEqual(['animation', 'animation-timeline', 'animation-range', `margin-inline-${inner}`].map((prop) => decl(`${slot} ${held}`, prop)), [`pu-dock-holds-${side} var(--pu-duration-open), pu-keeps linear, pu-keeps-x linear`, 'auto, scroll(self y), scroll(self x)', 'normal, 0% 200%, 0% 200%', undefined], side);
     assert.deepEqual(blocks.filter((b) => b.path.includes(`@keyframes pu-dock-holds-${side}`) && b.decls.length).map((b) => [b.prelude.replace(/\s+/g, ' '), ...b.decls.map((d) => `${d.prop}: ${d.value}`)]), [['from, to', `margin-inline-${inner}: ${beyond}`]], side);
   }
 });

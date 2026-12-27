@@ -216,7 +216,6 @@
     flex: 0 1 auto;
     min-block-size: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
     /* The rows are put in order anew as the load goes on: what is looked at stays where it is scrolled to. */
     overflow-anchor: none;
   }

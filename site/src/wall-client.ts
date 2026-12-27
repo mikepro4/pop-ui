@@ -12,10 +12,11 @@ wakeNear(tiles, (element) => `${element.dataset.stands}-`, async (element) => {
   return part && { part: Standing, props: { ...JSON.parse(element.dataset.with ?? '{}'), part } };
 });
 
-/** What plays in a tile goes on where it was once the tile is seen again; what a hand set playing is paused. */
+/** What plays in a tile goes on where it was once the tile is seen again; what a hand set playing is paused. (What goes by a scroll
+ *  and not by the time does not play.) */
 const rested = new WeakMap<Element, readonly Animation[]>();
 const rest = (stage: Element): void => {
-  const running = stage.getAnimations({ subtree: true }).filter((one) => one.playState === 'running');
+  const running = stage.getAnimations({ subtree: true }).filter((one) => one.playState === 'running' && one.timeline === document.timeline);
   for (const one of running) one.pause();
   rested.set(stage, [...(rested.get(stage) ?? []), ...running]);
   stage.querySelector<HTMLElement>('.pu-transport__play[aria-label="Pause"]')?.click();

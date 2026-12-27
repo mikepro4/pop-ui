@@ -153,6 +153,70 @@
     contain: inline-size;
   }
 
+  /* ----------------------------------------------------------------------------- a box that keeps the scroll */
+
+  /*
+   * At its end a box that scrolls keeps the scroll: a list read to its last row does not send the page away from under it.
+   * With nothing to scroll there is nothing to keep, but a browser stops the wheel and the finger there as well (Chrome from
+   * 144, Safari), and a page could not be scrolled from over a short panel. So a box keeps the scroll only while there is
+   * something in it to scroll. That is known in CSS: the scroll timeline of a box runs only then, and what runs on it here says
+   * that the scroll is kept. (It is made twice as long as the scroll, so that it never comes to its end: an animation that has
+   * goes on saying what it last said when the box is short again.) A browser without such timelines keeps it always.
+   *
+   * These are all the boxes that scroll in a page. An animation of a box's own, in its file, names these too. What lies over the
+   * page (a sheet, a dialog, a menu) keeps the scroll always, and says so in its own file: the page behind it stands still.
+   */
+  @property --pu-keeps-x {
+    syntax: "*";
+    inherits: false;
+  }
+
+  @property --pu-keeps-y {
+    syntax: "*";
+    inherits: false;
+  }
+
+  .pu-chatlist__body, .pu-composer__input, .pu-composer__waiting, .pu-easelibrary__body, .pu-inspectorrail,
+  .pu-layers__scroller[data-scrolls], .pu-layersrail__scroller, .pu-lights__list, .pu-panel__body, .pu-readylist__rows,
+  .pu-sidenav__groups, .pu-sidenav__list:where([data-grow] > *), .pu-talk__log, .pu-timeline__body {
+    overscroll-behavior: contain;
+
+    @supports (animation-timeline: scroll()) {
+      overscroll-behavior: var(--pu-keeps-x, auto) var(--pu-keeps-y, auto);
+      animation-name: pu-keeps, pu-keeps-x;
+      animation-timeline: scroll(self y), scroll(self x);
+      animation-range: 0% 200%;
+    }
+  }
+
+  /* Those that scroll sideways alone: up and down over them is never theirs. */
+  .pu-chips[data-scroll], .pu-curves__scroller, .pu-restoptions__list:where(.pu-restoptions[data-layout="tray"] *),
+  .pu-scenes__chips, .pu-scenes__scroller, .pu-suggestions[data-scroll], .pu-tabs, .pu-toolrail__track {
+    overscroll-behavior-x: contain;
+
+    @supports (animation-timeline: scroll()) {
+      overscroll-behavior-x: var(--pu-keeps-x, auto);
+      animation-name: pu-keeps-x;
+      animation-timeline: scroll(self x);
+      animation-range: 0% 200%;
+    }
+  }
+
+  @keyframes pu-keeps {
+    from,
+    to {
+      --pu-keeps-x: contain;
+      --pu-keeps-y: contain;
+    }
+  }
+
+  @keyframes pu-keeps-x {
+    from,
+    to {
+      --pu-keeps-x: contain;
+    }
+  }
+
   /* ---------------------------------------------------------------------------------------------- type roles */
 
   /* One class per job of type, each reading its font token (scopes.css), so the sizes come from the scope. Every

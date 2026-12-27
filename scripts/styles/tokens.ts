@@ -12,7 +12,7 @@ export const TOKENS_FILE = STYLES_DIR + 'tokens.ts';
  *  share of a load is no such share: it is written for whoever draws it.) */
 export function isInternal(name: string): boolean {
   if (name === '--pu-ready-share') return false;
-  return name.startsWith('--pu-scope-') || name.endsWith('-lift') || name.endsWith('-share') || name === '--pu-cursor-now';
+  return name.startsWith('--pu-scope-') || name.endsWith('-lift') || name.endsWith('-share') || name === '--pu-cursor-now' || name.startsWith('--pu-keeps-');
 }
 
 export function tokensSource(): string {
@@ -33,8 +33,8 @@ ${list}
 
 export type Token = (typeof TOKENS)[number];
 
-/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor). They
- *  only feed the rules that make roles, and may change in any release. */
+/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor, whether a box
+ *  keeps the scroll). They only feed rules of the styles' own, and may change in any release. */
 export const INTERNAL = [
 ${internal}
 ] as const;

@@ -220,7 +220,6 @@
     min-block-size: 0;
     margin-inline-end: calc(-1 * var(--pu-sidenav-edge));
     overflow: hidden auto;
-    overscroll-behavior: contain;
   }
 
   .pu-sidenav__group {

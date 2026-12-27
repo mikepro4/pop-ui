@@ -275,7 +275,6 @@
     min-width: 0;
     overflow: auto;
     contain: inline-size;
-    overscroll-behavior: contain;
     direction: ltr;
     touch-action: pan-x pan-y;
   }
