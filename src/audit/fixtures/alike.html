@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>All of it is right</title>
 <style>
+@layer reset, pop-ui;
 * { box-sizing: border-box; }
 html { color-scheme: light dark; }
 body { margin: 0; padding-top: 56px; font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: light-dark(#1b1c20, #f0f0f2); background: light-dark(#fff, #121316); }
@@ -120,6 +121,15 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
 .apart a { display: inline-block; font-size: 13px; line-height: 20px; color: inherit; }
 @media (pointer: coarse) { .apart a { line-height: 44px; min-width: 44px; } }
 @keyframes soft { from { opacity: 0.2; } }
+/* A part of the kit in its layer, and what the page says outside any that leaves it as it is: room round a section, of which the part
+   says nothing; a margin of every heading, undone again for this one; a hand over a button, which is in no picture; what is written to
+   win; and what names the part, and so means it. */
+@layer pop-ui { :root { --pu-ink-rgb: 23 24 28; } .pu-panel { max-width: 280px; border: 1px solid #7b7f8b; border-radius: 12px; } .pu-panel__title { margin: 0; padding: 0 12px; font-size: 16px; } .pu-panel__open { min-height: 44px; padding: 0 12px; font: inherit; color: inherit; background: none; border: 0; } }
+h3 { margin: 0 0 1em; }
+section h3 { margin: 0; }
+h3 { font-size: 17px !important; }
+button { cursor: pointer; }
+main .pu-panel { border-radius: 16px; }
 </style>
 </head>
 <body>
@@ -178,6 +188,7 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
   <section><div class="card"><a href="#card">A card that opens</a> <p>What it says of itself.</p><button class="button" type="button">Keep</button></div></section>
   <section><div class="line" role="progressbar" aria-valuenow="40" aria-label="Written"><i></i></div><div class="oval"></div></section>
   <section><p>An address that is long but breaks: <span style="overflow-wrap: anywhere">https://example.com/a/very/long/path/that/would/never/fit/on/a/phone/in/one/line/at/all</span></p></section>
+  <section class="pu-panel" aria-label="Glow"><h3 class="pu-panel__title">Glow</h3><button class="pu-panel__open" type="button">Open it</button></section>
   <section class="apart"><div id="late"></div><p><a href="#one">What is under it</a></p><p><a href="#two">And under that</a></p></section>
   <span class="unseen">Only heard</span>
 </main>

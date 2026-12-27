@@ -25,6 +25,7 @@ export type Options = {
 };
 
 const RULE_WORDS: Readonly<Record<RuleName, string>> = {
+  styles: 'what the page says of bare elements leaves the parts of POP UI as they are',
   keyboard: 'Tab goes through the whole page, and one always sees where it is',
   name: 'every control has a name, a role, and its state or value',
   sideways: 'the page is no wider than its window',

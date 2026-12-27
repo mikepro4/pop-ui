@@ -39,7 +39,7 @@ async function served(pages: Record<string, string | [status: number, page: stri
     const page = pages[name];
     if (page === null) return;
     const [status, words, late = 0] = typeof page === 'string' ? [200, page] : (page ?? [404, '']);
-    answer.writeHead(status, { 'content-type': name.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8', ...(status >= 300 && status < 400 ? { location: words } : {}) });
+    answer.writeHead(status, { 'content-type': name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', ...(status >= 300 && status < 400 ? { location: words } : {}) });
     setTimeout(() => answer.end(words.replaceAll('{port}', String((server.address() as AddressInfo).port))), late);
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -62,7 +62,8 @@ test('it finds the one fault of each kind, where it is, and says how much it is 
   assert.ok(pages[0]!.controls >= 10 && pages[0]!.texts >= 15);
   const said = kinds.map(({ rule, says, places }) => [rule, places.map((one) => one.selector).join(' | '), says.replace(/#[0-9a-f]{6}/g, '#')]);
   const of = (rule: string) => said.filter(([name]) => name === rule).map(([, ...rest]) => rest);
-  assert.deepEqual([...new Set(said.map(([rule]) => rule))], [...RULES]);
+  // (The page has no part of the kit, which the first rule is about: it has a test of its own.)
+  assert.deepEqual([...new Set(said.map(([rule]) => rule))], RULES.slice(1));
   assert.deepEqual(of('keyboard'), [
     ['.code', 'Tab does not get out of it, nor does Esc'],
     ['.nav__link[href="#films"] | .nav__link[href="#pricing"] | .nav__link[href="#help"]', 'the keyboard comes here, and not one pixel shows it'],
@@ -91,6 +92,32 @@ for (const [name, what] of [['clean', 'the same page mended'], ['alike', 'what o
     const { kinds } = await audit(readOptions([page(name), ...ALONE]));
     assert.deepEqual(kinds.map(({ rule, says, places }) => `${rule}: ${says} at ${places.map((one) => `${one.selector} ${one.where}`).join(', ')}`), []);
   });
+
+test('a page’s reset outside any layer is told once: what of it wins over the parts, how many it reaches, and the file to mend; in a layer nothing is', { skip }, () => {
+  const reset = '*, *::before { box-sizing: border-box; margin: 0; padding: 0 } a { color: inherit } [type="button"] { font-weight: 700 }';
+  const of = (sheet: string): string => `<!doctype html><link rel="stylesheet" href="${sheet}"><link rel="stylesheet" href="/print.css" media="print"><style>
+      @layer reset, pop-ui;
+      @layer pop-ui { :root { --pu-ink-rgb: 23 24 28 } .pu-button { margin: 0; padding: 0 12px; height: 28px; border: 0; font: 500 13px/1 sans-serif } .pu-row { display: flex; margin: 8px 0; padding: 0 8px } }
+      p { margin: 0 }
+    </style><h1>Low tide</h1><p>A <button>word</button></p><div class="pu-row"><button class="pu-button" type="button">Play</button><button class="pu-button" type="button">Loop</button></div>`;
+  return served({
+    '/': of('/app/globals.css?v=3'),
+    '/mended': of('/app/layered.css'),
+    '/app/globals.css': `${reset} main, body { button { font-size: 20px } }`,
+    '/app/layered.css': `@layer reset { ${reset} }`,
+    '/print.css': 'button { display: none }',
+  }, async (address) => {
+    const { kinds } = await looked(address, 'styles');
+    assert.deepEqual(kinds.map(({ rule, says, needs, todo, places }) => ({ rule, says, needs, todo, places: places.map((one) => one.selector) })), [{
+      rule: 'styles',
+      says: '* { margin: 0px; padding: 0px } in globals.css and 2 more are outside any layer and so win over the parts’ own styles: 3 of their 3 elements look otherwise',
+      needs: null,
+      todo: 'put what is said of bare elements in globals.css into @layer reset { … }, which the parts’ stylesheet sets before its own',
+      places: ['.pu-row'],
+    }]);
+    assert.deepEqual((await looked(`${address}mended`, 'styles')).kinds, []);
+  });
+});
 
 test('what it is told to leave alone it leaves alone', { skip }, async () => {
   const { kinds } = await audit(readOptions([page('faults'), '--views', 'desk-light', '--only', 'name,circle,edge,contrast', '--ignore', 'edge', '--ignore', '.row', '--ignore', 'contrast:.hero, .avatar', ...ALONE]));

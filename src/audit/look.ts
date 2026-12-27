@@ -12,6 +12,7 @@ import { optionFaults } from './rules/option.ts';
 import { DOUBT, offMiddle, pillFault, type Edges, type Pill } from './rules/pill.ts';
 import type { Fault, RuleName } from './rules/rule.ts';
 import { sidewaysFaults } from './rules/sideways.ts';
+import { stylesFaults } from './rules/styles.ts';
 import { targetFaults } from './rules/target.ts';
 
 export type Asks = {
@@ -124,6 +125,7 @@ async function photographed(page: Page, ids: readonly number[], read: (seen: See
 async function still(page: Page, rules: ReadonlySet<RuleName>, within?: number): Promise<Fault[]> {
   const faults: Fault[] = [];
   await page.ask('still');
+  if (rules.has('styles') && within === undefined) faults.push(...stylesFaults(await page.ask('styles')));
   if (rules.has('sideways') && within === undefined) faults.push(...sidewaysFaults(await page.ask('sideways'), page.view.width));
   if (rules.has('circle')) faults.push(...circleFaults(await page.ask('circles', within)));
   if (rules.has('edge')) faults.push(...edgeFaults(await page.ask('edges', within)));

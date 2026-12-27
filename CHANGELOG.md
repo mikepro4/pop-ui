@@ -291,6 +291,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.19`, its package attached 
 - After `v0.2.0-rc.18`: a track, a bar and a group of a `Timeline` take an `ordinal`, the number that tells a row from the others of its name: “Glow #2”. It stands after the name, whole where that is cut, and is said with it wherever the row is named (its bar, its keys, its diamond, its menu, the popover of a key). You count them; its word is `ordinal` in `TimelineMessages`, a change of a type.
 - After `v0.2.0-rc.18`: `Menu` takes `title`, what heads its sheet under a finger where that is not its label.
 - After `v0.2.0-rc.18`: `middleCut(name)` (draft): the cut in the middle of a long name that a `LayerRow` and a timeline’s row have, for a list of your own: its two halves, or null for a name that stands whole. `middleCut(name, 7)` keeps less of its end, for a narrow place.
+- After `v0.2.0-rc.19`: `pop-ui audit` has a rule more, `styles`, for a page with parts of POP UI on it: what the page says of bare elements, a reset or `button { … }`, leaves them as they are. Outside any layer it wins over them: they stand without their own room, and other rules find what comes of that. The audit names the style and its file, says how many of the parts' elements look otherwise for it, and what mends it (`@layer reset { … }`). It tries that itself, so a style that changes nothing is not named.
 
 ### Changed
 

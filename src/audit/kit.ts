@@ -10,6 +10,7 @@ import { states } from './rules/name.ts';
 import { options } from './rules/option.ts';
 import { pills } from './rules/pill.ts';
 import { sideways } from './rules/sideways.ts';
+import { styles } from './rules/styles.ts';
 import { targets } from './rules/target.ts';
 import { tools } from './tools.ts';
 import { ways } from './ways.ts';
@@ -25,6 +26,7 @@ export type Kit = {
   edges: Of<typeof edges>;
   sideways: Of<typeof sideways>;
   states: Of<typeof states>;
+  styles: Of<typeof styles>;
 } & Of<typeof ways> & Prefixed<'words', Of<typeof words>> & Prefixed<'keys', Of<typeof stops>> & Prefixed<'menu', Of<typeof rightClicks>>;
 type Prefixed<P extends string, T> = { [K in keyof T & string as `${P}.${K}`]: T[K] };
 
@@ -45,6 +47,7 @@ globalThis.${KEPT} = {
   edges: (${edges})(t),
   sideways: (${sideways})(t),
   states: (${states})(t),
+  styles: (${styles})(t),
   ...(${ways})(t),
   ...named('words', (${words})(t)),
   ...named('keys', (${stops})(t)),
