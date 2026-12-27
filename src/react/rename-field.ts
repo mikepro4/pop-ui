@@ -2,8 +2,10 @@
 // A name typed in place (a layer's, a thing of one's own in the library browser): the field stands where the name did,
 // with the whole of it chosen. ↵, leaving it or a press elsewhere keeps what is typed; Esc puts the name back, and so does
 // an empty one, unless an empty one is a name too. Drawn while its owner says so, it says how each typing ended.
-import { createElement as h, useEffect, useRef, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { createElement as h, useEffect, useRef, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { isComposed } from './composed.ts';
 import { keyboardOf } from './match-keys.ts';
+import { overIt, useUnderMenu } from './over-menu.ts';
 import { goesNoFurther, useBrowserLayoutEffect } from './parts.ts';
 import { keepsKey } from './text-keys.ts';
 import { useTyping } from './typing.ts';
@@ -58,8 +60,9 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
       if (name !== null) begun.current = name;
       props.onEnd(name, true);
     },
-    holds: (at) => at === input.current,
+    holds: (at) => at === input.current || overIt(at, input.current),
   });
+  const under = useUnderMenu();
   const wentOn = useRef(false);
   useEffect(() => {
     const el = input.current;
@@ -115,7 +118,7 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       const { key, currentTarget: el, nativeEvent: press } = event;
       // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
-      const composing = press.isComposing || event.keyCode === 229;
+      const composing = isComposed(press);
       const chord = press.metaKey || press.ctrlKey;
       // The keys of what it stands in are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text
       // keeps (⌘ S) is the application's, and goes on; so does ⇥, which a window holds inside it.
@@ -129,7 +132,11 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
         end(null);
       }
     },
-    onBlur: (event: { currentTarget: HTMLInputElement }) => keep(event.currentTarget),
+    // A menu over it (its own Paste) has the keyboard for a while, and the name goes on being typed.
+    onBlur: (event: ReactFocusEvent<HTMLInputElement>) => {
+      const el = event.currentTarget;
+      under.leave(el, event.relatedTarget as Element | null, () => keepNow.current(el));
+    },
     onClick: (event: ReactMouseEvent) => event.stopPropagation(),
     onDoubleClick: (event: ReactMouseEvent) => event.stopPropagation(),
   });

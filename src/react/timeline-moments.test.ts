@@ -310,7 +310,14 @@ const tempoPart = (heard: (TimelineBeats | null)[] = []) =>
     { timelinePlace: 'moments' as const, timelineBeats: (props: { from: number }, bpm: number | undefined) => (bpm ? { bpm, first: props.from, perBar: 3 } : null) },
   );
 const barsOf = (m: ReturnType<typeof mount>): [string, string, boolean][] => m.all('.pu-timeline__measure').map((el) => [el.textContent!, /\* ([-\d.e]+)\)/.exec(el.style.left)![1]!, el.hasAttribute('data-before')]);
-const paintOf = (m: ReturnType<typeof mount>): string => m.find<HTMLElement>('.pu-timeline__ruler')!.style.backgroundImage;
+/** The ruler's ticks, the kind on top first: their colour, where the first stands, how far apart they are and how tall, in pixels. */
+const ticksOf = (m: ReturnType<typeof mount>): [string, number, number, number][] =>
+  m.all<SVGLineElement>('.pu-timeline__ticks > line').map(({ style }): [string, number, number, number] => {
+    const [wide, gap] = style.strokeDasharray.split(' ').map((px) => Number.parseFloat(px));
+    assert.equal(wide, 1);
+    return [/^var\((.+)\)$/.exec(style.stroke)![1]!, 0 - Number.parseFloat(style.strokeDashoffset || '0'), 1 + gap!, Number.parseFloat(style.strokeWidth) / 2];
+  }).reverse();
+const near = (n: number): number => Math.round(n * 1000) / 1000;
 
 test('a part brings the ruler its beats: its first beat, its bars, the numbers the music gives them; without one the tempo’s own, as ever', () => {
   const heard: (TimelineBeats | null)[] = [];
@@ -325,10 +332,8 @@ test('a part brings the ruler its beats: its first beat, its bars, the numbers t
   assert.equal(sheet.style.getPropertyValue('--pu-beats-phase'), '0.5');
   assert.deepEqual(barsOf(m), [['bar 2', '0.5', true], ['bar 3', '2', true], ['bar 4', '3.5', true]]);
   // A pixel every so many, the first so far in: the frames', the beats' and the bars'.
-  const ticks = (ink: string, every: number, first?: number): string =>
-    `repeating-linear-gradient(to right, var(--pu-${ink}) ${first === undefined ? '0 1px, transparent 1px' : `${first}px ${first + 1}px, transparent ${first + 1}px`} ${every}px)`;
   const beat = PPS / 2;
-  assert.equal(paintOf(m), [ticks('ink-off', PPS / FPS), ticks('beats-tick', beat), ticks('beats-tick-bar', 3 * beat + beat, beat)].join(', '));
+  assert.deepEqual(ticksOf(m), [['--pu-ink-off', 0, PPS / FPS, 4], ['--pu-beats-tick', 0, beat, 5], ['--pu-beats-tick-bar', beat, 3 * beat, 9]]);
   // The numbers the same, the object is the same: nothing inside draws again for it.
   const was = heard.at(-1);
   m.render(tree({ tempo: 120, length: LENGTH }, -1));
@@ -346,20 +351,14 @@ test('a part brings the ruler its beats: its first beat, its bars, the numbers t
   m.render(tree({ tempo: 120 }, null));
   assert.ok(!m.find('.pu-timeline')!.hasAttribute('data-beats'));
   assert.deepEqual(barsOf(m), [['bar 1', '0', false], ['bar 2', '2', false], ['bar 3', '4', false]]);
-  assert.equal(paintOf(m), [
-    `repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px ${PPS / FPS}px)`,
-    `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${0.5 * PPS}px)`,
-    `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${2 * PPS}px)`,
-  ].join(', '));
+  assert.deepEqual(ticksOf(m), [['--pu-ink-off', 0, PPS / FPS, 4], ['--pu-timeline-beat', 0, 0.5 * PPS, 6], ['--pu-timeline-beat', 0, 2 * PPS, 10]]);
 });
 
 test('the ruler thins its beats as the scale does: no number where bars stand near, no tick where beats do; and it can be told to draw none', () => {
   const Tempo = tempoPart();
   const tree = (props: Partial<TimelineProps>, from: number | null, beats?: boolean) => h(Timeline, { ...GIVEN, rows: [], ...props }, h(Timeline.Ruler, beats === undefined ? {} : { beats }), from !== null && h(Tempo, { from }));
-  const near = (n: number): number => Math.round(n * 1000) / 1000;
-  /** The ruler's ticks over the frames': their colour, where the first stands and how far apart they are, in pixels. */
-  const ticks = (m: ReturnType<typeof mount>): [string, number, number][] =>
-    [...paintOf(m).matchAll(/var\((--[\w-]+)\) ([\d.]+)(?:px)? [\d.]+px, transparent [\d.]+px ([\d.]+)px/g)].map(([, colour, from, to]): [string, number, number] => [colour!, near(Number(from)), near(Number(to) - Number(from))]).slice(1);
+  /** Those over the frames'. */
+  const ticks = (m: ReturnType<typeof mount>): [string, number, number][] => ticksOf(m).slice(1).map(([colour, from, apart]): [string, number, number] => [colour, near(from), near(apart)]);
 
   // 46 px a second. At 180 a minute a bar of four is 61 px: its ticks and no number. At 120 it is 92 px.
   const m = mount(tree({ length: 16, tempo: 180 }, null));

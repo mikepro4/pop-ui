@@ -57,8 +57,12 @@ export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
   goesNoFurther(event);
 }
 
-/** The same for a button that a part draws by itself and that hears no other key: spread into its props. */
-export const pressKeys = { onKeyDown: keepPressKeys, onKeyUp: keepPressKeys };
+/** The same for a button that a part draws by itself and that hears no other key: spread into its props.
+ *
+ *  Its place among the stops of ⇥ is said, though every button has one: Safari gives a pressed button the keyboard, and stops at it,
+ *  only where it is. Unsaid, a press there leaves the keyboard on nothing: what is left for the button does not hear for what,
+ *  and what the button opens finds nobody to give the keyboard back to. So it is said on every button and box of the kit. */
+export const pressKeys = { tabIndex: 0, onKeyDown: keepPressKeys, onKeyUp: keepPressKeys };
 
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */
 export function describe(id: string, more: string | undefined, reason: string | undefined): { describedBy?: string; node: ReactNode } {
@@ -78,6 +82,8 @@ export function Button(props: ButtonProps): JSX.Element {
   const about = describe(`${id}-about`, more, reason);
   const own: Record<string, unknown> = {
     ...rest,
+    // Said, for Safari (pressKeys). Another element in its place has its own.
+    tabIndex: rest.tabIndex ?? (render ? undefined : 0),
     ref,
     className: cx('pu-button', className),
     'data-tone': tone,

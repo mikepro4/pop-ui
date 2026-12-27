@@ -35,6 +35,7 @@ import { announce } from './announce.ts';
 import { pressKeys } from './button.ts';
 import { sameData, useCommitHold } from './commit-hold.ts';
 import { HANDLES, pullOf, type HandleAt as Side } from './canvas-transform.ts';
+import { isComposed } from './composed.ts';
 import { boxOf, scaleKeys, shiftKeys, type BoxRow } from './curve-box.ts';
 import { ICONS } from './curve-icons.ts';
 import { CurveStageContext, LIBRARY_WIDE } from './curve-lanes.ts';
@@ -1750,6 +1751,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
           value: naming,
           onChange: (event: { target: { value: string } }) => setNaming(event.target.value),
           onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (isComposed(event.nativeEvent)) return;
             if (event.key === 'Enter' && seg && naming.trim()) {
               event.preventDefault();
               props.onSave?.({ name: naming.trim(), ease: seg.b.ease });

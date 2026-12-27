@@ -29,6 +29,7 @@ import { announce } from './announce.ts';
 import { keepPressKeys, pressKeys } from './button.ts';
 import { Chips } from './chips.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { watchSize } from './float.ts';
 import { FaceName, SETTLE_MS, type FaceLoad } from './font-faces.ts';
@@ -200,7 +201,7 @@ function FontList(props: ListProps): JSX.Element {
     show(row.font.family);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing) return;
+    if (isComposed(event.nativeEvent)) return;
     const { key } = event;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const pitch = pitchOf();
@@ -542,7 +543,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
       owned.show(placeAt(event.currentTarget), event.currentTarget);
       return;
     }
-    if (open || off || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
+    if (open || off || event.metaKey || event.ctrlKey || event.altKey || isComposed(event.nativeEvent)) return;
     const { key } = event;
     const letter = key.length === 1 && key !== ' ';
     if (key !== 'ArrowDown' && key !== 'ArrowUp' && !letter) return;
@@ -559,6 +560,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
     quiet: open !== null,
     button: {
       type: 'button',
+      tabIndex: 0,
       role: 'combobox',
       className: 'pu-select__field',
       ...(row ? { 'aria-labelledby': `${row.nameId} ${id}-words` } : { 'aria-label': `${label}, ${written}` }),

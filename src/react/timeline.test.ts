@@ -135,7 +135,7 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
   const cannot = keyEl(m, 'e');
   assert.equal(cannot.hasAttribute('data-cannot'), true);
   assert.match(cannot.getAttribute('aria-label') ?? '', /cannot be followed/);
-  assert.equal(m.all('[role="treegrid"] [tabindex="0"]').length, 1, 'one tab stop into the grid');
+  assert.equal(m.all('[role="treegrid"] [tabindex="0"]:not(button)').length, 1, 'one tab stop into the grid, beside the diamonds’ own');
   const bar = m.find('[data-pu-bar="title"]')!;
   assert.equal(bar.getAttribute('aria-roledescription'), 'bar');
   assert.equal(bar.getAttribute('data-pu-kind-hue'), '1');
@@ -173,7 +173,7 @@ test('until the page is measured the stylesheet says where things stand, in any 
       bar: px(written(el('bar'), 'left')),
       key: px(written(el('key'), 'left')),
       playhead: px('var(--pu-timeline-at)'),
-      tick: px(/transparent (?:1px|calc\(.+? 1px\)) (.+?)\)(?:,|;|$)/.exec(written(el('ruler'), 'background-image'))![1]!),
+      tick: 1 + px(/^1px (.+)$/.exec(written(page.querySelector('.pu-timeline__ticks > line:last-child')!, 'stroke-dasharray'))![1]!),
     };
   };
   for (const look of ['bars', 'blocks', 'dope'] as const) {
@@ -1664,21 +1664,29 @@ test('focus moved from key to key, then that key going with a blur of its own in
   assert.equal(focusNow(), 'b', 'on from where c stood: the key before it');
 });
 
-test('while the rows scroll nothing in them fades (a pointer resting over them would start a hover’s fade on each row passing); still again once the scroll rests', async () => {
+test('while the rows scroll nothing in them fades (a pointer resting over them would start a hover’s fade on each row passing); still again once the scroll rests', async (t) => {
   const rows: TimelineRow[] = Array.from({ length: 133 }, (_, i) => ({ kind: 'track' as const, id: `r${i}`, name: `Row ${i}`, keys: [{ id: `k${i}`, t: (i % 30) / 10, v: i, ease: 'linear' }] }));
   const { m } = harness({}, undefined, rows);
   const body = m.find<HTMLElement>('.pu-timeline__body')!;
   const grid = m.find<HTMLElement>('[role="treegrid"]')!;
   assert.equal(grid.hasAttribute('data-scrolling'), false, 'still at rest');
+  // The rest is a timer of the window's own, held here: a busy computer would be past its 120 ms before the look.
+  const timers = new Map<number, () => void>();
+  let last = 0;
+  t.mock.method(dom.document.defaultView!, 'setTimeout', (run: () => void, ms: number) => {
+    if (ms === 120) timers.set(++last, run);
+    return last;
+  });
+  t.mock.method(dom.document.defaultView!, 'clearTimeout', (id: number) => void timers.delete(id));
   for (const top of [200, 400]) {
     await act(async () => {
       body.scrollTop = top;
       body.dispatchEvent(new dom.Event('scroll'));
     });
     assert.equal(m.find<HTMLElement>('[role="treegrid"]')!.hasAttribute('data-scrolling'), true, `scrolling at ${top}`);
+    assert.equal(timers.size, 1, 'one rest to come, begun anew by each scroll');
   }
-  // Well past the rest the rows count as still (a timer of 120 ms set by the last scroll has run by then).
-  await act(async () => new Promise((done) => setTimeout(done, 300)));
+  await act(async () => timers.get(last)!());
   assert.equal(m.find<HTMLElement>('[role="treegrid"]')!.hasAttribute('data-scrolling'), false, 'still again');
   const sheet = readFileSync(new URL('../styles/components/timeline.css', import.meta.url), 'utf8');
   const rule = /\.pu-timeline__rows\[data-scrolling\] \* \{([^}]*)\}/.exec(sheet);

@@ -125,6 +125,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
 
   const own: Record<string, unknown> = {
     ...rest,
+    // Said, for Safari (pressKeys, button.ts). Another element in its place has its own.
+    tabIndex: rest.tabIndex ?? (render ? undefined : 0),
     onPointerDown: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerDown, hold.handlers.onPointerDown),
     onPointerMove: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerMove, hold.handlers.onPointerMove),
     onPointerUp: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerUp, hold.handlers.onPointerUp),

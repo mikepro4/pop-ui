@@ -25,9 +25,10 @@ import { ExpandIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { useChatMessages } from './chat-messages.ts';
 import { keepFit } from './choice-fit.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, watchSize } from './float.ts';
-import { focusIsIn, holdTab, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, hadKeyboard, holdTab, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
@@ -125,8 +126,8 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
   const opener = useRef<Opener>({ element: null, around: [] });
   const byKeys = useRef(false);
   if (full && !drawnFull.current) {
-    const had = (root.current?.ownerDocument ?? document).activeElement;
-    opener.current = rememberOpener(had && had !== had.ownerDocument.body ? (had as HTMLElement) : null);
+    const had = hadKeyboard(root.current?.ownerDocument ?? document);
+    opener.current = rememberOpener(had);
     byKeys.current ||= seenFocused(had);
   }
   /** The option kept there, which has the focus after it. */
@@ -291,7 +292,7 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
             const { nativeEvent: press } = event;
-            if (!some || event.defaultPrevented || event.repeat || press.isComposing || typedFieldAt(event.target as Element)) return;
+            if (!some || event.defaultPrevented || event.repeat || isComposed(press) || typedFieldAt(event.target as Element)) return;
             if (!matchKeys(press, 'F', keyboardOf(event.currentTarget.ownerDocument))) return;
             event.preventDefault();
             event.stopPropagation();

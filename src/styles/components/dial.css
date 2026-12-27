@@ -142,13 +142,14 @@
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1px, transparent 1px var(--pu-dial-step)),
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     background-repeat: repeat-x;
-    /* In tiles of an even number of long ticks, so that a tile laid from the middle has its ticks where the scale has. */
+    /* In tiles of an even number of ticks, so that a tile laid from the middle has its ticks where the scale has. A tile holds few of
+       them: along one gradient of hundreds Safari leaves strokes out and makes others twice as wide. */
     background-position:
       calc(50% - var(--pu-dial-x) + var(--pu-dial-from)) 100%,
       calc(50% - var(--pu-dial-x) + var(--pu-dial-from)) 100%;
     background-size:
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
+      calc(var(--pu-dial-step) * 40) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 4) 20px;
     cursor: var(--pu-cursor-resize-ew);
     touch-action: none;
     user-select: none;
@@ -167,6 +168,9 @@
     top: 0;
     bottom: 0;
     left: 50%;
+    /* The tick of the range's end stands where the range does: room for it past that. */
+    box-sizing: content-box;
+    padding-right: 1.5px;
     translate: calc(-1 * var(--pu-dial-x)) 0;
     background-image:
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.26) 0 1px, transparent 1px var(--pu-dial-step)),
@@ -176,23 +180,20 @@
       0 100%,
       0 100%;
     background-size:
-      calc(100% + 1px) 12px,
-      calc(100% + 1.5px) 20px;
+      calc(var(--pu-dial-step) * 40) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 4) 20px;
     will-change: translate;
   }
 
-  /* A scale whose steps are counted from another place than its least: its ticks stand on them, in tiles of whole ticks. */
+  /* A scale whose steps are counted from another place than its least: its ticks stand on them. */
   .pu-dial__ruler[data-counted] .pu-dial__scale {
     background-position:
       var(--pu-dial-from) 100%,
       var(--pu-dial-from) 100%;
-    background-size:
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
   }
 
   /* With no range, or one that closes on itself, the strong ticks run the whole ruler, counted from the needle: the
-     faint ones have nothing to show, and a tile of whole ticks keeps the seam between two tiles unseen. */
+     faint ones have nothing to show. */
   .pu-dial__ruler:not([data-bounded]) {
     background-image: none;
   }
@@ -204,9 +205,6 @@
     background-position:
       calc(2400px - var(--pu-dial-x)) 100%,
       calc(2400px - var(--pu-dial-x)) 100%;
-    background-size:
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
   }
 
   /* A paint along the range in which the strokes are drawn: the ticks are its windows. */
@@ -220,8 +218,8 @@
       var(--pu-dial-from) 100%,
       var(--pu-dial-from) 100%;
     mask-size:
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
-      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
+      calc(var(--pu-dial-step) * 40) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 4) 20px;
     mask-repeat: repeat-x;
   }
 

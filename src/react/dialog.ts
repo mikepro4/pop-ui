@@ -37,7 +37,7 @@ import { createPortal } from 'react-dom';
 import { neverTheBrowsers } from './choice.ts';
 import { densityAt } from './density.ts';
 import { followScope, revealIn, scopeAt, watchSize } from './float.ts';
-import { focusIsIn, holdTab, leaveFocus } from './focus.ts';
+import { focusIsIn, hadKeyboard, holdTab, leaveFocus } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdScrollKey, holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
@@ -218,9 +218,8 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const turn = useRef<Turn | null>(null);
   if (open && !drawn.current && typeof document !== 'undefined') {
     const doc = home.current?.ownerDocument ?? document;
-    const had = doc.activeElement;
     turn.current = {
-      way: wayBack(had instanceof HTMLElement && had !== doc.body ? had : null),
+      way: wayBack(hadKeyboard(doc)),
       at: null,
       since: doc.defaultView?.performance.now() ?? 0,
       keys: new Map(),

@@ -69,7 +69,7 @@
     margin: 0;
     padding: 1px 5px;
     border: 0;
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 calc(4px * var(--pu-radius-scale)) calc(4px * var(--pu-radius-scale)) 0;
     background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) var(--pu-markers-tint), var(--pu-ground-panel));
     color: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) 60%, rgb(var(--pu-ink-rgb)));
     font: 550 var(--pu-markers-tab) / 12px var(--pu-font-sans);
@@ -126,7 +126,7 @@
   .pu-markers__flag[data-before] .pu-markers__tab {
     right: calc(var(--pu-markers-step) * var(--pu-markers-nub) + var(--pu-markers-aside));
     left: auto;
-    border-radius: 4px 0 0 4px;
+    border-radius: calc(4px * var(--pu-radius-scale)) 0 0 calc(4px * var(--pu-radius-scale));
   }
 
   /* No room for a word: a mark of its hue (of ink 2 without one), and once it is chosen whole, and as tall as a name. */
@@ -332,6 +332,10 @@
     gap: 2px;
     width: min(var(--pu-keypopover-width), calc(100vw - 32px));
     font-family: var(--pu-font-sans);
+  }
+
+  .pu-markerpopover > .pu-value-row {
+    margin-inline-end: calc(-1 * var(--pu-row-gap));
   }
 
   /* The rings of a swatch at an end, chosen and under the keyboard, stand in the popover's own inset, which its body would

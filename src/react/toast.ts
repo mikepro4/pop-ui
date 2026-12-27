@@ -38,6 +38,7 @@ import { CheckIcon, InfoIcon, WarningIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { Button } from './button.ts';
 import { neverTheBrowsers } from './choice.ts';
+import { isComposed } from './composed.ts';
 import { textUndoOf } from './fields.ts';
 import { followScope, scopeAt, watchSize } from './float.ts';
 import { focusables, focusIsIn } from './focus.ts';
@@ -199,7 +200,7 @@ function ToastRegion({ stack, home, bottom, end, most, label }: RegionProps): JS
     const doc = home.current?.ownerDocument;
     if (!drawn || !doc) return;
     const key = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || isComposed(event)) return;
       const target = (event.target as Node).nodeType === 1 ? (event.target as Element) : null;
       const inside = Boolean(target && region.current?.contains(target));
       // The keyboard is used elsewhere: a pointer left lying on a toast holds it no more.

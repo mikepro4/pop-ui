@@ -12,6 +12,7 @@ import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { Chips } from './chips.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { watchSize } from './float.ts';
 import { fitWords } from './fit-words.ts';
@@ -123,7 +124,7 @@ export function StyleTiles<T extends StyleItem = StyleItem>(props: StyleTilesPro
   }, [asked, news]);
 
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.target !== field.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.target !== field.current || isComposed(event.nativeEvent)) return;
     if (event.key === 'Escape' && typed) {
       // Before the field's own, which would put back what was typed before it, and before what it stands in closes.
       event.preventDefault();

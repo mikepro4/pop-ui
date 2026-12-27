@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { isComposed } from './composed.ts';
 import { isRtl } from './float.ts';
 import { focusables, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
@@ -198,7 +199,7 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
         event.preventDefault();
         last.focus();
       }
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !isComposed(event.nativeEvent)) {
       take();
       const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
       if (found >= 0) focusLine(found);

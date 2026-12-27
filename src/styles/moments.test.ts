@@ -137,13 +137,15 @@ test('only what can be taken hold of hears the pointer: the browser scrolls the 
   assert.equal(decl('beats', '.pu-beats__cut::before', 'inset'), '-2px -4px', 'two pixels to look at, ten to the pointer');
 });
 
-test('one paint for every beat there is: a bar’s line over its beat’s, both by the pixels a second, and the beats gone where they have no room', () => {
-  const paint = decl('beats', '.pu-beats__grid', 'background-image')!;
-  const [bars, beats] = paint.split(/,\s*(?=repeating-linear-gradient)/) as [string, string];
-  assert.ok(bars.includes('var(--pu-beats-bar)') && bars.includes('var(--pu-beats-bars)'), 'the bars first, so on top');
-  assert.ok(beats.includes('var(--pu-beats-line)') && !beats.includes('var(--pu-beats-bars)'));
-  for (const layer of [bars, beats]) assert.ok(layer.includes('var(--pu-timeline-pps)') && layer.includes('var(--pu-beats-phase)'));
-  assert.equal(decl('beats', '.pu-beats__grid[data-thin]', 'background-size')!.replace(/\s+/g, ' '), '100% 100%, 0 0');
+test('two dashed lines for every beat there is, a bar’s stronger than its beat’s, both by the pixels a second, and the beats gone where they have no room', () => {
+  assert.equal(decl('beats', '.pu-beats__bar', 'stroke'), 'var(--pu-beats-bar)');
+  assert.equal(decl('beats', '.pu-beats__line', 'stroke'), 'var(--pu-beats-line)');
+  assert.equal(decl('beats', '.pu-beats__bar', 'stroke-dasharray'), '1px calc(var(--pu-timeline-pps) * var(--pu-beats-step) * var(--pu-beats-bars) - 1px)');
+  assert.equal(decl('beats', '.pu-beats__line', 'stroke-dasharray'), '1px calc(var(--pu-timeline-pps) * var(--pu-beats-step) - 1px)');
+  assert.equal(decl('beats', '.pu-beats__line', 'stroke-dashoffset'), 'calc(-1 * var(--pu-timeline-pps) * var(--pu-beats-phase))');
+  // Its thickness is reckoned from the diagonal, which is no shorter than the lanes are tall: half of it lies over them.
+  for (const line of ['.pu-beats__line', '.pu-beats__bar']) assert.ok(Number.parseFloat(decl('beats', line, 'stroke-width')!) / 100 / Math.SQRT2 / 2 >= 1, line);
+  assert.equal(decl('beats', '.pu-beats__grid[data-thin] > .pu-beats__line', 'display'), 'none');
   // Quieter than the timeline's own line, and a bar's stronger than a beat's.
   const map = context(sheets, 'dark', 'compact');
   assert.ok(colourOf(map, '--pu-beats-bar').a > colourOf(map, '--pu-beats-line').a);

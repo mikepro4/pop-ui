@@ -31,8 +31,9 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isComposed } from './composed.ts';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchPlace } from './float.ts';
-import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, hadKeyboard, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
@@ -266,7 +267,7 @@ function MenuList(props: ListProps): JSX.Element {
     } else if (event.key === outward) {
       take();
       if (level > 0) back();
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !isComposed(event.nativeEvent)) {
       // Disabled lines are found too, to hear their reason.
       take();
       const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
@@ -434,8 +435,7 @@ export function Menu(props: MenuProps): JSX.Element {
     over.current = point && typeof document !== 'undefined' ? (document.elementFromPoint?.(point.x, point.y) ?? null) : null;
     // A menu opened at an anchor from the keyboard (⇧ F10 on a focused thing) lands on its first line.
     if (!trigger) atAnchorLanding.current = (openedBy ? openedBy === 'keyboard' : keyboardHasFocus()) ? 'first' : 'menu';
-    const had = typeof document === 'undefined' ? null : document.activeElement;
-    const focused = had instanceof HTMLElement && had !== document.body ? had : null;
+    const focused = typeof document === 'undefined' ? null : hadKeyboard(document);
     // Focus goes back to what had it. At a point taken on an element that can take focus (a row's field, a button),
     // to that element, unless what had focus was inside it.
     // Not an element the page has made inert (a row under the modal sheet its dial's menu was opened from): then what

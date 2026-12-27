@@ -40,6 +40,7 @@
     outline: none;
     -webkit-touch-callout: none;
     user-select: none;
+    -webkit-user-select: none;
   }
 
   /* In the shell's bar, the shell draws the surface. */
@@ -206,6 +207,7 @@
     font: inherit;
     font-weight: 550;
     user-select: text;
+    -webkit-user-select: text;
   }
 
   .pu-topbar__status {

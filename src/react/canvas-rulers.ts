@@ -28,9 +28,9 @@ import { ORDER, type Cursor, type Grab, type Presses, type Spot, type Taker } fr
 import { SnapContext } from './canvas-snap.ts';
 import type { CanvasDrawn, Surface } from './canvas-surface.ts';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
-import { isComposed } from './match-keys.ts';
 import { useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { RenameField } from './rename-field.ts';

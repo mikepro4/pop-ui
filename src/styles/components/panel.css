@@ -213,6 +213,7 @@
     min-height: max(var(--pu-section-head), var(--pu-target));
     -webkit-touch-callout: none;
     user-select: none;
+    -webkit-user-select: none;
   }
 
   .pu-section__heading {

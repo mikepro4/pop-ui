@@ -17,7 +17,7 @@ export const SPEC: Spec = {
   purpose: 'A tempo’s beats on the timeline: faint ticks on the ruler, a taller one each bar, a faint grid through the lanes, and snapping to them for keys, bars, the playhead and cuts; each cut between scenes is set against its nearest beat, on it or so many frames off. The mathematics is in pop-ui/time.',
   anatomy: [
     { part: 'Ruler ticks', measure: 'A tick a beat at the ruler’s foot, 1 px wide and 5 px tall, the ink at 16%; a bar’s first beat 9 px tall, the ink at 40%; “bar 3” in 10 px ink 3 when a bar is 72 px wide or more, before its tick (after it where there is less than 36 px)' },
-    { part: 'Lane grid', measure: 'Through every lane: a 1 px line a beat, the ink at 4%, and a bar’s line at 9%; a repeating paint of the lanes, never elements', note: 'Where a beat is under 6 px wide only the bars’ lines are left, every one, or every second, fourth, eighth, so that they stand at least 24 px apart; the ruler’s ticks thin the same way' },
+    { part: 'Lane grid', measure: 'Through every lane: a 1 px line a beat, the ink at 4%, and a bar’s line at 9%; two dashed lines through the lanes, never an element a beat', note: 'Where a beat is under 6 px wide only the bars’ lines are left, every one, or every second, fourth, eighth, so that they stand at least 24 px apart; the ruler’s ticks thin the same way' },
     { part: 'Cut against the beat', measure: 'On the ruler: a 2 px mark at each cut (radius 1) with a 5 px dot beside it: the success colour and a filled dot on the beat (within a frame), the warning colour and a hollow dot off it' },
   ],
   api: `import type { JSX } from 'react';
@@ -71,7 +71,7 @@ export type BeatsProps = {
     'beatsIn gives every beat first + k × 60 ÷ bpm inside the span (k a whole number, negative before the first beat), its number k + 1 and bar true when k is a multiple of perBar; a moment within 1e-6 s of the span’s end is in it.',
     'offBeat rounds (t − nearest beat) × fps to whole frames: 0 is on the beat; a cut is drawn on the beat when its offBeat is 0.',
     'With snapping on, a dragged key, bar, marker, end of the loop and the scrubbed playhead hold to a beat and to the `cuts` within 6 px (to bars only with snap “bars”), and land on the frame nearest it; ⌃ frees one drag; the guide is drawn while it holds. Only a line that is drawn holds.',
-    'The lane grid is one repeating paint of the lanes, written by its step, its phase and how many beats its bars’ lines are apart, so a thousand beats cost no element.',
+    'The lane grid is two dashed lines through the lanes, one of the beats and one of the bars, written by their step, their phase and how many beats a bar’s lines are apart, so a thousand beats cost no more than one.',
     'Without `tempo` it takes the Timeline’s, with its first beat at 0 and four to a bar; the Ruler then draws these beats in place of its own.',
     'Beats are drawn and snapped to; finding a tempo in a sound is the consumer’s.',
     'Never: the key colour or a hue of its own for beats (the ink at low strength, success and warning for on and off).',

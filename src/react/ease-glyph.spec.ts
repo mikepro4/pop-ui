@@ -11,7 +11,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'The small picture of any easing, drawn from the model: the curve between two dashed lines at its start and end, with room for what goes past, and a dot that can run along it. EaseRow, EaseLibrary and a keyframe’s popover all show an easing by it, so easings are chosen by their picture.',
   anatomy: [
-    { part: 'Box', measure: 'Its size from its place: 36 × 22 by default; 40 × 22 in an EaseRow; 30 × 18 in a strip; 34 × 20 in the library’s rows; 128 × 56 in a tile', note: 'Read from --pu-easeglyph-w and -h, which the place sets; measured by a ResizeObserver' },
+    { part: 'Box', measure: 'Its size from its place: 36 × 22 by default; 40 × 18 in an EaseRow (22 under a finger); 30 × 18 in a strip; 34 × 20 in the library’s rows; 128 × 56 in a tile', note: 'Read from --pu-easeglyph-w and -h, which the place sets; measured by a ResizeObserver' },
     { part: 'Ends', measure: 'Two dashed lines at the values 0 and 1: 1 px, the ink at 12%, dashes of 2' },
     { part: 'Curve', measure: '1.5 px in currentColor, round caps and joins, read every 1.5 px; a cut drawn upright' },
     { part: 'Room', measure: '3 px inside the box; the values shown run from the least of −0.08 and the curve’s lowest less 0.06 to the most of 1.08 and its highest plus 0.06' },

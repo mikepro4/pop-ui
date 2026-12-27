@@ -308,5 +308,5 @@ export const COLOUR_MESSAGES: ColourMessages;`,
     { do: 'Keep the link only while the colour is the named one.', dont: 'Keep a link on a colour that was changed by hand: it would jump back when the palette changes.' },
     { do: 'Draw a linked value with resolveColour, so that it follows its named colour.', dont: 'Draw `value.value` alone: it is the colour as it was when it was linked.' },
   ],
-  size: 66043,
+  size: 68069,
 };

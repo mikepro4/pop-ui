@@ -294,6 +294,12 @@ test('a tile let go is seen on its way, and those between close up; the next dra
     assert.deepEqual(settled.going(), { d: 87, b: -29, c: -29, a: -29 });
     act(() => void tile('d').dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' })));
     assert.deepEqual(settled.going(), {});
+    // A pen that is lifted leaves where it was, over a tile, and is over none.
+    hovered.length = 0;
+    await drag('d', [20, 40, 3 * 28]);
+    act(() => void dom.document.querySelector('.pu-layersrail__tiles')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'pen', relatedTarget: dom.document.body, clientX: 20, clientY: 3 * 28 - 10 })));
+    settled.finish();
+    assert.deepEqual(hovered, [null]);
   } finally {
     pointerGone();
     settled.stop();

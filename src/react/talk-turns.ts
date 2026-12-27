@@ -236,6 +236,7 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
               'button',
               {
                 type: 'button',
+                tabIndex: 0,
                 className: 'pu-talk__change',
                 'aria-label': words.goTo([one.label, one.where].filter(Boolean).join(', ')),
                 onClick: () => talk.ways.onGoTo?.(id, one),
@@ -312,6 +313,7 @@ function Question(props: ViewProps<TurnOf<'question'>>): JSX.Element[] {
             'button',
             {
               type: 'button',
+              tabIndex: 0,
               className: 'pu-talk__reply',
               onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
                 guardSecondPress(event.nativeEvent);

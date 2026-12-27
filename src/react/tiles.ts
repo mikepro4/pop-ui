@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { keepPressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
+import { isComposed } from './composed.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
@@ -98,7 +99,7 @@ export function useEscWhileShown(active: boolean, root: { current: Element | nul
     const doc = root.current?.ownerDocument;
     if (!active || !doc) return;
     const heard = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing) return;
+      if (event.key !== 'Escape' || isComposed(event)) return;
       const top = topSurface(doc);
       const el = root.current;
       // Inside the top layer (a popover, a sheet, the library browser), the preview is its innermost thing: this Esc
