@@ -2,6 +2,13 @@
 
 An open design system for building motion and design editors on the web.
 
+<a href="https://ui.poppp.design/editor"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/editor-dark.png">
+  <img src="docs/pictures/editor-light.png" alt="A small motion editor. In the middle a moon stands over the sea with the words Low tide; at the left are the layers, under the picture their keys on a timeline, at the right the values of the words that are chosen.">
+</picture></a>
+
+This editor is [one file](examples/one-file-editor/editor.tsx) written with POP UI: layers, a timeline with keys and easing, values, undo, and a menu on every right click, at a desk and on a phone. [Use it](https://ui.poppp.design/editor), then take the file.
+
 POP UI is the interface of a professional motion tool, given away: the timeline, keyframes, easing and curve editors, layers, panels, an inspector's value rows, selection and handles on a canvas, menus, and the contracts that hold them together. It is made for a desk and for a phone. Anyone may use it to build an editor of their own. POP, a motion design tool, is built on it.
 
 ## Status
