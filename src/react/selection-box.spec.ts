@@ -289,5 +289,5 @@ const HANDLES: readonly ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];`,
     { do: 'Apply transform.boxes in onCommit as one step of history.', dont: 'Write to your document on every onInput.' },
     { do: 'Give words sides and corners and an icon corners only (handles).', dont: 'Offer side handles that squash a thing that must keep its proportion.' },
   ],
-  size: 41740,
+  size: 43080,
 };
