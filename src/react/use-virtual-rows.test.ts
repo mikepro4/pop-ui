@@ -2,12 +2,13 @@
 // row's height read from a drawn row (and again when it changes); React told only when the first or last row drawn
 // changes; pinned rows kept wherever the window is; scrolling to a row; the window right at any scale.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { cleanup, mount, readings } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
+import { browserResize } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef } from 'react';
+import { act, createElement as h, useRef, useState } from 'react';
 import { seenRows, useVirtualRows, type VirtualRows } from './use-virtual-rows.ts';
 
 useTestClock();
@@ -24,7 +25,7 @@ let undoLayout: (() => void) | null = null;
  * size, and the list `listTop` px below the scroller's top (in the scroller's own pixels). The scroller keeps its
  * scrollTop as a browser does.
  */
-function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number): void; setTop(px: number): void } {
+function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number | ((index: number) => number)): void; setTop(px: number): void } {
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const kept = new Map<string, PropertyDescriptor | undefined>();
   const find = (name: string): PropertyDescriptor | undefined => {
@@ -33,7 +34,7 @@ function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: n
     return owner ? Object.getOwnPropertyDescriptor(owner, name) : undefined;
   };
   const tops = new WeakMap<HTMLElement, number>();
-  let rowPx = row;
+  let rowPx: number | ((index: number) => number) = row;
   const own = (name: string, get: (el: HTMLElement) => number | undefined, set?: (el: HTMLElement, v: number) => boolean) => {
     const had = find(name);
     kept.set(name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name));
@@ -50,7 +51,7 @@ function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: n
     });
   };
   const is = (el: HTMLElement, name: string) => el.classList?.contains(name);
-  own('offsetHeight', (el) => (is(el, 'vr-row') ? rowPx : is(el, 'vr-scroller') ? view : undefined));
+  own('offsetHeight', (el) => (is(el, 'vr-row') ? (typeof rowPx === 'number' ? rowPx : rowPx(Number(el.dataset.index))) : is(el, 'vr-scroller') ? view : undefined));
   own('clientHeight', (el) => (is(el, 'vr-scroller') ? view : undefined));
   own('clientTop', (el) => (is(el, 'vr-scroller') ? 0 : undefined));
   own('scrollTop', (el) => (is(el, 'vr-scroller') ? (tops.get(el) ?? 0) : undefined), (el, v) => {
@@ -121,6 +122,9 @@ function List(props: ListProps) {
 const api = () => ({ current: null as VirtualRows | null, renders: 0 });
 const drawn = () => Array.from(dom.document.querySelectorAll<HTMLElement>('.vr-row')).map((el) => Number(el.dataset.index));
 const scroller = () => dom.document.querySelector<HTMLElement>('.vr-scroller')!;
+
+/** What is read once a drawing stands has been read. */
+const stood = (): Promise<void> => act(async () => undefined);
 
 async function scrollTo(px: number): Promise<void> {
   act(() => {
@@ -201,7 +205,7 @@ test('a scroll of less than a row draws nothing new; one that moves the first ro
   assert.equal(a.renders, before + 2, 'one render for the frame');
 });
 
-test('the pitch is measured: 28 px rows in compact and 52 px under touch give count × pitch, with no number in the script', () => {
+test('the pitch is measured: 28 px rows in compact and 52 px under touch give count × pitch, with no number in the script', async () => {
   const l = layout(28);
   const a = api();
   const m = mount(h(List, { count: 100, api: a }));
@@ -209,6 +213,7 @@ test('the pitch is measured: 28 px rows in compact and 52 px under touch give co
   // The scope changes the row's height (the touch scope set on the panel): measured again from the drawn row.
   l.setRow(52);
   m.render(h(List, { count: 100, api: a }));
+  await stood();
   assert.equal(m.find<HTMLElement>('.vr-list')!.style.height, '5200px');
   assert.equal(m.find<HTMLElement>('#r3')!.style.top, `${3 * 52}px`);
 });
@@ -331,7 +336,97 @@ test('it is read again when what stands over it is another, though nothing of it
   // The list over it has lost its rows, and this one has come up into view.
   setTop(0);
   m.render(h(List, { count: 1000, ownList: true, above: 'ten rows', api: api() }));
+  await stood();
   assert.deepEqual(drawn(), [0], 'as far as it can know, nothing has moved');
   m.render(h(List, { count: 1000, ownList: true, above: 'none', api: api() }));
+  await stood();
   assert.deepEqual(drawn(), Array.from({ length: 26 }, (_, i) => i));
+});
+
+test('other rows are drawn without a word asked of the page; what there is to read is read once they stand, before anything is painted', async (t) => {
+  const l = layout(28);
+  const a = api();
+  const m = mount(h(List, { count: 1000, api: a }));
+  await scrollTo(3000);
+  const reads = readings();
+  t.after(reads.stop);
+  m.render(h(List, { count: 60, api: a }));
+  assert.deepEqual(reads.take(), [], 'in the middle of the drawing');
+  // The browser holds the scroller to what there is now.
+  scroller().scrollTop = 60 * 28 - 540;
+  await stood();
+  assert.ok(reads.take().length > 0);
+  assert.deepEqual(drawn(), Array.from({ length: 26 }, (_, i) => 34 + i), 'and no frame has gone by');
+  // Taller rows, by the same drawing: their places are right before they are seen, too.
+  l.setRow(52);
+  m.render(h(List, { count: 60, api: a }));
+  await stood();
+  assert.equal(m.find<HTMLElement>('.vr-list')!.style.height, `${60 * 52}px`);
+  // Gone before it is read: nothing is asked of what is not there.
+  m.render(h(List, { count: 70, api: a }));
+  m.unmount();
+  await stood();
+});
+
+test('rows of two heights, which no one height can place, cost a few drawings and never hold the page', async () => {
+  const l = layout(28);
+  l.setRow((index) => (index % 2 ? 28 : 44));
+  const a = api();
+  mount(h(List, { count: 1000, api: a }));
+  const before = a.renders;
+  // By 44 px the first row drawn here is an odd one, by its 28 px an even one, and so on for ever.
+  await scrollTo(5000);
+  assert.ok(a.renders - before > 10 && a.renders - before < 60, `${a.renders - before} drawings`);
+  assert.ok(drawn().length > 20);
+  // What comes after it is read as ever.
+  l.setRow(28);
+  await scrollTo(2800);
+  assert.equal(drawn()[0], 94);
+});
+
+test('a list in a box whose height is its page’s own state: dragged, hidden and shown, no size is changed while sizes are being told', async (t) => {
+  layout(28);
+  const box = { set: (_: number): void => undefined };
+  function Page() {
+    const [height, setHeight] = useState(300);
+    box.set = setHeight;
+    return h('div', { className: 'vr-box', style: { height } }, h(List, { count: 1000, api: api() }));
+  }
+  const boxed = (el: Element): number => parseFloat(el.closest<HTMLElement>('.vr-box')!.style.height);
+  const sizes = browserResize(boxed);
+  const errors: string[] = [];
+  const failed = (event: Event): void => void errors.push((event as ErrorEvent).message);
+  dom.addEventListener('error', failed);
+  t.after(() => {
+    dom.removeEventListener('error', failed);
+    sizes.undo();
+  });
+  const m = mount(h(Page));
+  Object.defineProperty(scroller(), 'clientHeight', { configurable: true, get: () => boxed(scroller()) });
+  await frame();
+  await act(async () => sizes.tell());
+  const rows = (height: number): number[] => Array.from({ length: Math.ceil(height / 28) + 6 }, (_, i) => i);
+  /** A frame: the page asks for its next height, which React draws once the frame is over, and the browser tells what the
+   *  last one has made of the sizes. `told`: the rows there as it has been told, which are the ones painted. */
+  const next = async (height: number): Promise<number[]> => {
+    let told: number[] = [];
+    await act(async () => {
+      box.set(height);
+      sizes.tell();
+      told = drawn();
+    });
+    return told;
+  };
+  for (let height = 300; height <= 720; height += 7) await next(height);
+  for (let height = 720; height >= 160; height -= 7) await next(height);
+  assert.deepEqual(errors, [], 'dragged out and back');
+  await next(300);
+  await next(300);
+  assert.deepEqual(drawn(), rows(300));
+  // Hidden, and shown in the very next frame: painted with its rows.
+  await next(0);
+  await next(540);
+  assert.deepEqual(await next(540), rows(540));
+  assert.deepEqual(errors, [], 'hidden and shown');
+  m.unmount();
 });

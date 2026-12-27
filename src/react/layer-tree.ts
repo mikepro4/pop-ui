@@ -13,7 +13,7 @@
 // The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
@@ -166,6 +166,67 @@ function scrollingBox(own: HTMLElement | null): HTMLElement | null {
   return own;
 }
 
+type ScrollingBox = {
+  readonly current: HTMLElement | null;
+  /** Looks for it again, and draws the tree for another one. */
+  look(): void;
+};
+
+/** That box, found once and kept: which it is can only change with a size, `own`'s or its rows', and a change of those is
+ *  told after the layout. To look for it as the rows are drawn would lay the page out in the middle of every change. What
+ *  cannot wait to be told (a row brought into view as the rows are drawn) has it looked for. */
+function useScrollingBox(own: RefObject<HTMLElement | null>, rows: RefObject<HTMLElement | null>): ScrollingBox {
+  const found = useRef<{ own: HTMLElement | null; box: HTMLElement | null } | null>(null);
+  const [, drawFor] = useState<HTMLElement | null>(null);
+  const box = useMemo<ScrollingBox>(
+    () => ({
+      get current(): HTMLElement | null {
+        if (!found.current || found.current.own !== own.current) found.current = { own: own.current, box: scrollingBox(own.current) };
+        return found.current.box;
+      },
+      look() {
+        const was = found.current?.box;
+        found.current = null;
+        if (box.current !== was) drawFor(box.current);
+      },
+    }),
+    [],
+  );
+  const watch = useRef<{ observer: ResizeObserver; of: (HTMLElement | null)[] } | null>(null);
+  const hidden = useRef(true);
+  useBrowserLayoutEffect(() => {
+    const of = [own.current, rows.current];
+    const Observer = (of[0]?.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined)?.ResizeObserver;
+    if (!Observer) {
+      // Nothing tells of a size here: it is looked for after every drawing.
+      found.current = null;
+      return;
+    }
+    const had = watch.current;
+    if (had?.of[0] === of[0] && had?.of[1] === of[1]) return;
+    // A tree that is shown again is drawn in the frame whose size it is, or it would be painted with the rows of another
+    // box first. Any other change waits its turn, as in useVirtualRows, and for the same reason.
+    const told = (): void => {
+      const was = hidden.current;
+      hidden.current = !own.current?.offsetHeight;
+      if (was && !hidden.current) flushSync(box.look);
+      else box.look();
+    };
+    const observer = had?.observer ?? new Observer(told);
+    for (const el of had?.of ?? []) if (el) observer.unobserve(el);
+    for (const el of of) if (el) observer.observe(el);
+    watch.current = { observer, of };
+  });
+  useEffect(
+    () => () => {
+      watch.current?.observer.disconnect();
+      watch.current = null;
+    },
+    [],
+  );
+  return box;
+}
+
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
 
@@ -246,8 +307,8 @@ export function Layers(props: LayersProps): JSX.Element {
   const ownScroller = useRef<HTMLDivElement | null>(null);
   // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
   // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
-  const scroller = useMemo(() => ({ get current(): HTMLElement | null { return scrollingBox(ownScroller.current); } }), []);
   const tree = useRef<HTMLDivElement | null>(null);
+  const scroller = useScrollingBox(ownScroller, tree);
   const line = useRef<HTMLElement | null>(null);
   const findField = useRef<HTMLInputElement | null>(null);
 
@@ -268,6 +329,11 @@ export function Layers(props: LayersProps): JSX.Element {
     [rows, rowAt],
   );
   const vr = useVirtualRows({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
+  /** A row brought into view in what scrolls the rows now: those just drawn may have made it another box than it was. */
+  const bringIn = (index: number, how: 'nearest' | 'third'): void => {
+    scroller.look();
+    vr.scrollToIndex(index, how);
+  };
   const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]');
   // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
   // sheet), a swipe it cannot take must carry on to the box round it.
@@ -282,7 +348,7 @@ export function Layers(props: LayersProps): JSX.Element {
     if (opened.current || !vr.virtual || vr.listProps.style.height === undefined) return;
     opened.current = true;
     const at = ordered.map((id) => rowAt.get(id)).find((i) => i !== undefined);
-    if (at !== undefined && at > 0) vr.scrollToIndex(at, 'third');
+    if (at !== undefined && at > 0) bringIn(at, 'third');
   });
 
   // The find opened, by whatever opened it: its field takes the keyboard (a frame later too, for a panel that is only
@@ -357,9 +423,10 @@ export function Layers(props: LayersProps): JSX.Element {
       setFocused(renaming);
       wantFocus.current = false;
       const row = rowElement(renaming)?.getBoundingClientRect();
+      scroller.look();
       const view = scroller.current?.getBoundingClientRect();
       // Under the sticky head is not in view.
-      if (row && view && (row.top < view.top + (vr.sticky === null ? 0 : row.height) || row.bottom > view.bottom)) vr.scrollToIndex(i, 'nearest');
+      if (row && view && (row.top < view.top + (vr.sticky === null ? 0 : row.height) || row.bottom > view.bottom)) bringIn(i, 'nearest');
     } else if (found && !found.keep.has(renaming)) {
       if (was === null) {
         broughtIn.current = { id: renaming, how: 'find' };
@@ -380,7 +447,7 @@ export function Layers(props: LayersProps): JSX.Element {
     if (!wantFocus.current || focusedId === null) return;
     wantFocus.current = false;
     const i = rowAt.get(focusedId);
-    if (i !== undefined) vr.scrollToIndex(i, 'nearest');
+    if (i !== undefined) bringIn(i, 'nearest');
     rowElement(focusedId)?.focus({ preventScroll: true });
   });
   const rowElement = (id: string): HTMLElement | null => {
@@ -456,7 +523,7 @@ export function Layers(props: LayersProps): JSX.Element {
     // Once the rows are drawn anew: the first chosen a third of the way down.
     const after = flattenTree(nodes, (id) => groupsHolding(index, ids).has(id));
     const at = after.findIndex((r) => r.node.id === first);
-    if (at >= 0) requestAnimationFrame(() => vr.scrollToIndex(at, 'third'));
+    if (at >= 0) requestAnimationFrame(() => bringIn(at, 'third'));
   };
 
   // ------------------------------------------------------------------------------------------- the changes
@@ -509,7 +576,7 @@ export function Layers(props: LayersProps): JSX.Element {
     const f = follow.current;
     if (!f || f.nodes === nodes) return;
     follow.current = null;
-    if (standing(nodes, f.id) === f.at && (scroller.current?.scrollTop ?? 0) === f.top && focusIndex >= 0) vr.scrollToIndex(focusIndex, 'nearest');
+    if (standing(nodes, f.id) === f.at && (scroller.current?.scrollTop ?? 0) === f.top && focusIndex >= 0) bringIn(focusIndex, 'nearest');
   });
   /** Whether a group is open; one emptied while it was open still is, though it draws nothing that says so. */
   const isOpen = (node: LayerNode): boolean => (found && node.children?.length ? found.keep.has(node.id) : openSet.has(node.id));
@@ -1030,7 +1097,7 @@ export function Layers(props: LayersProps): JSX.Element {
         ? h(StickyHead, {
             row: sticky,
             kind: kinds[sticky.node.kind] ?? unmapped(sticky.node.kind),
-            onPress: () => vr.scrollToIndex(vr.sticky ?? 0, 'nearest'),
+            onPress: () => bringIn(vr.sticky ?? 0, 'nearest'),
           })
         : null,
       rows.length === 0 && (words$.length || kindsOn.size)
@@ -1051,8 +1118,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
               onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
-              onPointerOver: ({ target }: ReactPointerEvent) => settling.tell(() => hover(rowOf(target))),
-              onPointerLeave: () => settling.tell(() => hover(null)),
+              onPointerOver: (event: ReactPointerEvent) => settling.tell(event, (target) => hover(rowOf(target))),
+              onPointerLeave: () => settling.tell(null, () => hover(null)),
             },
             vr.indices.map(draw),
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),
