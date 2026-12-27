@@ -28,7 +28,7 @@ const ANSWER_MS = 400;
 /** More rows than this taken out or put in at a time are not seen to go or to come. */
 const MOST = 24;
 /** As near to its place as this (px), a row is pressed where it is seen. */
-const NEAR = 5;
+const NEAR = 8;
 /** How much of its time a row takes to come so near from `by` px off: along --pu-ease-out (1 - t)⁵ of the way is left at t. */
 const untilNear = (by: number): number => Math.max(0, 1 - (NEAR / Math.abs(by)) ** 0.2);
 
