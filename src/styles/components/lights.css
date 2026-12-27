@@ -167,8 +167,8 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-    border-radius: var(--pu-frame-radius);
-    clip-path: inset(0 round var(--pu-frame-radius));
+    border-radius: calc(var(--pu-frame-radius) * var(--pu-radius-scale));
+    clip-path: inset(0 round calc(var(--pu-frame-radius) * var(--pu-radius-scale)));
     pointer-events: none;
   }
 

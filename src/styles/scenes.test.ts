@@ -43,8 +43,8 @@ test('open, chosen and the keys are said by rings even all round, one stronger t
   assert.match(decl(`.pu-scenes__sheet ${tile}[data-lifted]`, 'box-shadow') ?? '', /^0 0 0 2px var\(--pu-accent\),\s+var\(--pu-timeline-bar-lift\)$/);
   assert.equal(decl('.pu-minimap__window', 'box-shadow'), 'inset 0 0 0 1.5px var(--pu-minimap-window)');
   // Bent as the tile is, or the picture shows between the ring outside it and the one inside; and over the hatch.
-  assert.deepEqual(['border-radius', 'corner-shape', 'z-index'].map((prop) => decl(`${tile}::after`, prop)), ['var(--pu-scenes-tile-radius)', 'var(--pu-corner-shape)', '1']);
-  assert.equal(decl(tile, 'border-radius'), 'var(--pu-scenes-tile-radius)');
+  assert.deepEqual(['border-radius', 'corner-shape', 'z-index'].map((prop) => decl(`${tile}::after`, prop)), ['calc(var(--pu-scenes-tile-radius) * var(--pu-radius-scale))', 'var(--pu-corner-shape)', '1']);
+  assert.equal(decl(tile, 'border-radius'), 'calc(var(--pu-scenes-tile-radius) * var(--pu-radius-scale))');
   assert.equal(decl(`${tile}[data-widened]::before`, 'z-index'), '1');
   // The ring of the open tile is outside it: two scenes 2 px apart never cover each other's.
   assert.equal(decl(`${tile}[data-open]`, 'z-index'), '1');

@@ -71,6 +71,7 @@
     position: absolute;
     inset: 0;
     background: var(--pu-librarybrowser-dim);
+    -webkit-backdrop-filter: blur(var(--pu-librarybrowser-blur));
     backdrop-filter: blur(var(--pu-librarybrowser-blur));
   }
 
@@ -88,7 +89,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border-radius: var(--pu-librarybrowser-radius);
+    border-radius: calc(var(--pu-librarybrowser-radius) * var(--pu-radius-scale));
     background: var(--pu-ground-panel);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
@@ -658,6 +659,7 @@
     border-radius: inherit;
     background: var(--pu-over-ground);
     /* The words of the picture under it, or of its row, are not read through these. */
+    -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     color: var(--pu-over-ink);
     font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
@@ -1295,6 +1297,7 @@
     .pu-librarybrowser__note {
       border: 1px solid CanvasText;
       background: Canvas;
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 

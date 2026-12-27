@@ -162,6 +162,38 @@ test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200
   assert.equal(tokens.get('--pu-tooltip-radius'), '6px');
 });
 
+test('where a browser draws no superellipse, a corner of any part is drawn at 0.8 of its radius: by the radius tokens, or by their scale itself', () => {
+  const given = new Map<string, string[]>();
+  for (const s of sheets) for (const b of s.blocks) for (const d of b.decls) if (d.prop.startsWith('--')) given.set(d.prop, [...(given.get(d.prop) ?? []), d.value]);
+  const scaled = (value: string): boolean =>
+    /--pu-radius-/.test(value) || [...value.matchAll(/var\((--pu-[\w-]+)\)/g)].some(([, name]) => given.get(name!)?.every(scaled) ?? false);
+  // Round at every size, in every browser: half of a height, and the ends of a line. A plate's corners are the look's that it paints.
+  const asItIs = (value: string): boolean => /\/ 2(\)$| \+ )|^(0|inherit|999px)$|--pu-plate-radius/.test(value) || value.split(' ').every((one) => parseFloat(one) <= 2.5);
+  let read = 0;
+  for (const b of blocks) {
+    if (b.decls.some((d) => d.prop === 'corner-shape' && d.value === 'round')) continue;
+    for (const d of b.decls) {
+      if (!/^border(-[a-z]+)*-radius$/.test(d.prop) || asItIs(d.value)) continue;
+      read += 1;
+      assert.ok(scaled(d.value), `${b.file}: ${b.path.at(-1)} { ${d.prop}: ${d.value} }`);
+    }
+  }
+  assert.ok(read > 100, String(read));
+});
+
+test('what Safari reads by a name of its own is said by that name too: words that a press does not choose, the blur of what is behind', () => {
+  let read = 0;
+  for (const s of sheets)
+    for (const b of s.blocks)
+      for (const name of ['user-select', 'backdrop-filter']) {
+        const said = [name, `-webkit-${name}`].map((prop) => b.decls.filter((d) => d.prop === prop).at(-1)?.value);
+        if (said.every((value) => value === undefined)) continue;
+        read += 1;
+        assert.equal(said[1], said[0], `${b.file}: ${b.path.at(-1)}, ${name}`);
+      }
+  assert.ok(read > 100, String(read));
+});
+
 test('a toggle that is on keeps its fill: no hover or press fill of a button reaches it', () => {
   for (const b of blocks.filter((x) => x.file === 'components/button.css')) {
     const where = b.path.join(' ');

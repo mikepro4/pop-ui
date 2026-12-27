@@ -401,7 +401,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: calc(var(--pu-scenes-tile-radius) - 2px);
+    border-radius: calc((var(--pu-scenes-tile-radius) - 2px) * var(--pu-radius-scale));
     background-color: var(--pu-well);
     color: var(--pu-ink-1);
     font: 600 11.5px / var(--pu-scenes-acts) var(--pu-font-sans);
@@ -501,7 +501,7 @@
     isolation: isolate;
     /* Clipped and not hidden: a tile is no scroller, so its words can stay in view as the strip goes by. */
     overflow: clip;
-    border-radius: var(--pu-scenes-tile-radius);
+    border-radius: calc(var(--pu-scenes-tile-radius) * var(--pu-radius-scale));
     background: var(--pu-well);
     cursor: var(--pu-cursor-arrow);
     transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
@@ -528,7 +528,7 @@
     position: absolute;
     inset: 0;
     z-index: 1;
-    border-radius: var(--pu-scenes-tile-radius);
+    border-radius: calc(var(--pu-scenes-tile-radius) * var(--pu-radius-scale));
     corner-shape: var(--pu-corner-shape);
     box-shadow: inset 0 0 0 1px var(--pu-line);
     pointer-events: none;
@@ -793,7 +793,7 @@
     width: 20px;
     height: 20px;
     padding: 4px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--pu-radius-scale));
     background: rgb(0 0 0 / 0.55);
     color: var(--pu-over-ink);
     opacity: 0;
