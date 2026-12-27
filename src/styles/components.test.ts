@@ -453,6 +453,7 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.match(decl('.pu-curves__mode', 'height') ?? '', /var\(--pu-target\)/);
   assert.equal(decl('.pu-easelibrary[data-layout="strip"] .pu-easelibrary__all', 'height'), decl('.pu-easelibrary__pick', 'height'), 'a strip’s last button is as tall as its picks');
   assert.equal(decl('.pu-sheet .pu-easelibrary[data-layout="dock"]', 'width'), '100%', 'a strip’s library is as wide as its sheet');
+  assert.equal(decl('.pu-popover [data-pu-library-of] > .pu-easelibrary[data-layout="dock"]', 'height'), 'min(400px, 45vh)', 'and in a popover it has a height, for its list to scroll in');
   assert.match(decl('.pu-curves__mode', 'min-width') ?? '', /var\(--pu-target\)/);
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
