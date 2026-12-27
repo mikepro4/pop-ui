@@ -3,11 +3,13 @@
 // through the lanes with its flag on the ruler, and the peek line under the pointer). Both are drawn inside a
 // Timeline only. The playhead is placed by a CSS variable the Timeline writes on the line and on the flag, so it moves
 // at the rate of the screen without React; the flag's text is written the same way.
-import { createElement as h, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createElement as h, Fragment, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { beatLines, INSET, nominal, phaseOf, rulerLabel, rulerSteps, seconds, timecode } from './timeline-math.ts';
+import { Figures, writeFigures } from './figures.ts';
 import { joinRefs } from './parts.ts';
 import { at } from './timeline-rows.ts';
-import { PlaceContext, useTimeline } from './timeline-context.ts';
+import { PlaceContext, useMoment, useTimeline } from './timeline-context.ts';
+import type { TimelineWords } from './timeline-messages.ts';
 
 export type RulerProps = {
   /** Beats from the Timeline's tempo, or from a Beats in it. Default true when there is one. */
@@ -35,9 +37,39 @@ export function momentWords(t: number, fps: number, format: 'seconds' | 'timecod
   return format === 'timecode' ? timecode(t, fps) : seconds(t);
 }
 
+/** The seconds, the frames and the bars (every `bar` seconds from `first`; 0: none), each at its moment: drawn again as the
+ *  scale changes, not as the playhead goes to another moment. */
+const Numbers = memo(function Numbers(props: { pps: number; fps: number; length: number; format: 'seconds' | 'timecode'; words: TimelineWords; bar: number; first: number; music: boolean }): JSX.Element {
+  const { pps, fps, length, format, words, bar, first, music } = props;
+  const steps = rulerSteps(pps, fps);
+  const total = Math.round(length * fps);
+  const rate = nominal(fps);
+  const labels = [];
+  for (let f = 0; f <= total; f += steps.major) {
+    // Frames between whole and half seconds are quieter; the last number stands before its mark, inside the lanes.
+    const quiet = f % rate !== 0 && (f * 2) % rate !== 0;
+    const last = f + steps.major > total && f > 0;
+    labels.push(
+      h('span', { key: f, className: 'pu-timeline__count', 'data-frames': quiet || undefined, 'data-last': last || undefined, style: { left: at(f / fps) } as CSSProperties }, rulerLabel(f, fps, format, { s: words.secondsShort, f: words.framesShort })),
+    );
+  }
+  const measures = [];
+  if (bar > 0) {
+    // Bars keep the music's numbers: those before its first are not counted.
+    for (let n = Math.max(0, Math.ceil(-first / bar - 1e-9)); first + n * bar <= length + 1e-6; n += 1) {
+      const t = first + n * bar;
+      // Before its tick, clear of the second's number after its own; the first in the lanes has no room there.
+      const before = music && t * pps >= MEASURE_ROOM;
+      measures.push(h('span', { key: n, className: 'pu-timeline__measure', 'data-before': before || undefined, style: { left: at(t) } as CSSProperties }, words.beatBar(n + 1)));
+    }
+  }
+  return h('span', { className: 'pu-timeline__counts', 'aria-hidden': true }, labels, measures);
+});
+
 /** Timeline.Ruler: seconds and frames along the top of the lanes; a press scrubs (the Timeline's). */
 export function Ruler(props: RulerProps): JSX.Element | null {
   const tl = useTimeline();
+  const time = useMoment();
   const [livePps, setLivePps] = useState<number | null>(null);
   // While a pinch goes on, the ruler alone is drawn again, at most once a frame; the rows follow by CSS.
   useEffect(() => {
@@ -60,44 +92,20 @@ export function Ruler(props: RulerProps): JSX.Element | null {
   }, [tl?.bus]);
   useEffect(() => setLivePps(null), [tl?.pps]);
   // What stands at the moment is in its value, as it is now: the parts that say it are drawn after the ruler.
-  const here = useSyncExternalStore(tl?.listenResaid ?? alone, () => tl?.says(tl.time).join(', ') ?? '', () => '');
+  const here = useSyncExternalStore(tl?.listenResaid ?? alone, () => tl?.says(time).join(', ') ?? '', () => '');
   // Nobody has measured the lanes of a server's page: how near they are drawn is not known there.
   const live = useSyncExternalStore(alone, () => true, () => false);
   if (!tl) return null;
   const format = props.format ?? tl.rulerFormat;
   const { fps, length, words } = tl;
   const pps = livePps ?? tl.pps;
-  const steps = rulerSteps(pps, fps);
-  const frame = pps / fps;
-  const total = Math.round(length * fps);
-  const rate = nominal(fps);
-  const labels = [];
-  for (let f = 0; f <= total; f += steps.major) {
-    // Frames between whole and half seconds are quieter; the last number stands before its mark, inside the lanes.
-    const quiet = f % rate !== 0 && (f * 2) % rate !== 0;
-    const last = f + steps.major > total && f > 0;
-    labels.push(
-      h('span', { key: f, className: 'pu-timeline__count', 'data-frames': quiet || undefined, 'data-last': last || undefined, style: { left: at(f / fps) } as CSSProperties }, rulerLabel(f, fps, format, { s: words.secondsShort, f: words.framesShort })),
-    );
-  }
-  const minorPx = steps.minor * frame;
+  const minorPx = (rulerSteps(pps, fps).minor * pps) / fps;
   // The beats: a Beats part's, with its first beat, its bars and its measures, else the tempo's own from 0.
   const set = tl.beats;
   const beatsOn = (props.beats ?? true) && (set !== null || (tl.tempo !== undefined && tl.tempo > 0));
   const beat = beatsOn ? (60 / (set?.bpm ?? tl.tempo!)) * pps : 0;
   const bar = beat * (set?.perBar ?? 4);
-  const measures = [];
-  if (beatsOn && bar >= 72) {
-    const step = ((set?.perBar ?? 4) * 60) / (set?.bpm ?? tl.tempo!);
-    const first = set?.first ?? 0;
-    // Bars keep the music's numbers: those before its first are not counted.
-    for (let n = Math.max(0, Math.ceil(-first / step - 1e-9)); first + n * step <= length + 1e-6; n += 1) {
-      const t = first + n * step;
-      // Before its tick, clear of the second's number after its own; the first in the lanes has no room there.
-      const before = set !== null && t * pps >= MEASURE_ROOM;
-      measures.push(h('span', { key: n, className: 'pu-timeline__measure', 'data-before': before || undefined, style: { left: at(t) } as CSSProperties }, words.beatBar(n + 1)));
-    }
-  }
+  const measured = beatsOn && bar >= 72 ? ((set?.perBar ?? 4) * 60) / (set?.bpm ?? tl.tempo!) : 0;
   /** So far along the lanes, and `more`: in pixels, and on a server's page as the stylesheet scales the lanes. */
   const along = (px: number, more = 0): string => (live ? `${px + more}px` : `calc(var(--pu-timeline-pps) * ${px / pps} + ${more}px)`);
   /** A tick every `px`, the first of them at `from`, in a colour. */
@@ -114,7 +122,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
     backgroundPosition: `${INSET}px 100%`,
     backgroundRepeat: 'no-repeat',
   };
-  const said = words.atFrame(seconds(tl.time), Math.round(tl.time * fps));
+  const said = words.atFrame(seconds(time), Math.round(time * fps));
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const step = event.shiftKey ? 10 / fps : 1 / fps;
     const now = tl.bus.now();
@@ -141,7 +149,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
       'aria-label': words.timeAtPlayhead,
       'aria-valuemin': 0,
       'aria-valuemax': length,
-      'aria-valuenow': Math.round(tl.time * 1000) / 1000,
+      'aria-valuenow': Math.round(time * 1000) / 1000,
       'aria-valuetext': here ? `${said}, ${here}` : said,
       'aria-orientation': 'horizontal',
       'data-pu-ruler': '',
@@ -150,7 +158,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
       onKeyDown,
       style,
     },
-    h('span', { className: 'pu-timeline__counts', 'aria-hidden': true }, labels, measures),
+    h(Numbers, { pps, fps, length, format, words, bar: measured, first: set?.first ?? 0, music: set !== null }),
     h('span', { className: 'pu-timeline__length-mark', 'aria-hidden': true, style: { left: at(length) } as CSSProperties }),
   );
 }
@@ -165,19 +173,17 @@ export function Playhead(props: PlayheadProps): JSX.Element | null {
   const peek = props.peek ?? true;
   useEffect(() => {
     if (!tl || place !== 'ruler' || !flag) return;
-    const write = (t: number): void => {
-      if (flagText.current) flagText.current.textContent = momentWords(t, tl.fps, tl.rulerFormat);
-    };
+    const write = (t: number): void => writeFigures(flagText.current, momentWords(t, tl.fps, tl.rulerFormat), t === tl.timeAtRest());
     write(tl.bus.now());
     return tl.bus.listen(write);
-  }, [tl?.bus, tl?.fps, tl?.rulerFormat, place, flag]);
+  }, [tl?.bus, tl?.fps, tl?.rulerFormat, tl?.timeAtRest, place, flag]);
   if (!tl || !place) return null;
   if (place === 'ruler')
     return h(
       Fragment,
       null,
       peek ? h('span', { ref: tl.peekAt, className: 'pu-timeline__pointer-time', 'data-pu-peek-text': '', 'aria-hidden': true }) : null,
-      flag ? h('span', { className: 'pu-timeline__flag', 'data-pu-flag': '', 'data-pu-ruler': '', ref: flagRef, 'aria-hidden': true }, momentWords(tl.time, tl.fps, tl.rulerFormat)) : null,
+      flag ? h(Figures, { className: 'pu-timeline__flag', 'data-pu-flag': '', 'data-pu-ruler': '', ref: flagRef, 'aria-hidden': true, text: momentWords(tl.bus.now(), tl.fps, tl.rulerFormat) }) : null,
     );
   return h(
     Fragment,

@@ -7,7 +7,7 @@ import type { TimeClock } from '../time/types.ts';
 import { useTimelineWords } from './timeline-messages.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { clamp, onFrame, seconds } from './timeline-math.ts';
-import { useTimeline } from './timeline-context.ts';
+import { useMoment, useTimeline } from './timeline-context.ts';
 import { keepTyped } from './typing.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
@@ -36,12 +36,13 @@ const FINE = 0.1;
 
 export function FoldStrip(props: FoldStripProps): JSX.Element {
   const tl = useTimeline();
+  const moment = useMoment();
   const words = useTimelineWords();
   const finite = (n: number | undefined, or: number): number => (n !== undefined && Number.isFinite(n) && n > 0 ? n : or);
   const length = finite(props.length, tl?.length ?? 1);
   const fps = finite(props.fps, tl?.fps ?? 30);
-  const time = Number.isFinite(props.time ?? NaN) ? props.time! : (tl?.time ?? 0);
-  const clock = props.clock ?? tl?.clock;
+  const time = Number.isFinite(props.time ?? NaN) ? props.time! : tl ? moment : 0;
+  const { clock } = props;
   const spans = props.spans?.length ? props.spans : [{ id: 'all', name: '', from: 0, to: length }];
   const strip = useRef<HTMLDivElement | null>(null);
   const [scrubbing, setScrubbing] = useState(false);

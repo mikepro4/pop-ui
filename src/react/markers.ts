@@ -10,6 +10,7 @@
 import {
   createElement as h,
   Fragment,
+  memo,
   useContext,
   useEffect,
   useImperativeHandle,
@@ -23,7 +24,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
-import type { Player } from '../time/types.ts';
 import { afterDrawing } from './after-drawing.ts';
 import { announce } from './announce.ts';
 import { sameData } from './commit-hold.ts';
@@ -267,8 +267,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     const marker: Marker = { id, t: momentOf(t, fps, length), name: nextName(list.now(), words.markerNamed) };
     if (!list.commit((now) => [...now, marker], { gesture: nextGesture(kind), label: words.addMarker, of: id })) return;
     // As it plays the next M comes with the next beat, and would be typed into a name: only a line of a menu opens it.
-    const plays = tl.transport.current?.playing || (tl.clock as Partial<Player> | undefined)?.playing;
-    if (plays && kind !== 'menu') choose(id);
+    if (tl.playing() && kind !== 'menu') choose(id);
     else openAt(id);
   };
   const remove = (id: string, kind: GestureKind): void => void list.commit((now) => without(now, id), { gesture: nextGesture(kind), label: words.deleteMarker, of: id });
@@ -342,7 +341,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     const was = clear.current;
     const next: typeof was = [];
     const flag = root()?.querySelector<HTMLElement>('.pu-timeline__flag');
-    const half = now === tl.time && flag ? flag.offsetWidth / 2 : 0;
+    const half = now === tl.timeAtRest() && flag ? flag.offsetWidth / 2 : 0;
     const pps = scale.current.live;
     const under = shown.filter((m) => Math.abs(now - m.t) * pps < half);
     const tabs = under.length ? tabsAt(pps) : null;
@@ -726,8 +725,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     if (loopable && is('N')) return once(() => setLoop('to', bus.now(), 'key'));
     // A chosen marker answers from anywhere in the timeline, unless keys are chosen too (an id may outlive its key):
     // then the one with the keyboard.
-    const keys = (): boolean => tl.rows.some((row) => row.kind === 'track' && row.keys.some((k) => tl.chosen.has(k.id)));
-    const mine = spot !== null || (chosen !== null && isThere(chosen.id) && !keys());
+    const mine = spot !== null || (chosen !== null && isThere(chosen.id) && !tl.keyChosen());
     if (mine && (is('Backspace') || is('Delete'))) {
       const id = spot ? spot.id : chosen!.id;
       return id === null ? spot !== null : once(() => remove(id, 'key'));
@@ -836,7 +834,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       standThen();
     },
     moment(t: number): void {
-      if (t === tl.time || clear.current.length) standThen();
+      if (t === tl.timeAtRest() || clear.current.length) standThen();
     },
     /** Whether a finger's move is a drag's, not the browser's scroll: once it has taken something, and before that while
      *  it goes along. (Some browsers settle whose a finger is by its first move, short of a drag's slop.) */
@@ -1050,13 +1048,16 @@ function Owner(props: MarkersProps): JSX.Element | null {
   );
 }
 
+// What each place draws is drawn again for what it is given and for what the Timeline has for it, not with the Timeline.
+const [OwnerOf, LinesOf, ShadesOf] = [memo(Owner), memo(Lines), memo(Shades)];
+
 /** Inside a Timeline only, one to a Timeline: flags on its ruler, lines through its lanes, the span that loops and the
  *  shade over what is outside it. */
 export const Markers: (props: MarkersProps) => JSX.Element | null = Object.assign(
   function Markers(props: MarkersProps): JSX.Element | null {
     const place$ = useContext(PlaceContext);
     if (!useTimeline()) return null;
-    return h(place$ === 'under' ? Lines : place$ === 'lanes' ? Shades : Owner, props);
+    return place$ === 'under' ? h(LinesOf, props) : place$ === 'lanes' ? h(ShadesOf, props) : h(OwnerOf, props);
   },
   { timelinePlace: 'moments' as const },
 );

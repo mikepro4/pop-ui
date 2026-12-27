@@ -41,7 +41,7 @@ import { filmStage, type FilmStage } from './scene-stage.ts';
 import { readinessOf, readySaid, SceneTile, type SceneReady, type ScenePictureState } from './scene-tile.ts';
 import { SceneTip, type TipWords } from './scene-tip.ts';
 import { useScenesMessages } from './scenes-messages.ts';
-import { TimelineContext, useTimeline, type TimelinePlace } from './timeline-context.ts';
+import { TimelineContext, useMoment, useTimeline, type TimelinePlace } from './timeline-context.ts';
 import { useTimelineWords } from './timeline-messages.ts';
 import { INSET, timecode } from './timeline-math.ts';
 import type { Commit } from './types.ts';
@@ -180,6 +180,8 @@ function seenNow(stage: FilmStage): Seen {
 
 function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const tl = useTimeline();
+  // (It asks the bus for the moment, and is drawn again as the one at rest is another.)
+  useMoment();
   const messages = useMessages();
   const words = useScenesMessages();
   const language = useLanguage();
@@ -487,7 +489,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
         had.current = null;
         return goTo(moment, 'scrub');
       }
-      had.current ??= tl?.time ?? null;
+      had.current ??= tl?.timeAtRest() ?? null;
       stage.show(moment);
       // The Timeline's moment is the open scene's: it hears the scrub only while that is the scene under the hand.
       if (tl && scenes[moment.i]?.id === latest.current.open) tl.show(moment.t);
@@ -496,9 +498,9 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     onBack: (from) => {
       stage.show(from);
       // Unless the application has moved it meanwhile, or opened another scene: then it is where that has it.
-      const still = from && scenes[from.i]?.id === latest.current.open && tl?.time === had.current;
+      const still = from && scenes[from.i]?.id === latest.current.open && tl?.timeAtRest() === had.current;
       had.current = null;
-      if (tl) tl.show(still ? from.t : tl.time);
+      if (tl) tl.show(still ? from.t : tl.timeAtRest());
       if (from) latest.current.onTimeInput?.(wholeAt(from));
       redraw();
     },
