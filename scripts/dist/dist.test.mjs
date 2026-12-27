@@ -1417,8 +1417,8 @@ test('the whole film, from dist: its scenes in a timeline and a map render on a 
   const ceilings = {
     // The strip, its ruler, its acts, its hands and its words, 20 kB of it; the rest is the menu with its sheet of lines,
     // the popover, a value and a text field for what a menu asks, the tooltip, the folded strip. 80330 measured; beside a
-    // Timeline, which holds most of those, 27000.
-    ScenesView: 88000,
+    // Timeline, which holds most of those, 27000. With scenes that make room for another: 88256.
+    ScenesView: 91700,
     // 11869 measured: the hand, the pinch and the trackpad's engines; beside a Timeline 4662.
     Minimap: 12850,
     // Where scenes stand, and nothing of React: 439 measured.

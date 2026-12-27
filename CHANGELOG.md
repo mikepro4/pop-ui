@@ -282,6 +282,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.17`, its package attached 
 
 ### Changed
 
+- After `v0.2.0-rc.17`: in a `ScenesView` (draft) the others make room for a scene that comes, and close up after one that goes. Each is in its place at once, for a press, the ruler and whoever reads the strip, and is seen on its way there from where it stood, with its act, the transitions on its cuts and the playhead; a new one opens from the cut it came into. Only transforms move them, a press or a zoom puts all in place, and with less motion asked for they are there at once. They were all as wide as they became in one frame.
 - After `v0.2.0-rc.17`: the box of a `Composer` (draft) opens and closes with the row of what goes along with the message, by its top edge, while the field and what is under it stay where they are. It was 30 px taller, or lower, in one frame.
 - After `v0.2.0-rc.17`: in a docked `Inspector` (draft) the names' column is as wide as the panel's open width gives it, all the while the panel opens or folds, and so its rows are laid out once. Measured by the width on its way, the column jumped by 16 to 20 px at the end of an opening. It is `--pu-inspector-name` there, a new token.
 - After `v0.2.0-rc.17`: a docked `Panel` that comes into a `PanelGroup` (draft) already standing is drawn from its first frame on as it is there: one that is folded from the start, or that the room folds, stands folded. It was seen to fold.

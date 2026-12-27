@@ -12,6 +12,7 @@
  *   the keys    an even 1.5 px accent ring inside it, on the tile they are on
  *   left out    by Find: at 22%
  *   carried     lifted with a shadow over the others, which make room in 140 ms
+ *   come, gone  the others go to their places in --pu-duration-open, by transforms (scene-room.ts); the new one opens
  *   not ready   a whole ring in its corner, over its still as soon as there is one, breathing on the open one; a failure
  *               a round dot there: never a line along an edge
  *
@@ -566,9 +567,11 @@
     content: "";
   }
 
+  /* Cut at its own box: as the strip makes room it is drawn larger than that, never stretched. */
   .pu-scenes__picture {
     position: absolute;
     inset: 0;
+    overflow: clip;
     pointer-events: none;
   }
 
