@@ -508,12 +508,10 @@ const Dock = memo(function Dock(props: DockProps): JSX.Element {
     next?.focus({ preventScroll: true });
   }, [shape.folded]);
 
-  // A region whose panel has just said it is docked (a wrapped one registering, however late) is drawn at its own size
-  // at once, not grown to it from the loose region's: no transition for the two frames after it arrives.
-  const wasLoose = useRef(loose);
+  // A region stands at its own size at once as it comes: with the group, or into one that stands already; docked from its
+  // first drawing, or once its panel has said it is (a wrapped one registering, however late). What the room and a kept
+  // choice make of it in that turn is where it begins, not a fold to be seen: no transition for two frames.
   useBrowserLayoutEffect(() => {
-    if (wasLoose.current === loose) return;
-    wasLoose.current = loose;
     const el = slot.current;
     const view = el?.ownerDocument.defaultView;
     if (loose || !el || !view) return;
