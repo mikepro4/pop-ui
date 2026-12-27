@@ -98,5 +98,5 @@ export function SkeletonRows(props: SkeletonRowsProps): JSX.Element;`,
     { do: 'Draw the shape at its real size where the content will be.', dont: 'Draw a spinner in the middle of a panel whose rows are known.' },
     { do: 'Mark the loading region aria-busy and name it.', dont: 'Leave a reader in a silent region of grey bars.' },
   ],
-  size: 1568,
+  size: 1767,
 };

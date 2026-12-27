@@ -83,5 +83,5 @@ export type LookTilesProps = Omit<StyleTilesProps<LookItem>, 'render'> & {
     { do: 'Give the words the person has written as `sample`.', dont: 'Show each look on its own name when there are words to show it on.' },
     { do: 'Name a look for how it looks.', dont: 'Name it after somebody whose buttons look so.' },
   ],
-  size: 54406,
+  size: 56398,
 };

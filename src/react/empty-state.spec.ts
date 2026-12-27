@@ -95,5 +95,5 @@ export type EmptyStateProps = {
     { do: 'Show skeletons while the place loads, and the EmptyState only once it is known to be empty.', dont: 'Flash “Nothing here yet” before the list arrives.' },
     { do: 'Give a window-sized place a picture of what will come, made of the product.', dont: 'Use clip art or a stock picture.' },
   ],
-  size: 1709,
+  size: 1912,
 };

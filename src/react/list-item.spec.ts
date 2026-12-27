@@ -202,5 +202,5 @@ export function ListItems(props: ListItemsProps): JSX.Element;`,
     { do: 'Remove at once and offer Undo.', dont: 'Ask “Remove this light?” for something Undo takes back.' },
     { do: 'Keep the rows square with a line along each top.', dont: 'Round the rows and draw a line only between chosen ones.' },
   ],
-  size: 39680,
+  size: 41065,
 };

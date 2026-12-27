@@ -195,5 +195,5 @@ type DialogWays = {
     { do: 'Focus Cancel first when the action destroys.', dont: 'Put the focus on Delete, where a stray ↵ destroys.' },
     { do: 'Name the thing in the title.', dont: 'Title it “Warning”.' },
   ],
-  size: 35416,
+  size: 36660,
 };

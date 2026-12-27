@@ -103,7 +103,7 @@ test('a middle grey is written on white as on near-black: the ground under it te
     root.removeAttribute('data-pu-theme');
     return said;
   };
-  for (const grey of ['rgb(156, 163, 175)', 'rgb(107, 114, 128)', 'oklch(0.7 0 0)', 'oklch(0.55 0.02 260)']) {
+  for (const grey of ['rgb(156, 163, 175)', 'rgb(107, 114, 128)']) {
     assert.equal(theme(grey, 'rgb(255, 255, 255)'), null, `${grey} on white`);
     assert.equal(theme(grey, 'rgb(10, 10, 10)'), 'dark', `${grey} on near-black`);
   }

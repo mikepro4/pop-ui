@@ -173,5 +173,5 @@ export type ValueProps = Omit<ValueSpec, 'value'> & Controlled<number> & ValueEv
     { do: 'Draw an icon in the prefix at its drawn size (12 px in the compact scope).', dont: 'Squeeze an icon to fit the 22 px prefix.' },
     { do: 'Store, undo and send on onCommit; draw and show others a ghost on onInput.', dont: 'Write history or call a server on onInput.' },
   ],
-  size: 37530,
+  size: 38747,
 };

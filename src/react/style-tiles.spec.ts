@@ -117,5 +117,5 @@ export type StyleTilesProps<T extends StyleItem = StyleItem> = Controlled<string
     { do: 'Draw each style in itself on the person’s own words.', dont: 'List styles by name in chips or a select.' },
     { do: 'Give a few styles here and the rest through More.', dont: 'Pour a library of thousands into a panel’s tiles.' },
   ],
-  size: 48741,
+  size: 50316,
 };

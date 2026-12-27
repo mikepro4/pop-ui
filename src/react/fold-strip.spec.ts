@@ -98,5 +98,5 @@ export type FoldStripProps = {
     { do: 'Put the strip where snapping and zoom were, between the transport and Fold.', dont: 'Move the transport or Fold when the timeline folds.' },
     { do: 'Ring the open span evenly all round.', dont: 'Underline it or mark it by a line along one edge.' },
   ],
-  size: 8173,
+  size: 8633,
 };

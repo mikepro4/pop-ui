@@ -234,5 +234,5 @@ type Findable = {
     { do: 'Give a trailing line that keeps what was typed useful (search the docs, ask your own service).', dont: 'Leave a person with “No results” and words that go nowhere.' },
     { do: 'Return focus before running, so a dialog the command opens returns there.', dont: 'Run a command under the open palette.' },
   ],
-  size: 53889,
+  size: 55861,
 };
