@@ -40,6 +40,7 @@ import { useLeaving } from './leaving.ts';
 import { LineInside } from './menu-line.ts';
 import { isItem, isOff, saysMore, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { MenuSheet } from './menu-sheet.ts';
+import { usePageTheme } from './page-theme.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
 import { Tooltip } from './tooltip.ts';
@@ -416,6 +417,7 @@ function MenuList(props: ListProps): JSX.Element {
 /** The menu: a trigger that opens it, or an anchor it opens at. */
 export function Menu(props: MenuProps): JSX.Element {
   const { items, trigger, anchor, label, side = 'bottom', align = 'start', open: given, defaultOpen = false, onOpenChange, minWidth, loading, openedBy } = props;
+  usePageTheme();
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [landing, setLanding] = useState<Landing>('menu');

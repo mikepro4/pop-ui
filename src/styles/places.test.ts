@@ -135,7 +135,7 @@ test('a sideways swipe is the tool strip’s, and one beside it is nobody’s: n
   assert.deepEqual([tools.decl('.pu-toolrail__track', 'touch-action'), tools.decl('.pu-toolrail', 'touch-action')], ['pan-x pinch-zoom', 'pinch-zoom']);
   assert.equal(tools.decl('.pu-toolrail__track', 'overscroll-behavior-x'), 'contain');
   assert.equal(tools.decl('.pu-toolrail', 'overflow-x'), 'clip', 'a level slides in within it');
-  assert.equal(tools.decl('.pu-toolrail__track', 'contain'), 'inline-size', 'and its chips, however many, make nothing it stands in any wider');
+  assert.deepEqual([tools.decl('.pu-toolrail', 'grid-template-columns'), tools.decl('.pu-toolrail__track', 'grid-column')], ['auto auto minmax(0, 1fr)', '3'], 'and its chips, however many, make nothing it stands in any wider');
 });
 
 test('a chip’s fade goes at the strip’s end; a level slides by the person’s own motion, and from the other side right to left', () => {

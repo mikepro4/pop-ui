@@ -104,5 +104,5 @@ export type CanvasRulersProps = {
     { do: 'Use CanvasView with `rulers` where POP UI may fit, zoom and pan the picture.', dont: 'Lay this over a CanvasView.' },
     { do: 'Give `place` in the drawing that moves the picture.', dont: 'Give it a frame later: the rulers would trail the picture.' },
   ],
-  size: 40168,
+  size: 41416,
 };

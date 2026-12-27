@@ -65,6 +65,14 @@ test('an import that is only written of is none: the real one keeps its names', 
     assert.equal(now(`${words}import { Dialog } from '@mikepro4/pop-ui/draft';\n`), `${words}import { Dialog } from '@mikepro4/pop-ui/react';\n`);
 });
 
+test('what else a file holds does not hold it up: names from elsewhere with a comment to each, functions of any type', () => {
+  const list = (comment: string): string => Array.from({ length: 10 }, (_, i) => `  ${comment}\n  name${i},\n`).join('');
+  const own = ['// what it is for, in a few words', '// one', '/* it * and ** the next */'].map((comment) => `import {\n${list(comment)}} from './own';\nexport {\n${list(comment)}} from './own';\n`).join('');
+  const any = `class Own {\n${Array.from({ length: 40 }, (_, i) => `  of${i} = () => { return <T>(one: T) => [one]; };\n`).join('')}}\n`;
+  const text = (entry: string): string => `${own}import {\n  Dialog, // the window\n  /* and ** its * tabs */ Tabs,\n} from '@mikepro4/pop-ui/${entry}';\n${any}`;
+  assert.equal(now(text('draft')), text('react'));
+});
+
 test('a type that is called otherwise keeps the name it has in the file', () => {
   assert.equal(now(`import { type Look } from '@mikepro4/pop-ui/draft';\nlet a: Look;`), `import type { FramePlace as Look } from '@mikepro4/pop-ui/react';\nlet a: Look;`);
 });

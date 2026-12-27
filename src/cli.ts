@@ -12,7 +12,7 @@ const [command, ...words] = process.argv.slice(2);
 const { stdout, stderr } = process;
 
 /** Written whole before the program ends, into a pipe too. */
-const write = (text: string): Promise<void> => new Promise((done) => stdout.write(text, () => done()));
+const write = (text: string, to: NodeJS.WritableStream = stdout): Promise<void> => new Promise((done) => to.write(text, () => done()));
 
 /** Code of an earlier version brought to this one, and what was done to each file of it. 2 where one of them had to be left alone. */
 async function brought(words: readonly string[]): Promise<number> {
@@ -39,7 +39,8 @@ async function run(): Promise<number> {
 
   const options = readOptions(words);
   const ended = new AbortController();
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => ended.abort());
+  // Heard as often as it comes: npm hands on the one that the terminal gave to both of them, and the second would end it untidied.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => ended.abort());
   const isLive = stderr.isTTY && !options.json;
   const tell = (done: number, of: number): void => void (isLive && stderr.write(`\r\x1b[2K  ${done} of ${of} views`));
   tell(0, options.addresses.length * options.views.length);
@@ -56,9 +57,11 @@ async function run(): Promise<number> {
   }
 }
 
+let code = 2;
 try {
-  process.exitCode = await run();
+  code = await run();
 } catch (error) {
-  stderr.write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The ${command} could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
-  process.exitCode = 2;
+  await write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The ${command} could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`), stderr);
 }
+// All is said. Nothing that is still open is waited for.
+process.exit(code);

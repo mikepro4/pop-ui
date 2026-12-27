@@ -100,5 +100,5 @@ type RenderProp<S> = ReactElement | ((props: HTMLAttributes<HTMLElement> & {
     { do: 'Keep the same box in all states, the icon swapped in place.', dont: 'Grow the filled diamond or move it when it changes.' },
     { do: 'Draw the diamond at its drawn size (12, 14 or 16 px).', dont: 'Squeeze it to fit a smaller box.' },
   ],
-  size: 27863,
+  size: 28762,
 };

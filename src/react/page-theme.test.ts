@@ -3,11 +3,15 @@ import { dom } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h } from 'react';
+import { createElement as h, type ReactNode } from 'react';
 import { Badge } from './badge.ts';
 import { Button } from './button.ts';
-import { scopeAt } from './float.ts';
+import { EmptyState } from './empty-state.ts';
+import { followScope, scopeAt } from './float.ts';
+import { Menu } from './menu.ts';
 import { isLight } from './page-theme.ts';
+import { ProgressRing } from './progress-ring.ts';
+import { Tooltip } from './tooltip.ts';
 
 const root = dom.document.documentElement;
 const seen = () => root.getAttribute('data-pu-theme');
@@ -50,7 +54,30 @@ test('it is where the first part stands that counts, not the page behind it', ()
   assert.equal(seen(), 'dark');
 });
 
-test('what a page says is not looked at: an attribute, or the class of Tailwind and shadcn', async () => {
+test('a region that says its theme says nothing of the page, nor does a button or a link of the page’s own', () => {
+  const save = () => h(Button, { children: 'Save' });
+  const pages: [string | null, ReactNode[]][] = [
+    [null, [h('header', { 'data-theme': 'dark', style: { color: LIGHT } }, save()), h('main', { style: { color: DARK } }, save())]],
+    [null, [h('header', { className: 'bar dark', style: { color: LIGHT } }, save()), h('main', { style: { color: DARK } }, save())]],
+    ['dark', [h('header', { 'data-theme': 'light', style: { color: DARK } }, save()), h('main', { style: { color: LIGHT } }, save())]],
+    [null, [h('button', { style: { color: LIGHT } }, 'Inbox ', h(Badge, { count: 3 })), h('main', { style: { color: DARK } }, save())]],
+    [null, [h('a', { href: '#new', style: { color: LIGHT } }, h(Badge, { children: 'New' }))]],
+    // Only a region: what is left is the page behind it.
+    [null, [h('header', { 'data-theme': 'dark', style: { color: LIGHT } }, save())]],
+    // A theme by a name the styles do not know is one of the page's own, and looked at.
+    ['dark', [h('main', { 'data-theme': 'night', style: { color: LIGHT } }, save())]],
+    // An icon, or words in one of the type roles, is drawn in the page's colours and is no part.
+    ['dark', [h('i', { style: { color: DARK } }, h('svg', { className: 'pu-icon' })), h('main', { className: 'pu-type-wraps', style: { color: LIGHT } }, save())]],
+  ];
+  pages.forEach(([theme, page], i) => {
+    mount(h('div', null, ...page));
+    assert.equal(seen(), theme, `page ${i}`);
+    cleanup();
+    root.removeAttribute('data-pu-theme');
+  });
+});
+
+test('what a page says is not looked at: an attribute, or the classes of Tailwind and shadcn', async () => {
   dom.document.body.style.color = LIGHT;
   root.setAttribute('data-theme', 'light');
   mount(h(Button, { children: 'Save' }));
@@ -58,9 +85,100 @@ test('what a page says is not looked at: an attribute, or the class of Tailwind 
   root.removeAttribute('data-theme');
   await frame();
   assert.equal(seen(), 'dark');
-  root.className = 'dark';
+  for (const said of ['dark', 'light']) {
+    root.className = said;
+    await frame();
+    assert.equal(seen(), null, said);
+    root.className = '';
+    await frame();
+    assert.equal(seen(), 'dark');
+  }
+});
+
+test('words that are changing their colour are looked at once they have, and until then the page stays as it was', async () => {
+  const { body } = dom.document;
+  const turn = (to: string) => {
+    let end = { done: () => {}, off: () => {} };
+    const finished = new Promise<void>((done, off) => (end = { done, off }));
+    body.style.color = to;
+    body.getAnimations = () => [{ transitionProperty: 'background-color', finished }, { transitionProperty: 'color', finished }] as unknown as Animation[];
+    return end;
+  };
+  try {
+    mount(h('main', null, h(Button, { children: 'Save' })));
+    assert.equal(seen(), null);
+    // Half-way it is light already.
+    const first = turn(LIGHT);
+    await frame();
+    assert.equal(seen(), null);
+    body.getAnimations = () => [];
+    first.done();
+    await frame();
+    assert.equal(seen(), 'dark');
+    // One that is broken off is no other.
+    const second = turn(DARK);
+    await frame();
+    assert.equal(seen(), 'dark');
+    body.getAnimations = () => [];
+    second.off();
+    await frame();
+    assert.equal(seen(), null);
+  } finally {
+    delete (body as { getAnimations?: unknown }).getAnimations;
+  }
+});
+
+test('it hears anything it stands in change, and another part come to be the first, or go', async () => {
+  const at = (page: Record<string, unknown>, ...more: ReactNode[]) => h('div', null, ...more, h('section', page, h('p', null, h(Button, { children: 'Save' }))));
+  const page = mount(at({ style: { color: DARK } }));
+  assert.equal(seen(), null);
+  page.render(at({ style: { color: LIGHT } }));
+  await frame();
+  assert.equal(seen(), 'dark');
+  page.render(at({ style: { color: LIGHT } }, h('nav', { key: 'nav', style: { color: DARK } }, h(Badge, { children: 'New' }))));
   await frame();
   assert.equal(seen(), null);
+  page.render(at({ style: { color: LIGHT } }));
+  await frame();
+  assert.equal(seen(), 'dark');
+});
+
+test('words in our own ink say nothing of the page: what is round them does, and with nothing there it is light, whatever it was before', async () => {
+  // As the styles have it: white by the mark alone.
+  const own = dom.getComputedStyle;
+  dom.getComputedStyle = ((el: HTMLElement) => {
+    const ink = seen() ? [255, 255, 255] : [14, 15, 17];
+    if (el === root) return { color: 'rgb(0, 0, 0)', getPropertyValue: () => ` ${ink.join(' ')}` };
+    return el.dataset.ink ? { color: el.dataset.ink === '1' ? `rgb(${ink.join(', ')})` : `rgba(${ink.join(', ')}, 0.62)` } : own.call(dom, el as never);
+  }) as unknown as typeof own;
+  const ours = (key: string) => h('main', { key, 'data-ink': 1 }, h('p', { 'data-ink': 2 }, h(Button, { children: 'Save' })));
+  try {
+    const page = mount(h('div', { style: { color: LIGHT } }, ours('a')));
+    assert.equal(seen(), 'dark');
+    // Marked, they are white: whose they are is known by then.
+    page.render(h('div', { style: { color: DARK } }, ours('a')));
+    await frame();
+    assert.equal(seen(), null);
+    page.render(h('div', { style: { color: LIGHT } }, h('main', { key: 'theirs' }, h(Button, { children: 'Save' }))));
+    await frame();
+    assert.equal(seen(), 'dark');
+    page.render(h('div', { 'data-ink': 1 }, ours('b')));
+    await frame();
+    assert.equal(seen(), null);
+  } finally {
+    dom.getComputedStyle = own;
+  }
+});
+
+test('a part that has no words of its own looks too: an empty place, a ring, a tooltip and a menu on a control of the page’s', () => {
+  dom.document.body.style.color = LIGHT;
+  const theirs = h('button', { type: 'button' }, 'More');
+  for (const part of [h(EmptyState, { title: 'No keys yet' }), h(ProgressRing, { value: 0.4 }), h(Tooltip, { label: 'More', children: theirs }), h(Menu, { items: [{ id: 'a', label: 'Copy' }], trigger: theirs })]) {
+    mount(part);
+    assert.equal(seen(), 'dark', String((part.type as { name: string }).name));
+    cleanup();
+    root.removeAttribute('data-pu-theme');
+  }
 });
 
 test('by its color-scheme before its words, and by the system where it takes both', async () => {
@@ -101,4 +219,18 @@ test('what floats takes the theme of its region, said by the class alone too; on
   mount(h('i', { id: 'out' }));
   const at = (id: string) => scopeAt(dom.document.getElementById(id))['data-theme'];
   assert.deepEqual(['in', 'light', 'out'].map(at), ['dark', 'light', undefined]);
+});
+
+test('what is open turns with its region, said by the class alone too', async () => {
+  mount(h('section', { id: 'region' }, h('i', { id: 'from' })));
+  const layer = dom.document.createElement('div');
+  const stop = followScope(() => dom.document.getElementById('from'), layer);
+  const turned = [];
+  for (const said of ['dark', 'wide', 'wide dark']) {
+    dom.document.getElementById('region')!.className = said;
+    await frame();
+    turned.push(layer.getAttribute('data-theme'));
+  }
+  stop();
+  assert.deepEqual(turned, ['dark', null, 'dark']);
 });

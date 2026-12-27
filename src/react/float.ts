@@ -36,15 +36,15 @@ export function carryScope(from: Element | null | undefined, part: Element): voi
 }
 
 /**
- * Carries the scope now, and again whenever a theme, a density, a direction or a language changes anywhere in the
- * document while the part is open (a region turning light under an open menu). Returns the way to stop.
+ * Carries the scope now, and again whenever a theme (by the class `dark` too), a density, a direction or a language changes
+ * anywhere in the document while the part is open (a region turning light under an open menu). Returns the way to stop.
  */
 export function followScope(from: () => Element | null | undefined, part: Element): () => void {
   carryScope(from(), part);
   const Observer = part.ownerDocument.defaultView?.MutationObserver;
   if (!Observer) return () => {};
   const watch = new Observer(() => carryScope(from(), part));
-  watch.observe(part.ownerDocument.documentElement, { subtree: true, attributes: true, attributeFilter: [...SCOPE] });
+  watch.observe(part.ownerDocument.documentElement, { subtree: true, attributes: true, attributeFilter: [...SCOPE, 'class'] });
   return () => watch.disconnect();
 }
 

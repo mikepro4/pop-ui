@@ -88,11 +88,17 @@ function read(text: string): { starts: number[]; tags: Tag[] } {
     }
     return text.length;
   }
+  /** Where a < was found to open no tag. It is not looked at again: with it all that follows it would be, and so on with each. */
+  const none = new Set<number>();
   /** Through a tag and all that is in it. 0 where it is none (the < of a type opens nothing that is closed), and then nothing in it counts. */
   function element(at: number): number {
+    if (none.has(at)) return 0;
     const before = tags.length;
     const end = inside(at);
-    if (!end) tags.length = before;
+    if (!end) {
+      tags.length = before;
+      none.add(at);
+    }
     return end;
   }
   function inside(at: number): number {
@@ -156,6 +162,10 @@ function namesIn(list: string, isType: boolean, line = '\n'): Name[] {
   return out;
 }
 
+/** A statement of the package's, from its first word. A comment in it ends where a comment does and nowhere else: could it be read
+ *  in two ways, each one in a list from elsewhere would multiply the time. */
+const STATEMENT = /(import|export)\b\s*(type\b\s*)?\{((?:[^}/]|\/\/.*[\n\r\u2028\u2029]|\/\*(?:[^*]|\*(?!\/))*\*\/)*)\}\s*from\s*(['"])@mikepro4\/pop-ui\/(draft|react)\4(;?)/y;
+
 /** One statement for one entry, on one line where it fits and nothing is written beside its names. */
 function statement(word: 'import' | 'export', entry: string, names: readonly Name[], { quote, end, line }: { quote: string; end: string; line: string }): string {
   const isType = names.every((one) => one.type);
@@ -178,9 +188,8 @@ export function upgraded(text: string, inReact: ReadonlySet<string>): { text: st
   /** The kit's names in this file: what each is called here. */
   const local = new Map<string, string>();
   const statements = starts.flatMap((from) => {
-    const found = /(import|export)\b\s*(type\b\s*)?\{((?:[^}/]|\/\/.*|\/\*[^]*?\*\/)*)\}\s*from\s*(['"])@mikepro4\/pop-ui\/(draft|react)\4(;?)/y;
-    found.lastIndex = from;
-    const [whole, word, type, list = '', quote = "'", entry = '', end = ''] = found.exec(text) ?? [];
+    STATEMENT.lastIndex = from;
+    const [whole, word, type, list = '', quote = "'", entry = '', end = ''] = STATEMENT.exec(text) ?? [];
     if (!whole) return [];
     const names = namesIn(list, Boolean(type), line);
     for (const one of names) if (word === 'import') local.set(one.as, one.name);

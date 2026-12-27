@@ -217,5 +217,5 @@ export const LOOKING_MESSAGES: LookingMessages;`,
     { do: 'Offer whole alternatives to rest on, each with why.', dont: 'Offer a list of names to read, or a why that shows only on hover.' },
     { do: 'Keep on a press, as one step.', dont: 'Keep on rest: the picture would change as the pointer passes.' },
   ],
-  size: 32526,
+  size: 33570,
 };

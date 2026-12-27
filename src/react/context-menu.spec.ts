@@ -322,5 +322,5 @@ type HostWays = {
     { do: 'Show a line that cannot act, off, with its reason.', dont: 'Hide lines that do not apply right now: the menu’s shape would change under the hand.' },
     { do: 'Select what is under the pointer before the menu opens (beforeOpen).', dont: 'Open a menu whose commands act on a selection the person cannot see.' },
   ],
-  size: 32533,
+  size: 33613,
 };

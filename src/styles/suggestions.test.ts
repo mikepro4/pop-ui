@@ -35,7 +35,7 @@ test('at a desk the pills take the rows they need, and one wider than a row ends
   assert.deepEqual([decl(row, 'flex-wrap'), decl(chip, 'max-width'), decl(chip, 'white-space'), decl('.pu-suggestions__words', 'text-overflow')], ['wrap', '100%', 'nowrap', 'ellipsis']);
   const scrolls = `${row}[data-scroll]`;
   assert.deepEqual([decl(scrolls, 'flex-wrap'), decl(scrolls, 'overflow'), decl(`${scrolls} > ${chip}`, 'max-width')], ['nowrap', 'auto hidden', 'none']);
-  assert.equal(decl(scrolls, 'contain'), 'inline-size', 'and is no wider for its pills, nor makes a grid or a row it stands in any wider');
+  assert.deepEqual([decl('.pu-suggestions-place', 'grid-template-columns'), decl('.pu-suggestions-place', 'min-inline-size')], ['minmax(0, 1fr)', '0'], 'and its pills, however many, make nothing it stands in any wider');
 });
 
 test('the row fades where there is more of it: at its end until it is there, at its start once it has left it, whichever way it reads', () => {
