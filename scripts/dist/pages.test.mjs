@@ -1,7 +1,7 @@
 // What the site and the README tell an application to import, against the package as it is built. Every name in code on those
 // pages is one of three things: given by the entry it is said to come from, a member of something that is given (a prop, a
 // field, an option), or a word of the language they are written in. A name that lives only in the sources fails here. And
-// what a reader copies out of the README and docs/ compiles against the types the package brings.
+// what a reader copies out of the README, the changelog and every page of docs/ compiles against the types the package brings.
 //
 // Run after `npm run build`, as every check of dist/.
 import { test } from 'node:test';
@@ -112,32 +112,42 @@ test('every name in code among the words of those pages is one an application ca
 
 // ------------------------------------------------------------------------------------------------ what a reader copies
 
-/** The application that the fragments of docs/ are cut out of: the names they use, and no more of each than they ask. */
-const YOURS = `import { type Commit, TextField, useHistory, useToast, ValueRow } from '${PACKAGE}/react';
+/** What the fragments of a page are cut out of: the names they use, and no more of each than they ask. A block of the README is whole,
+ *  as it is copied. @type {Record<string, string>} */
+const CUT_FROM = {
+  'CHANGELOG.md': 'export {};\n',
+  'docs/in-your-application.md': `import { type Commit, TextField, useHistory, useToast, ValueRow } from '${PACKAGE}/react';
 type Layer = { id: string; name: string; glow: number };
 declare const layer: Layer, next: string, history: ReturnType<typeof useHistory>, toast: ReturnType<typeof useToast>;
 declare const store: { has(id: string): boolean; rename(id: string, name: string): void; remove(id: string): void; add(layer: Layer): void };
 declare const server: { remove(id: string): void; restore(id: string): void };
 declare function choose(id: string): void;
 declare function setGlow(id: string, commit: Commit<number>): void;
-`;
+`,
+  'docs/changelog-0.2-prereleases.md': `import { letGo, type LinkedColour, Palette, type PaletteColour } from '${PACKAGE}/draft';
+import type { useHistory } from '${PACKAGE}/react';
+type Doc = { colours: readonly PaletteColour[]; fills: readonly LinkedColour[] };
+declare const doc: Doc, history: ReturnType<typeof useHistory>;
+declare function setDoc(doc: Doc): void;
+`,
+};
 
-test('what a reader copies out of the README and docs/ compiles against the package’s own types', () => {
+test('what a reader copies out of the README, the changelog and docs/ compiles against the package’s own types', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-copied-'));
   try {
     /** @type {Record<string, number>} the blocks of each page */
     const many = {};
-    for (const file of ['README.md', 'docs/in-your-application.md', 'docs/audit.md']) {
-      const blocks = [...read(file).matchAll(/^```tsx?\n([\s\S]*?)^```$/gm)].map(([, code = '']) => code);
+    for (const file of ['README.md', 'CHANGELOG.md', ...globSync('docs/*.md', { cwd: root })]) {
+      // A block of a list stands as far in as its words do.
+      const blocks = [...read(file).matchAll(/^( *)```tsx?\n([\s\S]*?)^\1```$/gm)].map(([, by = '', code = '']) => code.replaceAll(new RegExp(`^${by}`, 'gm'), ''));
       many[file] = blocks.length;
       blocks.forEach((code, i) => {
-        // A file of the README is whole, as it is copied: its imports are its own, and in Next.js what holds a hook says so first.
-        const whole = file === 'README.md';
-        if (whole && /\buse[A-Z]\w*\(/.test(code)) assert.match(code, /^'use client';\n/, `${file}, block ${i + 1}`);
-        writeFileSync(path.join(dir, `${path.basename(file, '.md')}-${i + 1}.tsx`), `${whole ? '' : YOURS}${code}`);
+        // Its imports are its own, and in Next.js what holds a hook says so first.
+        if (file === 'README.md' && /\buse[A-Z]\w*\(/.test(code)) assert.match(code, /^'use client';\n/, `${file}, block ${i + 1}`);
+        writeFileSync(path.join(dir, `${path.basename(file, '.md')}-${i + 1}.tsx`), `${CUT_FROM[file] ?? ''}${code}`);
       });
     }
-    assert.ok((many['README.md'] ?? 0) >= 2 && (many['docs/in-your-application.md'] ?? 0) >= 3, JSON.stringify(many));
+    assert.ok(Object.keys(many).length > 4 && (many['README.md'] ?? 0) > 1 && Object.keys(CUT_FROM).every((file) => many[file]), JSON.stringify(many));
     writeFileSync(path.join(dir, 'styles.d.ts'), "declare module '*.css';\n");
     const types = path.join(root, 'node_modules/@types');
     /** Where the package is once it is installed, and the file that shadcn's command puts into a project. */
@@ -154,8 +164,8 @@ test('what a reader copies out of the README and docs/ compiles against the pack
       said = /** @type {{ stdout: string }} */ (error).stdout;
     }
     // The line is the block's own.
-    const before = YOURS.split('\n').length - 1;
-    const wrong = said.split('\n').filter(Boolean).map((line) => line.replace(/^(?:.*\/)?([\w-]+)-(\d+)\.tsx\((\d+),/, (_, page, block, at) => `${page}.md, block ${block}, line ${Number(at) - (page === 'README' ? 0 : before)} (`));
+    const before = Object.fromEntries(Object.entries(CUT_FROM).map(([file, text]) => [path.basename(file, '.md'), text.split('\n').length - 1]));
+    const wrong = said.split('\n').filter(Boolean).map((line) => line.replace(/^(?:.*\/)?([\w.-]+)-(\d+)\.tsx\((\d+),/, (_, page, block, at) => `${page}.md, block ${block}, line ${Number(at) - (before[page] ?? 0)} (`));
     assert.deepEqual(wrong, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
