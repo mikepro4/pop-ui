@@ -43,6 +43,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.places || messages.places) joined.places = { ...above.places, ...messages.places };
       if (above.transitions || messages.transitions) joined.transitions = { ...above.transitions, ...messages.transitions };
       if (above.canvas || messages.canvas) joined.canvas = { ...above.canvas, ...messages.canvas };
+      if (above.presence || messages.presence) joined.presence = { ...above.presence, ...messages.presence };
       return joined;
     },
     [above, messages],

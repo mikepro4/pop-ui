@@ -253,6 +253,18 @@ export { iconByName } from '../react/icon-by-name.ts';
 // CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
 export { CanvasRulers } from '../react/canvas-rulers-alone.ts';
 export type { CanvasRulersProps } from '../react/canvas-rulers-alone.ts';
+// Who else is here: their discs, their pointers and what they have chosen. The application tells who and where: the kit knows
+// of no network.
+export { Presence } from '../react/presence.ts';
+export type { PresenceProps } from '../react/presence.ts';
+export { createPresencePlaces, PresenceCursors } from '../react/presence-cursors.ts';
+export type { PresenceCursorsProps, PresencePlaces } from '../react/presence-cursors.ts';
+export { PresenceSelections } from '../react/presence-selections.ts';
+export type { PresenceSelectionsProps } from '../react/presence-selections.ts';
+export { personColours } from '../react/people.ts';
+export type { Person, PersonPlace } from '../react/people.ts';
+export { PRESENCE_MESSAGES } from '../react/presence-messages.ts';
+export type { PresenceMessages } from '../react/presence-messages.ts';
 export { TurnHandle } from '../react/turn-handle.ts';
 export type { TurnHandleProps } from '../react/turn-handle.ts';
 // How a floating part of an application's own is seen to go, as the parts here do: gone at once, and a picture of it left.

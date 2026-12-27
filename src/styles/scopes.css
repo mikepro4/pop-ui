@@ -272,6 +272,8 @@
     --pu-selection-hit: 20px;
     --pu-selection-free: 6px;
     --pu-selection-readout-gap: 8px;
+    /* The disc of a person. */
+    --pu-presence-disc: 24px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -512,6 +514,8 @@
     --pu-selection-hit: 20px;
     --pu-selection-free: 6px;
     --pu-selection-readout-gap: 8px;
+    /* The disc of a person. */
+    --pu-presence-disc: 28px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -753,6 +757,8 @@
     --pu-selection-hit: 44px;
     --pu-selection-free: 24px;
     --pu-selection-readout-gap: 12px;
+    /* The disc of a person. */
+    --pu-presence-disc: 28px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 16px;
     --pu-command-field: 56px;
@@ -992,6 +998,8 @@
       --pu-selection-hit: 44px;
       --pu-selection-free: 24px;
       --pu-selection-readout-gap: 12px;
+      /* The disc of a person. */
+      --pu-presence-disc: 28px;
       /* The command palette: how far under the window's top it stands, its field and its rows. */
       --pu-command-top: 16px;
       --pu-command-field: 56px;

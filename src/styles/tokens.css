@@ -563,6 +563,19 @@
     --pu-turn-out: 15px;
     --pu-turn-knob: 13px;
     --pu-turn-stalk: 24px;
+    /* Other people. The seven colours they are given, as far apart as white words on each allow, and the same in both themes: who
+       is pink is pink on every screen. Then what the parts write: the colour of whoever is drawn, the way out to them from the
+       edge of a view; and the words on that colour (presence.css turns them black on one that is light). */
+    --pu-person-1: #2c73d8;
+    --pu-person-2: #c44682;
+    --pu-person-3: #128820;
+    --pu-person-4: #c94e0c;
+    --pu-person-5: #9459c8;
+    --pu-person-6: #8c7200;
+    --pu-person-7: #008286;
+    --pu-person: var(--pu-person-1);
+    --pu-person-way: 0deg;
+    --pu-on-person: var(--pu-raw-white);
   }
 
   /* A screen of one pixel to a pixel has no half of one: some browsers leave a line of 0.5px out there. It is a whole one. */

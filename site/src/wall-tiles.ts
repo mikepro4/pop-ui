@@ -100,6 +100,9 @@ export const TILES: Readonly<Record<string, Tile>> = {
   'hit-test': one('Move over the shapes. What is under the pointer is named, the top one first.'),
   'canvas-view': three('Pinch, or ⌘ with the wheel, and the view comes closer about the pointer. Two fingers move it.'),
   'canvas-rulers': three('Pull a guide out of a ruler, drag it, or press it twice to type its place.'),
+  presence: one('Press somebody to follow them, or “+2” for everybody. Let Ben leave, and the others close up.'),
+  'presence-cursors': one('Press the picture and the others come to look. Who is out of sight is at its edge: press them to go there.'),
+  'presence-selections': one('Press a shape: your box, and round it the line of each who has chosen the same. Drag it, and the lines go with it.'),
 
   // The editor’s frame
   'editor-shell': three('Drag the edge of a panel to resize it, or fold it from its head. On a phone the picture has the whole place.'),

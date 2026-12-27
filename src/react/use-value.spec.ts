@@ -291,6 +291,8 @@ export type Messages = {
   transitions?: Partial<TransitionsMessages>;
   /** The words of the parts that stand on a picture (CanvasView, SelectionBox, TurnHandle); theirs are in canvas-messages.ts. */
   canvas?: Partial<CanvasMessages>;
+  /** The words of who is here (Presence, PresenceCursors, PresenceSelections); theirs are in presence-messages.ts. */
+  presence?: Partial<PresenceMessages>;
 };
 
 export const MESSAGES: Messages;
