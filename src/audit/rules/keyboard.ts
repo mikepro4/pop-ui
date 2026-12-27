@@ -46,6 +46,14 @@ export function stops(t: Tools) {
     const { overflowX, overflowY } = getComputedStyle(el);
     return (/auto|scroll/.test(overflowY) && el.scrollHeight > el.clientHeight + 1) || (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1);
   };
+  /** The dialog that stands open over the page and shuts off the rest of it, as the browser itself does it; the one the keyboard is in, where there are several. */
+  const shutBy = (): Element | null => {
+    const open = t.everything().filter((el) => el.matches('dialog:modal'));
+    const on = focused();
+    return open.findLast((one) => on !== null && t.holds(one, on)) ?? open.at(-1) ?? null;
+  };
+  /** In a text that is being edited a link is words: the keyboard passes over it. */
+  const isWords = (el: Element): boolean => el instanceof HTMLAnchorElement && el.isContentEditable && !el.hasAttribute('tabindex');
   const boxesOf = (all: readonly (Element | null)[]): DOMRect[] => all.flatMap((one) => one?.getBoundingClientRect() ?? []).filter((one) => one.width > 0 && one.height > 0);
   return {
     /** How the thing is made that the keyboard is on. */
@@ -89,8 +97,12 @@ export function stops(t: Tools) {
       };
     },
     /** Those the keyboard should come to, by their numbers, in the order of the page. One that hands it on to what is in it has none itself. */
-    all: (): number[] =>
-      t.everything().filter((el) => (el as HTMLElement).tabIndex >= 0 && !el.shadowRoot?.delegatesFocus && el.matches(`${t.CONTROLS}, [tabindex]`) && el.checkVisibility({ visibilityProperty: true }) && !el.matches(':disabled, input[type="radio"]') && !t.around(el, '[inert]')).map((el) => t.hold(el)),
+    all(): number[] {
+      const over = shutBy();
+      return t.everything().filter((el) => (el as HTMLElement).tabIndex >= 0 && !el.shadowRoot?.delegatesFocus && el.matches(`${t.CONTROLS}, [tabindex]`) && el.checkVisibility({ visibilityProperty: true }) && !el.matches(':disabled, input[type="radio"]') && !t.around(el, '[inert]') && !isWords(el) && (!over || t.holds(over, el))).map((el) => t.hold(el));
+    },
+    /** Whether a dialog stands over the page that shuts off the rest of it. */
+    isShut: (): boolean => shutBy() !== null,
     /** Puts the keyboard there. */
     async put(id: number): Promise<void> {
       (t.give(id) as HTMLElement | undefined)?.focus();
