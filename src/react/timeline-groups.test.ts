@@ -36,6 +36,18 @@ test('the groups stand by their moments, what stood under a layer comes with it,
   assert.deepEqual([gathered.get('late')!.from, gathered.get('late')!.to], [2, 2], 'an empty one stands at its moment');
 });
 
+test('worked out again, as one of the groups unfolds or one row is another, the rows are the objects they were', () => {
+  // (The last stands in a folder, as deep as it will in its group.)
+  const rows = [bar('one', 0, 1), track('fade', [0, 0.5], { depth: 1 }), { kind: 'group', id: 'words', name: 'Words', open: true } as const, bar('two', 2, 3, { depth: 1 })];
+  const groups = [group('soon', 0, ['one']), group('late', 2, ['two'])];
+  const layers = (given: readonly TimelineRow[], open: (one: TimelineGroup) => boolean) => rowsByMoment(given, groups, open).rows.filter((row) => row.kind !== 'group');
+  const was = layers(rows, shut);
+  assert.deepEqual([was.map((row) => row.depth), was[2] === rows[3]], [[1, 2, 1], true]);
+  assert.ok(layers(rows, () => true).every((row, i) => row === was[i]));
+  const next = layers([rows[0]!, { ...rows[1]!, name: 'Fade' }, rows[2]!, rows[3]!], shut);
+  assert.deepEqual(next.map((row, i) => row === was[i]), [true, false, true]);
+});
+
 test('a group moves whole: every bar and key by as much, none past the ends, and a locked layer stays with its keys', () => {
   const rows = [bar('a', 0.5, 1), track('up', [0.5, 1], { depth: 1 }), bar('b', 1, 3), bar('still', 0, 4, { locked: true }), track('held', [2], { depth: 1 })];
   const g = rowsByMoment(rows, [group('all', 0, ['a', 'b', 'still'])], shut).gathered.get('all')!;
@@ -181,6 +193,25 @@ test('its `open` given, a group shows its layers by it alone; the rows by layer 
   const by = scene({ rowsBy: 'layer' });
   assert.equal(names(by.m)[0], 'l0');
   assert.ok(!by.m.find('[data-pu-group]'));
+});
+
+test('what a page writes into its own lists and gives in new ones is drawn from the first time on, by either order', () => {
+  const first = (rowsBy: 'layer' | 'moment', write: (rows: TimelineRow[], groups: TimelineGroup[]) => unknown): string[] => {
+    const rows = [bar('one', 0, 1), bar('two', 1, 3), bar('three', 2, 3)];
+    const groups = [group('soon', 0, ['one', 'two'], { open: true }), group('late', 2, ['three'], { open: true })];
+    const { m, log } = scene({ rowsBy, groups }, rows);
+    write(rows, groups);
+    log.show({ groups: [...groups] });
+    log.set(() => [...rows]);
+    const said = names(m);
+    cleanup();
+    return said;
+  };
+  const renamed = (rows: TimelineRow[]) => (rows[0] = { ...rows[0]!, name: 'First' });
+  assert.deepEqual(first('layer', renamed), ['First', 'two', 'three']);
+  assert.deepEqual(first('moment', renamed), ['soon, 2 layers', 'First', 'two', 'late, 1 layer', 'three']);
+  assert.deepEqual(first('moment', (_, groups) => (groups[0] = { ...groups[0]!, name: 'Early' }))[0], 'Early, 2 layers');
+  assert.deepEqual(first('moment', (_, groups) => (groups[0] = { ...groups[0]!, ids: ['one'] })), ['soon, 1 layer', 'one', 'late, 1 layer', 'three', 'two']);
 });
 
 test('a drag of a group is inputs and one commit, for all its layers; `from` puts every one of them back', async () => {

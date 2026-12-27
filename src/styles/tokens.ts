@@ -708,6 +708,7 @@ export const TOKENS = [
   '--pu-topbar-h',
   '--pu-topbar-phone',
   '--pu-readylist-inset',
+  '--pu-inspector-name',
   '--pu-layerrow-depth',
   '--pu-layers-drop-depth',
   '--pu-tiles-gap',

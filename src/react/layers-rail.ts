@@ -198,7 +198,10 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   });
   const carriedAt = carried === null ? -1 : nodes.findIndex((n) => n.id === carried);
   const vr = useVirtualRows({ count: nodes.length, scroller, list, gap, pinned: carriedAt >= 0 ? [focusIndex, carriedAt] : [focusIndex] });
-  const settling = useSettling(list, '[role="option"]');
+  const settling = useSettling(list, '[role="option"]', useMemo(() => {
+    const ids = nodes.map((n) => n.id);
+    return { ids, all: new Set(ids) };
+  }, [nodes]));
 
   const wantFocus = useRef(false);
   useBrowserLayoutEffect(() => {
@@ -304,7 +307,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const tileOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest?.<HTMLElement>('[role="option"]')?.dataset.id ?? null;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented) return;
-    settling.stop();
+    settling.key(event);
     const at = focusIndex;
     const node = nodes[at];
     if (!node) return;
@@ -390,6 +393,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         if (!(event.target as Element).closest('button, [role="option"], .pu-layersrail__foot')) latest.current.onOpen();
       },
     },
+    settling.before,
     tools ? h(
       'div',
       { className: 'pu-layersrail__tools', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': label },

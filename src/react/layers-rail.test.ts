@@ -300,6 +300,29 @@ test('a tile let go is seen on its way, and those between close up; the next dra
   }
 });
 
+test('a tile of a layer taken out fades where it stood as those under it close up; back by an undo, it comes in', async () => {
+  layout();
+  const settled = watchSettling('.pu-layersrail__tile', 29);
+  settled.takes(140, 200, 100);
+  let put: (ids: string) => Promise<void> = async () => undefined;
+  function Kept() {
+    const [ids, setIds] = useState('abcd');
+    put = (to) => act(async () => setIds(to));
+    return h(LayersRail, { nodes: [...ids].map((id) => ({ id, kind: 'text', name: id })), kinds: KINDS, selected: [], onSelect() {}, onOpen() {} });
+  }
+  try {
+    mount(h(Kept));
+    await put('acd');
+    assert.deepEqual([settled.going(), Object.values(settled.fades())], [{ c: 29, d: 29 }, ['out, after 0, in 100']]);
+    assert.equal(dom.document.querySelectorAll('[role="option"]').length, 3);
+    settled.finish();
+    await put('abcd');
+    assert.deepEqual([settled.going(), Object.values(settled.fades())], [{ c: -29, d: -29 }, ['in, after 100, in 140']]);
+  } finally {
+    settled.stop();
+  }
+});
+
 test('the tile carried taken away: its line goes, and none comes back on the next move', async () => {
   layout();
   const g = got();

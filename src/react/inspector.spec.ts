@@ -25,7 +25,7 @@ export const SPEC: Spec = {
     { part: 'Search', measure: 'Find puts a field in the place of the tile and the name, its button now Stop finding; the body shows your results, each place under its Inspector.Found head (“Design · Colour”), the count first (“12 of 142 values”), or “No value matches “glow””' },
     { part: 'Status', measure: 'One line under the subject: a 12 px ring filled by the share, “Loading its picture…” and “62%” (no share: a Spinner and the words), or a 6 px dot of the danger colour, “Could not load: ” and the reason, then Try again and Replace… where they are handled' },
     { part: 'Arrange', measure: 'Several chosen: your buttons that align them, at the top of the body, 8 px in; not drawn while finding' },
-    { part: 'Rows', measure: 'Your Sections of ValueRows; under 252 px of the inspector’s own width the row’s name column is 64 px (a container query setting --pu-row-name), 76 to 319, 96 from 320. Under Inspector.Found it is as wide as its longest name, up to 62% of the row and never under that' },
+    { part: 'Rows', measure: 'Your Sections of ValueRows; under 252 px of the inspector’s own width the row’s name column is 64 px (a container query setting --pu-row-name), 76 to 319, 96 from 320. Docked at a side it is that of the width it has open, so its rows are laid once and no name moves as the panel folds or comes back. Under Inspector.Found it is as wide as its longest name, up to 62% of the row and never under that' },
     { part: 'Rail', measure: 'Inspector.Rail, 40 px (touch 52): the open button and a rule (in a docked panel’s rail the dock draws that button), the subject’s tile, a rule, the tabs as 28 px IconButtons (touch 44; each opens its tab in a popover 280 px wide, 8 px from the rail, toward the picture), a rule, your quick controls' },
   ],
   api: `import type { JSX, ReactNode, Ref } from 'react';
@@ -242,6 +242,7 @@ export type InspectorMessages = {
     '--pu-weight-title',
     '--pu-duration-fast',
     '--pu-rail',
+    '--pu-inspector-name',
     '--pu-inspector-name-least',
     '--pu-inspector-flyout',
     '--pu-inspector-tint',
