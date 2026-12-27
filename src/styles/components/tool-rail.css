@@ -218,10 +218,8 @@
       color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
 
-    @media (hover: hover) {
-      &:hover:not([aria-disabled], :disabled) {
-        background: var(--pu-well-hover);
-      }
+    &:hover:not([aria-disabled], :disabled) {
+      background: var(--pu-well-hover);
     }
 
     &:active:not([aria-disabled], :disabled) {

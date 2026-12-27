@@ -1,12 +1,14 @@
 // Builds the package into dist/: TypeScript writes one .js and one .d.ts per source file (never a bundle, so
 // "use client" stays at the head of every client file, and relative imports are rewritten from .ts to .js), then
-// the declarations' imports are spelt .js as well, and the stylesheets are copied into dist/styles, each with the order of the layers at its head. Tests and their helpers are left out.
+// the declarations' imports are spelt .js as well, and the stylesheets are copied into dist/styles, each with the order of the layers at its head
+// and with what it says of `:hover` held to a pointer that hovers (scripts/styles/hover.mjs). Tests and their helpers are left out.
 //
 //   node scripts/build.mjs        (or npm run build)
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gateHover } from './styles/hover.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -59,7 +61,7 @@ function copyCss(from, to) {
   for (const name of readdirSync(from)) {
     const source = path.join(from, name);
     if (statSync(source).isDirectory()) copyCss(source, path.join(to, name));
-    else if (name.endsWith('.css')) writeFileSync(path.join(to, name), (source === path.join(styles, 'index.css') ? '' : ORDER) + readFileSync(source, 'utf8'));
+    else if (name.endsWith('.css')) writeFileSync(path.join(to, name), (source === path.join(styles, 'index.css') ? '' : ORDER) + gateHover(readFileSync(source, 'utf8')));
   }
 }
 copyCss(styles, path.join(dist, 'styles'));

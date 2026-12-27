@@ -174,10 +174,8 @@
     outline-offset: calc(var(--pu-handle-chosen) + var(--pu-focus-gap));
   }
 
-  @media (hover: hover) {
-    .pu-handle:not([data-disabled]):hover {
-      --pu-handle-grow: 1.2;
-    }
+  .pu-handle:not([data-disabled]):hover {
+    --pu-handle-grow: 1.2;
   }
 
   @media (prefers-reduced-motion: reduce) {
