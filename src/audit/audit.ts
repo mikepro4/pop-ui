@@ -44,11 +44,7 @@ async function within<T>(work: Promise<T>, most: number, why: string): Promise<T
 /** `onStep` is told of each view as it is done; `signal` ends it all, and leaves nothing behind. */
 export async function audit(options: Options, { onStep, signal }: { onStep?: (done: number, of: number) => void; signal?: AbortSignal } = {}): Promise<Report> {
   const from = performance.now();
-  const chrome = await startChrome(findChrome(options.chrome), options.flags);
-  const stop = (): void => void chrome.stop();
-  signal?.addEventListener('abort', stop);
-  // It may have been told to while Chrome was starting.
-  if (signal?.aborted) stop();
+  const chrome = await startChrome(findChrome(options.chrome), options.flags, { signal });
   try {
     const views = options.views;
     const phone = views.find((one) => one.finger);
@@ -103,7 +99,6 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
     if (empty) throw new CannotRun(`${empty.address} is empty: not one word and nothing to press. Does it run?`);
     return { pages, views, rules: [...options.rules], kinds: join(inOrder(met, options.addresses, views)), seconds: (performance.now() - from) / 1000 };
   } finally {
-    signal?.removeEventListener('abort', stop);
     await chrome.stop();
   }
 }

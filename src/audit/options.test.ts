@@ -70,6 +70,10 @@ test('the help names every rule', () => {
   for (const rule of RULES) assert.match(HELP, new RegExp(`^  ${rule} +\\S`, 'm'));
 });
 
+test('the help says that things of the page are really pressed, and which', () => {
+  assert.match(HELP, /really presses whatever says\s+that it opens a menu or a list \(aria-haspopup\)/);
+});
+
 test('the Chrome that is named, then the first where one usually is', () => {
   const on = (...files: string[]) => (file: string) => files.includes(file);
   assert.equal(findChrome('/mine', {}, 'linux', on('/mine')), '/mine');

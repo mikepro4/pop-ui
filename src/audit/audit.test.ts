@@ -3,14 +3,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { audit } from './audit.ts';
 import { CannotRun, findChrome, startChrome } from './chrome.ts';
+import { GUARD } from './guard.ts';
 import { readOptions } from './options.ts';
 import { RULES } from './rules/rule.ts';
 
@@ -28,7 +30,7 @@ if (process.env.CI) assert.ok(hasChrome, 'CI has a Chrome');
 const skip = hasChrome ? false : 'there is no Chrome here';
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
-/** Pages as an application serves them, by their paths: a page, an answer with another number (and so late, in ms), or none that ever comes (null). `asked` is all that was asked for. */
+/** Pages as an application serves them, by their paths: a page, an answer with another number (and so late, in ms; of 300 to 399, it leads to what stands in the page's place), or none that ever comes (null). `asked` is all that was asked for. */
 async function served(pages: Record<string, string | [status: number, page: string, late?: number] | null>, work: (address: string, asked: string[]) => Promise<void>): Promise<void> {
   const asked: string[] = [];
   const server = createServer(({ url = '' }, answer) => {
@@ -37,7 +39,7 @@ async function served(pages: Record<string, string | [status: number, page: stri
     const page = pages[name];
     if (page === null) return;
     const [status, words, late = 0] = typeof page === 'string' ? [200, page] : (page ?? [404, '']);
-    answer.writeHead(status, { 'content-type': name.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' });
+    answer.writeHead(status, { 'content-type': name.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8', ...(status >= 300 && status < 400 ? { location: words } : {}) });
     setTimeout(() => answer.end(words.replaceAll('{port}', String((server.address() as AddressInfo).port))), late);
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -208,7 +210,8 @@ test('nobody’s mail program is opened, in whatever way a page goes to it', { s
   served({
     '/page': '<h1>Low tide</h1><script>location.href = "mailto:page@example.org"</script>',
     '/': `<h1>Low tide</h1><script>location.href = "mailto:href@example.org"</script><iframe src="mailto:frame@example.org" title="A"></iframe><iframe sandbox="allow-scripts allow-popups allow-top-navigation" srcdoc="<script>location.href = 'mailto:boxed@example.org'</script>" title="B"></iframe><iframe src="/answered" title="C"></iframe><a href="mailto:tab@example.org" target="mail">Write</a><button aria-haspopup="menu" onclick="document.querySelector('a').click()">Open</button>`,
-  }, async (address) => {
+    '/answered': [302, 'mailto:answered@example.org'],
+  }, async (address, asked) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-mail-'));
     const PATH = process.env.PATH;
     const said = (): string => (existsSync(path.join(dir, 'said')) ? readFileSync(path.join(dir, 'said'), 'utf8') : '');
@@ -224,6 +227,7 @@ test('nobody’s mail program is opened, in whatever way a page goes to it', { s
       await bare.stop();
       assert.match(said(), /^xdg-email mailto:page@example\.org$/m);
       await looked(address, 'option');
+      assert.ok(asked.includes('/answered'), asked.join(' '));
       assert.deepEqual(said().split('\n').filter((one) => /^xdg-(?:email|open)/.test(one)), ['xdg-email mailto:page@example.org']);
     } finally {
       process.env.PATH = PATH;
@@ -260,6 +264,73 @@ test('a page that goes elsewhere while it is looked at is told of in a line', { 
     await assert.rejects(looked(`${address}focus`, 'keyboard'), told(`${address}focus goes on to ${address}films while it is looked at.`));
     await assert.rejects(looked(`${address}scroll`, 'contrast'), told(`${address}scroll goes on to ${address}films while it is looked at.`));
     await assert.rejects(looked(`${address}again`, 'option'), told(`${address}again is loaded anew again and again`));
+  }));
+
+test('nothing of the clipboard and no print is asked for by the old commands of a text either', () => {
+  const done: string[] = [];
+  class Document {
+    execCommand(name: string): boolean {
+      return done.push(name) > 0;
+    }
+  }
+  const none = class {};
+  const page: Record<string, unknown> = { Document, EventTarget: class { dispatchEvent(): void {} }, Navigator: none, HTMLElement: class { click(): void {} }, HTMLInputElement: none, HTMLSelectElement: none };
+  page.window = page;
+  runInNewContext(GUARD, page);
+  assert.deepEqual(['copy', 'cut', 'paste', 'print', 'PRINT', 'bold'].map((name) => new Document().execCommand(name)), [false, false, false, false, false, true]);
+  assert.deepEqual(done, ['bold']);
+});
+
+/** What the audit is given for a Chrome that starts and never says a word, in a place of its own: `left` is what is still there of either. */
+async function mute(work: (chrome: string, dir: string, left: () => string[]) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-mute-'));
+  const chrome = path.join(dir, 'chrome');
+  writeFileSync(chrome, `#!/bin/sh\necho $$ > "${dir}/its"\nexec sleep 90\n`, { mode: 0o755 });
+  const left = (): string[] => {
+    const folders = readdirSync(dir).filter((one) => one.startsWith('pop-ui-audit-'));
+    try {
+      process.kill(Number(readFileSync(path.join(dir, 'its'), 'utf8')), 0);
+      return [...folders, 'the program'];
+    } catch {
+      return folders;
+    }
+  };
+  try {
+    await work(chrome, dir, left);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const noSh = process.platform === 'win32' && 'there is no sh here';
+
+test('what never answers is no Chrome: it is waited for so long and no longer, and nothing of it is left', { skip: noSh }, () =>
+  mute(async (chrome, dir, left) => {
+    const TMPDIR = process.env.TMPDIR;
+    process.env.TMPDIR = dir;
+    try {
+      const starts = startChrome(chrome, [], { first: 1500 });
+      assert.ok(await until(() => left().length === 2, 1400), 'it runs');
+      await assert.rejects(starts, (error: Error) => error instanceof CannotRun && error.message === `${chrome} did not answer within 1.5 seconds. Is it a Chrome?`);
+      assert.deepEqual(left(), []);
+    } finally {
+      if (TMPDIR === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = TMPDIR;
+    }
+  }));
+
+test('told to stop while it waits for the first answer the command stops, once told or twice, and leaves nothing', { skip: noSh }, () =>
+  mute(async (chrome, dir, left) => {
+    const child = spawn(process.execPath, [CLI, 'audit', page('clean'), '--chrome', chrome], { stdio: 'ignore', env: { ...process.env, TMPDIR: dir } });
+    const ended = new Promise((done) => child.once('exit', done));
+    assert.ok(await until(() => left().length === 2, 15_000), 'it runs');
+    const from = Date.now();
+    child.kill('SIGINT');
+    // As npm does: the terminal has told both of them, and it hands on what it was told.
+    await new Promise((done) => setTimeout(done, 30));
+    child.kill('SIGINT');
+    assert.equal(await ended, 130);
+    assert.ok(Date.now() - from < 10_000, `${Date.now() - from} ms`);
+    assert.deepEqual(left(), []);
   }));
 
 test('it stops when it is told to: while Chrome starts, and while a page loads', { skip }, () =>

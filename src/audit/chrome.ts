@@ -101,8 +101,13 @@ export type Chrome = {
   ended: Promise<void>;
 };
 
-/** Starts it. `flags` are the caller's own, after the audit's. */
-export async function startChrome(file: string, flags: readonly string[] = []): Promise<Chrome> {
+/** Longest it may take to answer for the first time, in ms. On a computer that has much else to do it takes some seconds. */
+const FIRST = 30_000;
+
+/** Starts it. `flags` are the caller's own, after the audit's; `signal` ends it, while it starts too; `first`: how long it may say
+ *  nothing, for what is no Chrome never answers. */
+export async function startChrome(file: string, flags: readonly string[] = [], { signal, first = FIRST }: { signal?: AbortSignal | undefined; first?: number } = {}): Promise<Chrome> {
+  signal?.throwIfAborted();
   const profile = mkdtempSync(path.join(tmpdir(), 'pop-ui-audit-'));
   mkdirSync(path.join(profile, 'Default'));
   writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify(PREFERENCES));
@@ -172,9 +177,9 @@ export async function startChrome(file: string, flags: readonly string[] = []): 
       if (!gone) {
         void chrome.send('Browser.close', {}).catch(() => undefined);
         const late = setTimeout(() => child.kill('SIGKILL'), 3000);
-        await ended;
-        clearTimeout(late);
+        void ended.then(() => clearTimeout(late));
       }
+      await ended;
       // What it has started beside itself may live on for a minute, and holds the other ends of them.
       for (const pipe of [said, into, from]) pipe.destroy();
       // Its helpers may still be writing as it goes.
@@ -197,11 +202,20 @@ export async function startChrome(file: string, flags: readonly string[] = []): 
   chrome.hear('', ({ params: { sessionId, targetInfo } }) => {
     if (sessionId && targetInfo) void begun(sessionId, targetInfo).catch(() => undefined);
   });
+  const stop = (): void => void chrome.stop();
+  signal?.addEventListener('abort', stop);
+  void ended.then(() => signal?.removeEventListener('abort', stop));
+  const late = setTimeout(() => {
+    end(`${file} did not answer within ${first / 1000} seconds. Is it a Chrome?`);
+    child.kill('SIGKILL');
+  }, first);
   try {
     await chrome.send('Target.setAutoAttach', { ...HOLD, filter: [{ type: 'page' }] });
   } catch (error) {
     await chrome.stop();
     throw error;
+  } finally {
+    clearTimeout(late);
   }
   return chrome;
 }

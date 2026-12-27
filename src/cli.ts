@@ -20,7 +20,8 @@ async function run(): Promise<number> {
 
   const options = readOptions(words);
   const ended = new AbortController();
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => ended.abort());
+  // Heard as often as it comes: npm hands on the one that the terminal gave to both of them, and the second would end it untidied.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => ended.abort());
   const isLive = stderr.isTTY && !options.json;
   const tell = (done: number, of: number): void => void (isLive && stderr.write(`\r\x1b[2K  ${done} of ${of} views`));
   tell(0, options.addresses.length * options.views.length);

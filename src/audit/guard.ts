@@ -24,7 +24,7 @@ for (const one of [HTMLInputElement, HTMLSelectElement]) put(one.prototype, 'sho
 const press = HTMLElement.prototype.click;
 put(HTMLInputElement.prototype, 'click', function () { if (!/^(?:file|color|date|datetime-local|month|week|time)$/.test(this.type)) press.call(this); });
 const run = Document.prototype.execCommand;
-put(Document.prototype, 'execCommand', function (name, ...more) { return /^(?:copy|cut|paste)$/i.test(name) ? false : run.call(this, name, ...more); });
+put(Document.prototype, 'execCommand', function (name, ...more) { return /^(?:copy|cut|paste|print)$/i.test(name) ? false : run.call(this, name, ...more); });
 if (window.navigation) navigation.addEventListener('navigate', (event) => { if (!/^(?:https?|about|blob|data|file|javascript):/i.test(event.destination.url)) event.preventDefault(); });
 })();`;
 
