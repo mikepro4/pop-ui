@@ -5,6 +5,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
+import { cutHalves } from './cut-name.ts';
 import { middleCut } from './middle-cut.ts';
 import { Timeline } from './timeline.ts';
 
@@ -93,6 +94,28 @@ test('a row draws both cuts: the start, what a wide line keeps of the end beside
     assert.deepEqual([...title.children].map((half) => (half.children.length ? [...half.children].map((part) => part.textContent).join('|') : half.textContent)), halves);
     m.unmount();
   }
+});
+
+test('of letters as wide as they are tall the end keeps fewer: 4 in a narrow line and 7 in a wide one, or a word near there', () => {
+  const partsOf = (name: string): string[] => {
+    const m = mount(h('p', null, cutHalves(name)));
+    const all = m.all('.pu-cut__start, .pu-cut__more, .pu-cut__head:not(:has(*)), .pu-cut__tail').map((one) => one.textContent);
+    m.unmount();
+    return all;
+  };
+  bothWays((how) => {
+    for (const parts of [
+      ['背景の写真 港の夕暮れの灯', 'りと揺', 'れる船影'],
+      ['第三幕海港黄昏时分的灯光与', '摇曳的', '船影远景'],
+      ['항구의 저녁 불빛과 흔들리는 ', '배 그림자 ', '최종'],
+      ['港の夕暮れの灯りと揺れる船 ', '最終版 ', '2026'],
+      // One or two of them in a name of others are in the room there is.
+      ['Harbour lights at dusk over ', 'the ', 'bay 🌅🌊'],
+      ['Opening shot of ', 'the ha', 'rbour 港'],
+      // A family is one letter, however many it is made of.
+      ['Harbour lights at ', 'dusk ', 'for us 👩‍👩‍👧‍👦'],
+    ]) assert.deepEqual(partsOf(parts.join('')), parts, how);
+  });
 });
 
 test('what is cut says so at any width, and its box holds the feet of the letters', () => {

@@ -1162,7 +1162,7 @@ export function Layers(props: LayersProps): JSX.Element {
               onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
               onPointerOver: (event: ReactPointerEvent) => settling.tell(event.target, event),
-              onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'touch' ? null : event),
+              onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'mouse' ? event : null),
             },
             vr.indices.map(draw),
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),

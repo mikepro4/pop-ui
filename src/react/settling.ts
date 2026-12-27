@@ -28,7 +28,7 @@ const MOST = 24;
  *  long as it says the same. */
 export type Shown = { ids: readonly string[]; all: ReadonlySet<string> | ReadonlyMap<string, unknown> };
 
-/** Where a pointer is; null for a finger that has gone. */
+/** Where a pointer is; null for a finger that has gone, or a pen: it leaves where it was, and is there no more. */
 type Place = { clientX: number; clientY: number } | null;
 
 export type Settling = {
