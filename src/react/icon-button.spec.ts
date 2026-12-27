@@ -121,5 +121,5 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
     { do: 'Keep --pu-tool-gap between them.', dont: 'Let two icon buttons touch.' },
     { do: 'Show on as the chosen fill.', dont: 'Draw a dot or a line along one edge for on.' },
   ],
-  size: 28356,
+  size: 29279,
 };

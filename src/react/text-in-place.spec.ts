@@ -103,5 +103,5 @@ export type TextInPlaceProps = ValueEvents<string> & {
     { do: 'Take onCommit as one step of history, named by what the words are.', dont: 'Write every letter to your history.' },
     { do: 'Give `onSize`’s size to a box that grows with its words.', dont: 'Measure the page for it yourself.' },
   ],
-  size: 32295,
+  size: 33297,
 };
