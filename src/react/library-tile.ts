@@ -24,6 +24,8 @@ type TileProps<T extends LibraryItem> = {
   stop: boolean;
   /** The thing that is on now. */
   isOn: boolean;
+  /** What ↵ in the search takes. */
+  isFirst: boolean;
   /** It is heard: its press plays it. And it is the one heard now. */
   plays: boolean;
   playing: boolean;
@@ -137,6 +139,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       'data-added': t.added || undefined,
       'data-live': live || undefined,
       'data-current': t.isOn || undefined,
+      'data-first': t.isFirst || undefined,
       'data-coming': coming === null ? undefined : '',
       'data-plays': plays || undefined,
       'data-playing': playing || undefined,

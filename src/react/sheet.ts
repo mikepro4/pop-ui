@@ -34,7 +34,7 @@ import { Glyph } from './glyphs.ts';
 import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
-import { holdBackStep } from './back-step.ts';
+import { hearBack } from './back-step.ts';
 import { isDragging } from './hold.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
@@ -583,16 +583,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // where there is one, else the one step of history those sheets of the window share (back-step.ts).
   const takesBack = modal || steer?.takesBack === true;
   useEffect(() => {
-    if (!takesBack || !open || !client) return;
-    const w = doc()?.defaultView;
-    if (!w) return;
-    const Watcher = (w as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
-    if (Watcher) {
-      const watcher = new Watcher();
-      watcher.onclose = systemBack;
-      return () => watcher.destroy();
-    }
-    return holdBackStep(w, systemBack);
+    const w = takesBack && open && client ? doc()?.defaultView : null;
+    return w ? hearBack(w, systemBack) : undefined;
     // A Back the part used is spent (the watcher has closed, the step is gone): listening again takes a new one.
   }, [takesBack, open, client, backs]);
 

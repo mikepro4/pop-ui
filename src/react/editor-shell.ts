@@ -28,7 +28,7 @@ import { announce } from './announce.ts';
 import { askedLayoutOf, askedOf, useAsked } from './asked.ts';
 import { isComposed } from './composed.ts';
 import { densityAt } from './density.ts';
-import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
+import { boundsOf, lastStep, PHONE_SHORT, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
 import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
 import { focusables, hadKeyboard, leaveFocus, rememberOpener, returnFocus } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
@@ -122,7 +122,6 @@ export function useEditorShell(): ShellApi {
 
 const DEFAULT_KEYS: Required<ShellKeys> = { start: '⌥ ⌘ 1', end: '⌥ ⌘ 2', bottom: '⌥ ⌘ 3', bare: '⌘ .', areas: 'F6' };
 export { PHONE_UNDER };
-const PHONE_SHORT = 500;
 /** The picture's least along a row, its air included. */
 const LEAST_ROW = 560;
 /** How long what one group told goes on being told with the other's while the application has not answered it (ms). Longer

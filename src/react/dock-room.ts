@@ -74,3 +74,5 @@ export function heldTo(size: number, dock: Pick<DockSize, 'min' | 'max'>): numbe
 
 /** Under this many pixels of its own width an editor's frame takes the phone's form (the shell, and a bar alone). */
 export const PHONE_UNDER = 640;
+/** And under a finger under this many of its own height: a phone turned. */
+export const PHONE_SHORT = 500;

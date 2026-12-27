@@ -9,6 +9,9 @@ import { all, BOXES, field, got, item, key, Page, q, quiet, said, tile, type, ty
 import { cleanup, hover, mount, press, rightClick } from './render.test-helper.ts';
 import type { LibraryItem } from './library-browser.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 afterEach(() => {
   cleanup();
   quiet();

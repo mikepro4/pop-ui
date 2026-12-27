@@ -279,6 +279,16 @@ export function holdBackStep(w: Window, close: () => void): () => void {
   };
 }
 
+/** Hears the system's Back once, for what is open over the page: by a close watcher where the browser has one, else by that step.
+ *  Returns the way to let go. */
+export function hearBack(w: Window, back: () => void): () => void {
+  const Watcher = (w as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
+  if (!Watcher) return holdBackStep(w, back);
+  const watcher = new Watcher();
+  watcher.onclose = back;
+  return () => watcher.destroy();
+}
+
 /** Whether the window's sheets listen for Back now (for tests: never while no sheet is open). */
 export function listeningForBack(w: Window): boolean {
   return Boolean(windows.get(w)?.stop);

@@ -170,9 +170,14 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   onQuery?(query: string): void;
   /** Default: the name and about contain every word typed, case and accents aside. A consumer with its own index passes () => true and filtered items. */
   filter?(item: T, query: string): boolean;
+  /** ↵ in the search takes the first of what is found, as it does on that thing's tile (⇧ ↵ adds it and stays), and that tile is
+   *  marked while something is typed. At a desk; under a finger ↵ is the screen keyboard's own. Default false. */
+  enterTakesFirst?: boolean;
   view?: LibraryView;
   defaultView?: LibraryView;
   onView?(view: LibraryView): void;
+  /** How many tiles stand in a row of the open view: told as it opens, and each time that is another. */
+  onColumns?(count: number): void;
   renderPicture(item: T, state: LibraryPictureState): ReactNode;
   /** The picture of the details, where it is not \`renderPicture\`'s: a \`BeforeAfter\`, the look that is chosen. */
   renderDetails?(item: T, state: LibraryPictureState): ReactNode;
@@ -194,8 +199,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *  line it stays. Default false: a press on one of them goes back to the grid. */
   detailsAlone?: boolean;
   /**
-   * A press or ↵: add it. ⇧ ↵ asks to add and stay (\`keepOpen\`): the browser closes nothing itself either way, you do. It is shown and said as you answer, and not before: with
-   * nothing, or with \`{ say: 'Glow put on 3 layers' }\` in your own words (an empty \`say\` where you say it elsewhere; a thing
+   * A press or ↵: add it. ⇧ ↵ asks to add and stay (\`keepOpen\`): the browser closes nothing itself either way, you do. It
+   * is shown and said as you answer, and not before: with nothing, or with \`{ say: 'Glow put on 3 layers' }\` in your own words (an empty \`say\` where you say it elsewhere; a thing
    * that only \`opens\` has no others). With \`false\` nothing was added, and with \`{ whyNot: 'The layer is locked' }\` why not is
    * said where it was asked. Where you know later, answer with a promise of one of these: until it comes the tile is as it
    * was. (One that fails has added nothing, and is yours to hear of.)
@@ -257,6 +262,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   /** What nothing found shows, under its words: a way to make it, or to look elsewhere (see \`searchIn\`). (Where nothing is
    *  there with nothing typed, the browser says so itself, and lets go of the group and the filters that leave nothing.) */
   empty?(query: string): ReactNode;
+  /** What a kind that holds nothing at all shows under its words, while nothing is typed: a way to make the first one. */
+  emptyKind?(kind: string): ReactNode;
   /** More items are coming: their places are drawn, and nothing is said to be missing. */
   loading?: boolean;
   /** Live pictures at once. Default 3. */
@@ -265,10 +272,17 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   /** The popover's head: this title and a close button. Under a finger, the sheet's title. */
   title?: ReactNode;
   placeholder?: string;
-  /** The whole window (default), or a popover beside \`anchor\` for picking one thing. */
+  /** The whole window (default), or a popover beside \`anchor\` for picking one thing. Under a finger the window is a sheet on
+   *  a phone, and a window from 640 px of width (and 500 of height) up. */
   form?: 'window' | 'popover';
   /** Where the popover form stands. */
   anchor?: Anchor;
+  /** What has the keyboard as it opens: the search (default at a desk), or the grid, where the arrows walk at once and nothing is
+   *  typed (default under a finger, whose screen keyboard would come up over what it opens at). */
+  opensOn?: 'search' | 'grid';
+  /** A phone's sheet that is lower than this at its full height (a phone turned) keeps only the search over its grid. Default
+   *  480 px. */
+  lowUnder?: number;
 };
 
 /** What came of an Add (see \`onAdd\`): nothing to say, \`false\` where nothing was added, or in your words what was done or why not. */
@@ -380,7 +394,10 @@ type Closed = 'escape' | 'button' | 'outside';`,
     'Keys 1 to 9 go to the first nine kinds, except while typing in a field; the arrows walk the tiles by rows of the grid as it is laid out.',
     'Cards are at least 248 px wide (184 dense); a name longer than its card is cut with an ellipsis and whole in its tooltip.',
     'No shadow under a picture; the sheet, which floats, has one.',
-    'Under the touch scope it is a full Sheet, a tap on a tile shows its details, and Add is pressed there; with tap "add" it adds at once, and the details are under a tap on the name.',
+    'Under the touch scope it is a full Sheet on a phone, and the window from 640 px of width and 500 of height up: which of them is settled as it opens, and kept until it closes. A tap on a tile shows its details, and Add is pressed there; with tap "add" it adds at once, and the details are under a tap on the name.',
+    'As it opens the keyboard is in the search, and under a finger on the sheet’s title or the grid, so that no screen keyboard comes up; `opensOn` says otherwise.',
+    'With `enterTakesFirst`, ↵ in the search adds the first thing found and ⇧ ↵ adds it and keeps the browser open, both at a desk alone; that tile has a ring in the ink while the search has the keyboard. A held ↵ adds once.',
+    'onColumns tells how many tiles stand in a row of the open view, as it opens and each time that is another.',
     'Never: fetches, adds or stores anything; holds a catalogue; plays more than liveMost pictures.',
   ],
   states: [
@@ -389,7 +406,7 @@ type Closed = 'escape' | 'button' | 'outside';`,
     { state: 'pressed', shows: 'A tile gives to 0.97 in 90 ms.' },
     { state: 'focus', shows: 'An even 1.5 px accent ring 2 px outside the tile’s picture, inside the tile’s box; its picture live as on hover.' },
     { state: 'loading', shows: 'Skeleton tiles of the grid’s size while items come; the rail and the search work at once.' },
-    { state: 'empty', shows: 'Nothing found: a 32 px search icon, “Nothing is called “…”.” (“Nothing here is called “…”.” with searchIn "kind"), and your `empty`. With nothing typed: “Nothing here.”, or “Nothing here with “Soft” chosen.” and Show all, which lets go of the group and the filters.' },
+    { state: 'empty', shows: 'Nothing found: a 32 px search icon, “Nothing is called “…”.” (“Nothing here is called “…”.” with searchIn "kind"), and your `empty`. With nothing typed: “Nothing here.”, or “Nothing here with “Soft” chosen.” and Show all, which lets go of the group and the filters. Under “Nothing here.” stands your `emptyKind`.' },
     { state: 'added', shows: 'The tile’s picture darkens and a 24 px tick stands in its middle for 1 s. The browser stays open until you close it.' },
     { state: 'on now', shows: 'The thing named by `current`: an even 1.5 px accent ring inside its tile’s edge; the browser opens at it.' },
     { state: 'coming', shows: 'An item with `coming`: its picture a well, its name in ink 3; it cannot be pressed.' },
@@ -397,11 +414,11 @@ type Closed = 'escape' | 'button' | 'outside';`,
     { state: 'heard', shows: 'The thing named by `playing`: its Listen button in the accent, with Stop.' },
   ],
   keys: [
-    { keys: 'Type', does: 'Search: the field has the keyboard as the browser opens.' },
+    { keys: 'Type', does: 'Search: the field has the keyboard as the browser opens, unless `opensOn` is "grid".' },
     { keys: '← → ↑ ↓', does: 'Walk the tiles by rows; ↓ from the search into the grid. With focus on the rail, ↑ ↓ open the kind before or after.' },
     { keys: 'Home', does: 'The first tile; on the rail, the first kind.' },
     { keys: 'End', does: 'The last tile; on the rail, the last kind.' },
-    { keys: '↵', does: 'Add the tile in focus, or the item whose details are open.' },
+    { keys: '↵', does: 'Add the tile in focus, or the item whose details are open; in the search, with `enterTakesFirst`, the first thing found.' },
     { keys: '⇧ ↵', does: 'Add it with keepOpen true.' },
     { keys: 'Space', does: 'Its details; again, back to the grid. On a thing that is heard: play it, or stop.' },
     { keys: '⇧ Space', does: 'The details of a thing that is heard.' },
@@ -425,17 +442,18 @@ type Closed = 'escape' | 'button' | 'outside';`,
     'Right click on a tile: its menu (Listen where it plays, Add, Add and keep open, Details, Bookmark, Rename, then `menu`, and Delete last), never the browser’s.',
   ],
   touch: [
-    'A Sheet that opens full, on its title and not in the search, so the keyboard stays down: the kinds as a sideways row of 44 px chips over the search, cards two a row, a tap shows the details with the item large, Add (44 px) there.',
+    'On a phone a Sheet that opens full, on its title and not in the search, so the keyboard stays down: the kinds as a sideways row of 44 px chips over the search, cards two a row, a tap shows the details with the item large, Add (44 px) there.',
     'Done at the end of its head closes it (onOpenChange(false, "button")), and so do a pull down, a press on the dimmed page and the system’s Back.',
+    'On a tablet (640 px and wider, 500 and higher) the window, clear of the screen’s edges and of its keyboard: the rail’s rows 44 px, a narrow rail 84 px with each kind’s name under its icon, as many cards in a row as the room holds. Its Close, a press on the dimmed page and the system’s Back close it; Back closes the details first.',
     'With tap="add" a tap adds at once; the details are under a tap on the name and in the menu.',
-    'In a sheet lower than 480 px (a phone turned) the title with Done, the kinds and the chips scroll away with the grid; the search stays.',
+    'In a sheet lower than 480 px (a phone turned; `lowUnder`) the title with Done, the kinds and the chips scroll away with the grid; the search stays.',
     'Live: only the details’ picture (no hover); the grid is stills.',
     'A long press on a card opens its menu as a sheet of lines.',
   ],
   a11y: {
-    role: 'A modal dialog (the APG Dialog pattern) named by `label`, holding a navigation of the kinds (aria-current on the open one; chips in a popover and under a finger), a search field, and the grid as a grid (the APG Grid pattern: one tab stop, arrows by rows).',
+    role: 'A modal dialog (the APG Dialog pattern) named by `label`, holding a navigation of the kinds (aria-current on the open one; chips in a popover and on a phone), a search field, and the grid as a grid (the APG Grid pattern: one tab stop, arrows by rows).',
     name: '`label`, default “Library”; the search “Search shapes” by the open kind; each tile its name and kind, about as its description.',
-    says: 'A search says its count politely (“10 found”) once typing rests for 500 ms; an add says “Glow added”, or the words onAdd answers with.',
+    says: 'A search says its count politely (“10 found”; “10 found, Glow first” where ↵ takes the first) once typing rests for 500 ms; an add says “Glow added”, or the words onAdd answers with.',
     notes: [
       'Focus held inside while open, returned to the opener on close.',
       'The details are a region named by the item; Esc returns focus to its tile.',

@@ -10,6 +10,9 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import type { LibraryItem } from './library-browser.ts';
 
+// Under a finger a library is a sheet where the window is a phone’s, as this one is. (A tablet’s: library-tablet.test.ts.)
+dom.innerWidth = 390;
+
 beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(cleanup);
 
