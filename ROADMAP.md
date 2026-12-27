@@ -24,7 +24,7 @@ The editor's shell, panel groups with edges and rails, tabs. A context menu with
 
 **Proof:** a small motion editor written in one file runs from the released package; a right-click check finds nothing unanswered in the docs.
 
-**Held** in 0.2.0: the editor is [one file](examples/one-file-editor/editor.tsx). `npm run examples -- --audit` packs the package as a release does, builds the file with it in a new Vite project and a new Next.js one, opens both, and has the package's own audit go through them. The audit opens every page of the documentation too, and makes a right click on every part that says it has a menu of its own: it finds nothing. Both run on every pull request.
+**Held** in 0.2.0: the editor is [one file](examples/one-file-editor/editor.tsx). `npm run examples -- --audit` packs the package as a release does, builds the file with it in a new Vite project and a new Next.js one, opens both, and has the package's own audit go through them. The audit opens every page of the documentation too, and makes a right click on every part that says it has a menu of its own: it finds nothing. Both run on every pull request. **Owed:** a rule of the audit that turns a wheel over every box that scrolls and names those that stop it, and the line and the handles of a `SelectionBox` on whole pixels at every zoom.
 
 ## 0.3: The canvas in full, presence, choosing by looking
 

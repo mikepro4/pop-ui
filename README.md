@@ -64,6 +64,7 @@ npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0/mikepro4
 ```
 
 ```tsx
+'use client';
 import '@mikepro4/pop-ui/styles.css';
 import { useState } from 'react';
 import { useHistory, ValueRow } from '@mikepro4/pop-ui/react';
@@ -72,7 +73,7 @@ export function Glow() {
   const [glow, setGlow] = useState(60);
   const history = useHistory({ keys: true }); // ⌘ Z takes back one gesture.
   return (
-    <ValueRow label="Glow" value={glow} min={0} max={160} resetValue={60} unit="px"
+    <ValueRow label="Glow" value={glow} min={0} max={160} step={1} resetValue={60} unit="px"
       onInput={setGlow}
       onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }}
       onCancel={setGlow} />
@@ -80,7 +81,7 @@ export function Glow() {
 }
 ```
 
-That is a row of an inspector, whole: its name is scrubbed, its number typed as a sum, stepped by the arrows and put back by a double press, its menu opens on a right click, and under a finger it is a dial. [Start](https://ui.poppp.design/start) goes on from here to a first panel, in three steps.
+That is a row of an inspector, whole: a drag on its name scrubs it, and a double press there puts it back; its number is typed as a sum and stepped by the arrows; its menu opens on a right click, and under a finger it is a dial. [Start](https://ui.poppp.design/start) goes on from here to a first panel, in three steps.
 
 ## What is in it
 
@@ -92,13 +93,13 @@ That is a row of an inspector, whole: its name is scrubbed, its number typed as 
 - **People.** Who else is here, their pointers, and what they have chosen; a chat with its composer, its turns and its list.
 - **Under them.** A model of time with no React in it, hooks for the hand and for undo, tokens in three tiers, two themes, three densities, and 154 icons drawn for editors.
 
-**74 of the parts are settled.** They come from `/react`, and a break in one is written in the changelog with what to change. **58 are drafts**, from `/draft`: they work and are tested, and may still change in any release.
+**74 of the parts are settled.** They come from `/react`, the icons from `/icons`, the model of time from `/time`, and what is styles alone from `/styles.css`; a break in one is written in the changelog with what to change. **58 are drafts**, from `/draft`: they work and are tested, and may still change in any release.
 
 <details>
 <summary>All 132 by name, with a page for each</summary>
 
 <!-- parts: npm run specs writes this table, from what is written of each part beside its code -->
-| | Settled, from `/react` | Drafts, from `/draft` |
+| | Settled | Drafts, from `/draft` |
 |---|---|---|
 | **Time** | [BezierPad](https://ui.poppp.design/components/bezier-pad), [CurveEditor](https://ui.poppp.design/components/curve-editor), [EaseGlyph](https://ui.poppp.design/components/ease-glyph), [EaseLibrary](https://ui.poppp.design/components/ease-library), [EaseRow](https://ui.poppp.design/components/ease-row), [FoldStrip](https://ui.poppp.design/components/fold-strip), [KeyPopover](https://ui.poppp.design/components/key-popover), [Playhead](https://ui.poppp.design/components/playhead), [Ruler](https://ui.poppp.design/components/ruler), [Time model](https://ui.poppp.design/components/time-model), [Timeline](https://ui.poppp.design/components/timeline), [Track, Bar, Key](https://ui.poppp.design/components/track-bar-key), [Transport](https://ui.poppp.design/components/transport) | [Beats](https://ui.poppp.design/components/beats), [CurvesView](https://ui.poppp.design/components/curves-view), [Markers and work area](https://ui.poppp.design/components/markers), [Minimap](https://ui.poppp.design/components/minimap), [Scenes and acts](https://ui.poppp.design/components/scenes-view), [SpringPad](https://ui.poppp.design/components/spring-pad), [StaggerPad](https://ui.poppp.design/components/stagger-pad), [TransitionLane](https://ui.poppp.design/components/transition-lane) |
 | **Values** | [Angle](https://ui.poppp.design/components/angle), [Button](https://ui.poppp.design/components/button), [Dial](https://ui.poppp.design/components/dial), [DialField](https://ui.poppp.design/components/dial-field), [IconButton](https://ui.poppp.design/components/icon-button), [Keyframe (the diamond)](https://ui.poppp.design/components/keyframe), [Pair](https://ui.poppp.design/components/pair), [Segmented](https://ui.poppp.design/components/segmented), [Select](https://ui.poppp.design/components/select), [Switch, Checkbox](https://ui.poppp.design/components/switch), [TextField, Textarea](https://ui.poppp.design/components/text-field), [Value](https://ui.poppp.design/components/value), [ValueRange](https://ui.poppp.design/components/value-range), [ValueRow](https://ui.poppp.design/components/value-row) | [Card](https://ui.poppp.design/components/card), [Chips](https://ui.poppp.design/components/chips), [ColourPicker](https://ui.poppp.design/components/colour-picker), [ColourValue](https://ui.poppp.design/components/colour-value), [LibraryBrowser](https://ui.poppp.design/components/library-browser), [ListItem](https://ui.poppp.design/components/list-item), [Palette](https://ui.poppp.design/components/palette), [RestOptions](https://ui.poppp.design/components/rest-options), [Stops](https://ui.poppp.design/components/stops), [Swatch](https://ui.poppp.design/components/swatch), [Tiles](https://ui.poppp.design/components/tiles) |
@@ -132,7 +133,7 @@ It opens the page in the Chrome on your computer, without a window, at a desk an
 - **Dark and light.** The parts follow your page: `data-theme`, the class `dark`, or, where it says neither, the page's own colours.
 - **Beside Tailwind, or a reset.** The kit's styles stand in a cascade layer, `pop-ui`. What resets bare elements belongs in one before it.
 - **Undo.** One `useHistory` for the whole editor: each part tells you once what a gesture came to, and that is one step.
-- **With a coding agent.** [`llms.txt`](https://ui.poppp.design/llms.txt) has a line for every part, and every page is there as Markdown too: add `.md` to its address. [The rules for an agent](https://ui.poppp.design/agents) are one page to paste.
+- **With a coding agent.** [`llms.txt`](https://ui.poppp.design/llms.txt) has a line for every part, and every part's page is there as Markdown too: add `.md` to its address. [The rules for an agent](https://ui.poppp.design/agents) are one page to paste.
 
 [In your application](docs/in-your-application.md) has each of these in full.
 
@@ -140,7 +141,7 @@ It opens the page in the Chrome on your computer, without a window, at a desk an
 
 - **npm.** The package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there.
 - **Runs on real phones, on Windows and with a screen reader.** Every page of the documentation is held to the audit in Chrome, and the editor of the picture opens in WebKit and Firefox too. More than that is not recorded.
-- **The canvas in full.** Guides that things hold to, and align and distribute, are still to come. The [roadmap](ROADMAP.md) says what comes when, the [changelog](CHANGELOG.md) what is known to be missing.
+- **The canvas in full.** Choosing by a marquee on the picture, guides that things hold to, and align and distribute are still to come. The [roadmap](ROADMAP.md) says what comes when, the [changelog](CHANGELOG.md) what is known to be missing.
 - **Engines and content, on purpose.** POP UI is pure interface: it draws no film and holds no layouts, looks or effects.
 
 ## Working here

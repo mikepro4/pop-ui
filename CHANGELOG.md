@@ -26,7 +26,7 @@ Thirty-seven parts come from `/react` with this release, and are held to: a brea
 - `npx --no pop-ui audit <address>` opens a page that is running, whatever it is made with, in the Chrome on your computer, without a window: at a desk and at 360, 390 and 430 px wide, light and dark. It says in plain lines what breaks eleven rules: what the keyboard cannot reach, what has no name, targets too small, words too faint, a page that scrolls sideways, a reset of yours that wins over the parts, and five more. Each line has the place, how far off it is, and what mends it. [More of it](docs/audit.md).
 - A registry in shadcn's format, made of the very code the docs show: `npx shadcn@latest add https://ui.poppp.design/r/timeline.json`.
 - `examples/one-file-editor`: layers, a timeline with keys and easing, values, undo and a menu on every right click, in one file, at a desk and on a phone. [Use it](https://ui.poppp.design/editor), then take it.
-- The documentation. [Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in three steps. Each part has a page with the part live on it, its keys, its states and its API; every page is there as Markdown too, and `llms.txt` lists them.
+- The documentation. [Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in three steps. Each part has a page with the part live on it, its keys, its states and its API, and is there as Markdown too; `llms.txt` lists them.
 - `keepEdits()` keeps what is being typed, or what a dial goes on with, before your page chooses, removes or closes something by itself.
 - `KindHue`, `KeyMessages`, `LayersMessages` and the other types of what these take, and their words through `MessagesProvider`.
 
@@ -34,7 +34,7 @@ Thirty-seven parts come from `/react` with this release, and are held to: a brea
 
 - **npm.** The package is on no registry yet, so what installs it is the address of its release.
 - **Runs on real phones, on Windows and with a screen reader.** The parts were measured and looked at in Chrome without a window, at a desk and under its touch; on Linux, CI opens every page of the documentation there and holds it to the audit. The editor in one file opens in WebKit and in Firefox too. More than that is not recorded: what a screen reader hears is held from Chrome's own tree.
-- **The canvas in full.** `CanvasView` shows one frame: what is drawn outside it is cut, and dragging a thing to its edge does not scroll it. `SelectionBox` does not copy with ⌥. Guides that things hold to, and align and distribute, are still to come.
+- **The canvas in full.** `CanvasView` shows one frame: what is drawn outside it is cut, and dragging a thing to its edge does not scroll it. `SelectionBox` does not copy with ⌥. Choosing by a marquee on the picture, guides that things hold to, and align and distribute are still to come.
 - **Size.** Each part carries what it is built on: a `ValueRow` alone is 50 kB gzip, with its field, its menu, the Dial and the sheet, and a `CanvasView` 52. Parts share much of it, so a second one adds less; each part's page has its number. The styles are one sheet for all the parts, about 86 kB gzip once your build has made it small.
 - `Select` draws every option of an open list, and `useVirtualRows` takes rows of one height.
 - `Layers` does not read `HoldCommits`: under a store that applies a commit late, a moved row jumps to its place as the store has it.
@@ -78,11 +78,17 @@ And in code written for a prerelease of 0.2:
 - **A page that says no theme** is no longer dark by our styles alone. The parts find out what it is, so most need nothing. Put `data-theme="dark"` on `<html>` where your page takes its own ground and words from our roles (`--pu-ground`, `--pu-ink-1`), or where a server draws it dark: its first paint is light without it. An accent of your own for each theme stands under what your page says: `:root` for light, `[data-theme="dark"], .dark` for dark.
 - **A layer of yours called `reset`, `theme` or `base`** stands before `pop-ui` now, whichever sheet loads first. If it restyles POP UI, name it otherwise and put it after `pop-ui`, or take the rules out of any layer.
 - **A box of yours round a part**, in a grid, a flex row or a fieldset, is no longer narrower than the part's own width, 240 px for a row of values: give the box `min-width: 0`; a table, `table-layout: fixed`.
+- **A test that waits for a page's animations to finish** has to pass over those that go by a scroll and not by the time: each box of a part that can scroll has one or two, and they never finish.
+
+  ```ts
+  await Promise.all(document.getAnimations().filter((one) => one.timeline === document.timeline).map((one) => one.finished));
+  ```
+
 - A row, a key or a group of a `Timeline` that you change is a new object. One changed in place is drawn as it was, in a new array too.
 - The title of a `Panel`, a `Section`, a `Sheet` and the like is a heading by its role on a plain element, and no longer an `h2` or an `h3`: what a page said of its own headings was said of it too. A screen reader hears what it did. A style or a test of yours that finds one by its element finds it by its class (`.pu-panel__title`, `.pu-section__heading`) or its role.
 - `how` of a `MenuTarget` is `'hold'` for a finger held still, where it was `'touch'`.
 - A `Player` of your own (`/time`) needs `setRange`; `push` and `record` of a `History` of your own give back the step's undo; a `switch` over every `TimelineTarget` needs `marker`.
-- A complete `EaseMessages` needs `foldedCurves`, `houseShelf`, `stretchKeys`, `stretchFrom` and `stretched`, and a complete `TimelineMessages` needs `layersIn` and `moveGroup`. Words given in part, through `MessagesProvider`, need nothing.
+- A complete `EaseMessages` needs `foldedCurves`, `houseShelf`, `stretchKeys`, `stretchFrom` and `stretched`, and a complete `TimelineMessages` needs `layersIn`, `moveGroup` and `ordinal`. Words given in part, through `MessagesProvider`, need nothing.
 - `units` of `NumberPadProps` (`Dial.Pad`) is gone. It did nothing.
 - `--pu-timeline-at`, `--pu-timeline-peek`, `--pu-timeline-guide` and `--pu-timeline-guide-on` are no longer set for what stands in the lanes. CSS of yours that read them follows the `clock` or `onTimeInput`. The strokes of its ruler are a dashed line, so a `background` of yours there finds none; and a page that sets `--pu-timeline-names` under a finger sets `--pu-timeline-names-most` too, to as much or more.
 - From a prerelease: the types `Look` and `Drawn` are `FramePlace` and `CanvasDrawn`; `HeldValue` has a `picture` where it had a `look`; and `SelectionBox` no longer takes `snap`, `marquee` and `hover`, which did nothing.
@@ -97,6 +103,8 @@ In the parts 0.1.0 had, with nothing asked of you.
 - The styles name what has to stand before their cascade layer: `@layer reset, theme, base, pop-ui;`. Tailwind 4's reset no longer takes the ground and the corners off the buttons, whichever sheet loads first.
 - A part's words begin with the part. Lines set in the middle, letters set apart, capitals or a light weight went down into the parts from the page round them; now a part looks the same on any page, and what you put into a panel is set as the panel is. A style of yours on the part still wins.
 - A part has a width of its own where nothing gives it one: in a flex row, or in a column that puts what it holds in the middle, as the page of a new Next.js project does. A timeline, a curve editor or a row of values took no width there, and was not to be seen. The first two fill such a place now, and a row is 240 px wide in it (`--pu-own-width`).
+- A wheel, a finger or a key over a panel, a list or a timeline with nothing to scroll in it moves the page. Chrome from 144 on and Safari stop them at any box that keeps the scroll at its ends, and a page could not be scrolled from over a short panel. A box keeps it now only while there is something in it to scroll. An animation of your own on such a box runs as you wrote it, and there the page goes on at the box's ends.
+- The library that a strip of `EaseLibrary` opens in a popover scrolls there, its field and its shelves in sight. The popover cut it, and a wheel over it moved nothing.
 - The package names no Node it asks for (`engines`). It named 24 alone: npm warned on any other, and Yarn 1 installed it on none.
 - Under a finger every target is 44 px. A value in a row, the chips of `EaseLibrary`, the reading of `Lights`, a sheet's grabber and the ruler of a timeline answered less.
 - The quiet ink, a few hues of kinds in the light theme and the end of a `Section`'s head are a little stronger: words keep 4.5 : 1 on every ground and icons 3 : 1.

@@ -1,11 +1,14 @@
 // What the site and the README tell an application to import, against the package as it is built. Every name in code on those
 // pages is one of three things: given by the entry it is said to come from, a member of something that is given (a prop, a
-// field, an option), or a word of the language they are written in. A name that lives only in the sources fails here.
+// field, an option), or a word of the language they are written in. A name that lives only in the sources fails here. And
+// what a reader copies out of the README and docs/ compiles against the types the package brings.
 //
 // Run after `npm run build`, as every check of dist/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { contractsOf } from '../../site/src/contracts.ts';
@@ -105,4 +108,56 @@ test('every import the site and the README give is of a name that entry of the b
 test('every name in code among the words of those pages is one an application can have or write', () => {
   assert.deepEqual(Object.entries(BOOKS).flatMap(([where, text]) => names(text, where)), []);
   assert.deepEqual(names('Read `DURATIONS` and `useNothing()`.', 'a page').length, 2, 'a name of the sources alone is told');
+});
+
+// ------------------------------------------------------------------------------------------------ what a reader copies
+
+/** The application that the fragments of docs/ are cut out of: the names they use, and no more of each than they ask. */
+const YOURS = `import { type Commit, TextField, useHistory, useToast, ValueRow } from '${PACKAGE}/react';
+type Layer = { id: string; name: string; glow: number };
+declare const layer: Layer, next: string, history: ReturnType<typeof useHistory>, toast: ReturnType<typeof useToast>;
+declare const store: { has(id: string): boolean; rename(id: string, name: string): void; remove(id: string): void; add(layer: Layer): void };
+declare const server: { remove(id: string): void; restore(id: string): void };
+declare function choose(id: string): void;
+declare function setGlow(id: string, commit: Commit<number>): void;
+`;
+
+test('what a reader copies out of the README and docs/ compiles against the package’s own types', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-copied-'));
+  try {
+    /** @type {Record<string, number>} the blocks of each page */
+    const many = {};
+    for (const file of ['README.md', 'docs/in-your-application.md', 'docs/audit.md']) {
+      const blocks = [...read(file).matchAll(/^```tsx?\n([\s\S]*?)^```$/gm)].map(([, code = '']) => code);
+      many[file] = blocks.length;
+      blocks.forEach((code, i) => {
+        // A file of the README is whole, as it is copied: its imports are its own, and in Next.js what holds a hook says so first.
+        const whole = file === 'README.md';
+        if (whole && /\buse[A-Z]\w*\(/.test(code)) assert.match(code, /^'use client';\n/, `${file}, block ${i + 1}`);
+        writeFileSync(path.join(dir, `${path.basename(file, '.md')}-${i + 1}.tsx`), `${whole ? '' : YOURS}${code}`);
+      });
+    }
+    assert.ok((many['README.md'] ?? 0) >= 2 && (many['docs/in-your-application.md'] ?? 0) >= 3, JSON.stringify(many));
+    writeFileSync(path.join(dir, 'styles.d.ts'), "declare module '*.css';\n");
+    const types = path.join(root, 'node_modules/@types');
+    /** Where the package is once it is installed, and the file that shadcn's command puts into a project. */
+    const paths = {
+      ...Object.fromEntries(Object.entries(JSON.parse(read('package.json')).exports).filter(([, to]) => typeof to !== 'string').map(([entry, to]) => [PACKAGE + entry.slice(1), [path.join(root, to.types)]])),
+      '@/components/pop-ui/one-file-editor': [path.join(root, 'examples/one-file-editor/editor.tsx')],
+      react: [path.join(types, 'react')], 'react/*': [path.join(types, 'react/*')],
+    };
+    writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'es2023', module: 'esnext', moduleResolution: 'bundler', lib: ['es2023', 'dom', 'dom.iterable'], jsx: 'react-jsx', strict: true, noEmit: true, skipLibCheck: true, types: [], paths }, include: ['*.ts', '*.tsx'] }));
+    let said = '';
+    try {
+      execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', dir, '--pretty', 'false'], { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+    } catch (error) {
+      said = /** @type {{ stdout: string }} */ (error).stdout;
+    }
+    // The line is the block's own.
+    const before = YOURS.split('\n').length - 1;
+    const wrong = said.split('\n').filter(Boolean).map((line) => line.replace(/^(?:.*\/)?([\w-]+)-(\d+)\.tsx\((\d+),/, (_, page, block, at) => `${page}.md, block ${block}, line ${Number(at) - (page === 'README' ? 0 : before)} (`));
+    assert.deepEqual(wrong, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
