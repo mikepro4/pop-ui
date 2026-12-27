@@ -1,7 +1,8 @@
 'use client';
 // What stands hidden on the page (the rail of a panel that is open, the panel of one that is folded) is drawn after what
 // is seen: once the page has been painted, a little at a time, and the next act comes before it. It is not held still:
-// its effects, its keys and whatever it has put out on the page hear of everything, a moment later.
+// its effects, its keys and whatever it has put out on the page hear of everything, a moment later. (So a key that comes
+// before that is heard by the last drawing's handler: it counts on from the state, not from what it was drawn with.)
 import { useCallback, useDeferredValue, useState } from 'react';
 
 export type OutOfSight<T> = {
