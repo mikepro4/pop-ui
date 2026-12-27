@@ -195,6 +195,25 @@ test('its `open` given, a group shows its layers by it alone; the rows by layer 
   assert.ok(!by.m.find('[data-pu-group]'));
 });
 
+test('what a page writes into its own lists and gives in new ones is drawn from the first time on, by either order', () => {
+  const first = (rowsBy: 'layer' | 'moment', write: (rows: TimelineRow[], groups: TimelineGroup[]) => unknown): string[] => {
+    const rows = [bar('one', 0, 1), bar('two', 1, 3), bar('three', 2, 3)];
+    const groups = [group('soon', 0, ['one', 'two'], { open: true }), group('late', 2, ['three'], { open: true })];
+    const { m, log } = scene({ rowsBy, groups }, rows);
+    write(rows, groups);
+    log.show({ groups: [...groups] });
+    log.set(() => [...rows]);
+    const said = names(m);
+    cleanup();
+    return said;
+  };
+  const renamed = (rows: TimelineRow[]) => (rows[0] = { ...rows[0]!, name: 'First' });
+  assert.deepEqual(first('layer', renamed), ['First', 'two', 'three']);
+  assert.deepEqual(first('moment', renamed), ['soon, 2 layers', 'First', 'two', 'late, 1 layer', 'three']);
+  assert.deepEqual(first('moment', (_, groups) => (groups[0] = { ...groups[0]!, name: 'Early' }))[0], 'Early, 2 layers');
+  assert.deepEqual(first('moment', (_, groups) => (groups[0] = { ...groups[0]!, ids: ['one'] })), ['soon, 1 layer', 'one', 'late, 1 layer', 'three', 'two']);
+});
+
 test('a drag of a group is inputs and one commit, for all its layers; `from` puts every one of them back', async () => {
   for (const follows of [true, false]) {
     const { m, log } = scene({}, MANY, follows);

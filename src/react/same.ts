@@ -16,9 +16,9 @@ export function sameFields<T extends object>(a: T, b: T, how: Readonly<Record<st
 export const sameIcon = (a: unknown, b: unknown): boolean => a === b || (isValidElement<object>(a) && isValidElement<object>(b) && a.type === b.type && a.key === b.key && sameData(a.props, b.props));
 
 /** A list as it is given now, in which one that says what it said is the object it was (they are known by their ids), and
- *  the list the one it was while that is so of them all: what is worked out from it stands until one says something else. */
+ *  the list the one it was while that is so of them all: what is worked out from it stands until one says something else.
+ *  `was` is what this gave the last time, and none that anyone writes in. */
 export function keepSame<T extends { id: string }>(was: readonly T[], now: readonly T[], same: (a: T, b: T) => boolean): readonly T[] {
-  if (was === now) return was;
   const before = new Map(was.map((one) => [one.id, one]));
   const kept = now.map((one) => {
     const old = before.get(one.id);

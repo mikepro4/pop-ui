@@ -422,12 +422,13 @@ function useSame<T>(given: T, same: (a: T, b: T) => boolean): T {
   return kept.current;
 }
 
-const NONE: readonly TimelineGroup[] = [];
+type Kept = { rows: readonly TimelineRow[]; groups: readonly TimelineGroup[] };
 
 /** What a timeline is given, each row and each group the object it was while it says what it said: a page may make them all
- *  anew at each drawing, and the rows are worked out again only when one of them is another. */
-export function useKept(rows: readonly TimelineRow[], groups: readonly TimelineGroup[] = NONE): { rows: readonly TimelineRow[]; groups: readonly TimelineGroup[] } {
-  const kept = useRef({ rows, groups });
+ *  anew at each drawing, and the rows are worked out again only when one of them is another. The lists are the timeline's
+ *  own from the first on: into a page's own it may write what comes next, and what was would say that already. */
+export function useKept(rows: readonly TimelineRow[], groups: readonly TimelineGroup[] = []): Kept {
+  const kept = useRef<Kept>({ rows: [], groups: [] });
   kept.current = { rows: keepSame(kept.current.rows, rows, sameRow), groups: keepSame(kept.current.groups, groups, sameGroup) };
   return kept.current;
 }
