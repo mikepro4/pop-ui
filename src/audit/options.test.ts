@@ -58,6 +58,7 @@ test('Chrome itself is told to ask nobody for anything', () => {
   assert.deepEqual(more, []);
   for (const one of ['NetworkTimeServiceQuerying', 'AimEnabled', 'SafeBrowsingHashPrefixRealTimeLookups', 'PreconnectToSearch', 'OptimizationHints']) assert.ok(off.split(/[=,]/).includes(one), one);
   assert.ok(FLAGS.includes('--gaia-url=http://localhost:9') && FLAGS.includes('--disable-background-networking'));
+  assert.ok(FLAGS.includes('--disable-updater-scheduler'), 'and it does not wake the updater of whoever runs it');
 });
 
 test('wherever it is said how to run it, it is the one that is installed', () => {

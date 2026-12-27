@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { audit } from './audit.ts';
-import { CannotRun, findChrome } from './chrome.ts';
+import { CannotRun, findChrome, startChrome } from './chrome.ts';
 import { readOptions } from './options.ts';
 import { RULES } from './rules/rule.ts';
 
@@ -28,15 +28,17 @@ if (process.env.CI) assert.ok(hasChrome, 'CI has a Chrome');
 const skip = hasChrome ? false : 'there is no Chrome here';
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
-/** Pages as an application serves them, by their paths: a page, an answer with another number, or none that ever comes (null). `asked` is all that was asked for. */
-async function served(pages: Record<string, string | [status: number, page: string] | null>, work: (address: string, asked: string[]) => Promise<void>): Promise<void> {
+/** Pages as an application serves them, by their paths: a page, an answer with another number (and so late, in ms), or none that ever comes (null). `asked` is all that was asked for. */
+async function served(pages: Record<string, string | [status: number, page: string, late?: number] | null>, work: (address: string, asked: string[]) => Promise<void>): Promise<void> {
   const asked: string[] = [];
   const server = createServer(({ url = '' }, answer) => {
     asked.push(decodeURIComponent(url));
-    const page = pages[url.replace(/\?.*/, '')];
+    const name = url.replace(/\?.*/, '');
+    const page = pages[name];
     if (page === null) return;
-    const [status, words] = typeof page === 'string' ? [200, page] : (page ?? [404, '']);
-    answer.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(words.replaceAll('{port}', String((server.address() as AddressInfo).port)));
+    const [status, words, late = 0] = typeof page === 'string' ? [200, page] : (page ?? [404, '']);
+    answer.writeHead(status, { 'content-type': name.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' });
+    setTimeout(() => answer.end(words.replaceAll('{port}', String((server.address() as AddressInfo).port))), late);
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   try {
@@ -117,24 +119,116 @@ test('a page that is not there is said to be not there', { skip }, () =>
 
 test('a link that says it opens a menu and leads to another page is not pressed, and a tag may have a colon in it', { skip }, () =>
   served({ '/': '<h1>Low tide</h1><a href="/films" aria-haspopup="true">Films</a> <a href="#more" aria-haspopup="true">More</a><p><o:p style="color: #ccc">Words out of a letter</o:p></p>' }, async (address, asked) => {
-    const { kinds } = await looked(address, 'contrast,option');
+    const { kinds, pages } = await looked(address, 'contrast,option');
     assert.deepEqual(kinds.map(({ rule, places }) => [rule, places.map((one) => one.selector).join()]), [['contrast', 'o\\:p']]);
     assert.ok(!asked.includes('/films'), asked.join(' '));
+    assert.deepEqual(pages[0]!.notes, ['has a link that says it opens a menu, and leads to another page. It was not pressed, nor its menu looked at: a[href="/films"]']);
   }));
 
-test('a frame of another site has the guard before its first script, and one in it too; a tab the page opens is closed before it is asked for', { skip }, () =>
+test('a frame of another site has the guard before its first script, and one in it too', { skip }, () =>
   served({
-    '/': '<h1>Low tide</h1><iframe src="http://127.0.0.1:{port}/frame" title="A frame"></iframe><button aria-haspopup="menu" onclick="document.querySelector(\'a\').click()">Open</button><a href="/tab" target="_blank">Films</a>',
+    '/': '<h1>Low tide</h1><iframe src="http://127.0.0.1:{port}/frame" title="A frame"></iframe>',
     '/frame': '<script>fetch("/said?frame " + String(print))</script><iframe src="http://localhost:{port}/deep"></iframe>',
-    '/deep': '<script>fetch("/said?deep " + String(print))</script>',
+    '/deep': '<script>Promise.allSettled([navigator.credentials.get({}), navigator.mediaDevices.getDisplayMedia()]).then((all) => fetch("/said?deep " + String(print) + all.map((one) => " " + one.reason?.message)))</script>',
     '/said': '',
-    '/tab': '<h1>Films</h1>',
   }, async (address, asked) => {
     const { pages, kinds } = await looked(address, 'name');
-    assert.deepEqual(asked.filter((one) => one.startsWith('/said')).sort(), ['/said?deep () => undefined', '/said?frame () => undefined'], 'print is the guard’s, in both');
-    assert.ok(!asked.includes('/tab'), asked.join(' '));
+    assert.deepEqual(asked.filter((one) => one.startsWith('/said')).sort(), ['/said?deep () => undefined Not while it is looked at., Not while it is looked at.', '/said?frame () => undefined'], 'print is the guard’s, in both');
     assert.deepEqual(kinds, []);
     assert.deepEqual(pages[0]!.notes, ['has a frame in it: what is in a frame is looked at only by its own address.']);
+  }));
+
+/** Ways for a page to open a tab, by a press on something of its own. In some the tab keeps its opener, and stands in the same thread; the three with a key held, or of the middle button, are not let through. */
+const TABS = {
+  blank: '<a href="/tab?blank" target="_blank"></a>',
+  named: '<a href="/tab?named" target="films"></a>',
+  opener: '<a href="/tab?opener" target="_blank" rel="opener"></a>',
+  form: '<form action="/tab" target="more"><input name="form" type="hidden"></form>',
+  meta: '<a href="/tab?meta"></a>',
+  shift: '<a href="/tab?shift"></a>',
+  middle: '<a href="/tab?middle"></a>',
+  written: '',
+  picture: '',
+} as const;
+const BY: Partial<Record<keyof typeof TABS, string>> = {
+  form: 'on.requestSubmit()',
+  meta: 'on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, ctrlKey: true }))',
+  shift: 'on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }))',
+  middle: 'on.dispatchEvent(new MouseEvent("auxclick", { button: 1 }))',
+  written: 'document.open("/tab?written", "written", "")',
+  picture: 'documentPictureInPicture.requestWindow().then((one) => one.document.body.append(Object.assign(one.document.createElement("script"), { textContent: "opener.fetch(\'/said?picture \' + String(print))" })))',
+};
+
+test('a tab that the page opens has the guard before its first script, in whatever way it is opened, and the audit goes on', { skip }, () =>
+  served({
+    '/': `<h1>Low tide</h1>${Object.entries(TABS).map(([way, html]) => `<div class="${way}">${html}</div><button class="open-${way}" aria-haspopup="menu">Open ${way}</button>`).join('')}<script>
+      const by = {${Object.entries(BY).map(([way, does]) => `${way}: (on) => ${does}`).join(', ')}};
+      for (const one of document.querySelectorAll('button')) one.onclick = () => { const way = one.className.slice(5), on = document.querySelector('.' + way).firstChild; fetch('/pressed?' + way); (by[way] ?? (() => on.click()))(on); };
+    </script>`,
+    '/focus': '<h1>Low tide</h1><button onfocus="document.querySelector(\'a\').click()">Open</button><a href="/tab?focus" target="focus">Films</a><button>Last</button>',
+    '/tab': '<script>fetch("/said?" + location.search.slice(1) + " " + String(print)); alert("Here I am")</script><h1>Films</h1>',
+    '/said': '',
+    '/pressed': '',
+  }, async (address, asked) => {
+    const from = Date.now();
+    assert.deepEqual((await looked(address, 'option')).kinds, []);
+    assert.deepEqual((await looked(`${address}focus`, 'keyboard')).pages[0]!.notes, []);
+    assert.ok(Date.now() - from < 100_000, `${Date.now() - from} ms`);
+    assert.deepEqual(asked.filter((one) => one.startsWith('/pressed')).map((one) => one.slice(9)).sort(), Object.keys(TABS).sort());
+    assert.deepEqual(asked.filter((one) => one.startsWith('/said') && !one.endsWith(' () => undefined')), [], 'whatever ran in one of them ran with the guard over it');
+    assert.deepEqual(asked.filter((one) => /^\/tab\?(?:meta|shift|middle)$/.test(one)), []);
+  }));
+
+test('a page that waits for its worker is looked at once the worker has come', { skip }, () =>
+  served({
+    '/': '<h1>Low tide</h1><p>One moment</p><img src="/late" alt=""><script>navigator.serviceWorker.register("/worker.js").then(() => navigator.serviceWorker.ready).then(() => { document.querySelector("p").outerHTML = `<p style="color: #ccc">Too faint to read</p>`; })</script>',
+    '/worker.js': 'addEventListener("activate", (event) => event.waitUntil(clients.claim()));',
+    '/late': [404, '', 1500],
+  }, async (address) => {
+    assert.deepEqual((await looked(address, 'contrast')).kinds.map((one) => one.places.map((spot) => spot.words)), [['Too faint to read']]);
+  }));
+
+test('an address of another program is not gone to: by the page, by a frame in it, by a tab it opens', { skip }, () => {
+  const goes = (who: string, how: string) => `<h1>Low tide</h1><script>navigation.addEventListener("navigate", ({ destination, defaultPrevented }) => fetch("/said?${who} " + destination.url + " " + defaultPrevented))</script>${how}`;
+  return served({
+    '/': goes('page', '<script>location.href = "popui-nobody:hello"</script><iframe src="http://127.0.0.1:{port}/frame" title="A frame"></iframe>'),
+    '/frame': goes('frame', '<meta http-equiv="refresh" content="0; url=popui-nobody:hello">'),
+    '/said': '',
+  }, async (address, asked) => {
+    const { pages } = await looked(address, 'contrast');
+    assert.equal(pages[0]!.led, address);
+    assert.deepEqual(asked.filter((one) => one.startsWith('/said')).sort(), ['/said?frame popui-nobody:hello true', '/said?page popui-nobody:hello true']);
+  });
+});
+
+// Were the audit wrong, this would open the mail program of whoever runs it: it is for a computer that is nobody's. What Chrome
+// opens there is said by programs of the system's names that stand before them, and only write down what they are asked.
+const isNobodys = Boolean(process.env.CI) && process.platform === 'linux';
+test('nobody’s mail program is opened, in whatever way a page goes to it', { skip: skip || (!isNobodys && 'for CI alone') }, () =>
+  served({
+    '/page': '<h1>Low tide</h1><script>location.href = "mailto:page@example.org"</script>',
+    '/': `<h1>Low tide</h1><script>location.href = "mailto:href@example.org"</script><iframe src="mailto:frame@example.org" title="A"></iframe><iframe sandbox="allow-scripts allow-popups allow-top-navigation" srcdoc="<script>location.href = 'mailto:boxed@example.org'</script>" title="B"></iframe><iframe src="/answered" title="C"></iframe><a href="mailto:tab@example.org" target="mail">Write</a><button aria-haspopup="menu" onclick="document.querySelector('a').click()">Open</button>`,
+  }, async (address) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-mail-'));
+    const PATH = process.env.PATH;
+    const said = (): string => (existsSync(path.join(dir, 'said')) ? readFileSync(path.join(dir, 'said'), 'utf8') : '');
+    for (const [name, answer] of Object.entries({ 'xdg-email': '', 'xdg-open': '', 'xdg-mime': 'echo nobody.desktop', 'xdg-settings': 'echo no' }))
+      writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${dir}/said"\n${answer}\n`, { mode: 0o755 });
+    process.env.PATH = `${dir}:${PATH}`;
+    try {
+      // First without what holds it back, in a profile of its own: so it would be.
+      const bare = await startChrome(findChrome(), [`--user-data-dir=${path.join(dir, 'profile')}`, ALONE[1]!]);
+      const { browserContextId } = await bare.send('Target.createBrowserContext', { disposeOnDetach: false });
+      await bare.send('Target.createTarget', { url: `${address}page`, browserContextId, width: 800, height: 600 });
+      await until(() => said().includes('xdg-email'), 15_000);
+      await bare.stop();
+      assert.match(said(), /^xdg-email mailto:page@example\.org$/m);
+      await looked(address, 'option');
+      assert.deepEqual(said().split('\n').filter((one) => /^xdg-(?:email|open)/.test(one)), ['xdg-email mailto:page@example.org']);
+    } finally {
+      process.env.PATH = PATH;
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   }));
 
 test('where the keyboard is lost on its way, the page is said to be walked only so far', { skip }, () =>
@@ -143,10 +237,28 @@ test('where the keyboard is lost on its way, the page is said to be walked only 
     assert.deepEqual((await looked(`${address}whole`, 'keyboard')).pages[0]!.notes, []);
   }));
 
+test('the keyboard is not lost where it does not go: on a link in a text that is edited, behind a dialog that is open', { skip }, () =>
+  served({
+    '/': '<h1>Low tide</h1><button>One</button><div contenteditable role="textbox" aria-label="Text">Words, and <a href="/films">a link</a> among them</div>',
+    '/dialog': '<h1>Low tide</h1><button>One</button><a href="/films">Films</a><dialog aria-label="Before you go on"><button>Yes</button><button>No</button></dialog><script>document.querySelector("dialog").showModal()</script>',
+    '/trap': '<h1>Low tide</h1><button>One</button><div role="dialog" aria-modal="true" aria-label="Before you go on"><button>Yes</button><button>No</button></div><script>const [one, yes, no] = document.querySelectorAll("button"); yes.focus(); addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); (document.activeElement === yes ? no : yes).focus(); })</script>',
+  }, async (address) => {
+    const behind = 'has a dialog open that keeps the keyboard: what is behind it was not walked.';
+    for (const [page, notes] of [['', []], ['dialog', [behind]], ['trap', [behind]]] as const) assert.deepEqual((await looked(address + page, 'keyboard')).pages[0]!.notes, notes, page);
+  }));
+
 test('a page that goes elsewhere while it is looked at is told of in a line', { skip }, () =>
-  served({ '/': '<h1>Low tide</h1><button aria-haspopup="menu" onclick="location = \'/films\'">Films</button>', '/films': '<h1>Films</h1>', '/again': '<h1>Low tide</h1><button aria-haspopup="menu" onclick="location.reload()">Again</button>' }, async (address) => {
+  served({
+    '/': '<h1>Low tide</h1><button aria-haspopup="menu" onclick="location = \'/films\'">Films</button>',
+    '/films': '<h1>Films</h1>',
+    '/again': '<h1>Low tide</h1><button aria-haspopup="menu" onclick="location.reload()">Again</button>',
+    '/focus': '<h1>Low tide</h1><button onfocus="location.href = \'/films\'">One</button><button>Two</button>',
+    '/scroll': '<h1>Low tide</h1><p style="height: 400vh">Far</p><script>addEventListener("scroll", () => { location.href = "/films"; })</script>',
+  }, async (address) => {
     const told = (words: string) => (error: Error) => error instanceof CannotRun && error.message.startsWith(words);
     await assert.rejects(looked(address, 'option'), told(`${address} goes on to ${address}films while it is looked at.`));
+    await assert.rejects(looked(`${address}focus`, 'keyboard'), told(`${address}focus goes on to ${address}films while it is looked at.`));
+    await assert.rejects(looked(`${address}scroll`, 'contrast'), told(`${address}scroll goes on to ${address}films while it is looked at.`));
     await assert.rejects(looked(`${address}again`, 'option'), told(`${address}again is loaded anew again and again`));
   }));
 
@@ -177,3 +289,20 @@ test('no Chrome is left where the audit was killed', { skip: skip || (process.pl
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   }));
+
+test('the command ends once it has said what it found, whatever holds on to its pipes', { skip: skip || (process.platform === 'win32' && 'there is no sh here') }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-held-'));
+  const chrome = path.join(dir, 'chrome');
+  // As the system's updater does, once Chrome has woken it: it has the pipes of whoever started it, and lives on.
+  writeFileSync(chrome, `#!/bin/sh\nsleep 90 &\necho $! > "${dir}/helper"\nexec "${findChrome()}" "$@"\n`, { mode: 0o755 });
+  try {
+    const child = spawn(process.execPath, [CLI, 'audit', page('clean'), '--views', 'desk-light', '--only', 'circle', '--chrome', chrome, ...ALONE], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = 0;
+    child.stdout.on('data', () => (said ||= Date.now()));
+    assert.equal(await new Promise((done) => child.once('exit', done)), 0);
+    assert.ok(Date.now() - said < 5000, `${Date.now() - said} ms after its last word`);
+  } finally {
+    if (existsSync(path.join(dir, 'helper'))) process.kill(Number(readFileSync(path.join(dir, 'helper'), 'utf8')));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

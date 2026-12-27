@@ -62,7 +62,10 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
 
     const one = async ({ address, i, view }: (typeof tasks)[number]): Promise<void> => {
       const page = await openPage(chrome, view, { cookies: options.cookies, passes: options.passes, ...(options.theme ? { theme: options.theme } : {}) });
-      try {
+      const gone = page.left.then((to): never => {
+        throw leftFor(address, to);
+      });
+      const looked = async (): Promise<void> => {
         const { status, led } = await page.open(address);
         const { controls, texts, frames } = await page.ask('counts');
         const { faults, notes } = await look(page, { rules: options.rules, menus: opened.includes(view), keyboard: walked.includes(view) });
@@ -70,9 +73,13 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
         for (const fault of faults) met.push({ ...fault, page: address, view, looked: fault.met === 'by keyboard' ? walked : fault.met === 'in a menu' ? opened : views });
         const known = pages[i];
         pages[i] = { address, led, status, controls: Math.max(controls, known?.controls ?? 0), texts: Math.max(texts, known?.texts ?? 0), notes: [...new Set([...(known?.notes ?? []), ...notes])] };
+      };
+      try {
+        await Promise.race([looked(), gone]);
       } catch (error) {
-        const to = page.went();
-        throw to === null || error instanceof CannotRun ? error : leftFor(address, to);
+        // Chrome may say that what it was asked for is lost before it says that the page has gone.
+        if (!(error instanceof CannotRun)) await Promise.race([gone, new Promise((done) => setTimeout(done, 1000))]);
+        throw error;
       } finally {
         await page.close();
       }

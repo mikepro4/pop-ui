@@ -4,11 +4,12 @@
 //
 // Nothing of it reaches the person's screen, ears or clipboard: no window, no sound, no prompt, no notification, no picker.
 import { spawn } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import type { Asks, Gives, Method, Told } from './protocol.ts';
+import { GUARD, PREFERENCES } from './guard.ts';
+import type { Asks, Gives, Method, Target, Told } from './protocol.ts';
 
 /** A reason the audit cannot be made at all, in words for whoever ran it. */
 export class CannotRun extends Error {}
@@ -70,6 +71,8 @@ export const FLAGS: readonly string[] = [
   '--disable-default-apps',
   '--disable-background-networking',
   '--disable-breakpad',
+  // Or twenty seconds in it wakes its updater, which is the person's own, and which no page has asked for.
+  '--disable-updater-scheduler',
   '--metrics-recording-only',
   // A page that is not in front is drawn as one that is: several are looked at beside each other.
   '--disable-backgrounding-occluded-windows',
@@ -101,6 +104,8 @@ export type Chrome = {
 /** Starts it. `flags` are the caller's own, after the audit's. */
 export async function startChrome(file: string, flags: readonly string[] = []): Promise<Chrome> {
   const profile = mkdtempSync(path.join(tmpdir(), 'pop-ui-audit-'));
+  mkdirSync(path.join(profile, 'Default'));
+  writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify(PREFERENCES));
   // Chrome refuses to be root's without this one, and in a container there is often nobody else.
   const root = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
   const child = spawn(file, [...FLAGS, `--user-data-dir=${profile}`, ...root, ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
@@ -170,16 +175,27 @@ export async function startChrome(file: string, flags: readonly string[] = []): 
         await ended;
         clearTimeout(late);
       }
+      // What it has started beside itself may live on for a minute, and holds the other ends of them.
+      for (const pipe of [said, into, from]) pipe.destroy();
       // Its helpers may still be writing as it goes.
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
     ended,
   };
-  // A tab that a page opens is closed before anything in it runs: nobody looks at it, and nothing would keep it from the person's
-  // clipboard. Every page is held as it begins, so that none is too quick for that; one of the audit's own goes on at once.
+  /** The page the audit has made in each of its contexts, which is the first there. */
+  const own = new Map<string, string>();
+  // Every page is held as it begins. The audit's own goes on at once. Any other is a tab that a page has opened, in whatever way, and
+  // nobody looks at it: it is closed. It is let go before that, with the guard over it, for one that keeps its opener stands in the
+  // same thread: while the tab is held the page is too, and neither of them can be closed.
+  const begun = async (session: string, { targetId, browserContextId }: Target): Promise<void> => {
+    if (!own.has(browserContextId)) own.set(browserContextId, targetId);
+    const isOwn = own.get(browserContextId) === targetId;
+    if (!isOwn) await Promise.all([chrome.send('Page.enable', {}, session), chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: GUARD }, session)]);
+    await chrome.send('Runtime.runIfWaitingForDebugger', {}, session);
+    if (!isOwn) await chrome.send('Target.closeTarget', { targetId });
+  };
   chrome.hear('', ({ params: { sessionId, targetInfo } }) => {
-    if (!sessionId || !targetInfo) return;
-    void (targetInfo.openerId ? chrome.send('Target.closeTarget', { targetId: targetInfo.targetId }) : chrome.send('Runtime.runIfWaitingForDebugger', {}, sessionId)).catch(() => undefined);
+    if (sessionId && targetInfo) void begun(sessionId, targetInfo).catch(() => undefined);
   });
   try {
     await chrome.send('Target.setAutoAttach', { ...HOLD, filter: [{ type: 'page' }] });
