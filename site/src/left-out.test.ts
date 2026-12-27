@@ -40,7 +40,7 @@ test('a page wrong in more than a tenth of them is a fault they share: none is m
 });
 
 test('a page that other texts name by its bare address is one the site cannot go without: none is made', () => {
-  assert.deepEqual(NEEDED, ['components', 'contracts', 'foundations', 'foundations/tokens', 'changelog']);
+  assert.deepEqual(NEEDED, ['start', 'components', 'contracts', 'foundations', 'foundations/tokens', 'changelog', 'editor', 'editor/alone']);
   const others = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`components/part-${i}`, 'Words']));
   for (const name of NEEDED) {
     const none = { message: `the site cannot go without /${name}: it says “undefined”` };

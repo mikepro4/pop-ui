@@ -1,0 +1,39 @@
+/* The page of the first five steps (start-page.ts), after pages.css and the sheets of what its panel is drawn with. */
+@layer site {
+  /* The number stands in a room of its own, and the words of every step begin on one line. */
+  .start-step > :first-child {
+    position: relative;
+    padding-left: 28px;
+  }
+
+  .start-step__n {
+    position: absolute;
+    left: 0;
+    color: var(--pu-ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A box is as tall as its line, however much is said beside it; and a line is seen whole, however narrow the page. */
+  .start-step > .doc-section__body {
+    align-content: start;
+  }
+
+  .start-step .doc-copied:not(.doc-copied--file) > .doc-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .start-live {
+    overflow: hidden;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+  }
+
+  /* With no script nothing in it would answer. */
+  @media (scripting: none) {
+    .start-live {
+      display: none;
+    }
+  }
+}

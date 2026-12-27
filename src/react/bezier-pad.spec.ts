@@ -105,5 +105,5 @@ export type BezierPadProps = {
     { do: 'Give the same change by the four numbers and the keys as by the handles.', dont: 'Leave a curve that can only be dragged.' },
     { do: 'Store the spelled curve on the commit.', dont: 'Store the handles’ pixels.' },
   ],
-  size: 52766,
+  size: 54762,
 };

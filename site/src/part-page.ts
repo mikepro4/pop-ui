@@ -53,6 +53,7 @@ export function drawBlock(block: Block): ReactElement {
 const GUIDES = [
   { to: 'foundations', name: 'Foundations', says: 'Colour, type, space, motion, density' },
   { to: 'contracts', name: 'Contracts', says: 'Undo, typing, keys, touch, accessibility' },
+  { to: 'editor', name: 'An editor in one file', says: 'Live, and the file to take' },
 ] as const;
 
 /** What finds any page: a word in the bar, and ⌘ K. Its list is a file of its own, asked for at the first press (reader.ts). */
@@ -70,12 +71,13 @@ function Head({ address }: { address: string }): ReactElement {
   return h('header', { className: 'doc-head' }, h('div', { className: 'doc-head__in' },
     h('a', { className: 'doc-head__home', href: '/', 'aria-current': address === '' ? 'page' : undefined }, h('span', { className: 'doc-mark', 'data-theme': 'dark', 'aria-hidden': true }), 'POP UI'),
     h('nav', { 'aria-label': 'POP UI' },
+      link('start', 'Start'),
       link('components', 'Components'),
       h('details', { className: 'doc-drop' }, h('summary', { 'data-current': GUIDES.some((one) => one.to === book) || undefined }, 'Guides', chevron), h('div', { className: 'doc-drop__list' }, guides)),
       link('agents', 'For agents'),
       link('changelog', 'Changelog')),
     h('div', { className: 'doc-head__acts' }, h(Search), h('span', { className: 'doc-head__wide' }, github), h(ThemeSwitch),
-      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
+      h('details', { className: 'doc-drop doc-drop--all' }, h('summary', null, 'Menu'), h('nav', { className: 'doc-drop__list', 'aria-label': 'All of POP UI' }, link('start', 'Start', h('span', null, 'Five steps to a first panel')), link('components', 'Components'), guides, link('agents', 'For agents'), link('changelog', 'Changelog'), github)))));
 }
 
 const chevron = h('svg', { viewBox: '0 0 10 10', 'aria-hidden': true }, h('path', { d: 'M2 3.5 5 6.5 8 3.5' }));
@@ -93,6 +95,9 @@ export function Shell({ address, text = `/${address}.md`, className = '', childr
  */
 export const copies = (text: string, shown: ReactNode, className = '', { says, name }: { says?: string; name?: string } = {}): ReactElement => h('button', { type: 'button', className: `doc-copy ${className}`.trim(), 'data-copy': text, 'data-says': says, 'aria-label': name }, h('span', null, shown));
 
+/** Code with a press that copies the whole of it. A whole `file` has its name and the press in a bar over it. */
+export const copied = (code: string, file?: string): ReactElement => h('div', { className: `doc-copied${file ? ' doc-copied--file' : ''}` }, file ? h('code', { className: 'doc-copied__name' }, file) : null, drawCode(code), copies(code, 'Copy'));
+
 /** What a press on the page does, said after other words. It is a script's to do, and a page without one does not say it (pages.css). */
 export const byPress = (words: string): ReactElement => h('span', { className: 'doc-by-press' }, ` ${words}`);
 
@@ -107,8 +112,8 @@ export const Jump = ({ to }: { to: readonly { id: string; name: string }[] }): R
 const drawSection = (section: Section): ReactElement =>
   h('section', { key: section.id, className: 'doc-section', 'aria-labelledby': section.id }, h('h2', { id: section.id }, section.title), h('div', { className: 'doc-section__body' }, section.blocks.map((one, i) => h(Fragment, { key: i }, drawBlock(one)))));
 
-/** `stage` is the part itself, live (stage.ts), where it has one; `agent` is what gives the part to an agent (agents-page.ts). */
-export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElement | undefined; agent?: ReactElement | undefined }): ReactElement {
+/** `stage` is the part itself, live (stage.ts), where it has one; `take` is what gives the part to an agent or to a project (agents-page.ts). */
+export function PartPage({ page, stage, take }: { page: Page; stage?: ReactElement | undefined; take?: ReactNode }): ReactElement {
   return h(Shell, { address: `components/${page.slug}` },
     h('main', null,
       h('div', { className: 'doc-title' }, h('h1', null, page.name), h('p', { className: 'doc-lead' }, prose(page.purpose))),
@@ -116,6 +121,6 @@ export function PartPage({ page, stage, agent }: { page: Page; stage?: ReactElem
       page.seen ? h('p', { className: 'doc-seen' }, page.seen.map((one, i) => h(Fragment, { key: i }, typeof one === 'string' ? one : h('a', { href: `/components/${one.slug}` }, one.name)))) : null,
       h('dl', { className: 'doc-facts' }, page.facts.map((one) => h('div', { key: one.name }, h('dt', null, one.name), h('dd', null, one.text)))),
       stage ? null : drawCode(page.bring),
-      agent ?? null,
+      take ?? null,
       page.sections.filter((one) => !stage || one.id !== 'usage').map(drawSection)));
 }

@@ -111,7 +111,7 @@ if (!process.argv.includes('--first')) {
   process.exitCode = end.code;
 }
 
-for (const file of globSync('**/*.{html,css,js,svg,md,txt}', { cwd: out })) {
+for (const file of globSync('**/*.{html,css,js,json,svg,md,txt}', { cwd: out })) {
   const body = readFileSync(path.join(out, file));
   if (body.length < 1024) continue;
   writeFileSync(path.join(out, `${file}.br`), brotliCompressSync(body));

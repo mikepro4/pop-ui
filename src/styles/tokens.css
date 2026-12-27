@@ -6,16 +6,17 @@
  *      and strengths a density scope sets (scopes.css). Components read roles.
  *   3. A component's own values (--pu-<part>-<what>), set from roles; a consumer may set one for one part.
  *
- * Themes are an attribute: dark is the default (on :root and under data-theme="dark"); light is given under
- * data-theme="light". Either may be set on any element. color-scheme follows the theme, so form controls and the
- * system's own scrollbars match it. Note that importing these styles therefore sets color-scheme: dark on :root,
- * for the whole page, until you set data-theme="light" (or your own color-scheme outside the layer).
+ * Themes: a page says which one it is in, for all of it or for one region, by data-theme="dark" or "light" on any
+ * element, or by the class `dark`, as Tailwind and shadcn have it; the attribute wins on an element that has both.
+ * There color-scheme follows, so form controls and the system's own scrollbars match. A page that says neither is
+ * light as the styles come, and nothing of its own is touched; the parts then look at what it is, and mark a dark one
+ * with data-pu-theme="dark" on its root (src/react/page-theme.ts).
  *
  * To theme, set roles in your own CSS: --pu-accent, --pu-on-accent, --pu-key, --pu-key-mark, --pu-kind-1 to 7,
  * --pu-radius-base, --pu-corner-shape, --pu-font-sans, --pu-font-mono. Set them on :root, or on any element that
- * carries data-theme or data-density: the roles made from them (the accent's tint, fills and focus ring, the key's
- * tint, every radius) are worked out again by one rule on exactly those elements (the last rule of scopes.css).
- * On an element with neither attribute, a role you set is used as it is, but what is made from it is not redone.
+ * carries data-theme, the class `dark` or data-density: the roles made from them (the accent's tint, fills and focus
+ * ring, the key's tint, every radius) are worked out again by one rule on exactly those elements (the last rule of
+ * scopes.css). On any other, a role you set is used as it is, but what is made from it is not redone.
  *
  * Internal inputs. A few properties exist only to feed that rule and are not for you to read or set: the scope's
  * sizes and strengths before the theme and the fallback act on them (--pu-scope-*), how much a theme lifts a
@@ -600,12 +601,21 @@
     }
   }
 
+  /* Where a page says its theme, what the system draws there follows. */
+  [data-theme="dark"],
+  .dark:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+  }
+
   /* ---------------------------------------------------------------------------------- tier 2: the dark theme */
 
-  :root,
-  [data-theme="dark"] {
-    color-scheme: dark;
-
+  [data-theme="dark"],
+  .dark:where(:not([data-theme="light"])),
+  :root:where([data-pu-theme="dark"]:not([data-theme="light"])) {
     /* The ink's channels and how much the theme lifts each strength a scope sets (scopes.css). */
     --pu-ink-rgb: 255 255 255;
     --pu-ink-3-lift: 0.02;
@@ -721,10 +731,10 @@
   /* --------------------------------------------------------------------------------- tier 2: the light theme */
 
   /* Every role set again. Deepest first, as in dark: the surround a light grey, panels a hair under white, what
-     floats pure white; one ink at alphas; a shadow only on what floats. */
+     floats pure white; one ink at alphas; a shadow only on what floats. The root has it where nothing is said, and
+     weighs nothing there, so that whatever says dark wins. */
+  :where(:root),
   [data-theme="light"] {
-    color-scheme: light;
-
     --pu-ink-rgb: 14 15 17;
     --pu-ink-3-lift: 0.11;
     --pu-well-lift: 0.005;

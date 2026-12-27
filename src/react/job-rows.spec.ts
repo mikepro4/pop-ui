@@ -127,5 +127,5 @@ export type JobRowsProps = {
     { do: 'Keep the action in the same place, as wide as the widest.', dont: 'Let a row shift when Stop becomes Show.' },
     { do: 'Part the rows with straight lines inside one rounded group.', dont: 'Draw each row as its own rounded well with a line along one edge.' },
   ],
-  size: 33353,
+  size: 34481,
 };

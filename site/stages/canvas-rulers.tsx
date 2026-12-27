@@ -23,6 +23,7 @@ export default function OwnPicture() {
         onPointerMove={move}
         style={{
           ...frame,
+          position: 'absolute',
           transform: `translate(${look.x}px, ${look.y}px) scale(${look.scale})`,
           transformOrigin: '0 0',
           touchAction: 'none',

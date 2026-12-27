@@ -220,5 +220,5 @@ type ShellApi = {
     { do: 'Let the shell fold by its own room and keep the person’s folds until the room changes state.', dont: 'Choose the layout by the window’s width or by the pointer.' },
     { do: 'Give each panel a rail that still works when folded.', dont: 'Fold a panel to an empty strip.' },
   ],
-  size: 39138,
+  size: 40372,
 };

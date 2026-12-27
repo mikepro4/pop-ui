@@ -148,5 +148,5 @@ export type ToolRailProps = {
     { do: 'Name every chip with a word beside its icon.', dont: 'Give a tool an empty label: under a finger nothing else names it.' },
     { do: 'Reset the path when the thing in hand changes (resetKey).', dont: 'Leave a person deep in another layer’s tools after they chose a new layer.' },
   ],
-  size: 13253,
+  size: 14099,
 };

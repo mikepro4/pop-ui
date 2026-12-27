@@ -184,5 +184,5 @@ export type ListsMessages = {
     { do: 'Hang a count off the word.', dont: 'Put the count in the word’s flow so the word slides off the middle.' },
     { do: 'Tint a kind’s chip in its hue with an even ring.', dont: 'Draw a coloured line under the chosen chip.' },
   ],
-  size: 30977,
+  size: 32204,
 };

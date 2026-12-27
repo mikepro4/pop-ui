@@ -279,5 +279,5 @@ export const CANVAS_MESSAGES: CanvasMessages;`,
     { do: 'Commit the view once a gesture ends, outside history.', dont: 'Put zooms and pans into undo.' },
     { do: 'Offer every zoom by keys and the read-out’s menu.', dont: 'Make the pinch the only way to zoom.' },
   ],
-  size: 49873,
+  size: 51511,
 };

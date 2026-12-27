@@ -8,7 +8,7 @@ import { RULES, type RuleName } from './rules/rule.ts';
 import { VIEWS } from './views.ts';
 
 const met = (rule: RuleName, kind: string, selector: string, more: Partial<Met> = {}): Met => ({ rule, kind, at: { selector, words: 'Play' }, says: 'something is wrong', needs: null, todo: 'mend it', off: 1, page: 'http://localhost:3000/a', view: VIEWS[0]!, looked: VIEWS, ...more });
-const report = (all: readonly Met[], pages = ['http://localhost:3000/a']): Report => ({ pages: pages.map((address) => ({ address, led: address, status: 200, controls: 12, texts: 30, notes: [] })), views: VIEWS, rules: RULES, kinds: join(all), seconds: 3.6 });
+const report = (all: readonly Met[], pages = ['http://localhost:3000/a']): Report => ({ pages: pages.map((address) => ({ address, led: address, status: 200, controls: 12, texts: 30, notes: [] })), views: VIEWS, rules: RULES, kinds: join(all), isWhole: true, seconds: 3.6 });
 const paper = { colour: false, columns: 100 };
 
 test('a fault is three lines: what and by how much, where, and what to do', () => {
@@ -43,6 +43,7 @@ test('no more than ten kinds, unless all are asked for', () => {
 
 test('nothing found is said, with how much was looked at', () => {
   assert.match(print(report([]), { all: false, paper }), /12 controls, 30 texts · 4 s\n\n {2}Nothing found\.\n$/);
+  assert.match(print({ ...report([]), isWhole: false }, { all: false, paper }), /\n\n {2}Nothing found in the rest\.\n$/, 'a view was too long about it');
 });
 
 test('of several pages each place names its own, by what is different in their addresses', () => {

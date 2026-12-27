@@ -204,5 +204,5 @@ export type CustomRowProps<T = unknown> = RowParts & {
     { do: 'Say `held` where several things with different values are chosen: it tells what they are and lets one be kept.', dont: 'Leave a person with Mixed alone, to find out by choosing the things one at a time.' },
     { do: 'Give `about` one sentence of what the value does.', dont: 'Explain a value in its name: a long name is cut with an ellipsis.' },
   ],
-  size: 48167,
+  size: 49820,
 };

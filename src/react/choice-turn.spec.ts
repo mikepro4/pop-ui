@@ -108,5 +108,5 @@ export type ChoiceTurnProps = {
     { do: 'Offer three good options, or fewer, and say how many were thrown away.', dont: 'Pad the turn with options that failed the consumer’s checks.' },
     { do: 'Show the option on the real picture while the pointer rests.', dont: 'Ask the person to judge taste from a list of words.' },
   ],
-  size: 39252,
+  size: 40692,
 };

@@ -112,5 +112,5 @@ export type SectionProps = {
     { do: 'Say the values in the folded head, so a folded panel stays useful.', dont: 'Fold a section to a bare title.' },
     { do: 'Draw the chevron in the margin before the title, always, in the third ink.', dont: 'Show it only under the pointer (the head changes as the pointer passes), or put it at the end of the head, where it reads as a menu.' },
   ],
-  size: 28871,
+  size: 29769,
 };

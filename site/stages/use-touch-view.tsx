@@ -27,7 +27,13 @@ export default function Pinched() {
   return (
     <div
       ref={area}
-      style={{ width: 320, height: 240, overflow: 'hidden', touchAction: 'none' }}
+      style={{
+        width: '100%',
+        maxWidth: 320,
+        height: 240,
+        overflow: 'hidden',
+        touchAction: 'none',
+      }}
     >
       <div
         style={{

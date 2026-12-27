@@ -2,6 +2,13 @@
 
 An open design system for building motion and design editors on the web.
 
+<a href="https://ui.poppp.design/editor"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/editor-dark.png">
+  <img src="docs/pictures/editor-light.png" alt="A small motion editor. In the middle a moon stands over the sea with the words Low tide; at the left are the layers, under the picture their keys on a timeline, at the right the values of the words that are chosen.">
+</picture></a>
+
+This editor is [one file](examples/one-file-editor/editor.tsx) written with POP UI: layers, a timeline with keys and easing, values, undo, and a menu on every right click, at a desk and on a phone. [Use it](https://ui.poppp.design/editor), then take the file.
+
 POP UI is the interface of a professional motion tool, given away: the timeline, keyframes, easing and curve editors, layers, panels, an inspector's value rows, selection and handles on a canvas, menus, and the contracts that hold them together. It is made for a desk and for a phone. Anyone may use it to build an editor of their own. POP, a motion design tool, is built on it.
 
 ## Status
@@ -38,7 +45,7 @@ npm start              # serves site/out on port 4391
 
 What is written of each part stands beside its code (`src/react/dial.spec.ts` for the Dial): what it keeps to, its states, its keys, its API. The part's page, the same page as Markdown and its line in `llms.txt` are made from it. The pages of the foundations are made from the styles themselves, and the changelog's from `CHANGELOG.md`. The site's typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License 1.1, whose text goes out beside it (`/type/OFL.txt`); it is no part of the package, which ships no font.
 
-It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
+[Start](https://ui.poppp.design/start) goes from an empty page to a first panel with undo in five steps. The package is not on npm yet: each release's is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there. The last full release is 0.1.0:
 
 ```sh
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
@@ -47,7 +54,7 @@ npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4
 What this page shows is of the prerelease of 0.2, which may still change. In it the parts that are settled come from `/react`, where 0.1.0 has them in `/draft`, and it holds what has been merged since (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`):
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.18/mikepro4-pop-ui-0.2.0-rc.18.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.19/mikepro4-pop-ui-0.2.0-rc.19.tgz
 ```
 
 ```tsx
@@ -79,7 +86,15 @@ Import the styles once, at the root. What resets bare elements has to come befor
 
 Keep what your import of Tailwind says after its name, such as `prefix(…)` or `source(…)`. Put a reset of your own in a layer named before `pop-ui`: one outside any layer wins over every layer. Tailwind 3's is outside, so there the stylesheet begins with `@layer reset, pop-ui;` and has `@layer reset { @tailwind base; }` in place of `@tailwind base;`.
 
-The theme is dark until `data-theme="light"` stands on the root, so a light page sets it.
+The parts follow your page into dark and light. `data-theme="dark"` or `"light"` on any element says the theme of what is inside it, and so does the class `dark`, as Tailwind and shadcn have it. A page that says neither is looked at as the first part comes to stand in it: its `color-scheme` counts, and with none the words round the part, for a dark page is written in light. What a server sends is light until then, so a dark page from a server says so. `color-scheme: light` on the root settles it for a page that is never dark, and a dark bar over a light page says `data-theme="dark"` itself.
+
+A project that has shadcn's `components.json` can begin with one part. This puts a small file into its components that uses the part well, with the state it needs and the styles, and installs the package behind it. The file is the one the part's page shows, and yours to change from then on:
+
+```sh
+npx shadcn@latest add https://ui.poppp.design/r/timeline.json
+```
+
+[`/r/registry.json`](https://ui.poppp.design/r/registry.json) lists them all. With `"registries": { "@popui": "https://ui.poppp.design/r/{name}.json" }` in your `components.json`, it is `npx shadcn@latest add @popui/timeline`.
 
 A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
 

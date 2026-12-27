@@ -238,5 +238,5 @@ export type ComposerProps = (Controlled<string> | {
     { do: 'Keep the draft per chat across a reload.', dont: 'Lose a long message to a reload or a change of housing.' },
     { do: 'Open under “/” the very menu Add opens: one list to learn, by a press or by the keys.', dont: 'Give “/” a list of its own that the + button does not show: two lists for one job.' },
   ],
-  size: 45655,
+  size: 47077,
 };

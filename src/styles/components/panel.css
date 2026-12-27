@@ -74,6 +74,11 @@
     white-space: nowrap;
   }
 
+  /* A title begins where the names of the rows under it do. Under a finger those stand farther in. */
+  .pu-panel__head:has(~ .pu-panel__body:not([data-flush])) > .pu-panel__title:first-child {
+    margin-inline-start: calc(var(--pu-panel-pad) + var(--pu-row-inset) - 12px);
+  }
+
   .pu-panel__actions {
     display: flex;
     flex: none;

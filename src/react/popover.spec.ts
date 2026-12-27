@@ -119,5 +119,5 @@ type Closed = 'escape' | 'button' | 'outside' | 'tab';`,
     { do: 'Use it for a few controls of one thing, opened from that thing.', dont: 'Use it for a list of commands (that is a Menu) or for a decision over the window (a Dialog).' },
     { do: 'Let its controls commit as they change.', dont: 'Add an OK button that commits what was already committed.' },
   ],
-  size: 30557,
+  size: 31791,
 };

@@ -27,5 +27,5 @@
     },
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "scripts/**/*", "site/src/**/*", "site/stages/**/*", "site/stages.mjs", "site/build.mjs", "site/pages.mjs", "site/serve.mjs"]
+  "include": ["src/**/*", "scripts/**/*", "examples/**/*", "site/src/**/*", "site/stages/**/*", "site/stages.mjs", "site/build.mjs", "site/pages.mjs", "site/serve.mjs"]
 }

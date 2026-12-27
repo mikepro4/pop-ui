@@ -3,14 +3,9 @@
   .doc-release__says {
     display: grid;
     gap: 12px;
-    max-width: 820px;
     padding-top: 24px;
     color: var(--pu-ink-2);
     text-wrap: pretty;
-  }
-
-  .doc-changes {
-    max-width: 820px;
   }
 
   .doc-changes > li {
@@ -37,7 +32,6 @@
   /* What was called one thing and is called another. */
   .doc-was {
     width: 100%;
-    max-width: 820px;
     border-collapse: collapse;
     text-align: start;
   }

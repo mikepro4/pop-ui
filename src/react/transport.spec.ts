@@ -131,5 +131,5 @@ export type TransportReady = {
     { do: 'Keep 8 px between the transport’s targets.', dont: 'Pack the buttons 2 px apart as in a panel’s head.' },
     { do: 'Make Play a true circle (corner-shape round).', dont: 'Leave border-radius: 50% alone under a superellipse: a squircle.' },
   ],
-  size: 36575,
+  size: 38035,
 };

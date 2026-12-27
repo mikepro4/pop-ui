@@ -126,5 +126,5 @@ export type SegmentedProps<T extends string = string> = Controlled<T> & ValueEve
     { do: 'Keep every segment the same width and the words the same weight.', dont: 'Bold the chosen word or size segments by their words: the neighbours move.' },
     { do: 'Show the chosen segment as one step of fill.', dont: 'Draw a line under or beside the chosen segment.' },
   ],
-  size: 10342,
+  size: 11641,
 };

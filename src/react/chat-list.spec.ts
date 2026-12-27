@@ -161,5 +161,5 @@ export type ChatGroup = {
     { do: 'Name a chat after what was done, and let the person rename it.', dont: 'Name it after the first words typed.' },
     { do: 'Show the actions on hover over the row’s end.', dont: 'Draw three icons on every row at rest.' },
   ],
-  size: 39939,
+  size: 41360,
 };

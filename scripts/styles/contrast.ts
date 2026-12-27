@@ -24,13 +24,13 @@ export function blockOf(sheets: readonly Sheet[], prelude: string, under: string
 
 export const PRELUDE = {
   raw: ':root',
-  dark: ':root, [data-theme="dark"]',
-  light: '[data-theme="light"]',
+  dark: '[data-theme="dark"], .dark:where(:not([data-theme="light"])), :root:where([data-pu-theme="dark"]:not([data-theme="light"]))',
+  light: ':where(:root), [data-theme="light"]',
   compact: ':root, [data-density="compact"]',
   comfortable: '[data-density="comfortable"]',
   touch: '[data-density="touch"]',
   coarse: ':root:not([data-density])',
-  derived: ':root, [data-theme], [data-density]',
+  derived: ':root, [data-theme], .dark, [data-density]',
 } as const;
 
 /** The custom properties an element sees under a theme and a scope, as written (var() not yet resolved). */
@@ -38,8 +38,7 @@ export function context(sheets: readonly Sheet[], theme: Theme, scope: Scope): M
   const map = new Map<string, string>();
   const add = (b: Block) => props(b).forEach((v, k) => map.set(k, v));
   add(blockOf(sheets, PRELUDE.raw));
-  add(blockOf(sheets, PRELUDE.dark));
-  if (theme === 'light') add(blockOf(sheets, PRELUDE.light));
+  add(blockOf(sheets, PRELUDE[theme]));
   add(blockOf(sheets, PRELUDE[scope]));
   add(blockOf(sheets, PRELUDE.derived));
   return map;

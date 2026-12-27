@@ -164,5 +164,5 @@ export type PlacesMessages = {
     { do: 'Keep the tab bar for places or the editor’s sheets, five at most.', dont: 'Put actions (Add, Export) in the tab bar: they belong in the tool rail or the bar.' },
     { do: 'Show the open sheet by a pill of fill behind the icon.', dont: 'Draw a bar along the top edge of the item.' },
   ],
-  size: 12458,
+  size: 13699,
 };

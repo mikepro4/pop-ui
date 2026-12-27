@@ -230,5 +230,5 @@ type SideNavShellApi = {
     { do: 'Fold the side by the shell’s own width and keep a person’s fold until the range changes.', dont: 'Fold it by the window’s width, or reset a person’s fold on every resize.' },
     { do: 'Give each place an icon or a picture, so that the rail tells them apart.', dont: 'Leave two places with the same first letter to stand by it alone.' },
   ],
-  size: 38725,
+  size: 40211,
 };

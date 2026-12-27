@@ -128,19 +128,21 @@ test('in the touch scope what is typed is 16 px where a finger is, and as large 
 
 test('the roles a scope and a theme make together are worked out wherever either is declared', () => {
   const derived = blockOf(sheets, PRELUDE.derived);
-  assert.deepEqual(selectors(derived.prelude), [':root', '[data-theme]', '[data-density]']);
+  assert.deepEqual(selectors(derived.prelude), [':root', '[data-theme]', '.dark', '[data-density]']);
   // Nothing a scope or a theme sets directly is also set here, so neither can shadow the other.
   const own = new Set(props(derived).keys());
   for (const p of [PRELUDE.dark, PRELUDE.light, PRELUDE.compact, PRELUDE.comfortable, PRELUDE.touch])
     for (const n of props(blockOf(sheets, p)).keys()) assert.ok(!own.has(n), `${n} is set both by ${p} and by the derived rule`);
 });
 
-test('the dark and light themes set the same roles, and color-scheme follows each', () => {
+test('the dark and light themes set the same roles; color-scheme follows a theme that is said, and nothing sets it where none is', () => {
   const dark = blockOf(sheets, PRELUDE.dark);
   const light = blockOf(sheets, PRELUDE.light);
   assert.deepEqual([...props(light).keys()].sort(), [...props(dark).keys()].sort());
-  assert.ok(dark.decls.some((d) => d.prop === 'color-scheme' && d.value === 'dark'));
-  assert.ok(light.decls.some((d) => d.prop === 'color-scheme' && d.value === 'light'));
+  // The same places but the root that says nothing, and the one the parts have found dark.
+  const said = sheet('tokens.css').blocks.filter((b) => b.decls.some((d) => d.prop === 'color-scheme'));
+  assert.deepEqual(said.map((b) => [selectors(b.prelude), b.decls.map((d) => d.value)]), [[selectors(PRELUDE.dark).slice(0, 2), ['dark']], [['[data-theme="light"]'], ['light']]]);
+  assert.deepEqual([selectors(PRELUDE.dark)[2], selectors(PRELUDE.light)[0]], [':root:where([data-pu-theme="dark"]:not([data-theme="light"]))', ':where(:root)']);
   // The light theme's settled values: the surround a light grey (never white), panels a hair under white, white on top.
   const l = context(sheets, 'light', 'compact');
   const hex = (n: string) => resolve(l, l.get(n) ?? '');
@@ -396,7 +398,7 @@ test('the typed-field arm of the focus ring is a text-entry field of POP UI’s 
   assert.ok(s.endsWith(':where([class^="pu-"], [class*=" pu-"]):focus'), 'the typed field must itself be POP UI\'s');
 });
 
-test('what is made from the theming roles is made in the one rule that runs on :root, [data-theme] and [data-density]', () => {
+test('what is made from the theming roles is made in the one rule that runs on :root, [data-theme], .dark and [data-density]', () => {
   const derived = blockOf(sheets, PRELUDE.derived);
   const themingRoles = /var\(--pu-(accent|on-accent|key|key-mark|radius-base|radius-scale)\)/;
   for (const s of [sheet('tokens.css'), sheet('scopes.css')])

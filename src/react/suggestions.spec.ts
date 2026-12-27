@@ -117,5 +117,5 @@ export type SuggestionsProps = {
     { do: 'Word each as a request in the person’s voice, verb first, naming what it acts on.', dont: 'Offer vague chips (“Improve it”, “More options”).' },
     { do: 'Let the row grow upward from the composer.', dont: 'Reserve an empty strip for chips that may come: the field would jump when they do not.' },
   ],
-  size: 32295,
+  size: 33534,
 };

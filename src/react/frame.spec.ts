@@ -177,5 +177,5 @@ export function useFrame(): {
     { do: 'Draw every control on a picture in a Frame, with its foot of exact numbers.', dont: 'Draw a pad of its own with its own handles and arrow keys.' },
     { do: 'Put the picture in the consumer’s hands (a still, a canvas, PlainLights).', dont: 'Ship a picture made by an engine inside the component.' },
   ],
-  size: 31969,
+  size: 32976,
 };

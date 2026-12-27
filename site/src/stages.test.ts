@@ -1,6 +1,6 @@
 // The stages: what is copied is what stands there before a hand is on it. For each, with its props as they begin and then set at
 // random, the code a reader would copy is built and drawn by itself, and must be the very same marks as the part on its stage;
-// and every such code is checked against the package's types, as an application would check it.
+// and every such code is checked against the package's types, as an application would check it: with nothing in it left unread.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -67,9 +67,12 @@ test('what is copied is what stands on the stage, whatever its props', async () 
       assert.ok(inner.length > 20 && whole.includes(inner), `${file}: what is copied draws something else than the stage:\n${code}\n${inner.slice(0, 600)}`);
     }
     const config = path.join(dir, 'tsconfig.json');
-    writeFileSync(config, JSON.stringify({ extends: '../../../tsconfig.json', compilerOptions: { rootDir: '../../..', paths: Object.fromEntries(Object.entries(BUNDLE.alias).map(([name, file]) => [name, [file]])) }, include: ['*.tsx'] }));
+    writeFileSync(config, JSON.stringify({ extends: '../../../tsconfig.json', compilerOptions: { rootDir: '../../..', noUnusedLocals: true, noUnusedParameters: true, paths: Object.fromEntries(Object.entries(BUNDLE.alias).map(([name, file]) => [name, [file]])) }, include: ['*.tsx'] }));
     const checked = spawnSync(process.execPath, [path.join(site, '..', 'node_modules', 'typescript', 'bin', 'tsc'), '-p', config], { encoding: 'utf8' });
-    assert.equal(checked.status, 0, checked.stdout.slice(0, 3000));
+    // The package's own sources are read along with them, and have a check of their own: here only what is said of the copies counts.
+    const said = checked.stdout.split('\n').filter((line) => /: error TS\d+:/.test(line));
+    assert.ok(checked.status === 0 || said.length, checked.stdout + checked.stderr);
+    assert.deepEqual(said.filter((line) => line.includes(path.basename(dir))).slice(0, 20), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

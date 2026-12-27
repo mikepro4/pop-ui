@@ -171,5 +171,5 @@ export type FontFilters = {
     { do: 'Give your families with a loader that can be cancelled; order them most used first.', dont: 'Load every face when the list opens: a list flung past should ask for nothing.' },
     { do: 'Part the rows with straight hairlines.', dont: 'Round the rows and leave them without a line between.' },
   ],
-  size: 47174,
+  size: 48717,
 };

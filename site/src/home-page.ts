@@ -13,6 +13,7 @@ export const HOME = {
   /** What stands on the line of the presses until one is made. */
   rests: (version: string): string => (version.includes('-') ? `${version} is a prerelease. It installs from its GitHub release, and is not on npm.` : `${version} installs from its GitHub release. It is not on npm.`),
   prompted: 'The prompt is copied. Give it to your agent in your project: it reads the setup, then asks what to build.',
+  start: 'Start by hand, in five steps',
   installed: 'The line is copied. Run it in your project’s folder. It needs React 19 or later.',
 } as const;
 
@@ -50,11 +51,12 @@ export function HomePage({ parts, tried, version, install, drawn }: HomeProps): 
         h('noscript', null, h('p', { className: 'home-words' }, promptFor())),
         h('p', { className: 'home-agents' }, `For ${NAMES.slice(0, -1).join(', ')} and ${NAMES.at(-1)}`),
         h(Line, { install }),
-        h('p', { className: 'home-told', role: 'status', 'data-told': '' }, HOME.rests(version))),
+        h('p', { className: 'home-told', role: 'status', 'data-told': '' }, HOME.rests(version)),
+        h('p', { className: 'home-start' }, h('a', { href: '/start' }, HOME.start))),
       h('section', { className: 'home-editor', 'aria-label': 'A small editor made of these parts', 'data-near': '' }, island('layers', 'home-editor__layers'), island('picture', 'home-editor__rest'), island('values', 'home-editor__values'), island('time', 'home-editor__time')),
       h('div', { className: 'home-cards' }, CARDS.map((one) =>
         h('section', { key: one.live, className: `home-card home-card--${one.live}`, 'aria-labelledby': `card-${one.live}` },
           h('div', { className: 'home-card__stage' }, island(one.live)),
           h('h2', { id: `card-${one.live}` }, one.name), h('p', null, one.says)))),
-      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, ${tried} of them live`))));
+      h('p', { className: 'home-all' }, h('a', { href: '/components' }, `All ${parts} parts, ${tried} of them live`), h('a', { href: '/editor' }, 'An editor in one file, to take'))));
 }

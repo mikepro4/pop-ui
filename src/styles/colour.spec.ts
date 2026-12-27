@@ -50,7 +50,7 @@ export const SPEC: Spec = {
     --pu-raw-blue-deep: #2a5cc0;
     --pu-raw-select: #6e5cff;
   }
-  :root, [data-theme="dark"] {
+  [data-theme="dark"], .dark {
     --pu-ink-rgb: 255 255 255;
     --pu-ink-3-lift: 0.02;
     --pu-ground: var(--pu-raw-night-window);
@@ -96,7 +96,7 @@ export const SPEC: Spec = {
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
     --pu-canvas-guide: var(--pu-raw-hue-5);
   }
-  [data-theme="light"] {
+  :root, [data-theme="light"] {
     --pu-ink-rgb: 14 15 17;
     --pu-ink-3-lift: 0.11;
     --pu-ground: var(--pu-raw-day-window);
@@ -160,7 +160,7 @@ export const SPEC: Spec = {
       --pu-scope-press: 0.12;
     }
   }
-  :root, [data-theme], [data-density] {
+  :root, [data-theme], .dark, [data-density] {
     --pu-ink-3: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift)));
     --pu-press: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-press) + var(--pu-press-lift)));
     --pu-accent-soft: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), transparent);

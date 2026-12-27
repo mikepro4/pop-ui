@@ -227,5 +227,5 @@ export type CropEdge = 'left' | 'top' | 'right' | 'bottom';`,
     { do: 'Read, upload and keep the file yourself; answer with a value or an error.', dont: 'Expect the field to store a picture.' },
     { do: 'Lay the picture flat in its tile.', dont: 'Put a shadow under it.' },
   ],
-  size: 34206,
+  size: 35538,
 };

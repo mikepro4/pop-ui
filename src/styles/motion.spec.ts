@@ -61,7 +61,7 @@ export const SPEC: Spec = {
       --pu-scope-press-give: 0;
     }
   }
-  :root, [data-theme], [data-density] {
+  :root, [data-theme], .dark, [data-density] {
     --pu-press-scale: calc(1 - var(--pu-scope-press-give) * var(--pu-motion));
   }
 }`,

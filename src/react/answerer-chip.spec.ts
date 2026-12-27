@@ -106,5 +106,5 @@ export type AnswererChipProps = {
     { do: 'Name who answers.', dont: 'Say “agent”, or show only the model.' },
     { do: 'Say the state in a word when something is to do.', dont: 'Leave a dot alone to explain that nothing answers.' },
   ],
-  size: 33255,
+  size: 34547,
 };

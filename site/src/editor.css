@@ -1,0 +1,105 @@
+/* The page of the editor in one file (editor-page.ts): its window at a desk, its picture on a phone, and the editor by itself. */
+@layer site {
+  .one-window {
+    height: clamp(620px, 78vh, 820px);
+    overflow: hidden;
+    border-radius: var(--doc-corner);
+    corner-shape: var(--pu-corner-shape);
+    box-shadow: 0 0 0 1px var(--pu-line-strong);
+  }
+
+  .one-window > .doc-waits {
+    height: 100%;
+  }
+
+  .one-still {
+    display: none;
+  }
+
+  .one-under {
+    display: flex;
+    gap: 16px var(--doc-gap);
+    margin-top: 16px;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+  }
+
+  .one-under > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    flex: 1;
+    gap: 4px var(--doc-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    text-wrap: pretty;
+  }
+
+  .one-under > a {
+    white-space: nowrap;
+  }
+
+  /* The code goes as far as the page does, and is read by itself. */
+  .one-file .doc-section__body {
+    max-width: none;
+  }
+
+  .one-file .doc-code {
+    max-height: 78vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Where the window has no room for a desk, or a finger is the hand. */
+  @media (width < 900px), (pointer: coarse) {
+    .one-window,
+    .one-under {
+      display: none;
+    }
+
+    .one-still {
+      container-type: inline-size;
+      position: relative;
+      display: block;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      border-radius: var(--doc-corner);
+      corner-shape: var(--pu-corner-shape);
+      box-shadow: 0 0 0 1px var(--pu-line-strong);
+    }
+
+    .one-still__picture {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 720px;
+      transform-origin: 0 0;
+      /* Its width of the picture's 1280 px, as a number. */
+      scale: tan(atan2(100cqw, 1280px));
+    }
+
+    .one-still__open {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      display: grid;
+      place-items: center;
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 22px;
+      background: #fff;
+      color: #15161a;
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      translate: -50%;
+    }
+  }
+
+}
+
+/* The file has its styles outside any layer, and asks for the height of the window: here its window is a part of the page. */
+.one-window .editor {
+  height: 100%;
+}

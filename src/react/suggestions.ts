@@ -74,7 +74,7 @@ export function Suggestions(props: SuggestionsProps): JSX.Element | null {
   const place = useInPlace(row, keys);
   const once = useAskOnce(keys);
   const rest = useRest(steps, props.onPreview);
-  return steps.length ? h(Row, { given: props, steps, row, place, once, rest }) : null;
+  return steps.length ? h('div', { className: 'pu-suggestions-place' }, h(Row, { given: props, steps, row, place, once, rest })) : null;
 }
 
 type Rest = { on(by: 'menu' | 'over' | 'hand', key: string | null): void };

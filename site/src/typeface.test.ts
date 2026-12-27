@@ -45,7 +45,7 @@ test('a typeface over its weight stops the build', (t) => {
 });
 
 test('a rule of the site for every heading, text or list is not one for those a part draws', () => {
-  for (const sheet of ['pages', 'home', 'wall', 'foundations', 'contracts', 'changelog']) {
+  for (const sheet of ['pages', 'home', 'wall', 'editor', 'foundations', 'contracts', 'changelog']) {
     const css = readFileSync(new URL(`./${sheet}.css`, import.meta.url), 'utf8');
     assert.deepEqual(css.match(/^\s*(?:h[1-6]|p|dl|dd|ul|ol|pre|code)(?:,| \{)$/gm) ?? [], [], sheet);
   }

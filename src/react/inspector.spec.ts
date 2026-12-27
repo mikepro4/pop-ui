@@ -252,5 +252,5 @@ export type InspectorMessages = {
     { do: 'Put a value’s sentence in its row’s tooltip.', dont: 'Fill the panel’s body with explaining notes.' },
     { do: 'Give several chosen things their real counts and Mixed.', dont: 'Say “3 layers” whatever is chosen.' },
   ],
-  size: 48722,
+  size: 50452,
 };

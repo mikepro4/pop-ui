@@ -7,6 +7,7 @@
 // sentence and at most two things to press are read at a glance, more than that is a page.
 import { createElement as h, isValidElement, useEffect, useId, useRef, type JSX, type ReactElement, type ReactNode, type Ref } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
+import { usePageTheme } from './page-theme.ts';
 import { drawIcon, joinRefs, warnOnce } from './parts.ts';
 
 export type EmptyStateProps = {
@@ -50,6 +51,7 @@ export function EmptyState(props: EmptyStateProps): JSX.Element {
   const { title, text, icon, picture, action, secondary, place = 'panel', level = place === 'window' ? 2 : 3, ref } = props;
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
+  usePageTheme();
 
   useEffect(() => {
     try {

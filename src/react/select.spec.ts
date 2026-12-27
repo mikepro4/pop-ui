@@ -165,5 +165,5 @@ export const CHOICE_MESSAGES: ChoiceMessages;`,
     { do: 'Let resting on an option show it on the picture.', dont: 'Make the person choose, look and come back to try the next one.' },
     { do: 'Keep the list as wide as its longest line.', dont: 'Squeeze the list to the field’s width so a line wraps.' },
   ],
-  size: 24380,
+  size: 25243,
 };

@@ -685,6 +685,21 @@
     height: 100%;
   }
 
+  /* Open, its head stands where a sheet's own would: the grabber has a finger's room down over it. What is pressed in the head
+     lies over that, however long the name is. */
+  .pu-sheet.pu-chat-sheet:not([data-detent="peek"]) > .pu-sheet__strip:not(:has(+ .pu-sheet__head)) > .pu-sheet__grab::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    display: var(--pu-touch-only);
+    height: 44px;
+  }
+
+  .pu-chat[data-form="sheet"] :is(.pu-chat__title[data-list], .pu-chat__actions) {
+    position: relative;
+    z-index: 2;
+  }
+
   /* Its head is held for its menu: a finger held there selects nothing. What is said is as it is anywhere. */
   .pu-chat[data-form="sheet"] {
     display: flex;

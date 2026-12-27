@@ -85,6 +85,21 @@ export const FLAGS: readonly string[] = [
   '--gaia-url=http://localhost:9',
 ];
 
+/** Flags that are a list. Chrome hears the last of each and no other. */
+const LIST = /^--(?:dis|en)able-(?:blink-)?features=/;
+
+/** The audit's flags, and then these. A list among them goes on with the audit's own: in its place it would undo it. */
+export function flagsWith(more: readonly string[]): string[] {
+  const flags = [...FLAGS];
+  for (const flag of more) {
+    const [list] = LIST.exec(flag) ?? [];
+    const at = list ? flags.findIndex((one) => one.startsWith(list)) : -1;
+    if (list && at >= 0) flags[at] += `,${flag.slice(list.length)}`;
+    else flags.push(flag);
+  }
+  return flags;
+}
+
 /** The words a message ends with. */
 const END = '\0';
 /** Whatever comes that is a page of its own to Chrome is told of, and stands still until it is let go. */
@@ -113,7 +128,7 @@ export async function startChrome(file: string, flags: readonly string[] = [], {
   writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify(PREFERENCES));
   // Chrome refuses to be root's without this one, and in a container there is often nobody else.
   const root = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
-  const child = spawn(file, [...FLAGS, `--user-data-dir=${profile}`, ...root, ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(file, [...flagsWith([`--user-data-dir=${profile}`, ...root, ...flags]), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const [, , said, into, from] = child.stdio as unknown as [null, null, Readable, Writable, Readable];
 
   let lastWords = '';
@@ -182,8 +197,13 @@ export async function startChrome(file: string, flags: readonly string[] = [], {
       await ended;
       // What it has started beside itself may live on for a minute, and holds the other ends of them.
       for (const pipe of [said, into, from]) pipe.destroy();
-      // Its helpers may still be writing as it goes.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      try {
+        // Its helpers may still be writing as it goes.
+        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // On Windows one may hold a file for longer than that. The folder is in the system's own place for what may go, and what
+        // was found is worth more than it.
+      }
     },
     ended,
   };

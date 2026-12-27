@@ -9,6 +9,7 @@ import { createElement as h, type JSX, type ReactNode, type Ref } from 'react';
 import { wholeCount, writeCount } from './count-words.ts';
 import { useLanguage } from './language.ts';
 import type { KindHue } from './layer-tree-model.ts';
+import { usePageTheme } from './page-theme.ts';
 import { Skeleton } from './skeleton.ts';
 
 export type BadgeProps = {
@@ -35,6 +36,7 @@ export type BadgeProps = {
 export function Badge(props: BadgeProps): JSX.Element | null {
   const { children, count, max = 99, dot = false, tone = 'neutral', hue: kind, hung: on = false, loading = false, label, ref } = props;
   const language = useLanguage();
+  usePageTheme();
   const hung = on ? '' : undefined;
   if (loading) return h('span', { ref, className: 'pu-badge', 'data-form': 'loading', 'data-on': hung }, h(Skeleton, { shape: 'round', width: '100%' }));
 

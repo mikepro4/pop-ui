@@ -49,7 +49,7 @@ async function run(): Promise<number> {
     if (isLive) stderr.write('\r\x1b[2K');
     const colour = process.env.FORCE_COLOR ? process.env.FORCE_COLOR !== '0' : Boolean(stdout.isTTY) && !process.env.NO_COLOR;
     await write(options.json ? printJson(report, version) : print(report, { all: options.all, paper: { colour, columns: stdout.columns || Number(process.env.COLUMNS) || 116 } }));
-    return report.kinds.length ? 1 : 0;
+    return report.kinds.length ? 1 : report.isWhole ? 0 : 2;
   } catch (error) {
     if (isLive) stderr.write('\r\x1b[2K');
     if (ended.signal.aborted) return 130;
@@ -61,7 +61,7 @@ let code = 2;
 try {
   code = await run();
 } catch (error) {
-  await write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The audit could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`), stderr);
+  await write(harmless(error instanceof CannotRun ? `${error.message}\n` : `The ${command} could not go on: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`), stderr);
 }
 // All is said. Nothing that is still open is waited for.
 process.exit(code);

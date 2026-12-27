@@ -36,7 +36,7 @@ import {
 import { createPortal } from 'react-dom';
 import { neverTheBrowsers } from './choice.ts';
 import { densityAt } from './density.ts';
-import { followScope, revealIn, watchSize } from './float.ts';
+import { followScope, revealIn, scopeAt, watchSize } from './float.ts';
 import { focusIsIn, hadKeyboard, holdTab, leaveFocus } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdScrollKey, holdWheel } from './hold-page.ts';
@@ -49,7 +49,7 @@ import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
-import { CLOSE_MS, DIM_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
+import { CLOSE_MS, DIM_MS, lessMotion, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { goBack, keepWay, take, wayBack, type WayBack } from './way-back.ts';
 

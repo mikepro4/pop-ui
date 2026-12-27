@@ -1,6 +1,7 @@
 // The Markdown twin of a part's page, and llms.txt: the same words for a reader that is a program.
 import type { Contracts } from './contracts.ts';
 import type { Foundation, PartTokens, TokenBlock } from './foundations.ts';
+import { addsOf, addWith } from './registry.ts';
 import { jobOf, JOBS, PACKAGE, RESETS, shortOf, SITE, type Block, type Page, type Part } from './sections.ts';
 
 /** What stands at the head of every text a program reads: which package, and which it is not. */
@@ -39,8 +40,9 @@ export function twinOf(page: Page, setup: Setup): string {
     ...(page.seen ? [page.seen.map((one) => (typeof one === 'string' ? one : `[${one.name}](${SITE}/components/${one.slug}.md)`)).join('')] : []),
     page.facts.map((one) => `- ${one.name}: ${one.text}`).join('\n'),
     fenced('ts', page.bring),
-    `${WARNING} It is not on a registry yet, and installs from its release:`,
+    `${WARNING} It is not on npm yet, and installs from its release:`,
     fenced('sh', install(setup.version)),
+    ...(page.live ? [`With shadcn’s command: \`${addWith(page.slug)}\`. ${addsOf('the file under “In use”')}`] : []),
     ...page.sections.flatMap((one) => [`## ${one.title}`, ...one.blocks.map(written)]),
     `All parts: ${SITE}/llms.txt`,
     '',
@@ -53,6 +55,7 @@ const BESIDE = [
   ['foundations', 'Foundations', 'the shared tokens with their values: colour in both themes, type, space, corners, motion, icons, density, layers; your own accent and font.'],
   ['foundations/tokens', 'The parts’ tokens', 'each part’s own.'],
   ['contracts', 'Contracts', 'what an application must know: inputs and commits, undo while typing, who gets a key, what scrolls, touch, accessibility. Read it before you write an editor.'],
+  ['editor', 'An editor in one file', 'a small motion editor, whole: layers, a timeline with keys and easing, values, one history, menus, a phone’s form. Begin with it when an editor is asked for.'],
   ['changelog', 'Changelog', 'by release, with what to change at each break.'],
   ['agents', 'Agents', 'the prompt that begins with this, and the line that keeps it in a project for each agent.'],
 ] as const;
@@ -90,7 +93,8 @@ export function llmsOf(parts: readonly Part[], setup: Setup): string {
     `> ${setup.about}`,
     [
       `- ${WARNING}`,
-      `- Install: \`${install(setup.version)}\`. It is not on a registry yet. React 19 or later.`,
+      `- Install: \`${install(setup.version)}\`. It is not on npm yet. React 19 or later.`,
+      `- A project that has shadcn’s \`components.json\` takes a small working file of one part, with the package, by \`${addWith('<part>')}\`. The parts there are: ${SITE}/r/registry.json.`,
       `- Import \`${PACKAGE}/styles.css\` once, at the root. ${RESETS} The order of the layers, for Tailwind 4 and for a reset of your own: ${SITE}/foundations.md.`,
       '- Every value is yours to hold: draw it on `onInput`, keep it as one step to undo on `onCommit`, put it back on `onCancel`.',
       '- No part takes a size: `data-density="compact | comfortable | touch"` and `data-theme="dark | light"` on any element set what is inside it. Set no density at the root: with none, a finger gets its larger sizes by itself.',

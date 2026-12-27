@@ -307,5 +307,5 @@ export const FEEDBACK_MESSAGES: FeedbackMessages;`,
     { do: 'Say what failed, where it is used and why, and offer Try again and Replace.', dont: 'Leave a hole in the picture with nothing to say why.' },
     { do: 'Stay silent for a load under 400 ms.', dont: 'Flash a ring on every small piece.' },
   ],
-  size: 42524,
+  size: 43855,
 };

@@ -17,14 +17,12 @@ export function readPages(text: string): Found[] {
   });
 }
 
-/** What is a page to read, and not a text for a program alone. */
-const isPage = (one: Found): boolean => one.to !== '/start';
 let pages: Promise<Found[]> | undefined;
 const find = (guide: boolean) => async (): Promise<PaletteItem[]> => {
   pages ??= fetch('/llms.txt').then((answer) => (answer.ok ? answer.text() : Promise.reject(new Error(String(answer.status))))).then(readPages);
   // One that failed is asked for again.
   pages.catch(() => (pages = undefined));
-  return (await pages).filter((one) => isPage(one) && !one.to.startsWith('/components/') === guide).map((one) => ({ id: one.to, label: one.name, words: one.says, where: guide ? '' : one.group, run: () => location.assign(one.to) }));
+  return (await pages).filter((one) => !one.to.startsWith('/components/') === guide).map((one) => ({ id: one.to, label: one.name, words: one.says, where: guide ? '' : one.group, run: () => location.assign(one.to) }));
 };
 const SOURCES: PaletteSource[] = [{ id: 'parts', title: 'Components', most: 6, find: find(false) }, { id: 'guides', title: 'Guides', find: find(true) }];
 

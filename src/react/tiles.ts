@@ -32,6 +32,7 @@ import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
 import { ESC_WITH_PREVIEW, PREVIEWS, topSurface } from './layers.ts';
 import { watchNear } from './live-limit.ts';
+import { usePageTheme } from './page-theme.ts';
 import { joinRefs } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
@@ -151,6 +152,7 @@ export function Tiles(props: TilesProps): JSX.Element {
   const root = useRef<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);
+  usePageTheme();
   const [resting, setResting] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());

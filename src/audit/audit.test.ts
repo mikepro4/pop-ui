@@ -266,6 +266,14 @@ test('a page that goes elsewhere while it is looked at is told of in a line', { 
     await assert.rejects(looked(`${address}again`, 'option'), told(`${address}again is loaded anew again and again`));
   }));
 
+test('a view that takes too long is said to be missing, and what the others have found stands', { skip }, () =>
+  served({ '/': '<!doctype html><html lang="en"><title>Slow</title><main><h1>Slow</h1><p style="color: #ccc">Too faint to read.</p></main><script>if (matchMedia("(prefers-color-scheme: dark)").matches) addEventListener("load", () => setTimeout(() => { while (true); }));</script></html>' }, async (address) => {
+    const { kinds, pages, isWhole } = await audit(readOptions([address, '--views', 'desk', '--only', 'contrast', ...ALONE]), { longest: 12_000 });
+    assert.equal(isWhole, false);
+    assert.deepEqual(pages[0]!.notes, ['took longer than 0.2 minutes as desk-dark: that view is missing here. Ask for it alone: --views desk-dark']);
+    assert.deepEqual(kinds.map((one) => [one.rule, one.places.map((spot) => spot.words)]), [['contrast', ['Too faint to read.']]]);
+  }));
+
 test('nothing of the clipboard and no print is asked for by the old commands of a text either', () => {
   const done: string[] = [];
   class Document {

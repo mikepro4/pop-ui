@@ -123,5 +123,5 @@ export type SwatchProps = {
     { do: 'Name every swatch by its palette name or its code.', dont: 'Leave a colour to be seen only.' },
     { do: 'Use a true circle on a picture and in a picker, a squircle in a row.', dont: 'Round one with border-radius of your own: under a superellipse it stays a squircle.' },
   ],
-  size: 30470,
+  size: 31420,
 };

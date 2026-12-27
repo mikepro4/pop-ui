@@ -26,11 +26,12 @@ export function startOf(setup: Setup): string {
     `   ${RESETS} With Tailwind 4, leave out the import above. The project’s stylesheet begins so, and nothing else imports either:`,
     fenced('css', WITH_TAILWIND),
     `   ${KEEP_OPTIONS} ${OWN_RESET}`,
-    '4. The theme is `data-theme`, `dark` or `light`, on the root element, and dark with none. If the project sets it already, leave it. If not, set it to the theme its pages have, and where they follow the system, change it as the system changes: white words are lost on a white page.',
+    '4. The parts follow the page into dark and light: `data-theme`, `dark` or `light`, on any element, or the class `dark`; where its root has neither they look at the page itself. Leave the project’s own way as it is, and give no part a theme of its own. Only a dark page that a server draws needs one of the two on its root, or its first paint is light.',
     '   Set no `data-density` on the root. With none, the parts are as dense as an editor at a desk, and as large as a finger asks where the pointer is one. A density set there takes the second away. No part takes a size.',
     '5. With React Server Components (Next.js), a file that draws a part begins with `\'use client\'`.',
     '## Find the part',
     [
+      `Asked for a whole editor, begin with the one in one file (${SITE}/editor.md): a picture and its layers, a timeline with keys and easing, values, one history, menus, and a phone’s form. Change what it draws and what its changes mean.`,
       `${SITE}/llms.txt has a line for every part, under what it does in an editor.`,
       `Read the part’s own page (\`${SITE}/components/<part>.md\`) before you write its props. Do not guess one from another library.`,
       `\`${PACKAGE}/react\` holds what is out of the drafts: a break is written in the changelog. \`${PACKAGE}/draft\` works and is tested, and may change in any release. Each part’s page says which it is in.`,
@@ -56,8 +57,9 @@ export function startOf(setup: Setup): string {
       'One drag is one step of undo, and Esc in the middle of it puts the value back.',
       'Every control works by the keyboard alone.',
       'It reads in dark and in light, and at 390 px wide nothing scrolls sideways.',
+      `\`npx --no pop-ui audit <address>\` finds nothing on the running page. The command came with the package; it looks with the Chrome that is on the computer, opens no window, and says of each fault where it is and what to do.`,
     ].map((one) => `- ${one}`).join('\n'),
-    `When the package is brought up to a newer release, read ${SITE}/changelog.md first.`,
+    `When the package is brought up to a newer release, read ${SITE}/changelog.md first. Then \`npx --no pop-ui upgrade <folder>\` brings the imports and the props of the code in that folder to it, says what it did to each file, and names those it left alone.`,
   ].join('\n\n') + '\n';
 }
 

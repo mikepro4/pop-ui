@@ -323,6 +323,19 @@ test('ValueRow: the container query measures the row itself, and under a finger 
   assert.deepEqual(areas, ['"head control key"', '"head control key"', '"head head key" "control control control"', '"head head key" "control control control"'], 'one line at a desk; under touch, chosen or by the pointer, stacked');
 });
 
+const says = (of: (prelude: string) => boolean, prop: string): string | undefined => blocks.find((b) => of(b.prelude))?.decls.find((d) => d.prop === prop)?.value;
+
+test('a panel’s title begins where the names of the rows under it do: the pad of its body and their inset, less what the head has', () => {
+  assert.equal(says((one) => one.startsWith('.pu-panel__head:has('), 'margin-inline-start'), 'calc(var(--pu-panel-pad) + var(--pu-row-inset) - 12px)');
+  assert.match(says((one) => one === '.pu-panel__head', 'padding-inline') ?? '', /^12px /);
+  assert.equal(says((one) => one === '.pu-panel__body', 'padding'), 'var(--pu-panel-pad)');
+});
+
+test('a timeline folded on the rail of a dock is one line, under a finger too', () => {
+  assert.equal(says((one) => one === '.pu-dock__rail-body .pu-timeline__head', 'grid-template-areas'), '"lead play tail"');
+  assert.equal(says((one) => one === '.pu-dock__rail-body .pu-timeline__tools', 'display'), 'none');
+});
+
 test('ValueRow: with a caption under its control the name and the key stand on the control’s own line', () => {
   const blocks = sheets.find((s) => s.file === 'components/value-row.css')!.blocks;
   const rule = blocks.find((b) => b.prelude.includes('[data-pu-caption]'))!;
@@ -476,6 +489,12 @@ test('one key colour in the timeline: the name column’s Keyframe draws in the 
   assert.ok(own.decls.some((d) => d.prop === '--pu-key-mark' && d.value === 'var(--pu-timeline-key-mark)'), 'its mark reads the lanes’ token');
   const mark = blocks.find((b) => b.prelude === '.pu-timeline__mark')!;
   assert.ok(mark.decls.some((d) => d.prop === 'background' && d.value === 'var(--pu-timeline-key-mark)'), 'and so do the lanes’ marks');
+});
+
+test('as narrow as a phone, what an application puts at the start of a timeline’s head has a line of its own where the tools need theirs', () => {
+  const narrow = sheets.find((s) => s.file === 'components/timeline.css')!.blocks.filter((b) => b.path.includes('@container pu-timeline (width < 480px)'));
+  const says = (of: string): [string, string][] => narrow.filter((b) => b.prelude === of).flatMap((b) => b.decls.map(({ prop, value }): [string, string] => [prop, value]));
+  assert.deepEqual([says('.pu-timeline__start'), says('.pu-timeline__end')], [[['flex-wrap', 'wrap']], [['align-self', 'end']]], 'and the menu at the end stands in the line of the tools');
 });
 
 test('a sheet and its title take the keyboard only to hold it: neither draws a ring round itself', () => {

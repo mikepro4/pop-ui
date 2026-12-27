@@ -183,5 +183,5 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
     { do: 'Keep the row square with a line along its top.', dont: 'Round the row or draw its line as a box-shadow on one edge.' },
     { do: 'Cut a long name in the middle so its end stays.', dont: 'Cut every name at its end, so “Background light left” and “Background light right” read the same.' },
   ],
-  size: 33102,
+  size: 34229,
 };

@@ -4,4 +4,5 @@ Each says where it comes from, and on what terms it may be used.
 
 | Picture | What it is | Terms |
 | --- | --- | --- |
+| `editor-light.png`, `editor-dark.png` | The editor in one file (`examples/one-file-editor`) as it opens on the site, drawn by `node scripts/editor-picture.mjs`. The picture in it is drawn by its own CSS | MIT, as the code |
 | `audit-light.svg`, `audit-dark.svg` | The words of `pop-ui audit` about `src/audit/fixtures/faults.html`, a page with a fault of each kind, drawn by `node scripts/audit-picture.mjs` | MIT, as the code |

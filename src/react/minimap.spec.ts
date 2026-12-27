@@ -147,5 +147,5 @@ type KindSlot = '1' | '2' | '3' | '4' | '5' | '6' | '7' | 'group';`,
     { do: 'Show the whole length at true scale, the window over it.', dont: 'Scale the map by the strip’s least widths: the map is where the true proportions are read.' },
     { do: 'Ring the window evenly all round.', dont: 'Mark the window with a bar under it or along one side.' },
   ],
-  size: 12232,
+  size: 13602,
 };

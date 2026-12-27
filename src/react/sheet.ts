@@ -28,7 +28,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { pressKeys } from './button.ts';
-import { followScope, watchSize } from './float.ts';
+import { followScope, scopeAt, watchSize } from './float.ts';
 import { focusables, focusIsIn, hadKeyboard, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { endKey, useLayer } from './layers.ts';
@@ -211,17 +211,6 @@ function scrolledUnder(pressed: Element, body: Element | null): boolean {
   for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement)
     if (el.scrollTop > 0 && el.ownerDocument.defaultView?.getComputedStyle(el).overflowY !== 'hidden') return true;
   return false;
-}
-
-/** The theme, density, direction and language in force at `from`, as attributes for a part drawn elsewhere. */
-export function scopeAt(from: Element | null): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!from) return out;
-  for (const name of ['data-theme', 'data-density', 'dir', 'lang']) {
-    const value = from.closest(`[${name}]`)?.getAttribute(name);
-    if (value !== null && value !== undefined) out[name] = value;
-  }
-  return out;
 }
 
 /** What opened each open sheet, by its element: where focus goes when a sheet opened from it outlives it. */

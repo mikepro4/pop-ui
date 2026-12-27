@@ -154,5 +154,5 @@ export type LayersRailProps = {
     { do: 'Show a group as one tile with its count.', dont: 'List every layer of every group as tiles in 40 px.' },
     { do: 'Put the rail’s open button where the panel’s fold button was.', dont: 'Make a person look for the way back.' },
   ],
-  size: 37830,
+  size: 39102,
 };

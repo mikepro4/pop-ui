@@ -40,6 +40,8 @@ test('every breath has begun with the page, whenever its skeleton came, and agai
   const proto = dom.HTMLElement.prototype as unknown as { getAnimations?: () => { startTime: number }[] };
   const breaths = new Map<unknown, { startTime: number }>();
   proto.getAnimations = function (this: HTMLElement) {
+    // What a part stands in is asked for its own too, by what looks at the page's theme.
+    if (!this.matches('[class*="pu-skeleton"]')) return [];
     if (!breaths.has(this)) breaths.set(this, { startTime: 1234 });
     return [breaths.get(this)!];
   };

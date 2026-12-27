@@ -18,6 +18,7 @@ import { HOME } from './home-page.ts';
 import { PACKAGE } from './sections.ts';
 import { findParts, readSetup } from './specs.ts';
 import { startOf } from './start.ts';
+import { BEGIN } from './start-page.ts';
 import { TILES } from './wall-tiles.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -214,7 +215,7 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
 ];
 
 test('no page says how a part came to be, what it was tried on, or what is to come', () => {
-  const pages = [...parts.map(({ slug, spec }) => [slug, { ...spec, release: '' }] as const), ['foundations', FOUNDATIONS] as const, ['contracts', contractsOf(readSetup())] as const, ['agents', { AGENTS_PAGE, TEXTS, start: startOf(readSetup()).replaceAll(readSetup().version, '') }] as const, ['components', TILES] as const, ['the first page', HOME] as const];
+  const pages = [...parts.map(({ slug, spec }) => [slug, { ...spec, release: '' }] as const), ['foundations', FOUNDATIONS] as const, ['contracts', contractsOf(readSetup())] as const, ['agents', { AGENTS_PAGE, TEXTS, start: startOf(readSetup()).replaceAll(readSetup().version, '') }] as const, ['components', TILES] as const, ['the first page', HOME] as const, ['start', BEGIN] as const];
   const wrong = pages.flatMap(([slug, page]) =>
     strings(page).flatMap(({ at, text }) =>
       NEVER.flatMap(([word, why]) => {

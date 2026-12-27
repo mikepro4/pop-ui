@@ -43,7 +43,7 @@ function shortNames(pages: readonly Page[]): { origin: string; of: (address: str
 }
 
 export function print(report: Report, { all, paper: { colour, columns } }: { all: boolean; paper: Paper }): string {
-  const { pages, views, kinds, seconds } = cleaned(report);
+  const { pages, views, kinds, isWhole, seconds } = cleaned(report);
   const paint = (code: string) => (text: string): string => (colour ? `\x1b[${code}m${text}\x1b[0m` : text);
   const [strong, quiet, place] = [paint('1'), paint('2'), paint('36')];
   const width = Math.max(48, Math.min(columns, 116) - INDENT - 2);
@@ -69,7 +69,7 @@ export function print(report: Report, { all, paper: { colour, columns } }: { all
   say('');
 
   if (!kinds.length) {
-    say('Nothing found.');
+    say(isWhole ? 'Nothing found.' : 'Nothing found in the rest.');
     return `${out.join('\n')}\n`;
   }
 

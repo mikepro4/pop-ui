@@ -117,5 +117,5 @@ type TooltipLine = string | {
     { do: 'Give every icon button a tooltip with its name and its key.', dont: 'Leave an icon to explain itself.' },
     { do: 'Open beside a panel toward the picture (to the side asked for).', dont: 'Cover the next control in a row with a tooltip that opens above it.' },
   ],
-  size: 5774,
+  size: 6894,
 };

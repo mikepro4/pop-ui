@@ -162,5 +162,5 @@ export function Textarea(props: TextareaProps): JSX.Element;`,
     { do: 'Commit once when typing ends.', dont: 'Send a command on every key.' },
     { do: 'Use 16 px type in fields under a finger.', dont: 'Ship a 12 px field to a phone: Safari zooms the page into it.' },
   ],
-  size: 39818,
+  size: 41149,
 };

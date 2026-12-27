@@ -193,5 +193,5 @@ export type Taker = {
     { do: 'Let the cursor say where turning starts.', dont: 'Draw a ring of turn handles over the picture at a desk.' },
     { do: 'Keep the angle unbounded while dragging.', dont: 'Snap 359° to 0 under the hand.' },
   ],
-  size: 14031,
+  size: 14704,
 };

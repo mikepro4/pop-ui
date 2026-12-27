@@ -142,5 +142,5 @@ export type NumbersMessages = {
     { do: 'Use one Pair for two numbers of one thing (a size, a place).', dont: 'Draw two ValueRows for width and height at a desk: the link has nowhere to sit.' },
     { do: 'Keep the link at the end of the two fields.', dont: 'Put the chain between the numbers, where it moves the second field.' },
   ],
-  size: 48984,
+  size: 50979,
 };

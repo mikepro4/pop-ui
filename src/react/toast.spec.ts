@@ -182,5 +182,5 @@ export type OverlaysMessages = {
     { do: 'Say what happened in a few words.', dont: 'Write a paragraph in a toast, or a second line.' },
     { do: 'Replace a running message by its id (Exporting, then Exported).', dont: 'Stack three toasts about one export.' },
   ],
-  size: 37490,
+  size: 37894,
 };

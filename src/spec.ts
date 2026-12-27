@@ -23,6 +23,8 @@ export type Spec = {
   example?: string;
   /** The rules of its behaviour: what is an input and what a commit, what it never does. */
   contract: readonly string[];
+  /** What it does not do, though somebody who knows its like would look for it: read here, and not found out after a day. */
+  lacks?: readonly string[];
   /** Every state it has and what each looks like. */
   states: readonly { state: string; shows: string }[];
   /** Every key, with the focus inside it. */
