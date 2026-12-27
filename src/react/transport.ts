@@ -242,31 +242,35 @@ function Clock(props: ClockProps): JSX.Element {
   return h(
     'label',
     { className: 'pu-transport__clock', ref: clockBox, onPointerDown: onClockDown, onLostPointerCapture: (event: ReactPointerEvent<HTMLLabelElement>) => drag.lost(event.nativeEvent) },
-    h('input', {
-      ref: field,
-      className: 'pu-transport__time',
-      type: 'text',
-      inputMode: 'decimal',
-      role: 'spinbutton',
-      'aria-label': words.timeAtPlayhead,
-      'aria-valuemin': 0,
-      'aria-valuemax': length,
-      'aria-valuenow': Math.round(time * 1000) / 1000,
-      'aria-valuetext': `${seconds(time)} ${messages.units.s ?? 's'}`,
-      defaultValue: seconds(time),
-      spellCheck: false,
-      autoComplete: 'off',
-      onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
-      onKeyDown: onClockKey,
-      onBlur: () => write(latest.current.tl?.bus.now() ?? latest.current.time),
-    }),
+    h(
+      'span',
+      { className: 'pu-transport__field' },
+      h('input', {
+        ref: field,
+        className: 'pu-transport__time',
+        type: 'text',
+        inputMode: 'decimal',
+        role: 'spinbutton',
+        'aria-label': words.timeAtPlayhead,
+        'aria-valuemin': 0,
+        'aria-valuemax': length,
+        'aria-valuenow': Math.round(time * 1000) / 1000,
+        'aria-valuetext': `${seconds(time)} ${messages.units.s ?? 's'}`,
+        defaultValue: seconds(time),
+        spellCheck: false,
+        autoComplete: 'off',
+        onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
+        onKeyDown: onClockKey,
+        onBlur: () => write(latest.current.tl?.bus.now() ?? latest.current.time),
+      }),
+    ),
     h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `/ ${seconds(length)}`),
     h('span', { className: 'pu-transport__suffix', 'aria-hidden': true }, words.secondsShort),
   );
 }
 
 /** Play, which turns into Pause in place, with its ring while it gets ready. */
-const Play = memo(function Play(props: { where: 'desk' | 'strip'; state: PlayState; share: number; words: TimelineWords; onPress(): void }): JSX.Element {
+const Play = /* @__PURE__ */ memo(function Play(props: { where: 'desk' | 'strip'; state: PlayState; share: number; words: TimelineWords; onPress(): void }): JSX.Element {
   const { where, state, share, words, onPress } = props;
   const look = PLAY_LOOK[state];
   const name = words[look.word];

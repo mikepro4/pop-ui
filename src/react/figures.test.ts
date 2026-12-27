@@ -5,6 +5,7 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
+import { loadSheets, selectors } from '../../scripts/styles/css.ts';
 import { Figures, writeFigures } from './figures.ts';
 
 afterEach(cleanup);
@@ -31,4 +32,16 @@ test('as they move the room only grows, by a figure or a sign that has none in i
   assert.equal(room('−0.5'), '−0.0', 'a sign it had no room for');
   assert.equal(room('9.9', true), '0.0');
   assert.equal(box.textContent, '9.9');
+});
+
+test('what is written in a frame, the clock’s field too, is laid out and painted alone: contained, off the flow at every side, in a plain box and in no grid or flex row', () => {
+  const blocks = loadSheets().flatMap((sheet) => sheet.blocks);
+  const values = (selector: string, prop: string): string[] =>
+    blocks.filter((b) => selectors(b.path.at(-1) ?? b.prelude).includes(selector)).flatMap((b) => b.decls.filter((d) => d.prop === prop).map((d) => d.value));
+  for (const [written, box] of [['.pu-figures__now', '.pu-figures'], ['.pu-transport__time', '.pu-transport__field']] as const) {
+    assert.deepEqual([values(written, 'contain'), values(written, 'position'), values(written, 'inset').length, values(box, 'position')], [['strict'], ['absolute'], 1, ['relative']], written);
+  }
+  // Whatever else a box of figures is called, it is none of the two there.
+  const called = ['.pu-figures', '.pu-transport__field', '.pu-timeline__value', '.pu-timeline__flag', '.pu-transport__now'].flatMap((box) => values(box, 'display'));
+  assert.deepEqual(called.filter((display) => /grid|flex/.test(display)), []);
 });
