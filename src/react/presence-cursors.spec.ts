@@ -87,8 +87,6 @@ export type PersonPlace = {
     ],
   },
   tokens: [
-    '--pu-over-ground',
-    '--pu-over-ink',
     '--pu-person-1',
     '--pu-person',
     '--pu-on-person',
