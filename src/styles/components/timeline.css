@@ -1285,7 +1285,11 @@
 
   /* ------------------------------------------------------------------------------------------- the KeyPopover */
 
+  /* Its rows stand under its title and end where the popover does: one inset for all, the popover's or the sheet's, and no
+     room kept for a key's diamond. */
   .pu-keypopover {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1293,10 +1297,12 @@
     font-family: var(--pu-font-sans);
   }
 
-  /* In its sheet it is as wide as the sheet is: one inset, the sheet's, and no room kept for a key's diamond. */
+  .pu-keypopover > .pu-value-row {
+    margin-inline-end: calc(-1 * var(--pu-row-gap));
+  }
+
+  /* In its sheet it is as wide as the sheet is. */
   .pu-sheet .pu-keypopover {
-    --pu-row-inset: 0px;
-    --pu-row-key: 0px;
     width: 100%;
   }
 

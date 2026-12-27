@@ -391,11 +391,26 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
 
-test('a key’s popover is of one width at a desk, and as wide as its sheet under a finger, with the sheet’s own inset and none besides', () => {
+test('a key’s popover is of one width at a desk, and as wide as its sheet under a finger; its rows stand on its title’s edge and end on its own', () => {
   assert.equal(decl('.pu-keypopover', 'width'), 'min(var(--pu-keypopover-width), calc(100vw - 32px))');
   assert.equal(decl('.pu-sheet .pu-keypopover', 'width'), '100%');
-  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-inset'), '0px');
-  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-key'), '0px', 'its rows have no diamond, and keep no room for one');
+  for (const card of ['.pu-keypopover', '.pu-markerpopover', '.pu-transitions__card']) {
+    assert.equal(decl(card, '--pu-row-inset'), '0px', card);
+    assert.equal(decl(card, '--pu-row-key'), '0px', `${card}: its rows have no diamond, and keep no room for one`);
+    assert.equal(decl(`${card} > .pu-value-row`, 'margin-inline-end'), 'calc(-1 * var(--pu-row-gap))', card);
+  }
+});
+
+test('an easing’s row is one of a list of rows: as tall as a value’s, with the same gap, its picture inside it at every density', () => {
+  assert.equal(decl('.pu-easerow', 'min-height'), decl('.pu-value-row__grid', 'min-height'));
+  assert.equal(decl('.pu-easerow', 'column-gap'), decl('.pu-value-row__grid', 'column-gap'));
+  const px = (v: string | undefined): number => Number(/^(\d+)px$/.exec(v ?? '')?.[1]);
+  const rows = sheets.find((s) => s.file === 'scopes.css')!.blocks.filter((b) => b.decls.some((d) => d.prop === '--pu-easerow-glyph-h'));
+  assert.equal(rows.length, 4);
+  for (const { path, decls } of rows) {
+    const of = (prop: string): number => px(decls.find((d) => d.prop === prop)?.value);
+    assert.ok(of('--pu-easerow-glyph-h') <= of('--pu-row'), path.join(' '));
+  }
 });
 
 test('one key colour in the timeline: the name column’s Keyframe draws in the lanes’ key colour', () => {

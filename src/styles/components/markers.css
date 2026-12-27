@@ -304,6 +304,10 @@
     font-family: var(--pu-font-sans);
   }
 
+  .pu-markerpopover > .pu-value-row {
+    margin-inline-end: calc(-1 * var(--pu-row-gap));
+  }
+
   /* The rings of a swatch at an end, chosen and under the keyboard, stand in the popover's own inset, which its body would
      cut; above, the body ends where the head does, so nothing of it lies over the head's buttons. */
   .pu-popover__body:has(> .pu-markerpopover) {
