@@ -15,7 +15,7 @@ export const SPEC: Spec = {
   ],
   purpose: 'The library of easings, always in place: the 58 standard presets in 8 groups, a field to find one, starred and recent, and a shelf for easings of your own. Resting on one shows it on the curve and the picture; leaving puts back what was; a press keeps it. Copy any of them as CSS. Docked beside a curve, as a sheet of tiles, or as a strip of quick picks.',
   anatomy: [
-    { part: 'Dock', measure: '236 px wide, the panel’s ground; head 8 px inset with the find field (24 px) and the shelves (a segmented row of four, equal widths)', note: 'Under a finger 308 px, its rows 44 px' },
+    { part: 'Dock', measure: '236 px wide, the panel’s ground; head 8 px inset with the find field (24 px) and the shelves (a segmented row of four, equal widths)', note: 'Under a finger 308 px; its rows, its find field and its shelves 44 px' },
     { part: 'Groups', measure: 'A title of 11 px weight 500 in ink 3 with its count, 6 px above and 4 below; its sentence in its tooltip' },
     { part: 'Rows', measure: '28 px, straight (radius 0), a hairline border-top between every two rows, the chosen row included; the glyph 34 × 20, the name 12 px in ink 2 (ink 1 on hover and chosen), 8 px between; the star an IconButton of 24 px at the end', note: 'The star shows on hover, on focus and when starred; always under a finger' },
     { part: 'Chosen row', measure: 'The accent at 18% (12% in the light theme)' },

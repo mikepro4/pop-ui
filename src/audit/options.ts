@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CannotRun } from './chrome.ts';
 import { RULES, type RuleName } from './rules/rule.ts';
-import { VIEWS, type View } from './views.ts';
+import { nameOf, TURNED, VIEWS, type View } from './views.ts';
 
 /** What is left alone: a rule, a place, or a rule in a place. */
 export type Pass = { rule: RuleName | null; selector: string | null };
@@ -47,6 +47,7 @@ ${RULES.map((rule) => `  ${rule.padEnd(10)} ${RULE_WORDS[rule]}`).join('\n')}
   --only <rules>        these alone:  --only contrast,target
   --ignore <what>       a rule, a place, or a rule in a place:  --ignore pill  --ignore .ad  --ignore contrast:.map
   --views <which>       of desk, 360, 390, 430, light and dark:  --views desk  --views 390-dark,desk-light
+                        and, where they are asked for, phones on their sides:  --views turned  --views 390-turned
   --all                 every kind of fault and every place of it, not the worst ten
   --json                the same, for a program
   --theme <name>        how the page keeps its theme, where it does not ask the system: an attribute of <html>, or class
@@ -78,9 +79,11 @@ export function addressOf(word: string): string {
 
 function viewsOf(text: string): readonly View[] {
   const asked = list(text).map((one) => one.split('-'));
-  const known = new Set(VIEWS.flatMap((one) => [one.size, one.theme as string]));
+  const known = new Set([...VIEWS, ...TURNED].flatMap((one) => nameOf(one).split('-')));
   for (const parts of asked) for (const part of parts) if (!known.has(part)) throw new CannotRun(`There is no view “${part}”. There are ${[...known].join(', ')}; two are joined so: 390-dark.`);
-  const views = VIEWS.filter((view) => asked.some((parts) => parts.every((part) => part === view.size || part === view.theme)));
+  // A phone on its side is another view than the phone, and is meant only where it is said.
+  const isAsked = (names: readonly string[]): boolean => asked.some((parts) => parts.includes('turned') === names.includes('turned') && parts.every((part) => names.includes(part)));
+  const views = [...VIEWS, ...TURNED].filter((one) => isAsked(nameOf(one).split('-')));
   if (!views.length) throw new CannotRun(`--views ${text} is no view.`);
   return views;
 }

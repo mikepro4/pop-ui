@@ -86,6 +86,11 @@ h2:hover a, h2 a:focus-visible { opacity: 1; }
 /* Marks on a scale, closer than a finger is wide: the script takes the one that is nearest, and says how far each reaches. */
 .scale { position: relative; height: 44px; border-bottom: 1px solid #7b7f8b; }
 .scale button { position: absolute; bottom: 0; width: 6px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: #1d4ed8; }
+/* A ruler: its number is a mark at a place of its own, and over the middle of its foot stands what the loop is moved by. */
+.ruler { position: relative; height: 44px; margin-top: 16px; }
+.ruler [role="slider"] { position: absolute; inset: 0; border-radius: 8px; background: light-dark(#eef0f4, #22252c); }
+.ruler span { position: absolute; top: 4px; left: 8px; font-size: 12px; line-height: 14px; }
+.ruler button { position: absolute; left: 20%; bottom: 0; width: 60%; height: 10px; padding: 0; border: 0; border-radius: 4px; background: #1d4ed8; }
 /* A row that goes on past its end, and fades there; and one that fades under a veil no press comes to. */
 .fades { display: flex; gap: 20px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 40%, transparent 90%); }
 .veiled { position: relative; height: 66px; overflow: hidden; }
@@ -104,6 +109,10 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
 /* A bar with a menu of its own; the button in its middle has none. */
 .tools { display: flex; justify-content: center; padding: 6px; border: 1px solid #7b7f8b; border-radius: 12px; }
 .soft { animation: soft 2s infinite alternate; }
+/* What loads as it is reached: the links under it move as far as they stand apart. */
+.apart p { height: 76px; margin: 0; }
+.apart a { display: inline-block; font-size: 13px; line-height: 20px; color: inherit; }
+@media (pointer: coarse) { .apart a { line-height: 44px; min-width: 44px; } }
 @keyframes soft { from { opacity: 0.2; } }
 </style>
 </head>
@@ -141,6 +150,7 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
   <section>
     <label class="unseen" for="find">Find a film</label><div class="find"><input id="find" type="search" placeholder="Find a film"></div>
     <div class="scale" role="group" aria-label="Marks"><button type="button" style="left: 40px" data-reach="44" aria-label="Lands, at 0.9 seconds"></button><button type="button" style="left: 52px" data-reach="44" aria-label="Leaves, at 1.2 seconds"></button></div>
+    <div class="ruler"><div role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span>0s</span></div><button type="button" data-reach="44" aria-label="Move the loop"></button></div>
   </section>
   <section><div class="eases" role="listbox" aria-label="Easings" tabindex="0"><div role="group" aria-label="Arrive"><p>Arrive</p><div role="option" aria-selected="false"><span>Out, sine</span><button type="button" tabindex="-1" aria-label="Keep Out, sine">+</button></div><div role="option" aria-selected="false"><span>Out, quad</span><button type="button" tabindex="-1" aria-label="Keep Out, quad">+</button></div><div role="option" aria-selected="false"><span>Out, cubic</span><button type="button" tabindex="-1" aria-label="Keep Out, cubic">+</button></div><div role="option" aria-selected="false"><span>Out, expo</span><button type="button" tabindex="-1" aria-label="Keep Out, expo">+</button></div><div role="option" aria-selected="false"><span>Out, circ</span><button type="button" tabindex="-1" aria-label="Keep Out, circ">+</button></div></div><div role="group" aria-label="Leave"><p>Leave</p><div role="option" aria-selected="false"><span>In, sine</span><button type="button" tabindex="-1" aria-label="Keep In, sine">+</button></div><div role="option" aria-selected="false"><span>In, quad</span><button type="button" tabindex="-1" aria-label="Keep In, quad">+</button></div><div role="option" aria-selected="false"><span>In, cubic</span><button type="button" tabindex="-1" aria-label="Keep In, cubic">+</button></div><div role="option" aria-selected="false"><span>In, expo</span><button type="button" tabindex="-1" aria-label="Keep In, expo">+</button></div><div role="option" aria-selected="false"><span>In, circ</span><button type="button" tabindex="-1" aria-label="Keep In, circ">+</button></div></div></div></section>
   <section><div class="held" role="img" aria-label="The picture that is being set"></div><div class="numbers"><input type="text" aria-label="Size" value="48 px"><input type="text" aria-label="Glow" value="20 px"><input type="text" aria-label="Turn" value="12 degrees"><input type="text" aria-label="Strength" value="80 per cent"><input type="text" aria-label="Blur" value="6 px"><input type="text" aria-label="Starts" value="0.40 seconds"><input type="text" aria-label="Ends" value="2.60 seconds"><input type="text" aria-label="Colour" value="A light blue"></div></section>
@@ -159,7 +169,15 @@ mark { padding: 1px 5px; border-radius: 5px; color: inherit; background: light-d
   <section><div class="card"><a href="#card">A card that opens</a> <p>What it says of itself.</p><button class="button" type="button">Keep</button></div></section>
   <section><div class="line" role="progressbar" aria-valuenow="40" aria-label="Written"><i></i></div><div class="oval"></div></section>
   <section><p>An address that is long but breaks: <span style="overflow-wrap: anywhere">https://example.com/a/very/long/path/that/would/never/fit/on/a/phone/in/one/line/at/all</span></p></section>
+  <section class="apart"><div id="late"></div><p><a href="#one">What is under it</a></p><p><a href="#two">And under that</a></p></section>
   <span class="unseen">Only heard</span>
 </main>
+<script>
+new IntersectionObserver(([late], watch) => {
+  if (!late.isIntersecting) return;
+  late.target.style.height = '76px';
+  watch.disconnect();
+}).observe(document.getElementById('late'));
+</script>
 </body>
 </html>

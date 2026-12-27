@@ -36,6 +36,8 @@ test('views by their size, their theme or both', () => {
   assert.equal(readOptions(['3000']).views.length, 8);
   assert.deepEqual(names('desk'), ['desk-light', 'desk-dark']);
   assert.deepEqual(names('390-dark,desk-light'), ['desk-light', '390-dark']);
+  assert.deepEqual(names('360-turned,390-light'), ['390-light', '360 turned-light', '360 turned-dark']);
+  assert.deepEqual(names('turned-dark'), ['360 turned-dark', '390 turned-dark', '430 turned-dark']);
   assert.throws(() => names('ipad'), /There is no view “ipad”/);
   assert.throws(() => names('desk-390'), /is no view/);
 });
