@@ -687,7 +687,7 @@
 
   /* Open, its head stands where a sheet's own would: the grabber has a finger's room down over it. What is pressed in the head
      lies over that, however long the name is. */
-  .pu-chat-sheet:not([data-detent="peek"]) > .pu-sheet__strip > .pu-sheet__grab::after {
+  .pu-sheet.pu-chat-sheet:not([data-detent="peek"]) > .pu-sheet__strip:not(:has(+ .pu-sheet__head)) > .pu-sheet__grab::after {
     content: "";
     position: absolute;
     inset: 0 0 auto;

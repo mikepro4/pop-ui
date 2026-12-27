@@ -115,7 +115,7 @@ What is not there yet: the drafts are not at the definition of done, there are n
 
 ## The audit
 
-The rules the parts are made by can be asked of any page, whatever it is made with. With the page running, and the package installed (`--no` holds `npx` to what is installed: POP UI is not on npm's registry):
+The rules the parts are made by can be asked of any page, whatever it is made with. With the page running, and the package installed (`--no` holds npx to what is installed: POP UI is not on npm's registry):
 
 ```sh
 npx --no pop-ui audit http://localhost:3000

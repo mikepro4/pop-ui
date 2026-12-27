@@ -133,7 +133,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Every item, in a project of its own
-        run: npm run registry -- --audit --views desk-${{ matrix.theme }},390-${{ matrix.theme }}
+        run: npm run registry -- --audit --views desk-${{ matrix.theme }},360-${{ matrix.theme }}
 
   # What a stranger does first: the package as it is packed, in a new project of Vite's and one of Next.js's, with the editor in
   # one file (examples/). Each is built, opened, and gone through by the audit that came with the package.

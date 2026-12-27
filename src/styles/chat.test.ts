@@ -148,6 +148,17 @@ test('under a finger the button stands by the screen, clear of its edges and of 
   ]);
 });
 
+test('open, its grabber has a finger’s room over its head, whatever a half-open sheet says of its own', () => {
+  const room = (all: readonly Block[]): Block[] => all.filter((b) => b.prelude.includes('.pu-sheet__grab::after') && b.decls.some((d) => d.prop === 'height'));
+  const [own, ...more] = room(blocks);
+  assert.ok(own && !more.length);
+  assert.deepEqual([own.decls.find((d) => d.prop === 'height')!.value, own.prelude.includes(':not([data-detent="peek"])')], ['44px', true]);
+  // The chat's sheet comes after it: of two rules of one weight it is the last that holds.
+  const weight = (selector: string): number => selector.match(/\.[\w-]+|\[[^\]]+\]/g)!.length;
+  const sheet = room(sheets.find((s) => s.file === 'components/sheet.css')!.blocks).flatMap((b) => selectors(b.prelude));
+  assert.ok(sheet.length > 2 && sheet.every((one) => weight(one) <= weight(own.prelude)), `${Math.max(...sheet.map(weight))} names in the sheet’s, ${weight(own.prelude)} in the chat’s`);
+});
+
 test('under a finger the folded sheet’s talk is as wide as the open one’s, so that it is where it was', () => {
   const low = '.pu-chat[data-form="sheet"][data-fold="field"]';
   assert.deepEqual([decl(low, 'padding'), decl(`${low} .pu-chat__room`, 'left'), decl(`${low} .pu-chat__room`, 'width')], ['0 8px', '-8px', 'calc(100% + 16px)']);
