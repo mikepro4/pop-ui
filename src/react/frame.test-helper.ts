@@ -105,7 +105,7 @@ export function drawnAsTold(what: (count: number) => ReactNode, frame: () => Pro
       watch.observe(dom.document.querySelector('#told')!);
       return () => watch.disconnect();
     }, []);
-    let told = h('div', { id: 'told' });
+    let told: ReactNode = h('div', { id: 'told' });
     for (let i = 0; i < 30; i += 1) told = h('div', null, told);
     return h(Fragment, null, what(now), told);
   }

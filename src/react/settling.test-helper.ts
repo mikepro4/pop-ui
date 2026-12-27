@@ -23,7 +23,9 @@ export type Settled = {
   fades(): Record<string, string>;
   /** Those drawn as held still. */
   held(): string[];
-  /** Everything asked for since the test began. */
+  /** Where each that is on its way takes its presses, in px from its place. */
+  pressed(): Record<string, number>;
+  /** Everything asked for since the test began, but for what keeps the presses of a row in its place (its ::after). */
   runs: Run[];
   /** Their time is over. */
   finish(): void;
@@ -53,6 +55,7 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const had = ['offsetTop', 'animate'].map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
   const runs: Run[] = [];
+  const presses: Run[] = [];
   if (tall !== null) {
     Object.defineProperty(proto, 'offsetTop', {
       configurable: true,
@@ -73,7 +76,7 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
       onfinish: null,
       cancel: () => void (one.live = false),
     };
-    runs.push(one);
+    (options.pseudoElement === '::after' ? presses : runs).push(one);
     return one;
   };
   // Said of every element: this DOM hands no token down.
@@ -82,11 +85,18 @@ export function watchSettling(rows: string, tall: number | null = 28): Settled {
   takes(140);
   const live = (): Run[] => runs.filter((run) => run.live);
   const moves = ({ frames }: Run): boolean => frames[0]!.transform !== undefined;
+  const from = ({ frames }: Run): number => parseFloat(/translateY\((.*)px\)/.exec(String(frames[0]!.transform))![1]!);
   return {
     runs,
-    going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), parseFloat(/translateY\((.*)px\)/.exec(String(run.frames[0]!.transform))![1]!)])),
+    going: () => Object.fromEntries(live().filter(moves).map((run) => [nameOf(run.on), from(run)])),
     fades: () => Object.fromEntries(live().filter((run) => !moves(run)).map(({ on, frames, options }) => [on.textContent, `${frames.at(-1)!.opacity === 0 && frames.length > 1 ? 'out' : 'in'}, after ${options.delay ?? 0}, in ${String(options.duration)}`])),
     held: () => [...dom.document.querySelectorAll<HTMLElement>('[data-settling="held"]')].map(nameOf),
+    pressed: () =>
+      Object.fromEntries(live().filter(moves).map((run) => {
+        // One that goes as it does, in the same time and at the same pace, takes the way off it.
+        const its = presses.filter(({ on, live, options }) => live && run.on.contains(on) && options.duration === run.options.duration && options.easing === run.options.easing);
+        return [nameOf(run.on), its.reduce((sum, one) => sum + from(one), from(run))];
+      })),
     finish: () => act(() => live().forEach((run) => {
       run.live = false;
       run.onfinish?.();

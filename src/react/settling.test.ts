@@ -7,6 +7,7 @@ import { dom } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { useTestClock, wait } from './clock.test-helper.ts';
 import { watchSettling, type Settled } from './settling.test-helper.ts';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useMemo, useRef, useState } from 'react';
@@ -45,6 +46,27 @@ test('a drop: every row that moved comes from where it stood, in 140 ms and by a
   rows.finish();
   assert.deepEqual([rows.going(), rows.held()], [{}, []]);
   assert.equal(rows.runs.length, 4, 'and nothing after it');
+});
+
+test('on its way a row is pressed in its place, where it stands, and not where it is seen; and once it is there as ever', () => {
+  mount(h(List, { order: 'abcde' }));
+  settling.drop(only('a'));
+  put('bcdae');
+  assert.deepEqual(rows.pressed(), { b: 0, c: 0, d: 0, a: 0 });
+  rows.finish();
+  assert.deepEqual(rows.pressed(), {});
+  // What takes the presses there is drawn by the stylesheets of all that uses this.
+  for (const [sheet, row, hears] of [
+    ['layers', '.pu-layerrow', '&'],
+    ['layers', '.pu-layersrail__tile', '&'],
+    ['palette', '.pu-palette__row', '&'],
+    ['lists', '.pu-listitem', '& > .pu-listitem__row'],
+  ] as const) {
+    const css = readFileSync(new URL(`../styles/components/${sheet}.css`, import.meta.url), 'utf8');
+    const its = css.split(`\n  ${row} {`).slice(1).map((rule) => rule.slice(0, rule.indexOf('\n  }\n'))).join('');
+    assert.match(its, /&\[data-settling\] \{\s*pointer-events: none;/, row);
+    assert.ok(its.includes(`${hears.replace('&', '&[data-settling]')}::after {`), row);
+  }
 });
 
 test('a heading goes with the rows round it; a row that comes meanwhile, or stays, goes nowhere', () => {

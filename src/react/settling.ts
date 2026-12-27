@@ -11,7 +11,9 @@
 // somebody else), what else is shown of the same rows (a group folded, a find), more than 24 rows at a time, and another list
 // altogether. With less motion asked for the times are 0, and so is all of this.
 // A row on its way says data-settling ("held" where it was carried): the stylesheet draws the held ones over the rest,
-// and lights none of them for passing under a pointer that stands still.
+// and lights none of them for passing under a pointer that stands still. It is pressed where it stands and not where it is
+// seen: a press that comes at once after a change (⌘ Z, and a click) is of the row that ends up under it, as if nothing had
+// moved. So what is seen takes no press, and its ::after, which goes against it and so keeps still in its place, takes all.
 import { createElement as h, useRef, type ReactNode, type RefObject } from 'react';
 import { afterDrawing } from './after-drawing.ts';
 import { isDeleteKey } from './delete-key.ts';
@@ -45,7 +47,7 @@ export type Settling = {
 
 /** A row, its place as laid out, and from how far off it comes. */
 type Way = { row: HTMLElement; top: number; by: number; held?: boolean; translate?: string };
-type Going = Way & { run: Animation };
+type Going = Way & { run: Animation; press: Animation };
 /** Rows taken out and put in. */
 type News = { gone: ReadonlySet<string>; come: ReadonlySet<string> };
 type Change = News & {
@@ -134,8 +136,9 @@ function scrolledIn(list: HTMLElement): number {
 const leftOf = ({ by, run }: Going): number => by * (1 - (run.effect?.getComputedTiming().progress ?? 1));
 
 /** `rows`: a selector of what stands one under another in the list, each with its id in `data-id` (one with none, a
- *  heading, is known by its element). `shown`: what they are, for a list whose rows are seen to go and to come. */
-export function useSettling(list: RefObject<HTMLElement | null>, rows: string, shown?: Shown): Settling {
+ *  heading, is known by its element). `shown`: what they are, for a list whose rows are seen to go and to come. `pressed`:
+ *  what in a row hears its presses, where that is not the row itself. */
+export function useSettling(list: RefObject<HTMLElement | null>, rows: string, shown?: Shown, pressed?: string): Settling {
   const stood = useRef<{ places: Map<unknown, { top: number; translate: string }>; held(id: string): boolean; until: number } | null>(null);
   const change = useRef<Change | null>(null);
   const going = useRef<Going[]>([]);
@@ -153,9 +156,10 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
   /** What each row on its way still has to go. */
   const leftNow = (): Map<HTMLElement, number> => new Map(going.current.map((one) => [one.row, leftOf(one)]));
   const halt = (): void => {
-    for (const { row, run } of going.current) {
+    for (const { row, run, press } of going.current) {
       run.onfinish = null;
       run.cancel();
+      press.cancel();
       row.removeAttribute('data-settling');
     }
     going.current = [];
@@ -216,7 +220,12 @@ export function useSettling(list: RefObject<HTMLElement | null>, rows: string, s
       const { row, by, held, translate } = way;
       row.setAttribute('data-settling', held ? 'held' : '');
       const [from, to] = translate === undefined ? [{}, {}] : [{ translate }, { translate: 'none' }];
-      return { ...way, run: row.animate([{ transform: `translateY(${by}px)`, ...from }, { transform: 'none', ...to }], { duration, easing }) };
+      const hears = (pressed && row.querySelector<HTMLElement>(pressed)) || row;
+      return {
+        ...way,
+        run: row.animate([{ transform: `translateY(${by}px)`, ...from }, { transform: 'none', ...to }], { duration, easing }),
+        press: hears.animate([{ transform: `translateY(${-by}px)` }, { transform: 'none' }], { duration, easing, pseudoElement: '::after' }),
+      };
     });
     if (going.current[0]) going.current[0].run.onfinish = stand;
     else stand();

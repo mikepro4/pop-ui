@@ -228,6 +228,18 @@
   .pu-listitem {
     min-inline-size: 0;
 
+    /* On its way to its place it is pressed there, and not where it is seen: its ::after keeps still (settling.ts). */
+    &[data-settling] {
+      pointer-events: none;
+    }
+
+    &[data-settling] > .pu-listitem__row::after {
+      position: absolute;
+      inset: calc(-1 * var(--pu-hairline)) 0 0;
+      content: "";
+      pointer-events: auto;
+    }
+
     &[data-settling="held"] {
       z-index: var(--pu-z-raised);
     }

@@ -484,7 +484,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (box && scrollByEdge(box, p.clientY, p.edge)) aim();
     p.frame = p.view.requestAnimationFrame(autoscroll);
   };
-  const settling = useSettling(root, ':scope > .pu-listitem', useMemo(() => ({ ids: order, all: new Set(order) }), [said]));
+  const settling = useSettling(root, ':scope > .pu-listitem', useMemo(() => ({ ids: order, all: new Set(order) }), [said]), '.pu-listitem__row');
   const dragging = usePointerDrag<HTMLDivElement>({
     afterHold: true,
     // A finger's carry comes after its hold, when the system's swipe from the side of the screen is over.
