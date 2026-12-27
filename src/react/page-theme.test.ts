@@ -95,13 +95,29 @@ test('what a page says is not looked at: an attribute, or the classes of Tailwin
   }
 });
 
+test('a middle grey is written on white as on near-black: the ground under it tells, and a veil over that is none', () => {
+  const theme = (words: string, ground: string) => {
+    mount(h('main', { style: { color: words, backgroundColor: ground } }, h('div', { style: { backgroundColor: 'rgba(127, 127, 127, 0.1)' } }, h(Button, { children: 'Save' }))));
+    const said = seen();
+    cleanup();
+    root.removeAttribute('data-pu-theme');
+    return said;
+  };
+  for (const grey of ['rgb(156, 163, 175)', 'rgb(107, 114, 128)', 'oklch(0.7 0 0)', 'oklch(0.55 0.02 260)']) {
+    assert.equal(theme(grey, 'rgb(255, 255, 255)'), null, `${grey} on white`);
+    assert.equal(theme(grey, 'rgb(10, 10, 10)'), 'dark', `${grey} on near-black`);
+  }
+  // Nearly white or nearly black words need no ground to be known by.
+  assert.deepEqual([theme(LIGHT, 'rgb(255, 255, 255)'), theme(DARK, 'rgb(10, 10, 10)')], ['dark', null]);
+});
+
 test('words that are changing their colour are looked at once they have, and until then the page stays as it was', async () => {
   const { body } = dom.document;
-  const turn = (to: string) => {
+  const turn = (to: string, property = 'color') => {
     let end = { done: () => {}, off: () => {} };
     const finished = new Promise<void>((done, off) => (end = { done, off }));
     body.style.color = to;
-    body.getAnimations = () => [{ transitionProperty: 'background-color', finished }, { transitionProperty: 'color', finished }] as unknown as Animation[];
+    body.getAnimations = () => [{ transitionProperty: 'background-color', finished }, { transitionProperty: property, finished }] as unknown as Animation[];
     return end;
   };
   try {
@@ -115,8 +131,8 @@ test('words that are changing their colour are looked at once they have, and unt
     first.done();
     await frame();
     assert.equal(seen(), 'dark');
-    // One that is broken off is no other.
-    const second = turn(DARK);
+    // One that is broken off is no other, nor is one of a property that the words are written with.
+    const second = turn(DARK, '--ink');
     await frame();
     assert.equal(seen(), 'dark');
     body.getAnimations = () => [];
@@ -143,14 +159,19 @@ test('it hears anything it stands in change, and another part come to be the fir
   assert.equal(seen(), 'dark');
 });
 
-test('words in our own ink say nothing of the page: what is round them does, and with nothing there it is light, whatever it was before', async () => {
-  // As the styles have it: white by the mark alone.
+/** Our ink as the styles have it, white by the mark alone, for words with `data-ink`. What it gives puts the page's own styles back. */
+function inOurInk(): () => void {
   const own = dom.getComputedStyle;
   dom.getComputedStyle = ((el: HTMLElement) => {
     const ink = seen() ? [255, 255, 255] : [14, 15, 17];
     if (el === root) return { color: 'rgb(0, 0, 0)', getPropertyValue: () => ` ${ink.join(' ')}` };
     return el.dataset.ink ? { color: el.dataset.ink === '1' ? `rgb(${ink.join(', ')})` : `rgba(${ink.join(', ')}, 0.62)` } : own.call(dom, el as never);
   }) as unknown as typeof own;
+  return () => void (dom.getComputedStyle = own);
+}
+
+test('words in our own ink say nothing of the page: what is round them does, and with nothing there it is light, whatever it was before', async () => {
+  const putBack = inOurInk();
   const ours = (key: string) => h('main', { key, 'data-ink': 1 }, h('p', { 'data-ink': 2 }, h(Button, { children: 'Save' })));
   try {
     const page = mount(h('div', { style: { color: LIGHT } }, ours('a')));
@@ -166,7 +187,35 @@ test('words in our own ink say nothing of the page: what is round them does, and
     await frame();
     assert.equal(seen(), null);
   } finally {
-    dom.getComputedStyle = own;
+    putBack();
+  }
+});
+
+test('on a dark page the mark never goes as another part comes to be the first, whether its words are the page’s or ours', async () => {
+  const putBack = inOurInk();
+  const { removeAttribute } = root;
+  let taken = 0;
+  root.removeAttribute = (name: string) => {
+    if (name === 'data-pu-theme') taken += 1;
+    removeAttribute.call(root, name);
+  };
+  const list = (rows: string, ink?: 1) => h('div', { style: { color: LIGHT } }, [...rows].map((row) => h('p', { key: row, 'data-ink': ink }, h(Button, { children: row }))));
+  try {
+    for (const ink of [undefined, 1] as const) {
+      const page = mount(list('abcd', ink));
+      assert.equal(seen(), 'dark');
+      taken = 0;
+      for (const rows of ['bcd', 'cd', 'acd', 'd']) {
+        page.render(list(rows, ink));
+        await frame();
+        assert.deepEqual([seen(), taken], ['dark', 0], `${rows}, in ${ink ? 'our ink' : 'the page’s own'}`);
+      }
+      cleanup();
+      removeAttribute.call(root, 'data-pu-theme');
+    }
+  } finally {
+    delete (root as { removeAttribute?: unknown }).removeAttribute;
+    putBack();
   }
 });
 

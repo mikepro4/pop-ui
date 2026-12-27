@@ -24,17 +24,20 @@ function hear(query?: MediaQueryList): void {
   heard?.addEventListener?.('change', soon);
 }
 
-/** Whether a colour, as `getComputedStyle` writes it, is nearer to white than to black. */
-export function isLight(colour: string): boolean {
+/** How light a colour is, as `getComputedStyle` writes it: from 0 to 1, 0.5 as near to white as to black. */
+function lightness(colour: string): number {
   const [, kind = '', list = ''] = /^(\w+)\((?:[a-z][\w-]* )?(.+)\)$/.exec(colour) ?? [];
   const [a = 0, b = 0, c = 0] = list.split(/[\s,/]+/).map(parseFloat);
-  if (kind.startsWith('ok')) return a > 0.6;
-  if (kind.startsWith('l')) return a > 54;
-  return 0.2126 * a + 0.7152 * b + 0.0722 * c > (kind === 'color' ? 0.5 : 127.5);
+  if (kind.startsWith('ok')) return a - 0.1;
+  if (kind.startsWith('l')) return a / 100 - 0.04;
+  return (0.2126 * a + 0.7152 * b + 0.0722 * c) / (kind === 'color' ? 1 : 255);
 }
+export const isLight = (colour: string): boolean => lightness(colour) > 0.5;
 
 /** Where the words stand that tell of the page. */
 function placeOf(): Element {
+  // (Said on the body, it is said for every part: none need be asked.)
+  if (document.body.matches(SAID)) return document.body;
   // (Of parts inside each other the outermost comes first: what stands round it is the page's.)
   for (const { parentElement: at } of document.body.querySelectorAll(PARTS)) if (!at!.closest(`${SAID}, button, a`)) return at!;
   return document.body;
@@ -58,19 +61,40 @@ function isDark(root: Element): boolean | undefined {
   let moves = false;
   for (const element of upFrom(place!))
     for (const one of element.getAnimations?.() ?? []) {
-      if ((one as CSSTransition).transitionProperty !== 'color') continue;
+      if (!/^(color$|--)/.test((one as CSSTransition).transitionProperty ?? '')) continue;
       moves = true;
       one.finished.then(soon, soon);
     }
   if (moves) return undefined;
-  // Which words are ours is seen while the page is not marked: no page has the light theme's ink by chance, and many a white.
-  if (!speaks || !root.hasAttribute(MARK)) {
+  const ours = (at: Element): boolean => words(at) === getComputedStyle(root).getPropertyValue('--pu-ink-rgb').trim();
+  // A marked page is looked at with its mark on, which taken off and put back is two style passes of the whole page. Words that
+  // are not in the ink in force are the page's own; round any others stands, as a rule, what told before.
+  let at = !root.hasAttribute(MARK) ? undefined : !ours(place!) ? place : speaks?.contains(place!) && words(speaks) === told ? speaks : undefined;
+  if (!at) {
     root.removeAttribute(MARK);
-    const ink = getComputedStyle(root).getPropertyValue('--pu-ink-rgb').trim();
-    speaks = place!;
-    while (speaks.parentElement && getComputedStyle(speaks).color.match(/[\d.]+/g)?.slice(0, 3).join(' ') === ink) speaks = speaks.parentElement;
+    at = place!;
+    while (at.parentElement && ours(at)) at = at.parentElement;
+    // (The outermost of these words is kept: it stays as lists come and go.)
+    told = words((speaks = at));
+    while (speaks.parentElement && words(speaks.parentElement) === told) speaks = speaks.parentElement;
   }
-  return isLight(getComputedStyle(speaks).color);
+  const { color } = getComputedStyle(at);
+  // A middle grey is written on either: the ground under it tells.
+  const ground = Math.abs(lightness(color) - 0.5) < 0.2 ? groundOf(at) : undefined;
+  return ground ? !isLight(ground) : isLight(color);
+}
+
+/** An element's words, as our ink is written. */
+const words = (at: Element): string | undefined => getComputedStyle(at).color.match(/[\d.]+/g)?.slice(0, 3).join(' ');
+let told: string | undefined;
+
+/** The nearest ground under an element that is more than half there. */
+function groundOf(at: Element): string | undefined {
+  for (const element of upFrom(at)) {
+    const { backgroundColor: ground } = getComputedStyle(element);
+    if (!/^(transparent|rgba\(.*, 0(\.[0-4]\d*)?\)|.*\/ 0(\.[0-4]\d*)?\))$/.test(ground)) return ground;
+  }
+  return undefined;
 }
 
 function look(): void {
@@ -79,11 +103,8 @@ function look(): void {
   const at = says ? document.body : placeOf();
   if (at !== place) {
     place = at;
-    speaks = undefined;
     changes!.disconnect();
     for (const element of upFrom(at)) changes!.observe(element, { attributes: true });
-    // Another page may have come, and the mark is of the one before.
-    root.removeAttribute(MARK);
   }
   const dark = says ? false : isDark(root);
   if (dark) root.setAttribute(MARK, 'dark');
