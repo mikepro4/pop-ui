@@ -170,8 +170,13 @@ export async function startChrome(file: string, flags: readonly string[] = []): 
         await ended;
         clearTimeout(late);
       }
-      // Its helpers may still be writing as it goes.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      try {
+        // Its helpers may still be writing as it goes.
+        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // On Windows one may hold a file for longer than that. The folder is in the system's own place for what may go, and what
+        // was found is worth more than it.
+      }
     },
     ended,
   };

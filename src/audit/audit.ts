@@ -3,9 +3,9 @@ import { CannotRun, findChrome, startChrome } from './chrome.ts';
 import { chosen, inOrder, join, type Kind, type Met } from './join.ts';
 import { look } from './look.ts';
 import type { Options } from './options.ts';
-import { openPage } from './page.ts';
+import { openPage, type Page as Opened } from './page.ts';
 import type { RuleName } from './rules/rule.ts';
-import type { View } from './views.ts';
+import { nameOf, type View } from './views.ts';
 
 export type Page = {
   /** As it was given. */
@@ -19,7 +19,8 @@ export type Page = {
   /** What of it was not looked at, each a sentence that begins with the page: “has a frame in it…”. */
   notes: readonly string[];
 };
-export type Report = { pages: readonly Page[]; views: readonly View[]; rules: readonly RuleName[]; kinds: readonly Kind[]; seconds: number };
+/** `isWhole` is false where a view of a page took too long and is missing: its note says which. */
+export type Report = { pages: readonly Page[]; views: readonly View[]; rules: readonly RuleName[]; kinds: readonly Kind[]; isWhole: boolean; seconds: number };
 export { chosen };
 
 /** Longest a page may take in one view, in ms. */
@@ -31,9 +32,11 @@ const plain = (address: string): string => address.replace(/#.*$/, '').replace(/
 const leftFor = (address: string, to: string): Left =>
   new Left(plain(new URL(address).href) === plain(to) ? `${address} is loaded anew again and again while it is looked at. Ask for it as it stands still.` : `${address} goes on to ${to} while it is looked at. Give the address of a page that stays.`);
 
+/** A page was not done with in one view in the time it has. */
+class Late extends CannotRun {}
 async function within<T>(work: Promise<T>, most: number, why: string): Promise<T> {
   let late: NodeJS.Timeout | undefined;
-  const end = new Promise<never>((_, fail) => (late = setTimeout(() => fail(new CannotRun(why)), most)));
+  const end = new Promise<never>((_, fail) => (late = setTimeout(() => fail(new Late(why)), most)));
   try {
     return await Promise.race([work, end]);
   } finally {
@@ -41,8 +44,8 @@ async function within<T>(work: Promise<T>, most: number, why: string): Promise<T
   }
 }
 
-/** `onStep` is told of each view as it is done; `signal` ends it all, and leaves nothing behind. */
-export async function audit(options: Options, { onStep, signal }: { onStep?: (done: number, of: number) => void; signal?: AbortSignal } = {}): Promise<Report> {
+/** `onStep` is told of each view as it is done; `signal` ends it all, and leaves nothing behind; `longest` is what a page has for one view, in ms. */
+export async function audit(options: Options, { onStep, signal, longest = LONGEST }: { onStep?: (done: number, of: number) => void; signal?: AbortSignal; longest?: number } = {}): Promise<Report> {
   const from = performance.now();
   const chrome = await startChrome(findChrome(options.chrome), options.flags);
   const stop = (): void => void chrome.stop();
@@ -58,10 +61,13 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
     const tasks = options.addresses.flatMap((address, i) => views.map((view) => ({ address, i, view })));
     const pages: Page[] = [];
     const met: Met[] = [];
+    const missing: typeof tasks = [];
+    const most = `longer than ${Math.round(longest / 6000) / 10} minutes`;
     let done = 0;
 
-    const one = async ({ address, i, view }: (typeof tasks)[number]): Promise<void> => {
+    const one = async ({ address, i, view }: (typeof tasks)[number], onOpen: (page: Opened) => void): Promise<void> => {
       const page = await openPage(chrome, view, { cookies: options.cookies, passes: options.passes, ...(options.theme ? { theme: options.theme } : {}) });
+      onOpen(page);
       try {
         const { status, led } = await page.open(address);
         const { controls, texts, frames } = await page.ask('counts');
@@ -79,22 +85,35 @@ export async function audit(options: Options, { onStep, signal }: { onStep?: (do
     };
     const work = async (): Promise<void> => {
       for (let task = tasks.shift(); task; task = tasks.shift()) {
-        const why = `${task.address} (${task.view.size}, ${task.view.theme}) took longer than ${LONGEST / 60_000} minutes.`;
-        try {
-          await within(one(task), LONGEST, why);
-        } catch (error) {
-          // A page that was loaded anew under it (a development server does so once it knows what the page imports) is looked at again.
-          if ((error instanceof CannotRun && !(error instanceof Left)) || signal?.aborted) throw error;
-          await within(one(task), LONGEST, why);
+        const why = `${task.address} (${task.view.size}, ${task.view.theme}) took ${most}.`;
+        for (let again = false; ; again = true) {
+          let page: Opened | undefined;
+          try {
+            await within(one(task, (opened) => (page = opened)), longest, why);
+            break;
+          } catch (error) {
+            if (error instanceof Late && !signal?.aborted) {
+              // What the others have found is said all the same, and that this one is missing.
+              missing.push(task);
+              void page?.close();
+              break;
+            }
+            // A page that was loaded anew under it (a development server does so once it knows what the page imports) is looked at again.
+            if (again || (error instanceof CannotRun && !(error instanceof Left)) || signal?.aborted) throw error;
+          }
         }
         done += 1;
         onStep?.(done, options.addresses.length * views.length);
       }
     };
     await Promise.all(Array.from({ length: Math.min(options.jobs, tasks.length) }, work));
+    for (const { address, i, view } of missing) {
+      if (!pages[i]) throw new CannotRun(`${address} took ${most} in every view.`);
+      pages[i] = { ...pages[i], notes: [...pages[i].notes, `took ${most} as ${nameOf(view)}: that view is missing here. Ask for it alone: --views ${nameOf(view)}`] };
+    }
     const empty = pages.find((page) => !page.controls && !page.texts);
     if (empty) throw new CannotRun(`${empty.address} is empty: not one word and nothing to press. Does it run?`);
-    return { pages, views, rules: [...options.rules], kinds: join(inOrder(met, options.addresses, views)), seconds: (performance.now() - from) / 1000 };
+    return { pages, views, rules: [...options.rules], kinds: join(inOrder(met, options.addresses, views)), isWhole: !missing.length, seconds: (performance.now() - from) / 1000 };
   } finally {
     signal?.removeEventListener('abort', stop);
     await chrome.stop();
