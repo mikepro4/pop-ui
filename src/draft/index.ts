@@ -361,6 +361,9 @@ export type { TurnHandleProps } from '../react/turn-handle.ts';
 // What a finger covers on a picture, over it, painted by the application: for a point of its own (the parts above have theirs).
 export { useLoupe } from '../react/loupe.ts';
 export type { Loupe, LoupePaint, LoupePlace } from '../react/loupe.ts';
+// How a floating part of an application's own is seen to go, as the parts here do: gone at once, and a picture of it left.
+export { useLeaving } from '../react/leaving.ts';
+export type { LeavingOptions } from '../react/leaving.ts';
 export { invertTransform, transformBox } from '../react/canvas-transform.ts';
 export type { HandleAt, Transform } from '../react/canvas-transform.ts';
 export type { HowChosen } from '../react/press-rules.ts';
