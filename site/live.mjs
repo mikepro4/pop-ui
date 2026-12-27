@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { gateHover } from '../scripts/styles/hover.mjs';
 import { alias, BUNDLE, sheetsFor } from './stages.mjs';
 
 const here = path.dirname(import.meta.filename);
@@ -20,7 +21,7 @@ export const hash = (/** @type {string} */ text) => createHash('sha256').update(
 
 /**
  * One sheet: `before`, then the parts' own sheets but for those every page has, over the same layers, then `after`; the last
- * two are files of site/src.
+ * two are files of site/src. What any of them says of `:hover` holds for a pointer that hovers, as in the package.
  * @param {readonly string[]} parts @param {string} [name] @param {string} [before] @param {string} [after]
  */
 export async function sheetWith(parts, name = 'components/stage', before, after) {
@@ -28,7 +29,7 @@ export async function sheetWith(parts, name = 'components/stage', before, after)
   const files = parts.filter((file) => !own.includes(`/styles/${file}"`));
   const contents = [...(before ? [`../../site/src/${before}`] : []), ...files.map((file) => `./${file}`), ...(after ? [`../../site/src/${after}`] : [])].map((file) => `@import "${file}";`).join('\n');
   const made = await build({ stdin: { contents, resolveDir: styles, loader: 'css' }, bundle: true, minify: true, write: false, target: TARGET, logLevel: 'warning' });
-  const text = made.outputFiles[0]?.text ?? '';
+  const text = gateHover(made.outputFiles[0]?.text ?? '');
   return { address: `/${name}-${hash(text)}.css`, text };
 }
 

@@ -389,7 +389,7 @@
     content: "Not copied";
   }
 
-  @media (hover: none), (scripting: none) {
+  @media (scripting: none) {
     .doc-copy:hover {
       text-decoration: none;
     }
