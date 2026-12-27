@@ -11,6 +11,7 @@ import { edgesOf, followScope, isRtl, standBeside, watchPlace } from './float.ts
 import { isGivenBack } from './focus.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { justEscaped, useLayer } from './layers.ts';
+import { usePageTheme } from './page-theme.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
 
 export type TooltipProps = {
@@ -93,6 +94,7 @@ export function byKeyboard(el: Element): boolean {
 export function Tooltip(props: TooltipProps): JSX.Element {
   const { label, keys, otherKeys, more, side = 'top', align = 'center', fallback, delay = 350, kind = 'description', disabled = false, open, children } = props;
   const id = useId();
+  usePageTheme();
   // Whether the pointer or the keyboard asks for it; `open` overrides either way.
   const [asked, setAsked] = useState(false);
   // Esc has closed it, and the pointer has not left its control since: it does not come back by itself.

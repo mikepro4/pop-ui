@@ -190,5 +190,5 @@ export type IconLike = ReactElement | ComponentType<Record<never, never>>;`,
     { do: 'Order lines most used first, destructive last after a separator.', dont: 'Put Delete beside the most frequent line.' },
     { do: 'Show keys as the platform writes them, quiet at the line’s end.', dont: 'Write keys louder than the word.' },
   ],
-  size: 24417,
+  size: 25321,
 };

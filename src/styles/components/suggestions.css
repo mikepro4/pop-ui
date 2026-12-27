@@ -13,6 +13,14 @@
  */
 
 @layer pop-ui.components {
+  /* What the row stands in is never wider for its pills, however many there are to push: it asks for all of them and can do
+     with none. */
+  .pu-suggestions-place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+
   .pu-suggestions {
     position: relative;
     display: flex;
@@ -24,9 +32,6 @@
 
   .pu-suggestions[data-scroll] {
     flex-wrap: nowrap;
-    /* It is as wide as what it stands in, and never makes that any wider, however much there is to push. */
-    contain: inline-size;
-    contain-intrinsic-inline-size: 240px;
     overflow: auto hidden;
     overscroll-behavior-x: contain;
     scrollbar-width: none;

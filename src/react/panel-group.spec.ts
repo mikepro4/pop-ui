@@ -152,5 +152,5 @@ export type PanelGroupDockProps = {
     { do: 'Put a panel’s fold button at its outer edge, where the rail’s open button lands.', dont: 'Put the fold button at the head’s inner end, so the open button appears far from the pointer.' },
     { do: 'Let the edge sit in the gap between surfaces.', dont: 'Lay an edge over the panel’s scrollbar or the picture.' },
   ],
-  size: 34990,
+  size: 36195,
 };

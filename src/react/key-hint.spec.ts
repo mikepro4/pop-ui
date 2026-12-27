@@ -132,5 +132,5 @@ type KeyNames = Readonly<Record<string, string>>;`,
     { do: 'Write every key the table’s way and let KeyHint write it for the platform.', dont: 'Write “Ctrl” in one place and “⌘” in another by hand.' },
     { do: 'Give the table a Windows spelling where ⌃ and ⌘ meet.', dont: 'Let ⌃ ⌘ C become “Ctrl Ctrl C”.' },
   ],
-  size: 3346,
+  size: 3563,
 };

@@ -108,5 +108,5 @@ export type BadgeProps = {
     { do: 'Hang a count off a tab or an icon (`hung`).', dont: 'Put the count in the word’s flow so the word slides off the middle.' },
     { do: 'Keep status tones for status.', dont: 'Colour a badge to make it noticed.' },
   ],
-  size: 2047,
+  size: 2272,
 };

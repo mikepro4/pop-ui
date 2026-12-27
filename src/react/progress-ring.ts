@@ -4,6 +4,7 @@
 // known; work of which nothing is known is the Spinner's. It takes the colour of the text round it.
 import { createElement as h, type CSSProperties, type JSX } from 'react';
 import type { IconSize } from '../icons/icon.ts';
+import { usePageTheme } from './page-theme.ts';
 
 export type ProgressRingProps = {
   /** 0 to 1. What is not a number is nothing yet. */
@@ -16,6 +17,7 @@ export type ProgressRingProps = {
 
 export function ProgressRing(props: ProgressRingProps): JSX.Element {
   const { value, size = 'md', label } = props;
+  usePageTheme();
   const share = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
   return h('span', {
     className: 'pu-ring',

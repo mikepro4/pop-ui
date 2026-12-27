@@ -31,7 +31,10 @@
     --pu-toolrail-end: var(--pu-safe-right);
 
     position: relative;
-    display: flex;
+    display: grid;
+    /* However many the chips are, their strip never makes what the rail stands in any wider: it asks for all of them and
+       can do with none. */
+    grid-template-columns: auto auto minmax(0, 1fr);
     align-items: center;
     box-sizing: border-box;
     inline-size: 100%;
@@ -128,14 +131,11 @@
     --pu-toolrail-fades: var(--pu-toolrail-fade);
 
     display: flex;
-    flex: 1 1 0;
+    grid-column: 3;
     align-items: center;
     align-self: stretch;
     gap: var(--pu-space-2);
     min-inline-size: 0;
-    /* However many the chips are, the strip never makes what it stands in any wider: it asks for four of them. */
-    contain: inline-size;
-    contain-intrinsic-inline-size: calc(4 * var(--pu-toolrail-chip));
     padding-inline-start: var(--pu-toolrail-apart);
     scroll-padding-inline-end: calc(2 * var(--pu-space-2) + var(--pu-toolrail-end));
     overflow-x: auto;
