@@ -141,9 +141,11 @@
     min-width: 0;
   }
 
+  /* A row is never pressed itself: the list works out whose it is, and there is no aiming at 6 px. */
   .pu-staggerpad__piece {
     position: relative;
     height: calc(var(--pu-staggerpad-bar) + var(--pu-staggerpad-bar-gap));
+    pointer-events: none;
   }
 
   /* A piece that takes no time is seen too; the room its least width needs after the last start is at the right. */
@@ -156,8 +158,7 @@
     background: var(--pu-staggerpad-bar-ink);
   }
 
-  .pu-staggerpad__bar:is([data-over], [data-chosen]),
-  .pu-staggerpad__piece:active .pu-staggerpad__bar {
+  .pu-staggerpad__bar:is([data-over], [data-chosen]) {
     background: var(--pu-ink-1);
   }
 
@@ -387,8 +388,7 @@
       background: CanvasText;
     }
 
-    .pu-staggerpad__bar:is([data-over], [data-chosen]),
-    .pu-staggerpad__piece:active .pu-staggerpad__bar {
+    .pu-staggerpad__bar:is([data-over], [data-chosen]) {
       background: Highlight;
     }
 

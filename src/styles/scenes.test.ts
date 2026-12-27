@@ -17,12 +17,12 @@ const decl = (where: string, prop: string, under?: string): string | undefined =
     .flatMap((b) => b.decls)
     .findLast((d) => d.prop === prop)?.value;
 
-test('every scope sets the measures: scenes of 24 and 44 px at the least, the side beside the strip or over it, a map of 20 and 44', () => {
+test('every scope sets the measures: scenes of 24 and 46 px at the least, the side beside the strip or over it, a map of 20 and 44', () => {
   const names = ['--pu-scenes-least', '--pu-scenes-areas', '--pu-scenes-side', '--pu-scenes-height', '--pu-minimap-height', '--pu-minimap-band'];
   const want = {
     compact: ['24px', '"side strip" "side map"', 'column nowrap', '216px', '20px', '10px'],
     comfortable: ['24px', '"side strip" "side map"', 'column nowrap', '216px', '20px', '10px'],
-    touch: ['44px', '"side side" "map map" "strip strip"', 'row wrap', '320px', '44px', '12px'],
+    touch: ['46px', '"side side" "map map" "strip strip"', 'row wrap', '320px', '44px', '12px'],
   } as const;
   for (const [scope, values] of Object.entries(want)) {
     const map = props(blockOf(sheets, PRELUDE[scope as keyof typeof want]));
@@ -30,7 +30,8 @@ test('every scope sets the measures: scenes of 24 and 44 px at the least, the si
   }
 });
 
-test('the ruler is drawn 28 px and pressed over a finger’s 44, under touch alone', () => {
+test('the ruler is drawn as the timeline’s, 32 px at the most, and pressed over a finger’s 44, under touch alone', () => {
+  assert.equal(decl('.pu-scenes', '--pu-scenes-ruler'), 'min(var(--pu-timeline-ruler), 32px)');
   const room = '.pu-scenes__ruler::after';
   assert.deepEqual([decl(room, 'inset'), decl(room, 'bottom'), decl(room, 'display')], ['0', 'calc(100% - max(100%, var(--pu-target)))', 'var(--pu-touch-only)']);
 });

@@ -63,20 +63,21 @@ function open(kind: Kind, provided: boolean) {
   const sheet = dom.document.querySelector('.pu-sheet');
   assert.ok(sheet, 'a sheet is open');
   const grab = sheet!.querySelector('.pu-sheet__grab');
+  const strip = sheet!.querySelector('.pu-sheet__strip');
   const scrim = sheet!.parentElement?.querySelector(':scope > .pu-sheet__scrim') ?? null;
-  assert.ok(grab, 'it has a grabber');
+  assert.ok(grab && strip?.contains(grab), 'it has a grabber, in its strip');
   if (kind !== 'panel') assert.ok(scrim, 'a modal one has a scrim');
-  return { grab: grab!, scrim };
+  return { grab: grab!, strip: strip!, scrim };
 }
 
 for (const kind of Object.keys(KINDS) as Kind[])
   for (const provided of [false, true]) {
     const where = provided ? 'inside' : 'outside';
-    test(`${KINDS[kind]}, ${where} a provider: a finger’s or a pen’s hold on its grabber or its scrim opens no menu, the phone’s or ours`, async () => {
+    test(`${KINDS[kind]}, ${where} a provider: a finger’s or a pen’s hold on its grabber, beside it or on its scrim opens no menu, the phone’s or ours`, async () => {
       for (const pointerType of ['touch', 'pen'] as const)
-        for (const place of ['grabber', 'scrim'] as const) {
+        for (const place of ['grabber', 'strip', 'scrim'] as const) {
           const at = open(kind, provided);
-          const el = place === 'grabber' ? at.grab : at.scrim;
+          const el = place === 'grabber' ? at.grab : place === 'strip' ? at.strip : at.scrim;
           if (!el) {
             cleanup();
             continue;

@@ -464,7 +464,9 @@ test('a sheet and its title take the keyboard only to hold it: neither draws a r
 test('a sheet’s grabber is pressed over a finger’s 44 px where a head is under it, and never over Back or Done; the FoldStrip’s knob has a shadow for each theme', () => {
   const rooms = blocks.filter((b) => b.file === 'components/sheet.css' && b.prelude.endsWith('::after'));
   assert.equal(rooms[0]?.decls.find((d) => d.prop === 'height')?.value, '44px');
-  assert.deepEqual(rooms.map((b) => b.decls.find((d) => d.prop === 'display')?.value), ['var(--pu-touch-only)', 'var(--pu-touch-only)'], 'and a mouse has the strip alone');
+  const drawn = rooms.filter((b) => b.decls.some((d) => d.prop === 'content'));
+  assert.deepEqual(drawn.map((b) => b.decls.find((d) => d.prop === 'display')?.value), ['var(--pu-touch-only)'], 'and a mouse has the strip alone');
+  assert.equal(decl('.pu-sheet__grab', 'width'), '96px', 'beside it the strip is dragged, and a tap there is no tap on it');
   assert.ok(Number(decl('.pu-sheet__done', 'z-index')) > Number(decl('.pu-sheet__grab', 'z-index')));
   const [dark, light] = THEMES.map((theme) => context(sheets, theme, 'touch').get('--pu-foldstrip-knob-shadow'));
   assert.ok(dark && light && dark !== light);

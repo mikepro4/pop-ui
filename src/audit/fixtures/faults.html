@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<!-- A page with one real fault of each kind the audit knows, as they are met on real pages. clean.html is the same page, mended. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel</title>
+<style>
+:root { --ground: #fff; --ink: #17181c; --quiet: #a3a7b0; --line: #e4e5e9; --blue: #2563eb; }
+@media (prefers-color-scheme: dark) { :root { --ground: #101114; --ink: #f2f2f4; --quiet: #5b5f6b; --line: #2a2c33; --blue: #2563eb; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: var(--ground); }
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.nav { display: flex; gap: 20px; }
+.nav__link { color: inherit; text-decoration: none; padding: 12px 4px; min-width: 52px; outline: none; }
+.avatar { width: 40px; height: 34px; border-radius: 50%; background: #7c5cff; }
+main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+.quiet { color: var(--quiet); font-size: 14px; }
+.hero { padding: 32px 24px; border-radius: 16px; background: linear-gradient(100deg, #ffd9a0, #ffe9c7); }
+.hero h1 { margin: 0; color: #fff; font-size: 30px; line-height: 1.2; }
+.button { display: inline-block; font: inherit; font-weight: 600; color: #fff; background: var(--blue); border: 0; border-radius: 999px; padding: 16px 20px 6px; line-height: 22px; min-height: 44px; }
+.note { margin: 24px 0; padding: 12px 16px; border-left: 4px solid #f97316; border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, var(--ground)); }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.row span { flex: 1; }
+.icon { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: inherit; }
+.icon svg { display: block; width: 100%; height: 100%; }
+.switch { width: 52px; height: 44px; border: 0; padding: 0; background: none; }
+.switch i { display: block; width: 44px; height: 26px; margin: 0 auto; border-radius: 13px; background: #8a8f9c; }
+.field { width: 100%; height: 44px; padding: 0 12px; font: inherit; color: inherit; background: none; border: 1px solid #8a8f9c; border-radius: 10px; }
+.field:focus-visible, .button:focus-visible, .icon:focus-visible, .switch:focus-visible, .choice__open:focus-visible, .code:focus-visible, .cell:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.choice { position: relative; }
+.choice__open { font: inherit; color: inherit; min-height: 44px; padding: 0 16px; background: none; border: 1px solid #8a8f9c; border-radius: 10px; }
+.choice__list { position: absolute; z-index: 1; margin: 4px 0; padding: 4px; width: 150px; list-style: none; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; }
+.choice__list[hidden] { display: none; }
+.choice__list li { padding: 10px 12px; line-height: 24px; }
+.table { width: 640px; border-collapse: collapse; }
+.table td { padding: 12px 0; border-top: 1px solid var(--line); }
+.cell { width: 200px; min-height: 48px; border: 1px dashed #8a8f9c; border-radius: 10px; padding: 12px; }
+.code { width: 100%; height: 88px; font: 13px/1.5 ui-monospace, Menlo, monospace; color: inherit; background: none; border: 1px solid #8a8f9c; border-radius: 10px; padding: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <nav class="nav"><a class="nav__link" href="#films">Films</a><a class="nav__link" href="#pricing">Pricing</a><a class="nav__link" href="#help">Help</a></nav>
+  <div class="avatar"></div>
+</header>
+<main>
+  <div class="hero"><h1>Films, cut to the beat</h1></div>
+  <p class="quiet">Billed once a year. Cancel when you like.</p>
+  <p><button class="button" type="button">Start a film</button></p>
+  <div class="note">Your last export did not finish. Try it again.</div>
+  <input class="field" type="email" placeholder="you@example.com">
+  <div class="row"><span>Snap to the beat</span><button class="switch" type="button" role="switch" aria-label="Snap to the beat"><i></i></button></div>
+  <div class="row"><span>Title.mov</span><button class="icon" type="button"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
+  <div class="row"><span>Waves.mov</span><button class="icon" type="button"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
+  <div class="row choice"><span>Size</span><button class="choice__open" type="button" aria-haspopup="listbox" aria-expanded="false">Square</button>
+    <ul class="choice__list" role="listbox" aria-label="Size" hidden><li role="option" aria-selected="true">Square</li><li role="option" aria-selected="false">Upright, for a phone held in one hand</li><li role="option" aria-selected="false">Wide</li></ul></div>
+  <p><div class="cell" tabindex="0" onclick="this.textContent = 'Added'">Add a frame</div></p>
+  <p><div class="row" data-menu="layer"><span>Layer one</span></div></p>
+  <table class="table"><tr><td>Length</td><td>12.4 s</td><td>1920 × 1080</td><td>24 frames a second</td></tr></table>
+  <p><textarea class="code" aria-label="Expression">wiggle(2, 30)</textarea></p>
+</main>
+<script>
+const open = document.querySelector('.choice__open');
+const list = document.querySelector('.choice__list');
+const show = (on) => { list.hidden = !on; open.setAttribute('aria-expanded', String(on)); };
+open.addEventListener('click', () => show(list.hidden));
+addEventListener('keydown', (event) => { if (event.key === 'Escape') show(false); });
+document.querySelector('.code').addEventListener('keydown', (event) => { if (event.key === 'Tab') { event.preventDefault(); event.target.setRangeText('  ', event.target.selectionStart, event.target.selectionEnd, 'end'); } });
+</script>
+</body>
+</html>
