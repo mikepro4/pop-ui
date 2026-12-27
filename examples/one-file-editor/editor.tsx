@@ -417,7 +417,7 @@ function Editor({ onTheme }: { onTheme(): void }) {
           label="Motion editor"
           bar={bar(undo, light, <Button key="copy" tone="chosen" onClick={copyCss}>Copy CSS</Button>)}
           start={<Panel id="layers" title="Layers" flush dock={{ side: 'start', min: 180, max: 320, rest: 220 }}>{tree}</Panel>}
-          end={<Panel id="values" title={one?.name ?? 'Values'} dock={{ side: 'end', min: 220, max: 340, rest: 252 }}>{values}</Panel>}
+          end={<Panel id="values" title={one?.name ?? 'Values'} dock={{ side: 'end', min: 236, max: 340, rest: 252 }}>{values}</Panel>}
           bottom={<PanelGroup.Dock id="time" title="Timeline" dock={{ side: 'end', min: 150, max: 420, rest: 236 }}>{timeline}</PanelGroup.Dock>}
           phone={{
             bar: bar(light, <IconButton key="copy" icon={CopyIcon} label="Copy the motion as CSS" onClick={copyCss} />),
