@@ -1034,17 +1034,23 @@
     right: 0;
   }
 
+  /* Its mark, 2 px in from the bar's end however far the grip reaches: under a finger it is not drawn over the name. */
   .pu-timeline__grab::after {
     position: absolute;
     top: 50%;
-    left: 50%;
+    left: 2px;
     width: 2px;
     height: 8px;
-    margin: -4px 0 0 -1px;
+    margin-top: -4px;
     border-radius: 1px;
     background: var(--pu-timeline-grip);
     opacity: 0;
     content: "";
+  }
+
+  .pu-timeline__grab[data-edge="end"]::after {
+    right: 2px;
+    left: auto;
   }
 
   .pu-timeline__bar:hover .pu-timeline__grab::after,
