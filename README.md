@@ -47,7 +47,7 @@ npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4
 What this page shows is of the prerelease of 0.2, which may still change. In it the parts that are settled come from `/react`, where 0.1.0 has them in `/draft`, and it holds what has been merged since (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, the transitions between them, the curves of a timeline's values, where one is in an application (a side, a tab bar), dialogs and toasts, a chat with its window and its list of chats, an application's keys and its commands in one palette, the picture worked on, ways of setting words, labels painted by a look, looks made and chosen by hand, what a large piece still waits for, and the hook `useVirtualRows`):
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.18/mikepro4-pop-ui-0.2.0-rc.18.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.19/mikepro4-pop-ui-0.2.0-rc.19.tgz
 ```
 
 ```tsx
