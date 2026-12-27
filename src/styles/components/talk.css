@@ -50,7 +50,6 @@
     flex: 1 1 auto;
     min-block-size: 0;
     overflow: hidden auto;
-    overscroll-behavior: contain;
     /* A press held on a line or a button selects nothing; the words themselves can be selected. */
     user-select: none;
     -webkit-user-select: none;

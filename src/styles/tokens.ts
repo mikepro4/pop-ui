@@ -912,8 +912,8 @@ export const TOKENS = [
 
 export type Token = (typeof TOKENS)[number];
 
-/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor). They
- *  only feed the rules that make roles, and may change in any release. */
+/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor, whether a box
+ *  keeps the scroll). They only feed rules of the styles' own, and may change in any release. */
 export const INTERNAL = [
   '--pu-timeline-key-lift',
   '--pu-timeline-bar-lift',
@@ -939,6 +939,8 @@ export const INTERNAL = [
   '--pu-scope-well-hover',
   '--pu-scope-press',
   '--pu-scope-press-give',
+  '--pu-keeps-x',
+  '--pu-keeps-y',
   '--pu-cursor-now',
   '--pu-scenes-share',
   '--pu-inspector-share',

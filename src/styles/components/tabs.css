@@ -26,7 +26,6 @@
     min-inline-size: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    overscroll-behavior-x: contain;
     scrollbar-width: none;
     /* The list holds the long press (a tab's menu), so it, not only each tab, keeps a held finger from selecting its
        words or showing the system's callout. */

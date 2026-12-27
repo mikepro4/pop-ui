@@ -54,7 +54,6 @@
   .one-file .doc-code {
     max-height: 78vh;
     overflow: auto;
-    overscroll-behavior: contain;
   }
 
   /* Where the window has no room for a desk, or a finger is the hand. */

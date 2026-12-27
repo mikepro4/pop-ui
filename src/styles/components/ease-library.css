@@ -45,6 +45,12 @@
     background: transparent;
   }
 
+  /* And in a popover: its list scrolls inside it, so the field and the shelves stay in sight. Less than half the window,
+     so it fits over its button or under it. */
+  .pu-popover [data-pu-library-of] > .pu-easelibrary[data-layout="dock"] {
+    height: min(400px, 45vh);
+  }
+
   /* In a sheet the sheet scrolls: the library is as tall as its tiles, and its body is no scroller of its own (a
      finger's swipe would find nothing to move). */
   .pu-easelibrary[data-layout="sheet"] {
@@ -54,7 +60,6 @@
   .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__body {
     flex: none;
     overflow: visible;
-    overscroll-behavior: auto;
   }
 
   .pu-easelibrary__head {
@@ -189,7 +194,6 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
     padding-bottom: 8px;
   }
 

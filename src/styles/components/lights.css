@@ -289,7 +289,6 @@
     gap: calc(var(--pu-tool-gap) * var(--pu-lights-strip));
     max-height: var(--pu-lights-list);
     overflow: auto;
-    overscroll-behavior: contain;
   }
 
   /* A row: straight, a hairline between every two at a desk; under a finger a chip of 44 px with a fill of its own. */

@@ -59,7 +59,6 @@
     margin-block-end: -4px;
     padding-block-end: 4px;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .pu-composer__line {
@@ -266,7 +265,6 @@
     margin: 0;
     padding: 0;
     overflow: hidden auto;
-    overscroll-behavior: contain;
     border: 0;
     border-radius: 0;
     background: none;

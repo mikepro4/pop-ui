@@ -18,10 +18,11 @@
  * ring, the key's tint, every radius) are worked out again by one rule on exactly those elements (the last rule of
  * scopes.css). On any other, a role you set is used as it is, but what is made from it is not redone.
  *
- * Internal inputs. A few properties exist only to feed that rule and are not for you to read or set: the scope's
- * sizes and strengths before the theme and the fallback act on them (--pu-scope-*), how much a theme lifts a
- * strength (--pu-*-lift), how much of the accent a fill takes (--pu-*-share), and the cursor of the gesture under
- * way (--pu-cursor-now). tokens.ts lists them apart, as INTERNAL; they may change in any release.
+ * Internal inputs. A few properties exist only to feed that rule, or one in base.css, and are not for you to read or
+ * set: the scope's sizes and strengths before the theme and the fallback act on them (--pu-scope-*), how much a theme
+ * lifts a strength (--pu-*-lift), how much of the accent a fill takes (--pu-*-share), the cursor of the gesture under
+ * way (--pu-cursor-now), and whether a box has something to scroll and keeps the scroll (--pu-keeps-*). tokens.ts lists
+ * them apart, as INTERNAL; they may change in any release.
  *
  * Everything sits in @layer pop-ui.tokens, so any rule of yours outside a layer wins without !important.
  */

@@ -56,7 +56,7 @@ type Protocol = {
   'Emulation.setUserAgentOverride': [{ userAgent: string; platform?: string; userAgentMetadata?: { platform: string; platformVersion: string; architecture: string; model: string; mobile: boolean } }, None];
   'Emulation.setFocusEmulationEnabled': [{ enabled: boolean }, None];
   'Input.dispatchKeyEvent': [{ type: 'rawKeyDown' | 'keyUp'; key: string; code: string; windowsVirtualKeyCode: number; modifiers?: number }, None];
-  'Input.dispatchMouseEvent': [{ type: 'mousePressed' | 'mouseReleased' | 'mouseMoved'; x: number; y: number; button?: 'left' | 'none'; buttons?: number; clickCount?: number }, None];
+  'Input.dispatchMouseEvent': [{ type: 'mousePressed' | 'mouseReleased' | 'mouseMoved'; x: number; y: number; button?: 'left' | 'none'; buttons?: number; clickCount?: number } | { type: 'mouseWheel'; x: number; y: number; deltaX: number; deltaY: number }, None];
   'Input.dispatchTouchEvent': [{ type: 'touchStart' | 'touchEnd'; touchPoints: readonly { x: number; y: number }[] }, None];
 };
 

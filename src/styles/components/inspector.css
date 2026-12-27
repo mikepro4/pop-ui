@@ -321,7 +321,6 @@
     min-block-size: 0;
     padding-block: var(--pu-space-1-5);
     overflow: hidden auto;
-    overscroll-behavior: contain;
     scrollbar-width: none;
     border-radius: var(--pu-radius-asset);
     background: var(--pu-ground-panel);

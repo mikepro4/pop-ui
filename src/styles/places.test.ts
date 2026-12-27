@@ -133,7 +133,8 @@ test('none of them rides up on a phone’s keyboard: no measure of theirs is the
 
 test('a sideways swipe is the tool strip’s, and one beside it is nobody’s: neither is the browser’s Back', () => {
   assert.deepEqual([tools.decl('.pu-toolrail__track', 'touch-action'), tools.decl('.pu-toolrail', 'touch-action')], ['pan-x pinch-zoom', 'pinch-zoom']);
-  assert.equal(tools.decl('.pu-toolrail__track', 'overscroll-behavior-x'), 'contain');
+  // Coming from the other side it goes on keeping its swipe (base.css).
+  assert.deepEqual(['animation', 'animation-timeline', 'animation-range'].map((prop) => tools.decl('.pu-toolrail__track[data-by]', prop)), ['pu-toolrail-come var(--pu-duration-page) var(--pu-ease-out), none, none, pu-keeps-x linear', 'auto, auto, auto, scroll(self x)', 'normal, normal, normal, 0% 200%']);
   assert.equal(tools.decl('.pu-toolrail', 'overflow-x'), 'clip', 'a level slides in within it');
   assert.deepEqual([tools.decl('.pu-toolrail', 'grid-template-columns'), tools.decl('.pu-toolrail__track', 'grid-column')], ['auto auto minmax(0, 1fr)', '3'], 'and its chips, however many, make nothing it stands in any wider');
 });

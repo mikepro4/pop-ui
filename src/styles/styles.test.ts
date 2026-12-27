@@ -36,7 +36,7 @@ const sheet = (name: string) => {
 const under = (b: Block, prelude: string) => b.path.slice(0, -1).includes(prelude);
 
 /** Custom properties a component sets for its own context and that are only ever read with a fallback. */
-const CONTEXTUAL = new Set(['--pu-kind', '--pu-cursor-now']);
+const CONTEXTUAL = new Set(['--pu-kind', '--pu-cursor-now', '--pu-keeps-x', '--pu-keeps-y']);
 
 /** Tokens deliberately left for components to declare (none yet: each part adds its own tier-3 values). */
 // Written by the parts themselves, on their own elements: the place a layer holds on the layer stack; a look's own values.
@@ -331,7 +331,7 @@ test('tokens.ts lists exactly what the stylesheets declare (npm run tokens write
   for (const n of INTERNAL) assert.ok(isInternal(n));
   // Every internal input is named so in tokens.css's own comment, by its pattern.
   const text = readFileSync(STYLES_DIR + 'tokens.css', 'utf8');
-  for (const pattern of ['--pu-scope-*', '--pu-*-lift', '--pu-*-share', '--pu-cursor-now']) assert.ok(text.includes(pattern), pattern);
+  for (const pattern of ['--pu-scope-*', '--pu-*-lift', '--pu-*-share', '--pu-cursor-now', '--pu-keeps-*']) assert.ok(text.includes(pattern), pattern);
 });
 
 /** A length token worked out to pixels, under a theme and a scope (base radius 20, corner-shape drawn). */
@@ -374,7 +374,8 @@ test('the base touches POP UI’s own elements and data-pu-* attributes only', (
     }
     return out;
   };
-  for (const b of [...sheet('base.css').blocks]) {
+  // Rules alone: what stands in one under a condition is of the same elements, and the steps of a motion are of none.
+  for (const b of sheet('base.css').blocks.filter((one) => !one.prelude.startsWith('@') && !one.path.some((p) => p.startsWith('@keyframes')))) {
     for (const s of selectors(b.prelude)) {
       assert.match(s, /pu-/, `${s} is not scoped to POP UI's elements`);
       const bare = strip(s).replace(/\[[^\]]*\]/g, '[]');
