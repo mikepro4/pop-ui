@@ -1,7 +1,8 @@
 // What is typed after `pop-ui audit`: addresses as people say them, and options that say what is wrong with them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CannotRun, findChrome } from './chrome.ts';
+import { readFileSync } from 'node:fs';
+import { CannotRun, findChrome, FLAGS } from './chrome.ts';
 import { addressOf, HELP, readOptions } from './options.ts';
 import { RULES } from './rules/rule.ts';
 
@@ -46,9 +47,22 @@ test('what cannot be meant is said, and nothing is guessed', () => {
   assert.throws(() => readOptions([]), /Which page/);
   assert.throws(() => readOptions(['3000', '--fix']), /There is no --fix/);
   assert.throws(() => readOptions(['3000', '--chrome']), /asks for something after it/);
-  assert.throws(() => readOptions(['3000', '--cookie', 'session']), /name=value/);
+  assert.throws(() => readOptions(['3000', '--cookie', 'secret']), (error: Error) => /name=value/.test(error.message) && !error.message.includes('secret'), 'it may be somebody’s key');
   assert.throws(() => readOptions(['3000', '--jobs', '0']), /whole number/);
   assert.deepEqual(readOptions(['3000', '--cookie', 'session=a=b']).cookies, [{ name: 'session', value: 'a=b' }]);
+});
+
+test('Chrome itself is told to ask nobody for anything', () => {
+  // One more list of features off would take the place of the first.
+  const [off = '', ...more] = FLAGS.filter((one) => one.startsWith('--disable-features='));
+  assert.deepEqual(more, []);
+  for (const one of ['NetworkTimeServiceQuerying', 'AimEnabled', 'SafeBrowsingHashPrefixRealTimeLookups', 'PreconnectToSearch', 'OptimizationHints']) assert.ok(off.split(/[=,]/).includes(one), one);
+  assert.ok(FLAGS.includes('--gaia-url=http://localhost:9') && FLAGS.includes('--disable-background-networking'));
+});
+
+test('wherever it is said how to run it, it is the one that is installed', () => {
+  // The package is on no registry, and npx would ask npm’s for one of its name.
+  for (const file of ['README.md', 'CHANGELOG.md', 'docs/pictures/audit-light.svg', 'docs/pictures/audit-dark.svg']) assert.doesNotMatch(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), /npx (?!--no )pop-ui/, file);
 });
 
 test('the help names every rule', () => {

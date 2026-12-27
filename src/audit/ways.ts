@@ -15,6 +15,12 @@ export function ways(t: Tools) {
   const popups = (): Element[] => t.everything().filter((el) => el.matches('[role="menu"], [role="listbox"]') && t.shown(el));
   /** What says that it opens a menu or a list, and is no list of the browser's own (which it draws itself, out of the page). */
   const OPENERS = '[aria-haspopup="menu"], [aria-haspopup="true"], [aria-haspopup="listbox"], [role="combobox"]:not(input)';
+  /** A link to another page is one, whatever else it says it opens: pressed, it takes this page away. */
+  const isLeading = (el: Element): boolean => {
+    const to = (t.around(el, 'a[href]') as HTMLAnchorElement | null)?.href;
+    if (to === undefined) return false;
+    return typeof to !== 'string' || !(/^javascript:/i.test(to) || (to.includes('#') && to.split('#')[0] === location.href.split('#')[0]));
+  };
 
   /** The most looked at of things made alike, and of all. */
   const [ALIKE, ALL] = [3, 60];
@@ -46,14 +52,18 @@ export function ways(t: Tools) {
       await t.drawn();
     },
     /** How much there is to look at. */
-    counts(): { controls: number; texts: number } {
+    counts(): { controls: number; texts: number; frames: number } {
       const all = t.everything().filter((el) => t.shown(el));
-      return { controls: all.filter((el) => el.matches(t.CONTROLS)).length, texts: all.filter((el) => [...el.childNodes].some((node) => node instanceof Text && t.WORDS.test(node.data))).length };
+      return {
+        controls: all.filter((el) => el.matches(t.CONTROLS)).length,
+        texts: all.filter((el) => [...el.childNodes].some((node) => node instanceof Text && t.WORDS.test(node.data))).length,
+        frames: all.filter((el) => el.matches('iframe, frame')).length,
+      };
     },
     /** What opens a menu or a list when it is pressed. */
     openers(): { id: number; at: Place; make: string }[] {
       const met = new Map<string, number>();
-      return t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]')).filter((el) => {
+      return t.everything().filter((el) => el.matches(OPENERS) && el.localName !== 'select' && el.getAttribute('aria-expanded') !== 'true' && t.shown(el) && !t.isOff(el) && !t.around(el, '[role="menu"], [role="listbox"]') && !isLeading(el)).filter((el) => {
         const make = t.makeOf(el);
         met.set(make, (met.get(make) ?? 0) + 1);
         return met.get(make)! <= ALIKE;

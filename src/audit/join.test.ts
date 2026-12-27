@@ -1,7 +1,7 @@
 // One fault in eight views is told once; the worst comes first, and one bad rule does not hide the others.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosen, join, sayViews, type Met } from './join.ts';
+import { chosen, inOrder, join, sayViews, type Met } from './join.ts';
 import type { RuleName } from './rules/rule.ts';
 import { VIEWS } from './views.ts';
 
@@ -23,6 +23,14 @@ test('the same place of two pages is two places', () => {
 test('by rule in their order, then by how far off', () => {
   const kinds = join([fault('edge', 'a', '.a', 9), fault('name', 'b', '.b', 0.7), fault('name', 'c', '.c', 1), fault('keyboard', 'd', '.d', 1)]);
   assert.deepEqual(kinds.map((one) => `${one.rule} ${one.places[0]!.selector}`), ['keyboard .d', 'name .c', 'name .b', 'edge .a']);
+});
+
+test('what is told is the same however the views came in', () => {
+  const [one, two] = ['http://localhost:3000/', 'http://localhost:3000/more'];
+  const all = [fault('name', 'a', '.a', 1), fault('name', 'a', '.b', 1), fault('name', 'a', '.c', 1, deskDark), fault('name', 'a', '.d', 1, deskLight, two)];
+  const said = (met: readonly Met[]) => join(inOrder(met, [one, two], VIEWS))[0]!.places.map((place) => place.selector).join(' ');
+  assert.equal(said(all), '.a .b .c .d');
+  assert.equal(said([all[3]!, all[2]!, all[0]!, all[1]!]), '.a .b .c .d');
 });
 
 test('ten are chosen so that each rule has its worst before any has its second, and none has more than its share', () => {

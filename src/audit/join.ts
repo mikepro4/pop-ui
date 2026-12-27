@@ -10,6 +10,10 @@ export type Spot = Pick<Place, 'selector' | 'words' | 'by'> & { page: string; sa
 /** One kind of fault: what is said of it is said of the first of its places, the worst. */
 export type Kind = { rule: RuleName; says: string; needs: string | null; todo: string; off: number; places: Spot[] };
 
+/** As they are met by one that goes through the pages and their views in turn: several do at once, and one is quicker than another each time. */
+export const inOrder = (all: readonly Met[], pages: readonly string[], views: readonly View[]): Met[] =>
+  [...all].sort((a, b) => pages.indexOf(a.page) - pages.indexOf(b.page) || views.indexOf(a.view) - views.indexOf(b.view));
+
 const order = (a: Kind, b: Kind): number => RULES.indexOf(a.rule) - RULES.indexOf(b.rule) || b.off - a.off || b.places.length - a.places.length;
 
 /** The kinds, the worst first: by rule, in the order of how much each stands in a person's way, then by how far off each is. */
