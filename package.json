@@ -85,6 +85,7 @@
     "guard": "node scripts/guard.mjs",
     "audit": "node src/cli.ts audit",
     "audit:docs": "node scripts/audit-docs.mjs",
+    "examples": "node scripts/examples.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",
     "test:dist": "node scripts/test.mjs \"scripts/dist/*.test.mjs\"",
