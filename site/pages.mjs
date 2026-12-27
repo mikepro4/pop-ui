@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { gateHover } from '../scripts/styles/hover.mjs';
 import { changelogTwin, pagesByName, readChangelog, RELEASED, releaseTwin } from './src/changelog.ts';
 import { contractsOf } from './src/contracts.ts';
 import { firstScript } from './src/first-script.ts';
@@ -283,9 +284,19 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
     ['changelog', changelogTwin(releases)],
     ...releases.map((one) => [`changelog/${one.slug}`, releaseTwin(one)]),
   ])) twins.set(name, text);
+  /** Where each of Next's sheets went: its hovers are held as in every other (live.mjs), and its name says what is in it now. @type {Map<string, string>} */
+  const sheets = new Map();
   for (const file of globSync('_next/static/**/*', { cwd: exported })) {
     const from = path.join(exported, file);
-    if (statSync(from).isFile()) staged.set(`/${file.split(path.sep).join('/')}`, readFileSync(from));
+    if (!statSync(from).isFile()) continue;
+    const address = `/${file.split(path.sep).join('/')}`;
+    if (!address.endsWith('.css')) {
+      staged.set(address, readFileSync(from));
+      continue;
+    }
+    const text = gateHover(readFileSync(from, 'utf8'));
+    sheets.set(address, address.replace(/[^/]+$/, `${hash(text)}.css`));
+    staged.set(sheets.get(address) ?? address, text);
   }
   const books = ['agents', 'foundations', 'foundations/tokens', 'contracts', 'changelog', ...releases.map((one) => `changelog/${one.slug}`)];
   const names = ['components', ...parts.map((one) => `components/${one.slug}`), ...books];
@@ -296,7 +307,7 @@ export async function addPages(/** @type {string} */ out, /** @type {Awaited<Ret
   for (const name of names) {
     if (left.has(name)) continue;
     try {
-      const page = still(readFileSync(path.join(exported, `${name}.html`), 'utf8'));
+      const page = still([...sheets].reduce((html, [from, to]) => html.replaceAll(from, to), readFileSync(path.join(exported, `${name}.html`), 'utf8')));
       const slug = name.slice('components/'.length);
       if (!stages.has(slug)) {
         raw.set(name, page);
