@@ -352,7 +352,7 @@ export function Layers(props: LayersProps): JSX.Element {
     scroller.look();
     vr.scrollToIndex(index, how);
   };
-  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]');
+  const settling = useSettling(tree, '.pu-layerrow[role="treeitem"]', (target) => hover(rowOf(target)));
   // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
   // sheet), a swipe it cannot take must carry on to the box round it.
   useBrowserLayoutEffect(() => {
@@ -691,7 +691,7 @@ export function Layers(props: LayersProps): JSX.Element {
   };
 
   // ----------------------------------------------------------------------------------------------- the drag
-  const pressed = useRef<{ pointerId: number; id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; refused: boolean; top: number; left: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
   const swallowClick = useRef(false);
   const lastPointer = useRef<string>('mouse');
   const placeLine = (drop: DropAt | null, at: number, depth: number): void => {
@@ -841,7 +841,7 @@ export function Layers(props: LayersProps): JSX.Element {
         if (p.drop) {
           const held = new Set(d.ids);
           // A group goes with all it holds.
-          settling.drop((id) => within(index, id, held));
+          settling.drop((id) => within(index, id, held), at.pointerType === 'touch' ? null : { clientX: p.left + at.x * p.scale, clientY: p.top + at.y * p.scale });
           if (!commitMove(moveLayers(nodes, d.ids, p.drop), d.ids, at.gesture)) settling.stop();
         }
       }
@@ -874,6 +874,7 @@ export function Layers(props: LayersProps): JSX.Element {
       id: row?.dataset.id ?? null,
       refused: Boolean(target.closest('.pu-layerrow__twist, .pu-layerrow__act, input')),
       top: box.top,
+      left: box.left,
       scale,
       pitch: 0,
       clientY: event.clientY,
@@ -1159,8 +1160,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
               onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
-              onPointerOver: (event: ReactPointerEvent) => settling.tell(event, (target) => hover(rowOf(target))),
-              onPointerLeave: () => settling.tell(null, () => hover(null)),
+              onPointerOver: (event: ReactPointerEvent) => settling.tell(event.target, event),
+              onPointerLeave: (event: ReactPointerEvent) => settling.tell(null, event.pointerType === 'touch' ? null : event),
             },
             vr.indices.map(draw),
             h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),

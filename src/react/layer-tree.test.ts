@@ -1291,7 +1291,7 @@ test('rows that go by under the pointer after a drop are not told as hovered: wh
   // Gone from the list before they stand: nothing is under it.
   await drag('b', [6, 14 + 28 * 2]);
   over('G', 14 + 28 * 2);
-  act(() => void dom.document.querySelector('.pu-layers__tree')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: dom.document.body })));
+  act(() => void dom.document.querySelector('.pu-layers__tree')!.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: dom.document.body, clientY: 5000 })));
   settled.finish();
   assert.equal(hovered.at(-1), null);
 });
