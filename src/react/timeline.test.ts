@@ -152,11 +152,12 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
 test('until the page is measured the stylesheet says where things stand, in any density and at any width; then they are in pixels, on the same places', () => {
   const sheets = loadSheets();
   /** Where the rows, a bar, a key, the playhead and the ruler's ticks stand in a page's timeline, in pixels. */
-  const places = (page: Element, density: (typeof SCOPES)[number], wide: number) => {
+  const places = (page: Element, density: (typeof SCOPES)[number], wide: number, own: Record<string, string> = {}) => {
     const el = (part: string): Element => page.querySelector(`.pu-timeline__${part}`)!;
     // As it is written: this small DOM keeps no sum within a sum.
     const written = (at: Element, name: string): string => new RegExp(`(?:^|; ?)${name}: ?([^;]+)`).exec(at.getAttribute('style') ?? '')?.[1] ?? '';
     const tokens = context(sheets, 'dark', density);
+    for (const [name, value] of Object.entries(own)) tokens.set(name, value);
     for (const name of ['--pu-timeline-pps', '--pu-timeline-at']) tokens.set(name, written(el('playhead'), name) || written(el('sheet'), name));
     const given = written(page.querySelector('.pu-timeline')!, '--pu-timeline-names');
     if (given) tokens.set('--pu-timeline-names', given);
@@ -200,6 +201,9 @@ test('until the page is measured the stylesheet says where things stand, in any 
   assert.deepEqual(places(drawn, 'compact', 960), now);
   assert.deepEqual([now.rows, now.tall], [[[0, 56], [56, 16], [72, 20], [92, 160]], 252]);
   assert.deepEqual(places(drawn, 'touch', 390).rows, [[0, 56], [56, 44], [100, 44], [144, 160]]);
+  // (A page's own heights are its word on a phone as well.)
+  const own = { '--pu-timeline-row': '30px', '--pu-timeline-sub': '24px' };
+  assert.deepEqual([places(drawn, 'compact', 960, own).rows[2], places(drawn, 'touch', 390, own).rows], [[72, 24], [[0, 56], [56, 44], [100, 44], [144, 160]]]);
   cleanup();
   // The names in a width that is given: at a desk from the first drawing, held to what they may be; under a finger as the
   // stylesheet has them.

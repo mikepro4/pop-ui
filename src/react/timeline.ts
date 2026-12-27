@@ -222,12 +222,15 @@ const HEIGHTS = { bars: [24, 20], blocks: [32, 24], dope: [20, 16] } as const;
 /** The tallest a row may be that says its own height (px). */
 const TALLEST = 160;
 type Look = keyof typeof HEIGHTS;
+/** What a finger needs of a row, worked out of its target: all of the 44 px under one, and nothing at a desk (20 and 32 px).
+ *  A page that sets the rows' tokens for a desk has set them on a phone as well. */
+const FINGERS = 'min(var(--pu-target), (var(--pu-target) - 32px) * 4)';
 /** How tall the rows of a kind are in a look, as CSS says it. */
-const kindTall = (kind: TimelineRow['kind'], look: Look): string => `var(--pu-timeline-${kind === 'track' ? 'sub' : 'row'}${look === 'bars' ? '' : `-${look}`})`;
+const kindTall = (kind: TimelineRow['kind'], look: Look): string => `max(var(--pu-timeline-${kind === 'track' ? 'sub' : 'row'}${look === 'bars' ? '' : `-${look}`}), ${FINGERS})`;
 /** And one that says its own: no lower than any row, no taller than is of use. */
 function ownTall(height: TimelineRow['height']): string | undefined {
   const own = typeof height === 'number' ? `${height}px` : height;
-  return own && `max(var(--pu-timeline-sub-dope), min(${own}, ${TALLEST}px))`;
+  return own && `max(var(--pu-timeline-sub-dope), min(${own}, ${TALLEST}px), ${FINGERS})`;
 }
 const RULER_H = 28;
 const UNREAD: ReadonlyMap<string, number> = new Map();

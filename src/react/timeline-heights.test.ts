@@ -24,7 +24,7 @@ function worked(css: string): number {
 
 beforeEach(() => {
   resize = fakeResize();
-  tokens = { '--pu-timeline-row': 24, '--pu-timeline-sub': 20, '--pu-timeline-sub-dope': 16, '--strip': 56 };
+  tokens = { '--pu-timeline-row': 24, '--pu-timeline-sub': 20, '--pu-timeline-sub-dope': 16, '--pu-target': 20, '--strip': 56 };
   dom.getComputedStyle = ((el: HTMLElement) =>
     el.closest('.pu-timeline__heights') ? { getPropertyValue: () => `${worked(written(el))}px` } : plain.call(dom, el as never)) as never;
 });
@@ -66,6 +66,20 @@ test('they are measured again as a token changes and as a row says another heigh
   assert.deepEqual(stand(), [[0, 64], [64, 44], [108, 24]]);
   m.render(page([bar('strip'), track('glow'), bar('plain')]));
   assert.deepEqual([stand(), all()], [[[0, 24], [24, 28], [52, 24]], '76px']);
+});
+
+test('under a finger no row is lower than its target, whatever a page has set for the rows at a desk', () => {
+  // (As `:root { --pu-timeline-row: 30px }` does, which is the page's word on a phone too.)
+  Object.assign(tokens, { '--pu-timeline-row': 30, '--pu-timeline-sub': 24, '--strip': 36 });
+  const under = (density: string, target: number): number[] => {
+    tokens['--pu-target'] = target;
+    const m = mount(h('div', { 'data-density': density }, page([bar('strip', 'var(--strip)'), track('glow'), bar('plain'), bar('low', 20), bar('tall', 72)])));
+    const heights = stand().map(([, height]) => height!);
+    m.unmount();
+    return heights;
+  };
+  assert.deepEqual([under('compact', 20), under('comfortable', 32)], [[36, 24, 30, 20, 72], [36, 24, 30, 20, 72]]);
+  assert.deepEqual(under('touch', 44), [44, 44, 44, 44, 72]);
 });
 
 test('by moment a group’s row has the height the group says, and its layers theirs', () => {
