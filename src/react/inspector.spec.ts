@@ -211,7 +211,7 @@ export type InspectorMessages = {
     'A long press on the subject’s line, but not on its buttons: its ⋯ menu.',
   ],
   a11y: {
-    role: 'A region (the Panel’s) holding a tablist (the APG Tabs pattern) and its tabpanel; the subject’s name a heading (h2); Find a search field (type search); each Inspector.Found a group named by its head; a name with marked words is still one name.',
+    role: 'A region (the Panel’s) holding a tablist (the APG Tabs pattern) and its tabpanel; the subject’s name a heading of level 2; Find a search field (type search); each Inspector.Found a group named by its head; a name with marked words is still one name.',
     name: '`label`, default messages.inspector.inspector; the tablist “Inspector views”; the tabpanel by its tab.',
     says: 'The subject’s heading “Title, Text”. In a polite live region: once the typing has rested 700 ms, “12 of 142 values” or “No value matches “glow””; the status as it appears, “Loading its picture…”, “Could not load: …”, not each step of its share.',
     notes: [

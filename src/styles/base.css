@@ -1,8 +1,8 @@
 /*
  * The base: the few rules every part of POP UI shares. They touch POP UI's own elements only (everything whose
  * class starts with pu-) and the attributes POP UI defines (data-pu-kind-hue, data-pu-size, data-pu-cursor,
- * data-pu-gesture), never the rest of your page. Every selector of a part is wrapped in :where(), so it weighs nothing
- * and a component's own rule, or yours, always wins.
+ * data-pu-gesture), never the rest of your page. What speaks of every part at once is wrapped in :where() and weighs
+ * nothing; and this layer stands before the components', so a component's own rule, or yours, always wins.
  */
 
 @layer pop-ui.reset {
@@ -81,6 +81,68 @@
       outline: 2px solid Highlight;
       outline-offset: var(--pu-focus-gap);
     }
+  }
+
+  /* --------------------------------------------------------------------------------------------- the words */
+
+  /*
+   * A part's words begin with the part. What a page says of its own goes down into everything that stands in it: a column in
+   * the middle, letters set apart, capitals, a light weight, tall lines. Each part says otherwise at its root, so it looks the
+   * same on any page, and what you put into a panel is set as the panel is. A style of yours on the part still wins.
+   *
+   * It is a list, because a class of yours may stand beside the part's and nothing in a name says which is the root. Not in it
+   * is what holds a page or a picture of yours (the shell, the canvas, a frame, a dock, the tabs): that lets through what the
+   * page says. part-fonts.test.ts names those, and fails for a part that is in neither.
+   */
+  .pu-angle, .pu-answerer, .pu-badge, .pu-beforeafter, .pu-bezierpad, .pu-button, .pu-canvas-rulers, .pu-card,
+  .pu-chat, .pu-chatlist, .pu-checkbox-group, .pu-chips, .pu-choice, .pu-colourpicker, .pu-colourvalue, .pu-command,
+  .pu-composer, .pu-curves, .pu-dial, .pu-dialfield, .pu-dialog, .pu-easelibrary, .pu-easerow, .pu-empty, .pu-field,
+  .pu-figures, .pu-focuspoint, .pu-foldstrip, .pu-fontpicker, .pu-guide, .pu-handle, .pu-inspectorrail, .pu-jobs,
+  .pu-keyhint, .pu-keypopover, .pu-keyssheet, .pu-label, .pu-layerrow, .pu-layers, .pu-layersrail, .pu-librarybrowser,
+  .pu-lights, .pu-listitem, .pu-listitems, .pu-lookeditor, .pu-markerpopover, .pu-markers, .pu-menu, .pu-minimap,
+  .pu-pair, .pu-palette, .pu-panel, .pu-people, .pu-person, .pu-picturefield, .pu-popover, .pu-presence, .pu-range,
+  .pu-readybadge, .pu-readylist, .pu-restoptions, .pu-rulers, .pu-scenes, .pu-section, .pu-segmented, .pu-select,
+  .pu-shadowlist, .pu-sheet, .pu-sheetmenu, .pu-sidenav, .pu-slashlist, .pu-springpad, .pu-staggerpad, .pu-steps,
+  .pu-stepscard, .pu-stops,
+  .pu-styletiles, .pu-suggestions, .pu-switch, .pu-tabbar, .pu-talk, .pu-textarea, .pu-textfield, .pu-tiles,
+  .pu-timeline, .pu-toast, .pu-toasts, .pu-toolrail, .pu-tooltip, .pu-topbar, .pu-transitions, .pu-transport,
+  .pu-turn, .pu-value, .pu-value-row, .pu-workarea, .pu-zoom, .pu-frame__title, .pu-selection__readout {
+    font-family: var(--pu-font-sans);
+    font-style: normal;
+    font-weight: var(--pu-weight-body);
+    line-height: 1.5;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-align: start;
+    text-indent: 0;
+    text-shadow: none;
+    text-transform: none;
+  }
+
+  /* ------------------------------------------------------------------------------------- a width of its own */
+
+  /*
+   * A part is as wide as what holds it. Some places leave that to the part: a flex row, a column that puts what is in it in
+   * the middle (the body of a new Next.js project is one), `width: fit-content`. A part that goes by its own width, or cuts
+   * its words to fit, would have none there, and nobody would see it. So it has one of its own, as a <video> or a field of
+   * the browser's has, and gives it up where there is less room. A width of yours on the part wins.
+   */
+  .pu-bezierpad, .pu-easerow, .pu-focuspoint, .pu-layerrow, .pu-layers, .pu-lights, .pu-range, .pu-shadowlist,
+  .pu-staggerpad, .pu-styletiles, .pu-tabbar, .pu-tiles, .pu-value-row {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    contain-intrinsic-inline-size: var(--pu-own-width);
+  }
+
+  .pu-canvas, .pu-curves, .pu-frame, .pu-scenes, .pu-timeline {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    contain-intrinsic-inline-size: var(--pu-own-width-wide);
+  }
+
+  /* Those that are no containers go by it all the same. */
+  .pu-focuspoint, .pu-layerrow, .pu-layers, .pu-range, .pu-styletiles, .pu-tabbar {
+    contain: inline-size;
   }
 
   /* ---------------------------------------------------------------------------------------------- type roles */

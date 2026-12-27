@@ -13,7 +13,7 @@ import { bookmarkButton } from './library-tile.ts';
 import { useLive } from './live-limit.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { MenuItem } from './menu-lines.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { headingOf, useBrowserLayoutEffect } from './parts.ts';
 import { RenameField } from './rename-field.ts';
 import { pressOnce } from './second-press.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
@@ -73,7 +73,7 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
           })
         : null,
     ),
-    createElement('h2', { className: 'pu-librarybrowser__title' }, d.onRename ? createElement(OwnName, { name: item.name, label: words.rename, renaming: d.renaming, onRename: d.onRename, onNamed: d.onNamed }) : item.name),
+    createElement('div', { ...headingOf(2), className: 'pu-librarybrowser__title' }, d.onRename ? createElement(OwnName, { name: item.name, label: words.rename, renaming: d.renaming, onRename: d.onRename, onNamed: d.onNamed }) : item.name),
     text ? createElement('p', { className: 'pu-librarybrowser__text' }, text) : null,
     item.facts ? createElement('p', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
     renderMore ? createElement(More, { touch: d.touch, render: (state) => renderMore(item, state) }) : null,

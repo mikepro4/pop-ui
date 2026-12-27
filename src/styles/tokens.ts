@@ -125,6 +125,8 @@ export const TOKENS = [
   '--pu-cursor-turn-sw',
   '--pu-cursor-turn-w',
   '--pu-cursor-turn-nw',
+  '--pu-own-width',
+  '--pu-own-width-wide',
   '--pu-row-name',
   '--pu-row-name-wide',
   '--pu-panel-head',

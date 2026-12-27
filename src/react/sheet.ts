@@ -33,7 +33,7 @@ import { focusables, focusIsIn, hadKeyboard, leaveFocus, rememberOpener, returnF
 import { Glyph } from './glyphs.ts';
 import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, headingOf, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
 import { hearBack } from './back-step.ts';
 import { isDragging } from './hold.ts';
 import { RowContext } from './row-context.ts';
@@ -625,7 +625,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
         back
           ? createElement('button', { type: 'button', className: 'pu-sheet__back', ...pressKeys, 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
           : createElement('span', { className: 'pu-sheet__spacer' }),
-        createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, headTitle),
+        createElement('div', { ...headingOf(2), id: titleId, className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, headTitle),
         doneWord === false
           ? createElement('span', { className: 'pu-sheet__spacer' })
           : createElement(

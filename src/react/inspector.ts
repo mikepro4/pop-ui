@@ -40,7 +40,7 @@ import { controlAt, typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { Panel, type PanelProps } from './panel.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
-import { cx, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { cx, headingOf, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { Tabs, TabsPanel, type Tab } from './tabs.ts';
 import { TextField } from './text-field.ts';
@@ -369,8 +369,8 @@ function SubjectLine(props: { subject: InspectorSubject; words: InspectorMessage
               align: 'start',
               ...(cut ? {} : { open: false }),
               children: h(
-                'h2',
-                { className: 'pu-inspector__name', 'aria-label': said, onPointerEnter: look },
+                'div',
+                { ...headingOf(2), className: 'pu-inspector__name', 'aria-label': said, onPointerEnter: look },
                 h('b', { className: 'pu-inspector__word', dir: 'auto' }, cutName(name)),
                 subject.what ? h('span', { className: 'pu-inspector__what', dir: 'auto' }, subject.what) : null,
               ),
@@ -559,7 +559,7 @@ export function InspectorFound(props: InspectorFoundProps): JSX.Element {
   return h(
     'div',
     { ref: props.ref, role: 'group', 'aria-labelledby': id, className: 'pu-inspector__found' },
-    h('h3', { id, className: 'pu-inspector__where' }, h('span', { dir: 'auto' }, props.where)),
+    h('div', { ...headingOf(3), id, className: 'pu-inspector__where' }, h('span', { dir: 'auto' }, props.where)),
     h('div', { className: 'pu-inspector__rows' }, h(FoundContext.Provider, { value: props.found ?? NOTHING }, props.children)),
   );
 }

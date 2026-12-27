@@ -25,7 +25,7 @@ import { keepPressKeys } from './button.ts';
 import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu.ts';
 import { SkeletonRows } from './skeleton.ts';
-import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
+import { cx, headingOf, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
@@ -240,7 +240,7 @@ function SectionBase(props: SectionProps): JSX.Element {
               onContextMenu,
             }),
           },
-          createElement(`h${level}`, { className: 'pu-section__heading' }, toggleButton),
+          createElement('div', { ...headingOf(level), className: 'pu-section__heading' }, toggleButton),
           actions ? createElement('div', { className: 'pu-section__actions' }, actions) : null,
         ),
         createElement(

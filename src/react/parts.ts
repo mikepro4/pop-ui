@@ -43,6 +43,12 @@ export function drawIcon(icon: IconLike | undefined): ReactNode {
   return createElement(icon as ComponentType<{ 'aria-hidden'?: boolean }>, { 'aria-hidden': true });
 }
 
+/**
+ * A heading to whoever hears the page, on a plain element. What a page says of its own `h2` outside any layer is stronger than
+ * the whole layer the parts are drawn in, and would make a panel's title as large as an article's.
+ */
+export const headingOf = (level: number) => ({ role: 'heading', 'aria-level': level }) as const;
+
 /** Class names joined, empty ones left out. */
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

@@ -261,7 +261,7 @@ test('a panel asks for no layout as it is drawn: whether its body scrolls is rea
     Object.defineProperty(body, 'clientHeight', { configurable: true, value: 100 });
     Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => ((reads += 1), tall) });
     await act(async () => set(1));
-    assert.deepEqual([reads, m.find('#one h2')!.textContent, body.getAttribute('tabindex')], [0, 'Panel 1', null]);
+    assert.deepEqual([reads, m.find('#one .pu-panel__title')!.textContent, body.getAttribute('tabindex')], [0, 'Panel 1', null]);
     await frame();
     assert.equal(reads, 0);
     tall = 300;

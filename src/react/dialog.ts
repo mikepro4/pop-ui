@@ -45,7 +45,7 @@ import { endKey, ESC_BEFORE_TIPS, openedFrom, pressedAway, useLayer } from './la
 import { byPointer } from './lift-guard.ts';
 import { typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, headingOf, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
@@ -492,7 +492,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       'div',
       // Its Esc is not a tooltip's first: "Close", shown from the keyboard, says the very key.
       { key: 'head', className: 'pu-dialog__head', [ESC_BEFORE_TIPS]: '' },
-      createElement('h2', { id: `${id}-title`, className: 'pu-dialog__title', dir: 'auto' }, title),
+      createElement('div', { ...headingOf(2), id: `${id}-title`, className: 'pu-dialog__title', dir: 'auto' }, title),
       dismissible && way === undefined
         ? createElement(IconButton, { className: 'pu-dialog__close', icon: createElement(Glyph, { name: 'cross' }), label: words.close, keys: 'Esc', onClick: () => asked('close') })
         : null,

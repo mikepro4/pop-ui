@@ -34,9 +34,9 @@ test('its title is a heading, of level 3 in a panel and 2 in a window unless it 
     const place = one({ title: 'No keys yet', ...props });
     const title = place.querySelector('.pu-empty__title')!;
     assert.deepEqual([place.getAttribute('role'), place.getAttribute('aria-labelledby') === title.id, title.textContent], ['group', true, 'No keys yet']);
-    return `${place.getAttribute('data-place')} ${title.localName}`;
+    return `${place.getAttribute('data-place')} ${title.getAttribute('role')} ${title.getAttribute('aria-level')}`;
   };
-  assert.deepEqual([heading({}), heading({ place: 'window' }), heading({ level: 4 }), heading({ place: 'window', level: 3 })], ['panel h3', 'window h2', 'panel h4', 'window h3']);
+  assert.deepEqual([heading({}), heading({ place: 'window' }), heading({ level: 4 }), heading({ place: 'window', level: 3 })], ['panel heading 3', 'window heading 2', 'panel heading 4', 'window heading 3']);
   const ref = createRef<HTMLDivElement>();
   assert.ok(one({ title: 'No keys yet', ref }) === ref.current);
 });
@@ -119,7 +119,7 @@ test('a server draws the same, and the browser takes it over without a word', as
   const host = doc.createElement('div');
   host.innerHTML = renderToString(tree);
   doc.body.append(host);
-  assert.equal(host.querySelector('.pu-empty > h2')!.textContent, 'Nothing made yet');
+  assert.equal(host.querySelector('.pu-empty > [role=heading]')!.textContent, 'Nothing made yet');
   const wrong: unknown[] = [];
   const { error } = console;
   console.error = (...args: unknown[]) => wrong.push(args[0]);

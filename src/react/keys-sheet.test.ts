@@ -96,7 +96,7 @@ const focus = (selector: string): HTMLElement => {
 const isOn = (element: Element | null): boolean => doc.activeElement === element;
 const QUESTION = ['⇧', '?', 'Slash'] as const;
 /** What is listed: each group by its name, with what its rows do. */
-const listed = (): string[] => all('.pu-keyssheet__group').map((group) => `${group.querySelector('h3')!.textContent}: ${Array.from(group.querySelectorAll('.pu-keyssheet__does'), (does) => does.textContent).join(', ')}`);
+const listed = (): string[] => all('.pu-keyssheet__group').map((group) => `${group.querySelector('[role=heading]')!.textContent}: ${Array.from(group.querySelectorAll('.pu-keyssheet__does'), (does) => does.textContent).join(', ')}`);
 const marked = (): string => all('.pu-keyssheet__row[data-marked]').map((one) => one.querySelector('.pu-keyssheet__does')!.textContent).join();
 const lit = (): string => all('.pu-keyboard__key[data-lit]').map((key) => key.textContent).join(' ');
 const rowOf = (does: string): HTMLElement => all('.pu-keyssheet__row').find((one) => one.querySelector('.pu-keyssheet__does')!.textContent === does)!;
@@ -828,7 +828,7 @@ test('it is a region with a search and lists, each named by its heading; a row s
   assert.ok(doc.getElementById(search().getAttribute('aria-controls')!)!.contains(find('.pu-keyssheet__rows')));
   for (const list of all('.pu-keyssheet__rows')) {
     assert.equal(list.getAttribute('role'), 'list');
-    assert.equal(doc.getElementById(list.getAttribute('aria-labelledby')!)!.tagName, 'H3');
+    assert.equal(doc.getElementById(list.getAttribute('aria-labelledby')!)!.getAttribute('aria-level'), '3');
   }
   assert.equal(rowOf('Duplicate').querySelector('.pu-keyhint__said')!.textContent, ', Command D');
   assert.ok(rowOf('Duplicate').querySelector('kbd')!.closest('[aria-hidden="true"]') !== null, 'the tiles are for the eye');

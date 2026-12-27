@@ -43,14 +43,15 @@ test('Panel: a region landmark named by its title, the title a heading of level 
   const m = panel();
   const region = m.find('#inspector')!;
   assert.equal(region.tagName, 'SECTION');
-  const heading = region.querySelector('h2')!;
+  const heading = region.querySelector('[role=heading][aria-level="2"]')!;
+  assert.equal(heading.tagName, 'DIV', 'what a page says of its own h2 is not said of it');
   assert.equal(heading.textContent, 'Light');
   assert.equal(region.getAttribute('aria-labelledby'), heading.id);
   assert.ok(region.querySelector('.pu-panel__head > .pu-panel__actions > #reset'));
   assert.ok(region.querySelector('.pu-panel__body #rows'), 'its children in the body');
   m.unmount();
   const n = panel({ level: 3, label: 'Light settings' });
-  assert.ok(n.find('#inspector h3'));
+  assert.ok(n.find('#inspector [role=heading][aria-level="3"]'));
   assert.equal(n.find('#inspector')?.getAttribute('aria-label'), 'Light settings');
   assert.equal(n.find('#inspector')?.getAttribute('aria-labelledby'), null);
 });
@@ -122,11 +123,11 @@ test('Panel: render: rest, loading, with tabs, with a foot, flush; no menu, no t
   assert.equal(loading.find('#inspector')?.getAttribute('aria-busy'), 'true');
   assert.ok(loading.find('.pu-panel__body .pu-skeleton-rows'), 'quiet rows of a row’s height');
   assert.ok(loading.find('#ground') === null);
-  assert.ok(loading.find('.pu-panel__head h2'), 'the head stays');
+  assert.ok(loading.find('.pu-panel__head [role=heading]'), 'the head stays');
   loading.unmount();
   const tabs = panel({ head: h('div', { role: 'tablist', id: 'tabs' }, 'A B') });
   assert.ok(tabs.find('.pu-panel__head > #tabs'), 'tabs in the title’s place');
-  assert.ok(tabs.find('.pu-panel__head h2') === null);
+  assert.ok(tabs.find('.pu-panel__head [role=heading]') === null);
   for (const density of ['compact', 'comfortable'] as const) {
     tabs.unmount();
     const d = panel({}, { 'data-density': density });
@@ -244,7 +245,7 @@ const toggles = () => Array.from(dom.document.querySelectorAll<HTMLButtonElement
 test('Section: the disclosure: a heading holding a button with aria-expanded and aria-controls; the body inert when folded', () => {
   sections();
   const [glow, shadow] = toggles();
-  assert.equal(glow?.parentElement?.tagName, 'H3', 'a heading of level 3 by default');
+  assert.deepEqual(['role', 'aria-level'].map((name) => glow?.parentElement?.getAttribute(name)), ['heading', '3'], 'a heading of level 3 by default');
   assert.equal(glow?.getAttribute('aria-expanded'), 'true');
   const body = dom.document.getElementById(glow?.getAttribute('aria-controls') ?? '');
   assert.ok(body?.classList.contains('pu-section__body'));
